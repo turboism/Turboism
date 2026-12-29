@@ -250,17 +250,19 @@ public final class EditorRawImagePsdReimportAccess {
         final String fileName = rawFileName.isBlank() ? "reimport.psd" : rawFileName;
 
         if (lifecycleEvents == null || lifecycleEvents.isActiveOnCurrentThread()) {
-            return executeReplaceRawImages(
-                            editorModelResolver,
-                            appController,
-                            document,
-                            modelSource,
-                            targetRawImageIds,
-                            grantedPsdFile,
-                            fileName,
-                            commandId,
-                            maxStageBytes)
-                    .result();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> executeReplaceRawImages(
+                                    editorModelResolver,
+                                    appController,
+                                    document,
+                                    modelSource,
+                                    targetRawImageIds,
+                                    grantedPsdFile,
+                                    fileName,
+                                    commandId,
+                                    maxStageBytes)
+                            .result(),
+                    result -> result != null && result.executed());
         }
 
         final String resolvedModelIdentity =
@@ -274,39 +276,49 @@ public final class EditorRawImagePsdReimportAccess {
                 return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
             }
         }
-        for (final RawImageId targetId : targetRawImageIds) {
-            lifecycleEvents.before(operation, resolvedModelIdentity, targetId, fileName);
-        }
-        boolean succeeded = false;
-        String statusCode = EditorCommandResult.Status.FAILED.name();
-        try {
-            final ExecutionOutcome outcome = lifecycleEvents.runWithinActiveScope(() -> executeReplaceRawImages(
-                    editorModelResolver,
-                    appController,
-                    document,
-                    modelSource,
-                    targetRawImageIds,
-                    grantedPsdFile,
-                    fileName,
-                    commandId,
-                    maxStageBytes));
-            final EditorCommandResult result = outcome.result();
-            statusCode = outcome.lifecycleStatusCode();
-            succeeded = result != null
-                    && result.executed()
-                    && outcome.observedRawImageId().isPresent();
-            if (succeeded) {
-                for (final RawImageId targetId : targetRawImageIds) {
-                    lifecycleEvents.on(
-                            operation, resolvedModelIdentity, targetId, fileName, outcome.observedRawImageId());
-                }
-            }
-            return result;
-        } finally {
-            for (final RawImageId targetId : targetRawImageIds) {
-                lifecycleEvents.after(operation, resolvedModelIdentity, targetId, fileName, succeeded, statusCode);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    for (final RawImageId targetId : targetRawImageIds) {
+                        lifecycleEvents.before(operation, resolvedModelIdentity, targetId, fileName);
+                    }
+                    boolean succeeded = false;
+                    String statusCode = EditorCommandResult.Status.FAILED.name();
+                    try {
+                        final ExecutionOutcome outcome =
+                                lifecycleEvents.runWithinActiveScope(() -> executeReplaceRawImages(
+                                        editorModelResolver,
+                                        appController,
+                                        document,
+                                        modelSource,
+                                        targetRawImageIds,
+                                        grantedPsdFile,
+                                        fileName,
+                                        commandId,
+                                        maxStageBytes));
+                        final EditorCommandResult result = outcome.result();
+                        statusCode = outcome.lifecycleStatusCode();
+                        succeeded = result != null
+                                && result.executed()
+                                && outcome.observedRawImageId().isPresent();
+                        if (succeeded) {
+                            for (final RawImageId targetId : targetRawImageIds) {
+                                lifecycleEvents.on(
+                                        operation,
+                                        resolvedModelIdentity,
+                                        targetId,
+                                        fileName,
+                                        outcome.observedRawImageId());
+                            }
+                        }
+                        return result;
+                    } finally {
+                        for (final RawImageId targetId : targetRawImageIds) {
+                            lifecycleEvents.after(
+                                    operation, resolvedModelIdentity, targetId, fileName, succeeded, statusCode);
+                        }
+                    }
+                },
+                result -> result != null && result.executed());
     }
 
     private static String resolveModelIdentity(

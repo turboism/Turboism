@@ -180,69 +180,75 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER;
         final List<ParameterId> affectedIds = List.of(definition.id());
         vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, folderId, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final Object hostId = callSites.construct(
-                    "cubism.editor-model.parameter-id.create", definition.id().value());
-            final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                    ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                    : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
-            final String description = metadata.description().orElse("");
-            final Object hostSource = callSites.construct(
-                    "cubism.editor-model.parameter-source.create",
-                    hostId,
-                    definition.name(),
-                    Float.valueOf(definition.minimumValue()),
-                    Float.valueOf(definition.maximumValue()),
-                    Float.valueOf(definition.defaultValue()),
-                    description,
-                    null,
-                    type);
-            callSites.invoke(
-                    "cubism.editor-model.parameter-source.set-repeat",
-                    hostSource,
-                    Boolean.valueOf(definition.repeat()));
-            if (metadata.decimalPlaces().isPresent()) {
-                resolver.invoke(
-                        "cubism.editor-model.parameter-source.set-decimal-places",
-                        hostSource,
-                        Integer.valueOf(metadata.decimalPlaces().getAsInt()));
-            }
-            final int index = groupChildCount(parentGroup);
-            final java.util.function.Supplier<Object> add = () -> callSites.invoke(
-                    "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                    groupHandler(parentGroup),
-                    hostSource,
-                    Integer.valueOf(index));
-            if (authoringCoordinator.ambientScopeActive()) {
-                // On/After(true) below reflect this individual contribution joining the ambient
-                // transaction; if the outer transaction later rolls back, subscribers observe that
-                // via AuthoringTransactionLifecycleEvent.After.
-                writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
-            } else {
-                write(
-                        identity,
-                        source,
-                        model,
-                        "Turboism: Create Parameter",
-                        add,
-                        () -> groupChildren(parentGroup).contains(hostSource));
-            }
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, folderId, Optional.empty());
-            }
-            succeeded = true;
-            return definition.id();
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, affectedIds, folderId, Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final Object hostId = callSites.construct(
+                                "cubism.editor-model.parameter-id.create",
+                                definition.id().value());
+                        final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                                ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
+                                : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
+                        final String description = metadata.description().orElse("");
+                        final Object hostSource = callSites.construct(
+                                "cubism.editor-model.parameter-source.create",
+                                hostId,
+                                definition.name(),
+                                Float.valueOf(definition.minimumValue()),
+                                Float.valueOf(definition.maximumValue()),
+                                Float.valueOf(definition.defaultValue()),
+                                description,
+                                null,
+                                type);
+                        callSites.invoke(
+                                "cubism.editor-model.parameter-source.set-repeat",
+                                hostSource,
+                                Boolean.valueOf(definition.repeat()));
+                        if (metadata.decimalPlaces().isPresent()) {
+                            resolver.invoke(
+                                    "cubism.editor-model.parameter-source.set-decimal-places",
+                                    hostSource,
+                                    Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                        }
+                        final int index = groupChildCount(parentGroup);
+                        final java.util.function.Supplier<Object> add = () -> callSites.invoke(
+                                "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                                groupHandler(parentGroup),
+                                hostSource,
+                                Integer.valueOf(index));
+                        if (authoringCoordinator.ambientScopeActive()) {
+                            // On/After(true) below reflect this individual contribution joining the ambient
+                            // transaction; if the outer transaction later rolls back, subscribers observe that
+                            // via AuthoringTransactionLifecycleEvent.After.
+                            writeCreatedParameter(
+                                    identity, source, model, parentGroup, hostSource, definition.id(), add);
+                        } else {
+                            write(
+                                    identity,
+                                    source,
+                                    model,
+                                    "Turboism: Create Parameter",
+                                    add,
+                                    () -> groupChildren(parentGroup).contains(hostSource));
+                        }
+                        modelGuard.requireCurrent(identity, model);
+                        if (events != null) {
+                            events.on(operation, identity, affectedIds, folderId, Optional.empty());
+                        }
+                        succeeded = true;
+                        return definition.id();
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -304,72 +310,77 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETERS_BATCH;
         vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameters");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, folderId, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final List<Object> hostSources = new ArrayList<>(definitions.size());
-            final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
-            final int firstIndex = groupChildCount(parentGroup);
-            for (ParameterDefinition definition : definitions) {
-                final Object hostId = callSites.construct(
-                        "cubism.editor-model.parameter-id.create",
-                        definition.id().value());
-                final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                        ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                        : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
-                final Object hostSource = callSites.construct(
-                        "cubism.editor-model.parameter-source.create",
-                        hostId,
-                        definition.name(),
-                        Float.valueOf(definition.minimumValue()),
-                        Float.valueOf(definition.maximumValue()),
-                        Float.valueOf(definition.defaultValue()),
-                        "",
-                        null,
-                        type);
-                callSites.invoke(
-                        "cubism.editor-model.parameter-source.set-repeat",
-                        hostSource,
-                        Boolean.valueOf(definition.repeat()));
-                final int index = firstIndex + hostSources.size();
-                hostSources.add(hostSource);
-                undoSuppliers.add(() -> callSites.invoke(
-                        "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                        groupHandler(parentGroup),
-                        hostSource,
-                        Integer.valueOf(index)));
-            }
-            if (authoringCoordinator.ambientScopeActive()) {
-                for (int i = 0; i < hostSources.size(); i++) {
-                    writeCreatedParameter(
-                            identity,
-                            source,
-                            model,
-                            parentGroup,
-                            hostSources.get(i),
-                            definitions.get(i).id(),
-                            undoSuppliers.get(i));
-                }
-            } else {
-                writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
-                    final List<?> children = groupChildren(parentGroup);
-                    return hostSources.stream().allMatch(children::contains);
-                });
-            }
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, folderId, Optional.empty());
-            }
-            succeeded = true;
-            return affectedIds;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, affectedIds, folderId, Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final List<Object> hostSources = new ArrayList<>(definitions.size());
+                        final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
+                        final int firstIndex = groupChildCount(parentGroup);
+                        for (ParameterDefinition definition : definitions) {
+                            final Object hostId = callSites.construct(
+                                    "cubism.editor-model.parameter-id.create",
+                                    definition.id().value());
+                            final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                                    ? callSites.readStaticField(
+                                            "cubism.editor-model.parameter-source.type-morph-target")
+                                    : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
+                            final Object hostSource = callSites.construct(
+                                    "cubism.editor-model.parameter-source.create",
+                                    hostId,
+                                    definition.name(),
+                                    Float.valueOf(definition.minimumValue()),
+                                    Float.valueOf(definition.maximumValue()),
+                                    Float.valueOf(definition.defaultValue()),
+                                    "",
+                                    null,
+                                    type);
+                            callSites.invoke(
+                                    "cubism.editor-model.parameter-source.set-repeat",
+                                    hostSource,
+                                    Boolean.valueOf(definition.repeat()));
+                            final int index = firstIndex + hostSources.size();
+                            hostSources.add(hostSource);
+                            undoSuppliers.add(() -> callSites.invoke(
+                                    "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                                    groupHandler(parentGroup),
+                                    hostSource,
+                                    Integer.valueOf(index)));
+                        }
+                        if (authoringCoordinator.ambientScopeActive()) {
+                            for (int i = 0; i < hostSources.size(); i++) {
+                                writeCreatedParameter(
+                                        identity,
+                                        source,
+                                        model,
+                                        parentGroup,
+                                        hostSources.get(i),
+                                        definitions.get(i).id(),
+                                        undoSuppliers.get(i));
+                            }
+                        } else {
+                            writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
+                                final List<?> children = groupChildren(parentGroup);
+                                return hostSources.stream().allMatch(children::contains);
+                            });
+                        }
+                        modelGuard.requireCurrent(identity, model);
+                        if (events != null) {
+                            events.on(operation, identity, affectedIds, folderId, Optional.empty());
+                        }
+                        succeeded = true;
+                        return affectedIds;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -418,26 +429,28 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETERS_BATCH;
         vetoOrThrow(
                 operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameters");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
-                final Set<ParameterId> remaining = existingSourceIds(model);
-                return ids.stream().noneMatch(remaining::contains);
-            });
-            modelGuard.requireCurrent(identity, model);
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final ParameterStructureLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+                events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+            boolean succeeded = false;
+            try {
+                writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
+                    final Set<ParameterId> remaining = existingSourceIds(model);
+                    return ids.stream().noneMatch(remaining::contains);
+                });
+                modelGuard.requireCurrent(identity, model);
+                if (events != null) {
+                    events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -469,62 +482,67 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final List<ParameterId> sourceIds = List.of(id);
         vetoOrThrow(
                 operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        List<ParameterId> settledIds = sourceIds;
-        try {
-            final Object hostId = callSites.invokeStatic(
-                    "cubism.editor-model.model-handler.create-free-id-default",
-                    modelHandler(source),
-                    callSites.invoke("cubism.editor-model.parameter-source.id", current),
-                    null,
-                    Integer.valueOf(2),
-                    null);
-            final Object type = hostType(current);
-            final Object hostSource = callSites.construct(
-                    "cubism.editor-model.parameter-source.create",
-                    hostId,
-                    text(callSites.invoke("cubism.editor-model.parameter-source.name", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.minimum", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.maximum", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.default", current)),
-                    "",
-                    null,
-                    type);
-            final Object repeat = callSites.invoke("cubism.editor-model.parameter-source.repeat", current);
-            if (!(repeat instanceof Boolean value)) {
-                throw new IllegalStateException("Editor parameter repeat state is unavailable.");
-            }
-            callSites.invoke("cubism.editor-model.parameter-source.set-repeat", hostSource, value);
-            final int index = childIndex(parentGroup, current) + 1;
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Duplicate Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                            groupHandler(parentGroup),
-                            hostSource,
-                            Integer.valueOf(index)),
-                    () -> groupChildren(parentGroup).contains(hostSource));
-            modelGuard.requireCurrent(identity, model);
-            final ParameterId copiedId =
-                    new ParameterId(text(callSites.invoke("cubism.editor-model.id.value", hostId)));
-            settledIds = List.of(id, copiedId);
-            if (events != null) {
-                events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
-            }
-            succeeded = true;
-            return copiedId;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, settledIds, Optional.empty(), Optional.empty(), succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    List<ParameterId> settledIds = sourceIds;
+                    try {
+                        final Object hostId = callSites.invokeStatic(
+                                "cubism.editor-model.model-handler.create-free-id-default",
+                                modelHandler(source),
+                                callSites.invoke("cubism.editor-model.parameter-source.id", current),
+                                null,
+                                Integer.valueOf(2),
+                                null);
+                        final Object type = hostType(current);
+                        final Object hostSource = callSites.construct(
+                                "cubism.editor-model.parameter-source.create",
+                                hostId,
+                                text(callSites.invoke("cubism.editor-model.parameter-source.name", current)),
+                                number(callSites.invoke("cubism.editor-model.parameter-source.minimum", current)),
+                                number(callSites.invoke("cubism.editor-model.parameter-source.maximum", current)),
+                                number(callSites.invoke("cubism.editor-model.parameter-source.default", current)),
+                                "",
+                                null,
+                                type);
+                        final Object repeat = callSites.invoke("cubism.editor-model.parameter-source.repeat", current);
+                        if (!(repeat instanceof Boolean value)) {
+                            throw new IllegalStateException("Editor parameter repeat state is unavailable.");
+                        }
+                        callSites.invoke("cubism.editor-model.parameter-source.set-repeat", hostSource, value);
+                        final int index = childIndex(parentGroup, current) + 1;
+                        write(
+                                identity,
+                                source,
+                                model,
+                                "Turboism: Duplicate Parameter",
+                                () -> callSites.invoke(
+                                        "cubism.editor-model.parameter-group-handler.add-parameter-child",
+                                        groupHandler(parentGroup),
+                                        hostSource,
+                                        Integer.valueOf(index)),
+                                () -> groupChildren(parentGroup).contains(hostSource));
+                        modelGuard.requireCurrent(identity, model);
+                        final ParameterId copiedId =
+                                new ParameterId(text(callSites.invoke("cubism.editor-model.id.value", hostId)));
+                        settledIds = List.of(id, copiedId);
+                        if (events != null) {
+                            events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
+                        }
+                        succeeded = true;
+                        return copiedId;
+                    } finally {
+                        if (events != null) {
+                            events.after(
+                                    operation, identity, settledIds, Optional.empty(), Optional.empty(), succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -554,34 +572,36 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETER;
         final List<ParameterId> affectedIds = List.of(id);
         vetoOrThrow(operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Delete Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.model-handler.remove-parameter",
-                            modelHandler(source),
-                            guid,
-                            parameterSet,
-                            Boolean.TRUE),
-                    () -> !existingSourceIds(model).contains(id));
-            modelGuard.requireCurrent(identity, model);
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final ParameterStructureLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+                events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+            boolean succeeded = false;
+            try {
+                write(
+                        identity,
+                        source,
+                        model,
+                        "Turboism: Delete Parameter",
+                        () -> callSites.invoke(
+                                "cubism.editor-model.model-handler.remove-parameter",
+                                modelHandler(source),
+                                guid,
+                                parameterSet,
+                                Boolean.TRUE),
+                        () -> !existingSourceIds(model).contains(id));
+                modelGuard.requireCurrent(identity, model);
+                if (events != null) {
+                    events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -611,53 +631,58 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final Optional<String> groupNameOpt = Optional.of(name);
         vetoOrThrow(
                 operation, identity, List.of(), Optional.empty(), groupNameOpt, "Turboism: Create Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), Optional.empty(), groupNameOpt);
-        }
-        boolean succeeded = false;
-        Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
-        try {
-            final Object hostGroupId = callSites.invokeStatic(
-                    "cubism.editor-model.model-handler.create-free-id-default",
-                    modelHandler(source),
-                    callSites.construct("cubism.editor-model.parameter-group-id.create", name),
-                    null,
-                    Integer.valueOf(2),
-                    null);
-            // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
-            // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
-            // with CParameterGroupGuid.<init>()V no-arg constructor).
-            final Object guid = callSites.construct("cubism.editor-model.parameter-group-guid.create");
-            final Object hostGroup =
-                    callSites.construct("cubism.editor-model.parameter-group.create", name, guid, hostGroupId);
-            callSites.invoke("cubism.editor-model.parameter-group.set-folder-opened", hostGroup, Boolean.FALSE);
-            final int index = groupChildCount(root);
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Create Parameter Folder",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.add-group-child",
-                            groupHandler(root),
-                            hostGroup,
-                            Integer.valueOf(index)),
-                    () -> groupChildren(root).contains(hostGroup));
-            modelGuard.requireCurrent(identity, model);
-            final ParameterGroupId createdGroupId =
-                    new ParameterGroupId(text(callSites.invoke("cubism.editor-model.id.value", hostGroupId)));
-            createdGroupIdOpt = Optional.of(createdGroupId);
-            if (events != null) {
-                events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
-            }
-            succeeded = true;
-            return createdGroupId;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt, succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, List.of(), Optional.empty(), groupNameOpt);
+                    }
+                    boolean succeeded = false;
+                    Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
+                    try {
+                        final Object hostGroupId = callSites.invokeStatic(
+                                "cubism.editor-model.model-handler.create-free-id-default",
+                                modelHandler(source),
+                                callSites.construct("cubism.editor-model.parameter-group-id.create", name),
+                                null,
+                                Integer.valueOf(2),
+                                null);
+                        // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
+                        // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
+                        // with CParameterGroupGuid.<init>()V no-arg constructor).
+                        final Object guid = callSites.construct("cubism.editor-model.parameter-group-guid.create");
+                        final Object hostGroup = callSites.construct(
+                                "cubism.editor-model.parameter-group.create", name, guid, hostGroupId);
+                        callSites.invoke(
+                                "cubism.editor-model.parameter-group.set-folder-opened", hostGroup, Boolean.FALSE);
+                        final int index = groupChildCount(root);
+                        write(
+                                identity,
+                                source,
+                                model,
+                                "Turboism: Create Parameter Folder",
+                                () -> callSites.invoke(
+                                        "cubism.editor-model.parameter-group-handler.add-group-child",
+                                        groupHandler(root),
+                                        hostGroup,
+                                        Integer.valueOf(index)),
+                                () -> groupChildren(root).contains(hostGroup));
+                        modelGuard.requireCurrent(identity, model);
+                        final ParameterGroupId createdGroupId = new ParameterGroupId(
+                                text(callSites.invoke("cubism.editor-model.id.value", hostGroupId)));
+                        createdGroupIdOpt = Optional.of(createdGroupId);
+                        if (events != null) {
+                            events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
+                        }
+                        succeeded = true;
+                        return createdGroupId;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt, succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -690,35 +715,37 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.REMOVE_GROUP;
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
         vetoOrThrow(operation, identity, List.of(), groupIdOpt, Optional.empty(), "Turboism: Delete Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), groupIdOpt, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Delete Parameter Folder",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.remove-descendant",
-                            groupHandler(parent),
-                            group,
-                            parameterSet,
-                            Boolean.TRUE,
-                            Boolean.TRUE),
-                    () -> !groupChildren(parent).contains(group));
-            modelGuard.requireCurrent(identity, model);
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final ParameterStructureLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation, identity, List.of(), groupIdOpt, Optional.empty());
+                events.before(operation, identity, List.of(), groupIdOpt, Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), groupIdOpt, Optional.empty(), succeeded);
+            boolean succeeded = false;
+            try {
+                write(
+                        identity,
+                        source,
+                        model,
+                        "Turboism: Delete Parameter Folder",
+                        () -> callSites.invoke(
+                                "cubism.editor-model.parameter-group-handler.remove-descendant",
+                                groupHandler(parent),
+                                group,
+                                parameterSet,
+                                Boolean.TRUE,
+                                Boolean.TRUE),
+                        () -> !groupChildren(parent).contains(group));
+                modelGuard.requireCurrent(identity, model);
+                if (events != null) {
+                    events.on(operation, identity, List.of(), groupIdOpt, Optional.empty());
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, identity, List.of(), groupIdOpt, Optional.empty(), succeeded);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -761,37 +788,39 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
         final Optional<String> groupNameOpt = Optional.of(name);
         vetoOrThrow(operation, identity, List.of(), groupIdOpt, groupNameOpt, "Turboism: Rename Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), groupIdOpt, groupNameOpt);
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Rename Parameter Folder",
-                    () -> {
-                        final Object undo = callSites.construct(
-                                "cubism.editor-model.simple-undo.create",
-                                "Turboism: Rename Parameter Folder",
-                                group,
-                                null);
-                        callSites.invoke("cubism.editor-model.parameter-group.set-name", group, name);
-                        return undo;
-                    },
-                    () -> name.equals(callSites.invoke("cubism.editor-model.parameter-group.name", group)));
-            modelGuard.requireCurrent(identity, model);
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final ParameterStructureLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation, identity, List.of(), groupIdOpt, groupNameOpt);
+                events.before(operation, identity, List.of(), groupIdOpt, groupNameOpt);
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), groupIdOpt, groupNameOpt, succeeded);
+            boolean succeeded = false;
+            try {
+                write(
+                        identity,
+                        source,
+                        model,
+                        "Turboism: Rename Parameter Folder",
+                        () -> {
+                            final Object undo = callSites.construct(
+                                    "cubism.editor-model.simple-undo.create",
+                                    "Turboism: Rename Parameter Folder",
+                                    group,
+                                    null);
+                            callSites.invoke("cubism.editor-model.parameter-group.set-name", group, name);
+                            return undo;
+                        },
+                        () -> name.equals(callSites.invoke("cubism.editor-model.parameter-group.name", group)));
+                modelGuard.requireCurrent(identity, model);
+                if (events != null) {
+                    events.on(operation, identity, List.of(), groupIdOpt, groupNameOpt);
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, identity, List.of(), groupIdOpt, groupNameOpt, succeeded);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -921,34 +950,36 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final List<ParameterId> affectedIds = List.of(parameterId);
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(targetGroupId);
         vetoOrThrow(operation, identity, affectedIds, groupIdOpt, Optional.empty(), "Turboism: Move Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, groupIdOpt, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Move Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.model-handler.move-parameter",
-                            modelHandler(source),
-                            targetGroup,
-                            current,
-                            Integer.valueOf(index)),
-                    () -> groupChildren(targetGroup).indexOf(current) == index);
-            modelGuard.requireCurrent(identity, model);
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final ParameterStructureLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation, identity, affectedIds, groupIdOpt, Optional.empty());
+                events.before(operation, identity, affectedIds, groupIdOpt, Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, groupIdOpt, Optional.empty(), succeeded);
+            boolean succeeded = false;
+            try {
+                write(
+                        identity,
+                        source,
+                        model,
+                        "Turboism: Move Parameter",
+                        () -> callSites.invoke(
+                                "cubism.editor-model.model-handler.move-parameter",
+                                modelHandler(source),
+                                targetGroup,
+                                current,
+                                Integer.valueOf(index)),
+                        () -> groupChildren(targetGroup).indexOf(current) == index);
+                modelGuard.requireCurrent(identity, model);
+                if (events != null) {
+                    events.on(operation, identity, affectedIds, groupIdOpt, Optional.empty());
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, identity, affectedIds, groupIdOpt, Optional.empty(), succeeded);
+                }
             }
-        }
+        });
     }
 
     private void vetoOrThrow(

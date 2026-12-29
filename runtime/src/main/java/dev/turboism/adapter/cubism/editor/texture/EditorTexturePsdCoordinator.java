@@ -176,7 +176,11 @@ final class EditorTexturePsdCoordinator {
         Objects.requireNonNull(admission, "admission");
         final PsdTextureReplaceLifecycleEvents events = this.lifecycleEvents;
         if (events.isActiveOnCurrentThread()) {
-            return executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission);
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission),
+                    replacement -> replacement != null
+                            && replacement.nativeReturned()
+                            && replacement.afterRawImageId().isPresent());
         }
         final Optional<String> vetoReason = events.veto(
                 PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
@@ -191,37 +195,47 @@ final class EditorTexturePsdCoordinator {
                     Optional.empty(),
                     "Staged PSD texture replacement was vetoed: " + vetoReason.orElseThrow());
         }
-        events.before(
-                PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD, identity, target, sourceFileName);
-        boolean succeeded = false;
-        String statusCode = "FAILED";
-        try {
-            final PsdReplaceHost.Replacement replacement = events.runWithinActiveScope(
-                    () -> executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission));
-            if (replacement != null) {
-                statusCode = replacement.nativeStatus();
-            }
-            succeeded = replacement != null
-                    && replacement.nativeReturned()
-                    && replacement.afterRawImageId().isPresent();
-            if (succeeded) {
-                events.on(
-                        PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
-                        identity,
-                        target,
-                        sourceFileName,
-                        replacement.afterRawImageId());
-            }
-            return replacement;
-        } finally {
-            events.after(
-                    PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
-                    identity,
-                    target,
-                    sourceFileName,
-                    succeeded,
-                    statusCode);
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    events.before(
+                            PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                            identity,
+                            target,
+                            sourceFileName);
+                    boolean succeeded = false;
+                    String statusCode = "FAILED";
+                    try {
+                        final PsdReplaceHost.Replacement replacement =
+                                events.runWithinActiveScope(() -> executeStagedPsdReplace(
+                                        identity, source, model, target, stage, sourceFileName, admission));
+                        if (replacement != null) {
+                            statusCode = replacement.nativeStatus();
+                        }
+                        succeeded = replacement != null
+                                && replacement.nativeReturned()
+                                && replacement.afterRawImageId().isPresent();
+                        if (succeeded) {
+                            events.on(
+                                    PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                                    identity,
+                                    target,
+                                    sourceFileName,
+                                    replacement.afterRawImageId());
+                        }
+                        return replacement;
+                    } finally {
+                        events.after(
+                                PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                                identity,
+                                target,
+                                sourceFileName,
+                                succeeded,
+                                statusCode);
+                    }
+                },
+                replacement -> replacement != null
+                        && replacement.nativeReturned()
+                        && replacement.afterRawImageId().isPresent());
     }
 
     private PsdReplaceHost.Replacement executeStagedPsdReplace(

@@ -540,6 +540,47 @@ final class CubismFacadeAdapters {
             }
 
             @Override
+            public <T> T runVetoGuardedSemantic(
+                    final Object delegate,
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> invocation) {
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade, delegate, operation, subjectId, invocation, result -> true);
+            }
+
+            @Override
+            public <T> T runVetoGuardedSemantic(
+                    final Object delegate,
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<T> invocation,
+                    final java.util.function.Predicate<T> confirmedPredicate) {
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade, delegate, operation, subjectId, invocation, confirmedPredicate);
+            }
+
+            @Override
+            public void runVetoGuardedSemanticConfirmed(
+                    final Object delegate,
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final Runnable invocation) {
+                CubismFacadeAdapters.runVetoGuardedSemanticConfirmed(
+                        facade, delegate, operation, subjectId, invocation);
+            }
+
+            @Override
+            public <T> java.util.concurrent.CompletionStage<T> runVetoGuardedSemanticAsync(
+                    final Object delegate,
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
+                return CubismFacadeAdapters.runVetoGuardedSemanticAsync(
+                        facade, delegate, operation, subjectId, invocation);
+            }
+
+            @Override
             public <T> T runProgrammaticExport(
                     final ExportLifecycleEvent.Kind kind,
                     final String explicitModelId,
@@ -852,7 +893,7 @@ final class CubismFacadeAdapters {
             final String subjectId,
             final java.util.function.Supplier<T> invocation,
             final java.util.function.Predicate<T> confirmedPredicate) {
-        if (delegate instanceof dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded) {
+        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
             return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
                     action -> facade.editorObjectLifecycle
                             .semantic()
@@ -865,6 +906,60 @@ final class CubismFacadeAdapters {
                     invocation);
         }
         return runSemanticWithOutcome(facade, operation, subjectId, invocation, confirmedPredicate);
+    }
+
+    static void runVetoGuardedSemanticConfirmed(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final Runnable invocation) {
+        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    action -> facade.editorObjectLifecycle
+                            .semantic()
+                            .runWithOutcome(
+                                    operation,
+                                    dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                    optionalSubjectId(subjectId),
+                                    action::getAsBoolean,
+                                    Boolean::booleanValue),
+                    () -> {
+                        invocation.run();
+                        return Boolean.TRUE;
+                    });
+            return;
+        }
+        runSemanticConfirmed(facade, operation, subjectId, invocation);
+    }
+
+    static <T> java.util.concurrent.CompletionStage<T> runVetoGuardedSemanticAsync(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
+        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
+                    new dev.turboism.core.event.DeferredSemanticLifecycleScope.AsyncConfirmedRunner() {
+                        @Override
+                        public <R> java.util.concurrent.CompletionStage<R> run(
+                                final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<R>>
+                                        admittedInvocation,
+                                final java.util.function.Predicate<R> confirmedPredicate) {
+                            return facade.editorObjectLifecycle
+                                    .semantic()
+                                    .runAsyncWithOutcome(
+                                            operation,
+                                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                            optionalSubjectId(subjectId),
+                                            admittedInvocation,
+                                            confirmedPredicate);
+                        }
+                    },
+                    invocation);
+        }
+        return runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
     }
 
     private static java.util.Optional<String> optionalSubjectId(final String subjectId) {

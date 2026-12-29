@@ -7,7 +7,8 @@ final class SessionModelTextures
         implements dev.turboism.sdk.cubism.model.ModelTextures,
                 dev.turboism.psd.PsdExportHost,
                 dev.turboism.psd.PsdReplaceHost,
-                dev.turboism.psd.PsdSessionBoundHost {
+                dev.turboism.psd.PsdSessionBoundHost,
+                dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     final long generation;
     final dev.turboism.sdk.cubism.model.ModelTextures delegate;
@@ -19,6 +20,11 @@ final class SessionModelTextures
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

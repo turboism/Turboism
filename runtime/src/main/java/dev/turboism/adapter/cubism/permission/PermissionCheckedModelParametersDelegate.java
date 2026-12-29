@@ -78,8 +78,8 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = definition != null && definition.id() != null
                         ? definition.id().value()
                         : delegate.id().value();
-                final Parameter created = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition));
+                final Parameter created = facade.runVetoGuardedSemantic(
+                        delegate, CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition));
                 return new PermissionCheckedParameter(facade, created);
             }
 
@@ -91,8 +91,11 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = definition != null && definition.id() != null
                         ? definition.id().value()
                         : delegate.id().value();
-                final Parameter created = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition, folderId));
+                final Parameter created = facade.runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MANAGE_PARAMETERS,
+                        subject,
+                        () -> parameters.create(definition, folderId));
                 return new PermissionCheckedParameter(facade, created);
             }
 
@@ -104,8 +107,11 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = definition != null && definition.id() != null
                         ? definition.id().value()
                         : delegate.id().value();
-                final Parameter created = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition, metadata));
+                final Parameter created = facade.runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MANAGE_PARAMETERS,
+                        subject,
+                        () -> parameters.create(definition, metadata));
                 return new PermissionCheckedParameter(facade, created);
             }
 
@@ -118,7 +124,8 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = definition != null && definition.id() != null
                         ? definition.id().value()
                         : delegate.id().value();
-                final Parameter created = facade.runSemanticWithOutcome(
+                final Parameter created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_PARAMETERS,
                         subject,
                         () -> parameters.create(definition, folderId, metadata));
@@ -129,8 +136,8 @@ final class PermissionCheckedModelParametersDelegate {
             public Parameter copy(final dev.turboism.sdk.cubism.id.ParameterId id) {
                 facade.requireModelWrite("model.parameters.copy");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                final Parameter copied = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.copy(id));
+                final Parameter copied = facade.runVetoGuardedSemantic(
+                        delegate, CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.copy(id));
                 return new PermissionCheckedParameter(facade, copied);
             }
 
@@ -138,7 +145,8 @@ final class PermissionCheckedModelParametersDelegate {
             public void remove(final dev.turboism.sdk.cubism.id.ParameterId id) {
                 facade.requireModelWrite("model.parameters.remove");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                facade.runSemanticConfirmed(CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.remove(id));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.remove(id));
             }
 
             @Override
@@ -193,7 +201,8 @@ final class PermissionCheckedModelParametersDelegate {
                     final List<dev.turboism.sdk.cubism.model.ParameterDefinition> definitions,
                     final java.util.Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId) {
                 facade.requireModelWrite("model.parameters.createMany");
-                final List<Parameter> created = facade.runSemanticWithOutcome(
+                final List<Parameter> created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_PARAMETERS,
                         delegate.id().value(),
                         () -> parameters.createMany(definitions, folderId));
@@ -205,8 +214,11 @@ final class PermissionCheckedModelParametersDelegate {
             @Override
             public void removeMany(final List<dev.turboism.sdk.cubism.id.ParameterId> ids) {
                 facade.requireModelWrite("model.parameters.removeMany");
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETERS, delegate.id().value(), () -> parameters.removeMany(ids));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
+                        CubismOperation.MANAGE_PARAMETERS,
+                        delegate.id().value(),
+                        () -> parameters.removeMany(ids));
             }
         };
     }
@@ -238,8 +250,11 @@ final class PermissionCheckedModelParametersDelegate {
             @Override
             public ParameterGroup addGroup(final String name) {
                 facade.requireModelWrite("model.parameterGroups.addGroup");
-                final ParameterGroup added = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETER_GROUPS, delegate.id().value(), () -> groups.addGroup(name));
+                final ParameterGroup added = facade.runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MANAGE_PARAMETER_GROUPS,
+                        delegate.id().value(),
+                        () -> groups.addGroup(name));
                 return new PermissionCheckedParameterGroup(facade, added);
             }
 
@@ -247,8 +262,8 @@ final class PermissionCheckedModelParametersDelegate {
             public void removeGroup(final dev.turboism.sdk.cubism.id.ParameterGroupId id) {
                 facade.requireModelWrite("model.parameterGroups.removeGroup");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETER_GROUPS, subject, () -> groups.removeGroup(id));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_PARAMETER_GROUPS, subject, () -> groups.removeGroup(id));
             }
 
             @Override
@@ -259,7 +274,8 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = parameterId != null
                         ? parameterId.value()
                         : delegate.id().value();
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
                         CubismOperation.MANAGE_PARAMETER_GROUPS,
                         subject,
                         () -> groups.moveParameter(parameterId, targetGroupId));
@@ -274,7 +290,8 @@ final class PermissionCheckedModelParametersDelegate {
                 final String subject = parameterId != null
                         ? parameterId.value()
                         : delegate.id().value();
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
                         CubismOperation.MANAGE_PARAMETER_GROUPS,
                         subject,
                         () -> groups.moveParameter(parameterId, targetGroupId, insertIndex));

@@ -324,33 +324,38 @@ final class EditorTextureLibraryAccess {
         modelGuard.requireCurrent(identity, model);
         final TextureAtlasLifecycleEvent.Operation operation = TextureAtlasLifecycleEvent.Operation.ADD_TEXTURE_ATLAS;
         vetoOrThrow(operation, "Add Texture Atlas");
-        final TextureAtlasLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final Object atlas = callSites.construct(ATLAS_CREATE, source, value, widthPixels, heightPixels);
-            final int index = list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
-                    .size();
-            envelope(
-                    "Turboism: Add Texture Atlas",
-                    source,
-                    edit -> callSites.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index),
-                    () -> list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
-                            .contains(atlas));
-            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
-            final TextureAtlasId result = new TextureAtlasId(guidValue(guid, "texture atlas"));
-            if (events != null) {
-                events.on(operation);
-            }
-            succeeded = true;
-            return result;
-        } finally {
-            if (events != null) {
-                events.after(operation, succeeded, Optional.empty());
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final TextureAtlasLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final Object atlas =
+                                callSites.construct(ATLAS_CREATE, source, value, widthPixels, heightPixels);
+                        final int index = list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                                .size();
+                        envelope(
+                                "Turboism: Add Texture Atlas",
+                                source,
+                                edit -> callSites.invoke(ADD_TEXTURE_ATLAS, handler(source), atlas, index),
+                                () -> list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                                        .contains(atlas));
+                        final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+                        final TextureAtlasId result = new TextureAtlasId(guidValue(guid, "texture atlas"));
+                        if (events != null) {
+                            events.on(operation);
+                        }
+                        succeeded = true;
+                        return result;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, succeeded, Optional.empty());
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     void removeTextureAtlas(final String identity, final Object source, final Object model, final TextureAtlasId id) {
@@ -369,27 +374,29 @@ final class EditorTextureLibraryAccess {
         final TextureAtlasLifecycleEvent.Operation operation =
                 TextureAtlasLifecycleEvent.Operation.REMOVE_TEXTURE_ATLAS;
         vetoOrThrow(operation, "Remove Texture Atlas");
-        final TextureAtlasLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            envelope(
-                    "Turboism: Remove Texture Atlas",
-                    source,
-                    edit -> callSites.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas),
-                    () -> !list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
-                            .contains(atlas));
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final TextureAtlasLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation);
+                events.before(operation, Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, succeeded, Optional.empty());
+            boolean succeeded = false;
+            try {
+                envelope(
+                        "Turboism: Remove Texture Atlas",
+                        source,
+                        edit -> callSites.invoke(REMOVE_TEXTURE_ATLAS, handler(source), atlas),
+                        () -> !list(TEXTURE_ATLASES, textureManager(source), "texture atlas")
+                                .contains(atlas));
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
+                }
             }
-        }
+        });
     }
 
     private void vetoOrThrow(final TextureAtlasLifecycleEvent.Operation operation, final String label) {

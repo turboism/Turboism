@@ -27,7 +27,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
-final class ProjectedScene implements AnimationScene {
+final class ProjectedScene
+        implements AnimationScene, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final EditorAnimationTimelineAccess projector;
