@@ -7897,17 +7897,125 @@
       }, {
         "additionalProperties": false,
         "properties": {
+          "blendShapeParameterKeys": {
+            "description": "Blendshape parameter key filters.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "keyValues": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "parameterId": {
+                  "description": "Parameter ID.",
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "keyValues", "parameterId" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+            "description": "Draw order or relative delta.",
             "maximum": 1000,
-            "minimum": 0,
+            "minimum": -1000,
             "type": "integer"
+          },
+          "drawOrderMode": {
+            "description": "ABSOLUTE or RELATIVE.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
           },
           "kind": {
             "const": "edit_multikey"
           },
+          "multiplyColor": {
+            "additionalProperties": false,
+            "properties": {
+              "blue": {
+                "type": "number"
+              },
+              "green": {
+                "type": "number"
+              },
+              "red": {
+                "type": "number"
+              }
+            },
+            "required": [ "blue", "green", "red" ],
+            "type": "object"
+          },
+          "multiplyColorMode": {
+            "description": "REPLACE, MULTIPLY, or SCREEN.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "normalParameterKeys": {
+            "description": "Normal parameter key filters.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "keyValues": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "parameterId": {
+                  "description": "Parameter ID.",
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "keyValues", "parameterId" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "opacity": {
             "type": "number"
+          },
+          "opacityMode": {
+            "description": "ABSOLUTE or RELATIVE.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "screenColor": {
+            "additionalProperties": false,
+            "properties": {
+              "blue": {
+                "type": "number"
+              },
+              "green": {
+                "type": "number"
+              },
+              "red": {
+                "type": "number"
+              }
+            },
+            "required": [ "blue", "green", "red" ],
+            "type": "object"
+          },
+          "screenColorMode": {
+            "description": "REPLACE, MULTIPLY, or SCREEN.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "unfilteredKeyScope": {
+            "description": "ALL_KEYFORMS or CURRENT_KEYFORM.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [ "kind" ],
@@ -7915,17 +8023,60 @@
       }, {
         "additionalProperties": false,
         "properties": {
-          "drawOrder": {
-            "description": "Draw order in [0, 1000].",
-            "maximum": 1000,
-            "minimum": 0,
-            "type": "integer"
+          "addMissingKeys": {
+            "type": "boolean"
+          },
+          "blendShapeParameterKeys": {
+            "description": "Blendshape parameter key selections for ArtPath projection.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "keyValues": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "parameterId": {
+                  "description": "Parameter ID.",
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "keyValues", "parameterId" ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "kind": {
             "const": "edit_multikey_for_artpath"
           },
-          "opacity": {
-            "type": "number"
+          "normalParameterKeys": {
+            "description": "Normal parameter key selections for ArtPath projection.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "keyValues": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "parameterId": {
+                  "description": "Parameter ID.",
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "keyValues", "parameterId" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "projectSelectedControlPointsOnly": {
+            "type": "boolean"
           }
         },
         "required": [ "kind" ],
