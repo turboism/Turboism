@@ -19,7 +19,7 @@ import java.nio.file.Path;
  */
 public final class DocumentArchiveHookContributor implements HookContributor {
 
-    static final String HOOK_ID = DocumentArchiveHostProfile.HOOK_ID;
+    static final String HOOK_ID = VerifiedDocumentArchiveHookInstaller.HOOK_ID;
 
     @Override
     public String id() {

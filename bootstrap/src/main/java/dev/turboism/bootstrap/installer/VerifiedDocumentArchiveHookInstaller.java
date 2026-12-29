@@ -27,6 +27,9 @@ import java.util.function.Consumer;
  */
 public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable {
 
+    /** Startup policy kill-switch identifier for document archive extension hooks. */
+    public static final String HOOK_ID = "cubism.document.archive-extension";
+
     private final DocumentFormatCheckTransformer formatCheckTransformer;
     private final DocumentArchiveSaveTransformer saveTransformer;
     private final HookInstallSession session;
@@ -97,8 +100,8 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
             throws IOException {
         final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
         return DocumentArchiveHostProfile.forArtifact(digest)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Unsupported Cubism artifact for document archive extension hook"
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Unsupported Cubism artifact for document archive extension hook"
                                 + " (expected an exact reviewed 5.0.00–5.3.05 artifact; got size="
                                 + digest.size()
                                 + " sha256="

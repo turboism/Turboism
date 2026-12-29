@@ -54,7 +54,8 @@ final class VerifiedDocumentArchiveHookInstallerTest {
         final RecordingInstrumentation instrumentation = new RecordingInstrumentation();
         final ByteArrayLoader loader = new ByteArrayLoader(getClass().getClassLoader(), rawClasses);
         final Class<?> formatClass = loader.loadClass(profile.formatCheckOwner().replace('/', '.'));
-        final Class<?> serializeClass = loader.loadClass(profile.uuSerializeClass().replace('/', '.'));
+        final Class<?> serializeClass =
+                loader.loadClass(profile.uuSerializeClass().replace('/', '.'));
         instrumentation.loadedClasses = new Class<?>[] {formatClass, serializeClass};
         instrumentation.rawBytesByClass = Map.of(formatClass, formatBytes, serializeClass, serializeBytes);
 
@@ -85,7 +86,7 @@ final class VerifiedDocumentArchiveHookInstallerTest {
         final DocumentArchiveHookContributor contributor = new DocumentArchiveHookContributor();
         assertEquals("TURBOISM_DOCUMENT_ARCHIVE_HOOK", contributor.id());
         assertEquals(HookContributor.Phase.HOST_RESOLVED, contributor.phase());
-        assertEquals(DocumentArchiveHostProfile.HOOK_ID, contributor.policyId());
+        assertEquals(VerifiedDocumentArchiveHookInstaller.HOOK_ID, contributor.policyId());
         assertTrue(contributor.defersWeave());
         assertTrue(contributor.closesOnProcessExit());
         assertFalse(contributor.requiredInSafeMode());
@@ -105,14 +106,14 @@ final class VerifiedDocumentArchiveHookInstallerTest {
                         instrumentation.proxy(), unreviewedJar, getClass().getClassLoader(), null));
 
         final RuntimeStartupConfig disabledPolicy = new RuntimeStartupConfig(
-                false, false, false, false, false, false, false, Set.of(DocumentArchiveHostProfile.HOOK_ID));
+                false, false, false, false, false, false, false, Set.of(VerifiedDocumentArchiveHookInstaller.HOOK_ID));
         final HookEnvironment disabledEnv = HookEnvironment.builder()
                 .instrumentation(instrumentation.proxy())
                 .startupPolicy(disabledPolicy)
                 .build();
         final String disabledRefusal = NativeOptimizationPolicy.startupPolicyRefusal(contributor, disabledEnv);
         assertNotNull(disabledRefusal, "hooks.disabledIds must refuse DocumentArchiveHookContributor");
-        assertTrue(disabledRefusal.contains(DocumentArchiveHostProfile.HOOK_ID), disabledRefusal);
+        assertTrue(disabledRefusal.contains(VerifiedDocumentArchiveHookInstaller.HOOK_ID), disabledRefusal);
     }
 
     @Test
@@ -124,7 +125,8 @@ final class VerifiedDocumentArchiveHookInstallerTest {
         final RecordingInstrumentation instrumentation = new RecordingInstrumentation();
         int checked = 0;
         for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             Path jar = root.resolve(version).resolve("Live2D_Cubism.jar");
             if (!Files.isRegularFile(jar)) {
                 jar = root.resolve("cubism-" + version).resolve("Live2D_Cubism.jar");
@@ -136,7 +138,8 @@ final class VerifiedDocumentArchiveHookInstallerTest {
                     .instrumentation(instrumentation.proxy())
                     .fullRuntimeAdmission(true)
                     .profile(version)
-                    .host(new HostClassLocator.LocatedHost(Object.class, getClass().getClassLoader(), jar))
+                    .host(new HostClassLocator.LocatedHost(
+                            Object.class, getClass().getClassLoader(), jar))
                     .build();
             assertTrue(contributor.admitted(hookEnv), "must admit reviewed Cubism " + version);
             checked++;

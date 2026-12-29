@@ -19,14 +19,12 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Assumptions;
@@ -47,10 +45,7 @@ final class DocumentArchiveReviewedArtifactTest {
     void allReviewedCubismJarsSatisfyDocumentArchiveContractAndComposeWithAccelerationTransformers() throws Exception {
         final Map<String, Path> jars = discoverReviewedJars();
         Assumptions.assumeFalse(jars.isEmpty(), "TURBOISM_CUBISM_REF not available; skipping 21-JAR verification");
-        assertEquals(
-                ReviewedHostArtifacts.all().size(),
-                jars.size(),
-                "expected all 21 reviewed Cubism Editor JARs");
+        assertEquals(ReviewedHostArtifacts.all().size(), jars.size(), "expected all 21 reviewed Cubism Editor JARs");
 
         for (final Map.Entry<String, Path> entry : jars.entrySet()) {
             final String version = entry.getKey();
@@ -61,8 +56,8 @@ final class DocumentArchiveReviewedArtifactTest {
             assertEquals(version, profile.editorVersion());
 
             try (JarFile jar = new JarFile(jarPath.toFile());
-                    URLClassLoader hostLoader =
-                            new URLClassLoader(new URL[] {jarPath.toUri().toURL()}, getClass().getClassLoader())) {
+                    URLClassLoader hostLoader = new URLClassLoader(
+                            new URL[] {jarPath.toUri().toURL()}, getClass().getClassLoader())) {
                 final byte[] formatCheckBytes = readClassBytes(jar, profile.formatCheckOwner());
                 final byte[] uuSerializeBytes = readClassBytes(jar, profile.uuSerializeClass());
                 assertNotNull(formatCheckBytes, "Missing formatCheckOwner in " + version);
@@ -75,8 +70,7 @@ final class DocumentArchiveReviewedArtifactTest {
                 final byte[] wovenFormat = formatTransformer.transform(
                         null, hostLoader, profile.formatCheckOwner(), null, null, formatCheckBytes);
                 assertNotNull(
-                        wovenFormat,
-                        "DocumentFormatCheckTransformer failed for " + version + ": " + formatDiagnostics);
+                        wovenFormat, "DocumentFormatCheckTransformer failed for " + version + ": " + formatDiagnostics);
                 assertTrue(formatDiagnostics.isEmpty(), "Unexpected format diagnostics for " + version);
 
                 // Verify save transformer on real host bytecode + idempotency.
@@ -92,8 +86,7 @@ final class DocumentArchiveReviewedArtifactTest {
                 assertTrue(HostClassWriters.callsOwner(
                         new ClassReader(wovenSave), "dev/turboism/adapter/cubism/archive/NativeDocumentArchiveBridge"));
                 assertNull(
-                        saveTransformer.transform(
-                                null, hostLoader, profile.uuSerializeClass(), null, null, wovenSave),
+                        saveTransformer.transform(null, hostLoader, profile.uuSerializeClass(), null, null, wovenSave),
                         "Second pass on already-woven UUSerialize must be idempotent for " + version);
 
                 // Verify composition with ModelOpenAcceleration and RuntimeExportAcceleration in both orders.
@@ -106,8 +99,8 @@ final class DocumentArchiveReviewedArtifactTest {
 
                 byte[] composedA = applyOrKeep(modelOpen, hostLoader, profile.uuSerializeClass(), uuSerializeBytes);
                 composedA = applyOrKeep(runtimeExport, hostLoader, profile.uuSerializeClass(), composedA);
-                final byte[] composedAWithSave = saveAfterAccel.transform(
-                        null, hostLoader, profile.uuSerializeClass(), null, null, composedA);
+                final byte[] composedAWithSave =
+                        saveAfterAccel.transform(null, hostLoader, profile.uuSerializeClass(), null, null, composedA);
                 assertNotNull(
                         composedAWithSave,
                         "DocumentArchiveSaveTransformer must compose after acceleration transformers on " + version);
@@ -131,14 +124,13 @@ final class DocumentArchiveReviewedArtifactTest {
     void realCubismArchiveWriterAndArchiveReaderRoundTripCmo3Can3Tcmo3Tcan3AndVerifyAfterWrite() throws Exception {
         final Map<String, Path> jars = discoverReviewedJars();
         Assumptions.assumeFalse(jars.isEmpty(), "TURBOISM_CUBISM_REF not available; skipping real CAFF round-trip");
-        final Path jarPath = jars.getOrDefault("5.3.05", jars.values().iterator().next());
+        final Path jarPath =
+                jars.getOrDefault("5.3.05", jars.values().iterator().next());
 
         try (URLClassLoader cubismLoader = new ChildFirstCubismClassLoader(
                 new URL[] {jarPath.toUri().toURL()}, getClass().getClassLoader())) {
-            final Class<?> archiveWriterClass =
-                    cubismLoader.loadClass("com.live2d.serialize.archiver.ArchiveWriter");
-            final Class<?> defaultMarkerClass =
-                    cubismLoader.loadClass("kotlin.jvm.internal.DefaultConstructorMarker");
+            final Class<?> archiveWriterClass = cubismLoader.loadClass("com.live2d.serialize.archiver.ArchiveWriter");
+            final Class<?> defaultMarkerClass = cubismLoader.loadClass("kotlin.jvm.internal.DefaultConstructorMarker");
             final Constructor<?> writerCtor = archiveWriterClass.getConstructor(
                     boolean.class, char[].class, int[].class, int.class, defaultMarkerClass);
             final Method writeMethod = archiveWriterClass.getMethod("write", File.class);
@@ -169,8 +161,7 @@ final class DocumentArchiveReviewedArtifactTest {
                 // Read back using real Cubism ArchiveReader via HostArchiveExtensionCodec.readExtensions.
                 final RuntimeDocumentArchiveService readerService = new RuntimeDocumentArchiveService();
                 final Map<String, String> loaded = readerService.onDocumentOpened("opened-doc", out, cubismLoader);
-                assertEquals(
-                        "{\"schemaVersion\":1,\"pairs\":[[\"L\",\"R\"]]}", loaded.get("mirror-relation"));
+                assertEquals("{\"schemaVersion\":1,\"pairs\":[[\"L\",\"R\"]]}", loaded.get("mirror-relation"));
                 assertEquals("{\"axisX\":0.0,\"angle\":0.0}", loaded.get("mirror-axis"));
             }
 
@@ -220,7 +211,8 @@ final class DocumentArchiveReviewedArtifactTest {
         }
         final Map<String, Path> jars = new LinkedHashMap<>();
         for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             Path candidate = root.resolve(version).resolve("Live2D_Cubism.jar");
             if (!Files.isRegularFile(candidate)) {
                 candidate = root.resolve("cubism-" + version).resolve("Live2D_Cubism.jar");

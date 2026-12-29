@@ -21,9 +21,6 @@ public record DocumentArchiveHostProfile(
         String formatCheckOwner)
         implements EquivalentContract<DocumentArchiveHostProfile> {
 
-    /** Startup policy kill-switch identifier for document archive extension hooks. */
-    public static final String HOOK_ID = "cubism.document.archive-extension";
-
     /** Resource table name for document archive extension host mappings. */
     static final String TABLE = "document-archive-extension";
 

@@ -340,8 +340,7 @@ public final class HostArchiveExtensionCodec {
         }
     }
 
-    private static Method findOptionalMethod(
-            final Class<?> type, final String name, final Class<?>... parameterTypes) {
+    private static Method findOptionalMethod(final Class<?> type, final String name, final Class<?>... parameterTypes) {
         try {
             return HostHandleBinder.publicMethod(type, name, parameterTypes);
         } catch (NoSuchMethodException ignored) {

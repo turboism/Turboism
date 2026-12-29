@@ -364,8 +364,10 @@ class DocumentArchiveExtensionTest {
 
         // Load synthetic ArchiveWriter and transformed UUSerialize and execute serializeToFile.
         final ByteArrayClassLoader loader = new ByteArrayClassLoader(getClass().getClassLoader());
-        loader.define("com.live2d.serialize.CompressOption", generateEmptyStubClass("com/live2d/serialize/CompressOption"));
-        loader.define("com.live2d.graphics.CWritableImage", generateEmptyStubClass("com/live2d/graphics/CWritableImage"));
+        loader.define(
+                "com.live2d.serialize.CompressOption", generateEmptyStubClass("com/live2d/serialize/CompressOption"));
+        loader.define(
+                "com.live2d.graphics.CWritableImage", generateEmptyStubClass("com/live2d/graphics/CWritableImage"));
         final Class<?> writerClass = loader.define(profile.archiveWriterClass().replace('/', '.'), writerBytes);
         final Class<?> serializeClass = loader.define(profile.uuSerializeClass().replace('/', '.'), transformed);
 
@@ -463,8 +465,8 @@ class DocumentArchiveExtensionTest {
         ctor.visitEnd();
 
         // turboism$addEntryBytes(String, byte[], boolean) — picked up by HostArchiveExtensionCodec fast path
-        final MethodVisitor add = cw.visitMethod(
-                Opcodes.ACC_PUBLIC, "turboism$addEntryBytes", "(Ljava/lang/String;[BZ)V", null, null);
+        final MethodVisitor add =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "turboism$addEntryBytes", "(Ljava/lang/String;[BZ)V", null, null);
         add.visitCode();
         add.visitVarInsn(Opcodes.ALOAD, 0);
         add.visitFieldInsn(Opcodes.GETFIELD, internalName, "entries", "Ljava/util/Map;");
@@ -547,9 +549,10 @@ class DocumentArchiveExtensionTest {
         serializeToFile.visitMaxs(3, 10);
         serializeToFile.visitEnd();
 
-        // Helper method to invoke serializeToFile(File, null, false, null, null, null, false, 0) without needing Cubism classes.
-        final MethodVisitor helper = cw.visitMethod(
-                Opcodes.ACC_PUBLIC, "invokeSave", "(Ljava/io/File;)Ljava/lang/Object;", null, null);
+        // Helper method to invoke serializeToFile(File, null, false, null, null, null, false, 0) without needing Cubism
+        // classes.
+        final MethodVisitor helper =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "invokeSave", "(Ljava/io/File;)Ljava/lang/Object;", null, null);
         helper.visitCode();
         helper.visitVarInsn(Opcodes.ALOAD, 0);
         helper.visitVarInsn(Opcodes.ALOAD, 1);

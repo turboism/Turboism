@@ -403,8 +403,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * @param succeeded whether the host save completed successfully
      * @return {@code true} when the saved archive embedded extensions or cleaned previously embedded ones
      */
-    public boolean completeProjectSave(
-            final String documentId, final Path savedArchivePath, final boolean succeeded) {
+    public boolean completeProjectSave(final String documentId, final Path savedArchivePath, final boolean succeeded) {
         final String doc = requireDocumentId(documentId);
         final SaveContext context = popSaveContext();
         if (!succeeded) {
@@ -527,8 +526,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         }
     }
 
-    private boolean reconcileAfterNativeSave(
-            final String doc, final Path savedArchivePath, final SaveContext context) {
+    private boolean reconcileAfterNativeSave(final String doc, final Path savedArchivePath, final SaveContext context) {
         if (savedArchivePath != null) {
             associateDocumentPath(doc, savedArchivePath);
         }

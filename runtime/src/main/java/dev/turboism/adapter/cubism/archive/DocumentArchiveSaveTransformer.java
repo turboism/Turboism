@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -30,6 +31,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class DocumentArchiveSaveTransformer implements ClassFileTransformer {
 
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load(DocumentArchiveHostProfile.TABLE);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/archive/NativeDocumentArchiveBridge";
     private static final String BEFORE_ARCHIVE_WRITE_METHOD = "beforeArchiveWrite";
     private static final String BEFORE_ARCHIVE_WRITE_DESCRIPTOR = "(Ljava/lang/Object;Ljava/io/File;)V";
@@ -156,10 +159,8 @@ public final class DocumentArchiveSaveTransformer implements ClassFileTransforme
                     },
                     () -> writeCallSites[0] == 1);
             if (rewritten == null) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_SAVE_CALLSITE_MISMATCH owner="
-                        + className
-                        + " matched="
-                        + writeCallSites[0]);
+                diagnostic.accept(
+                        "DOCUMENT_ARCHIVE_SAVE_CALLSITE_MISMATCH owner=" + className + " matched=" + writeCallSites[0]);
                 return null;
             }
             matches.incrementAndGet();

@@ -745,8 +745,7 @@ final class VerifiedSnapshotCommandExecutor {
                 ? mocFileName
                 : effectiveMocPath.getFileName().toString();
         final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
-        final CubismMocExport export =
-                access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
+        final CubismMocExport export = access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
         final EditorMocExportBundleLayout layout =
                 EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
         final Map<Path, byte[]> companionOutputs = new LinkedHashMap<>();
@@ -1141,18 +1140,7 @@ final class VerifiedSnapshotCommandExecutor {
     private String resolveActiveModelDocumentId(final String fallbackName) {
         final Object doc = ops.activeModelingDocument();
         if (doc != null) {
-            try {
-                final java.lang.reflect.Method uidMethod =
-                        dev.turboism.core.reflect.MethodHandleCache.method(doc.getClass(), "getDocumentUID");
-                final Object uid = dev.turboism.core.reflect.HostHandleBinder.invokeMethod(uidMethod, doc);
-                if (uid instanceof String text && !text.isBlank()) {
-                    return text;
-                }
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Fall back to lifecycle content identity or bundle base name.
-            }
-            return dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity.forLifecycleContent(
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL, doc);
+            return dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(doc);
         }
         return fallbackName != null && !fallbackName.isBlank() ? fallbackName : "model";
     }

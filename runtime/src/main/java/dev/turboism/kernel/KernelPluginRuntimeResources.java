@@ -238,7 +238,9 @@ record KernelPluginRuntimeResources(
         final dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService archiveService =
                 dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service();
         archiveService.attachEventBroker(contextFactory.eventBroker());
-        projectLifecycleHookRegistry.projectFiles().registerBeforeListener(archiveService::onBeforeProjectFileOperation);
+        projectLifecycleHookRegistry
+                .projectFiles()
+                .registerBeforeListener(archiveService::onBeforeProjectFileOperation);
         projectLifecycleHookRegistry
                 .projectFiles()
                 .registerCompletionListener(archiveService::onProjectFileOperationCompleted);
@@ -257,9 +259,7 @@ record KernelPluginRuntimeResources(
 
                     @Override
                     public void onDocumentOpened(
-                            final String documentId,
-                            final java.nio.file.Path archivePath,
-                            final ClassLoader hostLoader)
+                            final String documentId, final java.nio.file.Path archivePath, final ClassLoader hostLoader)
                             throws java.io.IOException {
                         archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
                     }

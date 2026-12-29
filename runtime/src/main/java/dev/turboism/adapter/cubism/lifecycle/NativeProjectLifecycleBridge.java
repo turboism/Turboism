@@ -392,14 +392,17 @@ public final class NativeProjectLifecycleBridge {
         if (completionSnapshot == null) {
             completionSnapshot = placeholder(invocation.lifecycle().operation());
         }
-        final ProjectFileOperationType operationType = invocation.lifecycle().operation().operation();
+        final ProjectFileOperationType operationType =
+                invocation.lifecycle().operation().operation();
         if (succeeded) {
             final File resolvedFile = fileProperty(content).orElse(invocation.file());
             if (resolvedFile != null) {
                 final List<String> ids = candidateDocumentIds(completionSnapshot);
                 if (operationType == ProjectFileOperationType.OPEN) {
                     notifyArchiveOpenedSafely(
-                            ids, resolvedFile, content == null ? null : content.getClass().getClassLoader());
+                            ids,
+                            resolvedFile,
+                            content == null ? null : content.getClass().getClassLoader());
                 } else if (operationType == ProjectFileOperationType.SAVE) {
                     associateArchivePathsSafely(ids, resolvedFile);
                 }
@@ -478,14 +481,14 @@ public final class NativeProjectLifecycleBridge {
         return invoke(content, "getFile").filter(File.class::isInstance).map(File.class::cast);
     }
 
-    private Optional<String> stringProperty(final Object target, final String method) {
+    private static Optional<String> stringProperty(final Object target, final String method) {
         return invoke(target, method)
                 .filter(String.class::isInstance)
                 .map(String.class::cast)
                 .filter(value -> !value.isBlank());
     }
 
-    private Optional<Object> invoke(final Object target, final String methodName) {
+    private static Optional<Object> invoke(final Object target, final String methodName) {
         if (target == null) return Optional.empty();
         try {
             final Method method = MethodHandleCache.method(target.getClass(), methodName);
@@ -531,6 +534,20 @@ public final class NativeProjectLifecycleBridge {
                 "Lifecycle ingress swallowed at " + phase + " ("
                         + failure.getClass().getName() + ": " + failure.getMessage() + ")",
                 null);
+    }
+
+    /**
+     * Resolves the primary document identifier for a host modeling document, preferring
+     * {@code getDocumentUID()} when present and falling back to {@link ProjectContentIdentity}.
+     *
+     * @param modelingDocument active host modeling document
+     * @return resolved document identifier
+     */
+    public static String resolveModelDocumentId(final Object modelingDocument) {
+        Objects.requireNonNull(modelingDocument, "modelingDocument");
+        return stringProperty(modelingDocument, "getDocumentUID")
+                .orElseGet(
+                        () -> ProjectContentIdentity.forLifecycleContent(ProjectContentKind.MODEL, modelingDocument));
     }
 
     private static List<String> candidateDocumentIds(final ProjectContentSnapshot snapshot) {
