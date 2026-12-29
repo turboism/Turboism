@@ -17,9 +17,11 @@ import dev.turboism.ui.panel.CollapsibleSection;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.io.IOException;
 import java.net.URI;
@@ -43,19 +45,32 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 
 /** Renders declarative settings controls, validation rejections, and long-running settings actions. */
 final class SettingsControlRenderer implements PluginSettingsWindow.ControlRenderer {
 
+    static final String RESET_BUTTON_SUFFIX = ".reset";
+    static final String RESET_CONTROL_LABEL_KEY = "settings.reset-control";
+    static final String RESET_CONTROL_TOOLTIP_KEY = "settings.reset-control.tooltip";
+    static final String RESET_CONTROL_MENU_KEY = "settings.reset-control.menu";
+
     private static final String DISABLED_LABEL_FOREGROUND_KEY = "Label.disabledForeground";
     private static final String CLEAR_BUTTON_SUFFIX = ".clear";
+    private static final String BUTTON_TYPE_PROPERTY = "JButton.buttonType";
+    private static final String BUTTON_TYPE_BORDERLESS = "borderless";
+    private static final int RESET_BUTTON_MARGIN_V = 1;
+    private static final int RESET_BUTTON_MARGIN_H = 6;
     private static final String ACTION_RESULT_SUFFIX = ".result";
     private static final String ACTION_RESULT_PANEL_SUFFIX = ".result-panel";
     private static final int ACTION_RESULT_GAP = 6;
@@ -116,6 +131,18 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             return false;
         }
 
+        default boolean hasDefault() {
+            return false;
+        }
+
+        default boolean isDefault() {
+            return true;
+        }
+
+        default boolean resetToDefault() {
+            return false;
+        }
+
         static ControlSaver withFocus(final Supplier<ControlSaveStatus> saver, final JComponent focusTarget) {
             return withFocus(saver, focusTarget, () -> false);
         }
@@ -124,8 +151,20 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 final Supplier<ControlSaveStatus> saver,
                 final JComponent focusTarget,
                 final BooleanSupplier dirtySupplier) {
+            return withFocus(saver, focusTarget, dirtySupplier, false, () -> true, () -> false);
+        }
+
+        static ControlSaver withFocus(
+                final Supplier<ControlSaveStatus> saver,
+                final JComponent focusTarget,
+                final BooleanSupplier dirtySupplier,
+                final boolean hasDefault,
+                final BooleanSupplier defaultSupplier,
+                final BooleanSupplier resetAction) {
             Objects.requireNonNull(saver, "saver");
             Objects.requireNonNull(dirtySupplier, "dirtySupplier");
+            Objects.requireNonNull(defaultSupplier, "defaultSupplier");
+            Objects.requireNonNull(resetAction, "resetAction");
             return new ControlSaver() {
                 @Override
                 public ControlSaveStatus save() {
@@ -140,6 +179,21 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 @Override
                 public boolean isDirty() {
                     return dirtySupplier.getAsBoolean();
+                }
+
+                @Override
+                public boolean hasDefault() {
+                    return hasDefault;
+                }
+
+                @Override
+                public boolean isDefault() {
+                    return !hasDefault || defaultSupplier.getAsBoolean();
+                }
+
+                @Override
+                public boolean resetToDefault() {
+                    return hasDefault && resetAction.getAsBoolean();
                 }
             };
         }
@@ -340,6 +394,80 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 : raw;
     }
 
+    JButton createInlineResetButton(
+            final String controlId, final BooleanSupplier isDefault, final BooleanSupplier resetAction) {
+        final JButton button = new JButton(text(RESET_CONTROL_LABEL_KEY));
+        button.setName(controlId + RESET_BUTTON_SUFFIX);
+        button.setToolTipText(text(RESET_CONTROL_TOOLTIP_KEY));
+        button.setFocusable(false);
+        button.setMargin(new Insets(
+                RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H, RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H));
+        button.putClientProperty(BUTTON_TYPE_PROPERTY, BUTTON_TYPE_BORDERLESS);
+        button.addActionListener(ignored -> {
+            if (resetAction.getAsBoolean()) {
+                syncResetButtonVisibility(button, isDefault.getAsBoolean());
+            }
+        });
+        button.setVisible(!isDefault.getAsBoolean());
+        return button;
+    }
+
+    void installResetContextMenu(
+            final BooleanSupplier isDefault, final BooleanSupplier resetAction, final JComponent... targets) {
+        final JPopupMenu menu = new JPopupMenu();
+        final JMenuItem resetItem = new JMenuItem(text(RESET_CONTROL_MENU_KEY));
+        resetItem.addActionListener(ignored -> {
+            if (resetAction.getAsBoolean()) {
+                resetItem.setEnabled(!isDefault.getAsBoolean());
+            }
+        });
+        menu.add(resetItem);
+        menu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {
+                resetItem.setEnabled(!isDefault.getAsBoolean());
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {}
+
+            @Override
+            public void popupMenuCanceled(final PopupMenuEvent event) {}
+        });
+        for (JComponent target : targets) {
+            if (target != null) {
+                target.setComponentPopupMenu(menu);
+            }
+        }
+    }
+
+    static void syncResetButtonVisibility(final JButton button, final boolean atDefault) {
+        if (button == null) {
+            return;
+        }
+        final boolean shouldShow = !atDefault;
+        if (button.isVisible() != shouldShow) {
+            button.setVisible(shouldShow);
+            final Container parent = button.getParent();
+            if (parent != null) {
+                parent.revalidate();
+                parent.repaint();
+            }
+        }
+    }
+
+    private static boolean hasChoiceValue(final SettingsControl.Choice choice, final String value) {
+        if (value == null) {
+            return false;
+        }
+        for (SettingsControl.Option option : choice.options()) {
+            if (option.value().equals(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private ControlSaver renderChoiceControl(
             final JDialog owner,
             final JPanel panel,
@@ -356,8 +484,42 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final boolean[] changing = {false};
         final boolean isPresetChoice = toggleCoordinator != null
                 && OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id());
+        final Optional<String> declaredDefault =
+                choice.binding().defaultValue().filter(value -> hasChoiceValue(choice, value));
+        final boolean hasDefault = declaredDefault.isPresent();
+        final String defaultValue = declaredDefault.orElse(null);
+        final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, accepted[0]);
+        final JButton[] resetButtonRef = {null};
+        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final BooleanSupplier resetAction = () -> {
+            if (!hasDefault || Objects.equals(defaultValue, accepted[0])) {
+                syncReset.run();
+                return false;
+            }
+            if (!CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
+                final SettingsChangeDecision decision = choice.validator().validate(accepted[0], defaultValue);
+                if (!decision.accepted()) {
+                    showRejectedChange(owner, decision);
+                    return false;
+                }
+            }
+            accepted[0] = defaultValue;
+            changing[0] = true;
+            try {
+                select(combo, defaultValue);
+            } finally {
+                changing[0] = false;
+            }
+            if (isPresetChoice) {
+                toggleCoordinator.onPresetSelected(defaultValue);
+            } else {
+                syncReset.run();
+                notifyDirty.run();
+            }
+            return true;
+        };
         if (isPresetChoice) {
-            toggleCoordinator.registerPreset(combo, accepted, changing);
+            toggleCoordinator.registerPreset(combo, accepted, changing, syncReset);
         }
         combo.addActionListener(ignored -> {
             if (changing[0]) {
@@ -369,6 +531,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             }
             if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
                 accepted[0] = selected.value();
+                syncReset.run();
                 notifyDirty.run();
                 return;
             }
@@ -378,6 +541,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 if (isPresetChoice) {
                     toggleCoordinator.onPresetSelected(selected.value());
                 } else {
+                    syncReset.run();
                     notifyDirty.run();
                 }
                 return;
@@ -392,7 +556,14 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         });
         final JLabel choiceLabel = new JLabel(choice.label());
         applyControlTooltip(choice.id(), choiceLabel, combo);
-        ShellWindowHost.addFormRow(panel, row, choiceLabel, combo);
+        if (hasDefault) {
+            final JButton resetButton = createInlineResetButton(choice.id(), isDefault, resetAction);
+            resetButtonRef[0] = resetButton;
+            installResetContextMenu(isDefault, resetAction, choiceLabel, combo);
+            ShellWindowHost.addFormRow(panel, row, choiceLabel, combo, resetButton);
+        } else {
+            ShellWindowHost.addFormRow(panel, row, choiceLabel, combo);
+        }
         return ControlSaver.withFocus(
                 () -> {
                     if (OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id())) {
@@ -415,7 +586,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 },
                 combo,
                 () -> !OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id())
-                        && !Objects.equals(lastSaved[0], accepted[0]));
+                        && !Objects.equals(lastSaved[0], accepted[0]),
+                hasDefault,
+                isDefault,
+                resetAction);
     }
 
     private ControlSaver renderTextControl(
@@ -432,8 +606,38 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             field.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, placeholder);
             field.setToolTipText(placeholder);
         }
-        attachDocumentDirtyListener(field.getDocument(), notifyDirty);
-        ShellWindowHost.addFormRow(panel, row, new JLabel(text.label()), field);
+        final Optional<String> declaredDefault = text.binding().defaultValue().map(v -> Objects.toString(v, ""));
+        final boolean hasDefault = declaredDefault.isPresent();
+        final String defaultValue = declaredDefault.orElse(null);
+        final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, field.getText());
+        final JButton[] resetButtonRef = {null};
+        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final BooleanSupplier resetAction = () -> {
+            if (!hasDefault || Objects.equals(defaultValue, field.getText())) {
+                syncReset.run();
+                return false;
+            }
+            final SettingsChangeDecision decision = text.validator().validate(field.getText(), defaultValue);
+            if (!decision.accepted()) {
+                showRejectedChange(owner, decision);
+                return false;
+            }
+            field.setText(defaultValue);
+            return true;
+        };
+        attachDocumentDirtyListener(field.getDocument(), () -> {
+            syncReset.run();
+            notifyDirty.run();
+        });
+        final JLabel textLabel = new JLabel(text.label());
+        if (hasDefault) {
+            final JButton resetButton = createInlineResetButton(text.id(), isDefault, resetAction);
+            resetButtonRef[0] = resetButton;
+            installResetContextMenu(isDefault, resetAction, textLabel, field);
+            ShellWindowHost.addFormRow(panel, row, textLabel, field, resetButton);
+        } else {
+            ShellWindowHost.addFormRow(panel, row, textLabel, field);
+        }
         return ControlSaver.withFocus(
                 () -> {
                     final String proposed = field.getText();
@@ -450,7 +654,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     return ControlSaveStatus.SAVED;
                 },
                 field,
-                () -> !Objects.equals(lastSaved[0], field.getText()));
+                () -> !Objects.equals(lastSaved[0], field.getText()),
+                hasDefault,
+                isDefault,
+                resetAction);
     }
 
     private ControlSaver renderPasswordControl(
@@ -463,6 +670,48 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final String[] lastSaved = {initial};
         final JPasswordField field = new JPasswordField(initial, password.columns());
         field.setName(password.id());
+        final Optional<String> declaredDefault =
+                password.binding().defaultValue().map(v -> Objects.toString(v, ""));
+        final boolean hasDefault = declaredDefault.isPresent();
+        final String defaultValue = declaredDefault.orElse(null);
+        final BooleanSupplier isDefault = () -> {
+            if (!hasDefault) {
+                return true;
+            }
+            final char[] raw = field.getPassword();
+            try {
+                return !passwordDiffers(defaultValue, raw);
+            } finally {
+                Arrays.fill(raw, '\0');
+            }
+        };
+        final JButton[] resetButtonRef = {null};
+        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final BooleanSupplier resetAction = () -> {
+            if (!hasDefault) {
+                return false;
+            }
+            final char[] raw = field.getPassword();
+            final String current;
+            try {
+                current = new String(raw);
+            } finally {
+                Arrays.fill(raw, '\0');
+            }
+            if (Objects.equals(defaultValue, current)) {
+                syncReset.run();
+                return false;
+            }
+            final SettingsChangeDecision decision = password.validator().validate(current, defaultValue);
+            if (!decision.accepted()) {
+                showRejectedChange(owner, decision);
+                return false;
+            }
+            field.setText(defaultValue);
+            return true;
+        };
+        final JButton resetButton = hasDefault ? createInlineResetButton(password.id(), isDefault, resetAction) : null;
+        resetButtonRef[0] = resetButton;
         final Component right;
         if (password.clearLabel().isPresent()) {
             final JButton clear = new JButton(password.clearLabel().orElseThrow());
@@ -470,6 +719,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             clear.setEnabled(!initial.isEmpty());
             final Runnable syncClearEnabled = () -> {
                 clear.setEnabled(field.getDocument().getLength() > 0);
+                syncReset.run();
                 notifyDirty.run();
             };
             attachDocumentDirtyListener(field.getDocument(), syncClearEnabled);
@@ -483,10 +733,17 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             input.add(clear, BorderLayout.EAST);
             right = input;
         } else {
-            attachDocumentDirtyListener(field.getDocument(), notifyDirty);
+            attachDocumentDirtyListener(field.getDocument(), () -> {
+                syncReset.run();
+                notifyDirty.run();
+            });
             right = field;
         }
-        ShellWindowHost.addFormRow(panel, row, new JLabel(password.label()), right);
+        final JLabel passwordLabel = new JLabel(password.label());
+        if (hasDefault) {
+            installResetContextMenu(isDefault, resetAction, passwordLabel, field);
+        }
+        ShellWindowHost.addFormRow(panel, row, passwordLabel, right, resetButton);
         return ControlSaver.withFocus(
                 () -> {
                     final char[] raw = field.getPassword();
@@ -516,7 +773,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     } finally {
                         Arrays.fill(raw, '\0');
                     }
-                });
+                },
+                hasDefault,
+                isDefault,
+                resetAction);
     }
 
     private ControlSaver renderActionControl(
@@ -573,13 +833,43 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final String initial = Objects.toString(path.binding().read(), "");
         final String[] lastSaved = {initial};
         final JTextField field = new JTextField(initial, path.columns());
-        attachDocumentDirtyListener(field.getDocument(), notifyDirty);
+        final Optional<String> declaredDefault = path.binding().defaultValue().map(v -> Objects.toString(v, ""));
+        final boolean hasDefault = declaredDefault.isPresent();
+        final String defaultValue = declaredDefault.orElse(null);
+        final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, field.getText());
+        final JButton[] resetButtonRef = {null};
+        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final BooleanSupplier resetAction = () -> {
+            if (!hasDefault || Objects.equals(defaultValue, field.getText())) {
+                syncReset.run();
+                return false;
+            }
+            field.setText(defaultValue);
+            return true;
+        };
+        attachDocumentDirtyListener(field.getDocument(), () -> {
+            syncReset.run();
+            notifyDirty.run();
+        });
         final JButton browse = new JButton(path.browseLabel());
         browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
         final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
+        input.setOpaque(false);
         input.add(field, BorderLayout.CENTER);
-        input.add(browse, BorderLayout.EAST);
-        ShellWindowHost.addFormRow(panel, row, new JLabel(path.label()), input);
+        final JLabel pathLabel = new JLabel(path.label());
+        if (hasDefault) {
+            final JButton resetButton = createInlineResetButton(path.id(), isDefault, resetAction);
+            resetButtonRef[0] = resetButton;
+            installResetContextMenu(isDefault, resetAction, pathLabel, field);
+            final JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, FILE_PATH_GAP, 0));
+            trailing.setOpaque(false);
+            trailing.add(browse);
+            trailing.add(resetButton);
+            input.add(trailing, BorderLayout.EAST);
+        } else {
+            input.add(browse, BorderLayout.EAST);
+        }
+        ShellWindowHost.addFormRow(panel, row, pathLabel, input);
         return ControlSaver.withFocus(
                 () -> {
                     final String proposed = field.getText();
@@ -591,7 +881,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     return ControlSaveStatus.SAVED;
                 },
                 field,
-                () -> !Objects.equals(lastSaved[0], field.getText()));
+                () -> !Objects.equals(lastSaved[0], field.getText()),
+                hasDefault,
+                isDefault,
+                resetAction);
     }
 
     private ControlSaver renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
@@ -678,6 +971,87 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                         changing,
                         sectionToggles)
                 : null;
+        final Optional<Boolean> declaredDefault = toggle.binding().defaultValue();
+        final boolean hasDefault = !optimizations.isEmpty() || declaredDefault.isPresent();
+        final BooleanSupplier isDefault = () -> {
+            if (!hasDefault) {
+                return true;
+            }
+            if (entry != null && !optimizations.isEmpty()) {
+                for (final Optimization optimization : optimizations) {
+                    final boolean expected = optBinding != null
+                            ? optBinding.defaultOptimizationState(optimization)
+                            : OptimizationCatalog.isDefaultEnabled(optimization);
+                    if (entry.memberState(optimization) != expected) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            final boolean current = entry != null ? entry.allAccepted() : accepted[0];
+            return current == Boolean.TRUE.equals(declaredDefault.orElse(Boolean.FALSE));
+        };
+        final JButton[] resetButtonRef = {null};
+        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        if (entry != null) {
+            entry.setOnStateChanged(syncReset);
+        }
+        final BooleanSupplier resetAction = () -> {
+            if (!hasDefault || isDefault.getAsBoolean()) {
+                syncReset.run();
+                return false;
+            }
+            if (entry != null && !optimizations.isEmpty()) {
+                final boolean currentAll = entry.allAccepted();
+                boolean targetAll = true;
+                for (final Optimization optimization : optimizations) {
+                    final boolean expected = optBinding != null
+                            ? optBinding.defaultOptimizationState(optimization)
+                            : OptimizationCatalog.isDefaultEnabled(optimization);
+                    if (!expected) {
+                        targetAll = false;
+                        break;
+                    }
+                }
+                final SettingsChangeDecision decision = toggle.validator().validate(currentAll, targetAll);
+                if (!decision.accepted()) {
+                    showRejectedChange(owner, decision);
+                    return false;
+                }
+                for (final Optimization optimization : optimizations) {
+                    final boolean expected = optBinding != null
+                            ? optBinding.defaultOptimizationState(optimization)
+                            : OptimizationCatalog.isDefaultEnabled(optimization);
+                    entry.setMemberState(optimization, expected);
+                }
+                entry.syncCheckBox();
+                toggleCoordinator.onToggleChanged(true);
+                notifyDirty.run();
+                return true;
+            }
+            final boolean target = Boolean.TRUE.equals(declaredDefault.orElseThrow());
+            final boolean current = entry != null ? entry.allAccepted() : accepted[0];
+            final SettingsChangeDecision decision = toggle.validator().validate(current, target);
+            if (!decision.accepted()) {
+                showRejectedChange(owner, decision);
+                return false;
+            }
+            if (entry != null) {
+                entry.applyUniformState(target);
+                toggleCoordinator.onToggleChanged(false);
+            } else {
+                accepted[0] = target;
+                changing[0] = true;
+                try {
+                    checkbox.setSelected(target);
+                } finally {
+                    changing[0] = false;
+                }
+                syncReset.run();
+            }
+            notifyDirty.run();
+            return true;
+        };
         checkbox.addActionListener(ignored -> {
             if (changing[0]) {
                 return;
@@ -700,6 +1074,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final SettingsChangeDecision decision = toggle.validator().validate(accepted[0], proposed);
             if (decision.accepted()) {
                 accepted[0] = proposed;
+                syncReset.run();
                 notifyDirty.run();
                 return;
             }
@@ -711,9 +1086,21 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             }
             showRejectedChange(owner, decision);
         });
-        final Component right = OptimizationSettingsContribution.referenceLink(i18n, toggle.id())
-                .<Component>map(link -> createReferenceLinkButton(toggle.id(), link))
-                .orElseGet(JLabel::new);
+        final Optional<Component> referenceButton = OptimizationSettingsContribution.referenceLink(i18n, toggle.id())
+                .map(link -> createReferenceLinkButton(toggle.id(), link));
+        final Component right;
+        if (hasDefault) {
+            final JButton resetButton = createInlineResetButton(toggle.id(), isDefault, resetAction);
+            resetButtonRef[0] = resetButton;
+            installResetContextMenu(isDefault, resetAction, checkbox);
+            final JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, FILE_PATH_GAP, 0));
+            trailing.setOpaque(false);
+            referenceButton.ifPresent(trailing::add);
+            trailing.add(resetButton);
+            right = trailing;
+        } else {
+            right = referenceButton.orElseGet(JLabel::new);
+        }
         ShellWindowHost.addFormRow(panel, row, checkbox, right);
         final boolean[] lastSaved = {allInitial};
         return ControlSaver.withFocus(
@@ -758,7 +1145,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                     }
                     final boolean current = entry != null ? entry.allAccepted() : accepted[0];
                     return current != lastSaved[0];
-                });
+                },
+                hasDefault,
+                isDefault,
+                resetAction);
     }
 
     private static void attachDocumentDirtyListener(

@@ -719,6 +719,57 @@ class RuntimeTypedPluginConfigRegistryTest {
     }
 
     @Test
+    void schemaEditorPublishesDefaultValuesOnAllGeneratedBindings() throws Exception {
+        enum DefaultsMode {
+            SAFE,
+            FAST
+        }
+        final SettingsContributionStore settingsStore = new SettingsContributionStore();
+        final RuntimeTypedPluginConfigRegistry config =
+                registry(allPermissions(), new RuntimeFailureCollector(), settingsStore, "Defaults Plugin");
+        final ConfigKey<Boolean> enabledKey =
+                new ConfigKey<>("defaults-config", "enabled", true, ConfigCodecs.booleanValue());
+        final ConfigKey<String> labelKey =
+                new ConfigKey<>("defaults-config", "label", "hello", ConfigCodecs.stringValue(32));
+        final ConfigKey<Integer> countKey =
+                new ConfigKey<>("defaults-config", "count", 42, ConfigCodecs.boundedInt(1, 100));
+        final ConfigKey<DefaultsMode> modeKey =
+                new ConfigKey<>("defaults-config", "mode", DefaultsMode.SAFE, ConfigCodecs.enumValue(DefaultsMode.class));
+        final ConfigSchema schema = new ConfigSchema(
+                "defaults-config", "defaults.cfg", 1, List.of(enabledKey, labelKey, countKey, modeKey));
+        final ConfigSchemaEditor editor = new ConfigSchemaEditor(List.of(
+                new ConfigSchemaEditor.Toggle("enabled", "Enabled", java.util.OptionalInt.empty()),
+                new ConfigSchemaEditor.Text("label", "Label", 16, java.util.OptionalInt.empty()),
+                new ConfigSchemaEditor.Text("count", "Count", 8, java.util.OptionalInt.empty()),
+                new ConfigSchemaEditor.Choice(
+                        "mode",
+                        "Mode",
+                        List.of(
+                                new ConfigSchemaEditor.Option("SAFE", "Safe"),
+                                new ConfigSchemaEditor.Option("FAST", "Fast")),
+                        java.util.OptionalInt.empty())));
+
+        config.registerUserEditableSchema(schema, List.of(), editor)
+                .toCompletableFuture()
+                .get(2, TimeUnit.SECONDS);
+
+        final var snapshot = settingsStore.snapshot();
+        assertEquals(1, snapshot.size());
+        final var entries = snapshot.get(0).contributions();
+        assertEquals(4, entries.size());
+
+        final SettingsControl.Toggle toggle = (SettingsControl.Toggle) entries.get(0).contribution().control();
+        final SettingsControl.Text labelText = (SettingsControl.Text) entries.get(1).contribution().control();
+        final SettingsControl.Text countText = (SettingsControl.Text) entries.get(2).contribution().control();
+        final SettingsControl.Choice modeChoice = (SettingsControl.Choice) entries.get(3).contribution().control();
+
+        assertEquals(java.util.Optional.of(Boolean.TRUE), toggle.binding().defaultValue());
+        assertEquals(java.util.Optional.of("hello"), labelText.binding().defaultValue());
+        assertEquals(java.util.Optional.of("42"), countText.binding().defaultValue());
+        assertEquals(java.util.Optional.of("SAFE"), modeChoice.binding().defaultValue());
+    }
+
+    @Test
     void generatedPluginTabIdsAreDeterministicBoundedAndDistinct() {
         final String firstPlugin = "a".repeat(127) + "1";
         final String secondPlugin = "a".repeat(127) + "2";
