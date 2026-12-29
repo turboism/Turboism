@@ -55,6 +55,18 @@ public interface ActionRegistry {
         }
 
         /**
+         * Returns the invocation scope of this action.
+         *
+         * <p>Defaults to {@link ActionScope#GLOBAL_COMMAND} so existing actions without an
+         * explicit scope remain globally invocable.</p>
+         *
+         * @return the action scope
+         */
+        default ActionScope scope() {
+            return ActionScope.GLOBAL_COMMAND;
+        }
+
+        /**
          * Returns an action with the given identity, display label and handler.
          *
          * @param id action identity matching the {@code register} id
@@ -83,6 +95,41 @@ public interface ActionRegistry {
                 final String defaultShortcut,
                 final Consumer<ActionContext> handler) {
             return new ShortcutAction(id, label, defaultShortcut, handler);
+        }
+
+        /**
+         * Returns an action with the given identity, display label, declared default
+         * shortcut, invocation scope and handler.
+         *
+         * @param id action identity matching the {@code register} id
+         * @param label display text
+         * @param defaultShortcut declared default shortcut text such as {@code "Ctrl+Alt+K"},
+         *     or {@code null}/blank for none
+         * @param scope invocation scope declaring whether this action is a global command or an
+         *     internal panel widget callback
+         * @param handler invoked with the invocation context on trigger
+         * @return the resulting {@code Action}
+         */
+        static Action of(
+                final String id,
+                final String label,
+                final String defaultShortcut,
+                final ActionScope scope,
+                final Consumer<ActionContext> handler) {
+            return new ScopedAction(id, label, defaultShortcut, scope, handler);
+        }
+
+        /**
+         * Returns an action scoped to {@link ActionScope#INTERNAL_WIDGET} for panel widget
+         * callbacks driven by {@link UiActionEvent}.
+         *
+         * @param id action identity matching the {@code register} id
+         * @param label display text
+         * @param handler invoked with the invocation context on trigger
+         * @return the resulting internal widget {@code Action}
+         */
+        static Action internalWidget(final String id, final String label, final Consumer<ActionContext> handler) {
+            return new ScopedAction(id, label, "", ActionScope.INTERNAL_WIDGET, handler);
         }
     }
 
@@ -129,6 +176,41 @@ public interface ActionRegistry {
         public ShortcutAction {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(label, "label");
+            Objects.requireNonNull(handler, "handler");
+            shortcut = shortcut == null ? "" : shortcut;
+        }
+
+        @Override
+        public Optional<String> defaultShortcut() {
+            return shortcut.isBlank() ? Optional.empty() : Optional.of(shortcut);
+        }
+    }
+
+    /**
+     * Value-style {@link Action} implementation carrying both a declared default shortcut and an
+     * explicit {@link ActionScope}.
+     *
+     * @param id action identity
+     * @param label display text
+     * @param shortcut declared default shortcut text; blank means unbound
+     * @param scope invocation scope for this action
+     * @param handler invoked with the invocation context on trigger
+     */
+    record ScopedAction(String id, String label, String shortcut, ActionScope scope, Consumer<ActionContext> handler)
+            implements Action {
+        /**
+         * Creates a new {@code ScopedAction} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param shortcut the shortcut
+         * @param scope the invocation scope
+         * @param handler the handler
+         */
+        public ScopedAction {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(label, "label");
+            Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(handler, "handler");
             shortcut = shortcut == null ? "" : shortcut;
         }

@@ -39,6 +39,8 @@ persistence.backend.archive_unavailable
 persistence.backend.external_data
 persistence.field.backend
 persistence.field.bookmarks_empty
+plugin.description
+plugin.name
 status.chain_invalid
 status.drag_cancelled
 status.fk_applied

@@ -200,11 +200,6 @@ final class PluginMarketWindow {
                 i18n, marketService, this.currentLocale, this.metricsState, createDetailHost());
     }
 
-    /** Test seam to replace the interactive permission confirmation dialog. */
-    void setPermissionConfirmer(final BiPredicate<CatalogPlugin, CatalogRelease> confirmer) {
-        this.permissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
-    }
-
     /** Test seam to replace the interactive merged dependency installation confirmation dialog. */
     void setDependencyInstallConfirmer(final BiPredicate<CatalogPlugin, InstallPlan> confirmer) {
         this.dependencyInstallConfirmer = Objects.requireNonNull(confirmer, "confirmer");
@@ -710,12 +705,6 @@ final class PluginMarketWindow {
                 !plugin.isOfficial() && !release.permissions().isEmpty();
         return MarketConfirmationDialogs.confirmHtmlScrollDialog(
                 dialog, i18n, permissions, "market.permission.confirm.title", 320, thirdPartyWithPermissions);
-    }
-
-    boolean confirmBulkPermissions(final List<PluginMarketReasonView.BulkPermissionItem> items) {
-        final JEditorPane permissions = PluginMarketReasonView.bulkPermissions(i18n, items, this::openUrl);
-        return MarketConfirmationDialogs.confirmHtmlScrollDialog(
-                dialog, i18n, permissions, "market.permission.confirm.title", 340, true);
     }
 
     boolean confirmDependencyInstall(final CatalogPlugin targetPlugin, final InstallPlan plan) {
