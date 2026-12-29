@@ -385,7 +385,7 @@ final class ProjectedAttribute implements AnimationAttribute {
             throw new IllegalArgumentException("x/y keyframes only apply to point attributes");
         }
         requireWritableAttribute();
-        final Object sequence = core.pointSequence(attribute);
+        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
         if (sequence == null) {
             throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
         }
@@ -396,13 +396,13 @@ final class ProjectedAttribute implements AnimationAttribute {
                 "Turboism: Set Animation Keyframe",
                 attributeMutation(() -> {
                     core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y);
-                    final Object point = core.findPointTns(sequence, frame);
+                    final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
                     if (point == null) {
                         throw new IllegalStateException(
                                 "Keyframe disappeared before point corner write at frame " + frame);
                     }
-                    core.handles().trackCurve().ptTnsSetCorner().invoke(point, corner);
-                    core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                    core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
+                    core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
                 }),
                 () -> matchesPointKeyframe(frame, x, y) && matchesPointCorner(sequence, frame, corner));
     }
@@ -677,11 +677,11 @@ final class ProjectedAttribute implements AnimationAttribute {
             throw new IllegalArgumentException("point corner only applies to point attributes");
         }
         requireWritableAttribute();
-        final Object sequence = core.pointSequence(attribute);
+        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
         if (sequence == null) {
             throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
         }
-        final Object existingPoint = core.findPointTns(sequence, frame);
+        final Object existingPoint = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
         if (existingPoint == null) {
             throw new IllegalArgumentException("No keyframe exists at frame " + frame);
         }
@@ -691,13 +691,13 @@ final class ProjectedAttribute implements AnimationAttribute {
                 attribute,
                 "Turboism: Set Animation Point Corner",
                 attributeMutation(() -> {
-                    final Object point = core.findPointTns(sequence, frame);
+                    final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
                     if (point == null) {
                         throw new IllegalStateException(
                                 "Keyframe disappeared before point corner write at frame " + frame);
                     }
-                    core.handles().trackCurve().ptTnsSetCorner().invoke(point, corner);
-                    core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                    core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
+                    core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
                 }),
                 () -> matchesPointCorner(sequence, frame, corner));
     }

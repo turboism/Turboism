@@ -217,6 +217,104 @@ final class AcpIcons {
         };
     }
 
+    /** Paints Lucide download/export geometry scaled cleanly to the 16px toolbar icon box. */
+    static Icon export() {
+        return new Icon() {
+            private static final float STROKE = 2.0F;
+
+            @Override
+            public int getIconWidth() {
+                return MODE_ICON_SIZE;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return MODE_ICON_SIZE;
+            }
+
+            @Override
+            public void paintIcon(
+                    final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
+                final var g = (Graphics2D) graphics.create();
+                try {
+                    g.translate(x, y);
+                    final double scale = MODE_ICON_SIZE / LUCIDE_VIEWBOX;
+                    g.scale(scale, scale);
+                    g.setColor(owner.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.muted());
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                    g.setStroke(new BasicStroke(STROKE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    final var tray = new Path2D.Double();
+                    tray.moveTo(21.0, 15.0);
+                    tray.lineTo(21.0, 19.0);
+                    tray.quadTo(21.0, 21.0, 19.0, 21.0);
+                    tray.lineTo(5.0, 21.0);
+                    tray.quadTo(3.0, 21.0, 3.0, 19.0);
+                    tray.lineTo(3.0, 15.0);
+                    g.draw(tray);
+                    final var arrow = new Path2D.Double();
+                    arrow.moveTo(7.0, 10.0);
+                    arrow.lineTo(12.0, 15.0);
+                    arrow.lineTo(17.0, 10.0);
+                    g.draw(arrow);
+                    g.draw(new java.awt.geom.Line2D.Double(12.0, 15.0, 12.0, 3.0));
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+    }
+
+    /** Paints a compact 12px pin glyph tinted with the supplied color for pinned sidebar rows. */
+    static Icon pin(final Color color) {
+        return new Icon() {
+            private static final int SIZE = 12;
+            private static final float STROKE = 1.9F;
+
+            @Override
+            public int getIconWidth() {
+                return SIZE;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return SIZE;
+            }
+
+            @Override
+            public void paintIcon(
+                    final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
+                final var g = (Graphics2D) graphics.create();
+                try {
+                    g.translate(x, y);
+                    final double scale = SIZE / LUCIDE_VIEWBOX;
+                    g.scale(scale, scale);
+                    g.setColor(color);
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                    g.setStroke(new BasicStroke(STROKE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    final var head = new Path2D.Double();
+                    head.moveTo(12.0, 17.0);
+                    head.lineTo(12.0, 22.0);
+                    g.draw(head);
+                    final var body = new Path2D.Double();
+                    body.moveTo(5.0, 17.0);
+                    body.lineTo(19.0, 17.0);
+                    body.lineTo(17.0, 12.0);
+                    body.lineTo(17.0, 6.0);
+                    body.lineTo(19.0, 4.0);
+                    body.lineTo(5.0, 4.0);
+                    body.lineTo(7.0, 6.0);
+                    body.lineTo(7.0, 12.0);
+                    body.closePath();
+                    g.draw(body);
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+    }
+
     static Icon icon(final Kind kind) {
         return ICONS.get(kind);
     }

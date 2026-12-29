@@ -4,13 +4,16 @@ import java.util.Set;
 
 /** Existing 5.3.02 read selectors needed for one detached stored-authoring observation. */
 public final class EditorArtMeshAuthoringReadSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(
             "cubism.editor-model.objects.read",
             "cubism.editor-model.parameter-bindings.read",
             "cubism.editor-model.morph-target.read",
             "cubism.editor-model.read",
             "cubism.editor-history.semantic-read");
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.art-mesh-source.guid",
             "cubism.editor-model.guid.value",

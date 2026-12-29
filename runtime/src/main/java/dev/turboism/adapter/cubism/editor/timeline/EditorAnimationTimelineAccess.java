@@ -1259,7 +1259,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final boolean mutableSequence =
                 sequence != null && core.handles().isInstance("cubism.editor-model.mutable-sequence.class", sequence);
         final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
-                ? core.pointCornersByFrame(core.pointSequence(attribute))
+                ? EditorTimelinePointSupport.pointCornersByFrame(
+                        core, EditorTimelinePointSupport.pointSequence(core, attribute))
                 : Map.of();
         final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
         for (int frame : keyFrames) {
@@ -1340,46 +1341,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         }
         final Optional<Boolean> pointCorner =
                 kind == AnimationAttributeKind.POINT ? Optional.ofNullable(pointCorners.get(frame)) : Optional.empty();
-        return new AnimationKeyframe() {
-            @Override
-            public int frame() {
-                return frame;
-            }
-
-            @Override
-            public OptionalDouble value() {
-                return value;
-            }
-
-            @Override
-            public Optional<Point2> pointValue() {
-                return pointValue;
-            }
-
-            @Override
-            public Optional<AnimationCurveType> curveType() {
-                return curveType;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> inHandle() {
-                return inHandle;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> outHandle() {
-                return outHandle;
-            }
-
-            @Override
-            public Optional<Boolean> forceFixSmoothHandle() {
-                return forceFixSmoothHandle;
-            }
-
-            @Override
-            public Optional<Boolean> pointCorner() {
-                return pointCorner;
-            }
-        };
+        return new TimelineProjectionValues.ProjectedKeyframe(
+                frame, value, pointValue, curveType, inHandle, outHandle, forceFixSmoothHandle, pointCorner);
     }
 }

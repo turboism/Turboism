@@ -235,7 +235,7 @@ final class ProjectedAttributeKeyframeSupport {
             }
         }
         if (kind == AnimationAttributeKind.POINT && expectedKeys.stream().anyMatch(KeyData::hasPointCorner)) {
-            final Object sequence = core.pointSequence(attribute);
+            final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
             if (sequence == null) {
                 return false;
             }
@@ -297,12 +297,12 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     boolean matchesPointCorner(final Object sequence, final int frame, final boolean expected) {
-        final Object point = core.findPointTns(sequence, frame);
+        final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
         if (point == null) {
             return false;
         }
         return core.flag(
-                        core.handles().trackCurve().ptTnsCorner().invoke(point),
+                        core.handles().pointCurve().ptTnsCorner().invoke(point),
                         "Editor animation point keyframe corner")
                 == expected;
     }
@@ -337,9 +337,9 @@ final class ProjectedAttributeKeyframeSupport {
         }
         if (pointCornerState) {
             restorePointCorners(keys);
-            final Object pointSequence = core.pointSequence(attribute);
+            final Object pointSequence = EditorTimelinePointSupport.pointSequence(core, attribute);
             if (pointSequence != null) {
-                core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
+                core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
             }
         }
     }
@@ -395,7 +395,7 @@ final class ProjectedAttributeKeyframeSupport {
 
     /** Re-applies stored spatial corner flags onto freshly inserted point keys. */
     void restorePointCorners(final List<KeyData> keys) {
-        final Object sequence = core.pointSequence(attribute);
+        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
         if (sequence == null) {
             return;
         }
@@ -403,11 +403,11 @@ final class ProjectedAttributeKeyframeSupport {
             if (!key.hasPointCorner()) {
                 continue;
             }
-            final Object point = core.findPointTns(sequence, key.frame());
+            final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, key.frame());
             if (point == null) {
                 continue;
             }
-            core.handles().trackCurve().ptTnsSetCorner().invoke(point, key.pointCorner());
+            core.handles().pointCurve().ptTnsSetCorner().invoke(point, key.pointCorner());
         }
     }
 
@@ -428,7 +428,8 @@ final class ProjectedAttributeKeyframeSupport {
     List<KeyData> captureKeys() {
         final Object sequence = kind == AnimationAttributeKind.FLOAT ? core.mutableSequence(attribute) : null;
         final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
-                ? core.pointCornersByFrame(core.pointSequence(attribute))
+                ? EditorTimelinePointSupport.pointCornersByFrame(
+                        core, EditorTimelinePointSupport.pointSequence(core, attribute))
                 : Map.of();
         final List<KeyData> keys = new ArrayList<>();
         for (int frame : core.keyframeFrames(attribute)) {

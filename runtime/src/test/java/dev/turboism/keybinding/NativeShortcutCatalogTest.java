@@ -156,4 +156,37 @@ class NativeShortcutCatalogTest {
     void emptyMenuBarYieldsNoRows() {
         assertTrue(NativeShortcutCatalog.collect(new JMenuBar()).isEmpty());
     }
+
+    @Test
+    void collectMapsKnownActionCommandsToEditorCommandIds() {
+        final JMenuBar bar = new JMenuBar();
+        final JMenu file = new JMenu("File");
+        final JMenuItem save = item("Save", "ctrl S");
+        save.setActionCommand("CMD_SAVE");
+        file.add(save);
+        final JMenuItem custom = item("Custom Tool", "ctrl alt T");
+        custom.setActionCommand("CMD_UNKNOWN_NONEXISTENT");
+        file.add(custom);
+        bar.add(file);
+
+        final JMenu edit = new JMenu("Edit");
+        final JMenuItem undo = item("Undo", "ctrl Z");
+        undo.setActionCommand("CMD_UNDO");
+        edit.add(undo);
+        bar.add(edit);
+
+        final List<KeybindingTable.NativeRow> rows = NativeShortcutCatalog.collect(
+                nativeId -> dev.turboism.adapter.cubism.command.NativeEditorCommandIds.commandForNativeId(nativeId)
+                        .map(dev.turboism.sdk.cubism.command.EditorCommand::id)
+                        .orElse(""),
+                bar);
+        assertEquals(3, rows.size());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorCommand.SAVE.id(),
+                rows.get(0).editorCommandId());
+        assertEquals("", rows.get(1).editorCommandId());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorCommand.UNDO.id(),
+                rows.get(2).editorCommandId());
+    }
 }

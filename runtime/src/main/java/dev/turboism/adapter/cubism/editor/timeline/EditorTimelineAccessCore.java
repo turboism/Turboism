@@ -23,9 +23,7 @@ import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -868,47 +866,6 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     Object mutableSequence(final Object attribute) {
         final Object sequence = handles().trackCurve().attrFValueData().invoke(attribute);
         return sequence != null && handles().trackCurve().mutableSequenceClass().isInstance(sequence) ? sequence : null;
-    }
-
-    Object pointSequence(final Object attribute) {
-        final Object sequence = handles().trackCurve().attrPtValueData().invoke(attribute);
-        return sequence != null && handles().trackCurve().xyTnsSequenceClass().isInstance(sequence) ? sequence : null;
-    }
-
-    Object findPointTns(final Object sequence, final int frame) {
-        for (final Object point : list(
-                handles().trackCurve().xyTnsSequencePoints().invoke(sequence), "Editor animation point keyframes")) {
-            if (point == null) {
-                continue;
-            }
-            requireInstance("cubism.editor-model.pt-tns.class", point, "Editor animation point keyframe is invalid.");
-            if (intValue(handles().trackCurve().ptTnsPos().invoke(point), "Editor animation point keyframe frame")
-                    == frame) {
-                return point;
-            }
-        }
-        return null;
-    }
-
-    Map<Integer, Boolean> pointCornersByFrame(final Object sequence) {
-        if (sequence == null) {
-            return Map.of();
-        }
-        final List<?> points =
-                list(handles().trackCurve().xyTnsSequencePoints().invoke(sequence), "Editor animation point keyframes");
-        final Map<Integer, Boolean> corners = new HashMap<>(points.size());
-        for (final Object point : points) {
-            if (point == null) {
-                continue;
-            }
-            requireInstance("cubism.editor-model.pt-tns.class", point, "Editor animation point keyframe is invalid.");
-            final int pos =
-                    intValue(handles().trackCurve().ptTnsPos().invoke(point), "Editor animation point keyframe frame");
-            final boolean corner =
-                    flag(handles().trackCurve().ptTnsCorner().invoke(point), "Editor animation point keyframe corner");
-            corners.put(pos, corner);
-        }
-        return corners;
     }
 
     List<Integer> keyframeFrames(final Object attribute) {

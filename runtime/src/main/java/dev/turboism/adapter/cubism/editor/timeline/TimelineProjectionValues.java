@@ -2,7 +2,10 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /** Value records and Bezier handle projection helpers shared across timeline projections. */
 final class TimelineProjectionValues {
@@ -100,6 +103,18 @@ final class TimelineProjectionValues {
 
     /** Buffered sample captured during phase 1 of {@code bakeEvaluatedOnEdt}. */
     record BakedSample(int frame, double value) {}
+
+    /** Projected immutable {@link AnimationKeyframe} view returned by timeline read access. */
+    record ProjectedKeyframe(
+            int frame,
+            OptionalDouble value,
+            Optional<Point2> pointValue,
+            Optional<AnimationCurveType> curveType,
+            Optional<AnimationBezierHandle> inHandle,
+            Optional<AnimationBezierHandle> outHandle,
+            Optional<Boolean> forceFixSmoothHandle,
+            Optional<Boolean> pointCorner)
+            implements AnimationKeyframe {}
 
     /** Stored bezier control point values used to rebuild handles. */
     record HandleData(float frame, double value, boolean corner) {
