@@ -40,6 +40,24 @@ final class ExternalPsdCoverageDiagnostics {
     record Alert(int uncoveredAlertCount, String formattedMeshIds) {}
 
     static void notifyAppliedAndReport(
+            final ExternalPsdEditSessionManager manager,
+            final ExternalPsdEditSessionManager.ResolvedTarget target,
+            final Set<ModelImageId> sessionModelImageIds,
+            final RawImageId requestedRaw,
+            final PsdReplaceResult result) {
+        notifyAppliedAndReport(
+                manager.context,
+                manager::notifyStatus,
+                manager::format,
+                target.model(),
+                target.relations(),
+                sessionModelImageIds,
+                requestedRaw,
+                target.rawImageId(),
+                result);
+    }
+
+    static void notifyAppliedAndReport(
             final PluginContext context,
             final StatusNotifier notifier,
             final MessageFormatter formatter,
