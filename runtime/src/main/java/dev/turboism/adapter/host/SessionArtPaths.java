@@ -234,6 +234,11 @@ final class SessionArtPath implements ArtPath {
     }
 
     @Override
+    public ColorComposition colorComposition() {
+        return host.guarded(generation, delegate::colorComposition);
+    }
+
+    @Override
     public Color multiplyColor() {
         return host.guarded(generation, delegate::multiplyColor);
     }

@@ -368,8 +368,10 @@ public class EditorInspectorDrawableWriteTest {
         assertEquals("MULTIPLY", fixture.meshSource.colorCompositionValue);
         assertEquals(BlendMode.MULTIPLICATIVE, mesh.blendMode());
         assertEquals(1, fixture.document.editMode.edits.size());
+        assertEquals(ColorComposition.MULTIPLY, mesh.colorComposition());
 
         assertThrows(UnsupportedOperationException.class, () -> mesh.setColorComposition(ColorComposition.SCREEN));
+        assertThrows(IllegalArgumentException.class, () -> mesh.setColorComposition(ColorComposition.UNKNOWN));
         assertEquals(1, fixture.document.editMode.edits.size());
     }
 
@@ -382,15 +384,23 @@ public class EditorInspectorDrawableWriteTest {
                 .drawables()
                 .find(new ArtMeshId("ArtMeshFace"));
 
-        mesh.setColorComposition(ColorComposition.SCREEN);
-        assertEquals("SCREEN", fixture.meshSource.colorCompositionValue);
-        assertEquals(BlendMode.ADVANCED, mesh.blendMode());
-        assertEquals(1, fixture.document.editMode.edits.size());
-        mesh.setColorComposition(ColorComposition.HSL_COLOR);
-        assertEquals("HSL_COLOR", fixture.meshSource.colorCompositionValue);
-        assertEquals(2, fixture.document.editMode.edits.size());
-        mesh.setColorComposition(ColorComposition.ADD);
-        assertEquals(BlendMode.ADDITIVE, mesh.blendMode());
+        for (ColorComposition expected : ColorComposition.values()) {
+            if (expected == ColorComposition.UNKNOWN) {
+                continue;
+            }
+            mesh.setColorComposition(expected);
+            assertEquals(expected.name(), fixture.meshSource.colorCompositionValue);
+            assertEquals(expected, mesh.colorComposition());
+            final BlendMode expectedBlend =
+                    switch (expected) {
+                        case NORMAL -> BlendMode.NORMAL;
+                        case ADD -> BlendMode.ADDITIVE;
+                        case MULTIPLY -> BlendMode.MULTIPLICATIVE;
+                        default -> BlendMode.ADVANCED;
+                    };
+            assertEquals(expectedBlend, mesh.blendMode());
+        }
+        assertThrows(IllegalArgumentException.class, () -> mesh.setColorComposition(ColorComposition.UNKNOWN));
     }
 
     @Test
@@ -401,7 +411,9 @@ public class EditorInspectorDrawableWriteTest {
                 .active()
                 .drawables()
                 .find(new ArtMeshId("ArtMeshFace"));
+        assertThrows(UnsupportedOperationException.class, mesh52::alphaComposition);
         assertThrows(UnsupportedOperationException.class, () -> mesh52.setAlphaComposition(AlphaComposition.ATOP));
+        assertThrows(IllegalArgumentException.class, () -> mesh52.setAlphaComposition(AlphaComposition.UNKNOWN));
         assertEquals(0, fixture52.document.editMode.edits.size());
 
         final Fixture fixture5302 = new Fixture();
@@ -410,9 +422,15 @@ public class EditorInspectorDrawableWriteTest {
                 .active()
                 .drawables()
                 .find(new ArtMeshId("ArtMeshFace"));
-        mesh.setAlphaComposition(AlphaComposition.DISJOINT);
-        assertEquals("DISJOINT", fixture5302.meshSource.alphaCompositionValue);
-        assertEquals(1, fixture5302.document.editMode.edits.size());
+        for (AlphaComposition expected : AlphaComposition.values()) {
+            if (expected == AlphaComposition.UNKNOWN) {
+                continue;
+            }
+            mesh.setAlphaComposition(expected);
+            assertEquals(expected.name(), fixture5302.meshSource.alphaCompositionValue);
+            assertEquals(expected, mesh.alphaComposition());
+        }
+        assertThrows(IllegalArgumentException.class, () -> mesh.setAlphaComposition(AlphaComposition.UNKNOWN));
     }
 
     /**

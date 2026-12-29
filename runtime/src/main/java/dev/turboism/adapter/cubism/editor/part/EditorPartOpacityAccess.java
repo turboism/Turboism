@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.part;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -375,19 +376,20 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
 
     @Override
     BlendMode partBlendMode(final PartBinding binding) {
+        return EditorCompositionCodec.toBlendMode(partColorComposition(binding));
+    }
+
+    @Override
+    ColorComposition partColorComposition(final PartBinding binding) {
         if (!resolver.hasAlias("cubism.editor-model.part-source.color-composition")) {
-            throw new UnsupportedOperationException("Part blend mode requires Cubism 5.3+ verified host evidence.");
+            throw new UnsupportedOperationException(
+                    "Part color composition requires Cubism 5.3+ verified host evidence.");
         }
         final Object raw = resolver.invoke("cubism.editor-model.part-source.color-composition", binding.source());
-        if (!(raw instanceof Enum<?> mode)) {
+        if (!(raw instanceof Enum<?>)) {
             throw EditorPartOpacityReadSupport.unavailable("Editor Part color composition is invalid.");
         }
-        return switch (mode.name()) {
-            case "NORMAL" -> BlendMode.NORMAL;
-            case "ADD" -> BlendMode.ADDITIVE;
-            case "MULTIPLY" -> BlendMode.MULTIPLICATIVE;
-            default -> BlendMode.ADVANCED;
-        };
+        return EditorCompositionCodec.decodeColorComposition(raw);
     }
 
     @Override
@@ -413,7 +415,7 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             final Object expectedSource,
             final Object expectedPart,
             final ColorComposition composition) {
-        final ColorComposition requested = Objects.requireNonNull(composition, "composition");
+        final ColorComposition requested = EditorCompositionCodec.requireWritableColorComposition(composition);
         if (!resolver.hasAlias("cubism.editor-model.part-source.color-composition")
                 || !resolver.hasAlias("cubism.editor-model.part-source.set-color-composition")
                 || !resolver.hasAlias("cubism.editor-model.color-composition.values")) {

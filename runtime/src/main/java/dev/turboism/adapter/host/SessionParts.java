@@ -348,6 +348,11 @@ final class SessionPart implements Part {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ColorComposition colorComposition() {
+        return host.guarded(generation, delegate::colorComposition);
+    }
+
+    @Override
     public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
         host.guardedVoid(generation, () -> delegate.setColorComposition(composition));
     }

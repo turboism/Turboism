@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.A
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -524,31 +525,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
      * @return blend mode of result
      */
     public static BlendMode blendModeOf(final Object hostColorComposition) {
-        if (hostColorComposition == null) {
-            return BlendMode.UNKNOWN;
-        }
-        final String name = hostColorComposition instanceof Enum<?> e ? e.name() : String.valueOf(hostColorComposition);
-        return switch (name) {
-            case "NORMAL" -> BlendMode.NORMAL;
-            case "ADD" -> BlendMode.ADDITIVE;
-            case "MULTIPLY" -> BlendMode.MULTIPLICATIVE;
-            default -> BlendMode.ADVANCED;
-        };
+        return EditorCompositionCodec.toBlendMode(colorCompositionOf(hostColorComposition));
+    }
+
+    static dev.turboism.sdk.cubism.model.ColorComposition colorCompositionOf(final Object hostColorComposition) {
+        return EditorCompositionCodec.decodeColorComposition(hostColorComposition);
     }
 
     static AlphaComposition alphaCompositionOf(final Object hostAlpha) {
-        if (hostAlpha == null) {
-            return AlphaComposition.UNKNOWN;
-        }
-        final String name = hostAlpha instanceof Enum<?> e ? e.name() : String.valueOf(hostAlpha);
-        return switch (name) {
-            case "OVER" -> AlphaComposition.OVER;
-            case "ATOP" -> AlphaComposition.ATOP;
-            case "OUT" -> AlphaComposition.OUT;
-            case "CONJOINT" -> AlphaComposition.CONJOINT;
-            case "DISJOINT" -> AlphaComposition.DISJOINT;
-            default -> AlphaComposition.UNKNOWN;
-        };
+        return EditorCompositionCodec.decodeAlphaComposition(hostAlpha);
     }
 
     @Override

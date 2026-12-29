@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -608,16 +609,21 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public BlendMode blendMode() {
+            return EditorCompositionCodec.toBlendMode(colorComposition());
+        }
+
+        @Override
+        public ColorComposition colorComposition() {
             final Object host = handles()
                     .invoke(
                             "cubism.editor-model.alias-source.color-composition",
                             current().source());
-            return EditorAliasAccess.blendModeOf(host);
+            return EditorAliasAccess.colorCompositionOf(host);
         }
 
         @Override
         public void setColorComposition(final ColorComposition composition) {
-            final ColorComposition checked = Objects.requireNonNull(composition, "composition");
+            final ColorComposition checked = EditorCompositionCodec.requireWritableColorComposition(composition);
             EditorHostThread.dispatch("Cubism Alias colorComposition write", () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();

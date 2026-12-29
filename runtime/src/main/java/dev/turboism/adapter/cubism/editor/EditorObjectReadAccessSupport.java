@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.artpath.EditorArtPathReadViews;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerAndGlueReadViews;
@@ -54,6 +55,7 @@ import java.util.function.Supplier;
 /** Drawable projection views for {@link EditorObjectReadAccess}. */
 abstract class EditorObjectReadAccessSupport {
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
+    static final String ALPHA_COMPOSITION = "cubism.editor-model.art-mesh-source.alpha-composition";
 
     VerifiedMemberResolver resolver;
     EditorObjectCallSites objectCallSites;
@@ -573,13 +575,30 @@ abstract class EditorObjectReadAccessSupport {
         public BlendMode blendMode() {
             // PSD imports can expose Inspector settings before Cubism publishes a Core model.
             if (!resolver.hasAlias(COLOR_COMPOSITION)) return evaluated().blendMode();
+            return EditorCompositionCodec.toBlendMode(colorComposition());
+        }
+
+        @Override
+        public ColorComposition colorComposition() {
+            if (!resolver.hasAlias(COLOR_COMPOSITION)) {
+                return EditorCompositionCodec.colorCompositionFromBlendMode(
+                        evaluated().blendMode());
+            }
             final Object composition =
                     resolver.invoke(COLOR_COMPOSITION, current().source());
-            if (!(composition instanceof Enum<?> mode)) return BlendMode.UNKNOWN;
-            if (ColorComposition.NORMAL.name().equals(mode.name())) return BlendMode.NORMAL;
-            if (ColorComposition.ADD.name().equals(mode.name())) return BlendMode.ADDITIVE;
-            if (ColorComposition.MULTIPLY.name().equals(mode.name())) return BlendMode.MULTIPLICATIVE;
-            return BlendMode.ADVANCED;
+            return EditorCompositionCodec.decodeColorComposition(composition);
+        }
+
+        @Override
+        public AlphaComposition alphaComposition() {
+            if (!resolver.hasAlias(ALPHA_COMPOSITION)) {
+                throw new UnsupportedOperationException(
+                        "ArtMesh alpha composition is unavailable on this Cubism host (its verified record carries no"
+                                + " AlphaComposition member family).");
+            }
+            final Object composition =
+                    resolver.invoke(ALPHA_COMPOSITION, current().source());
+            return EditorCompositionCodec.decodeAlphaComposition(composition);
         }
 
         @Override

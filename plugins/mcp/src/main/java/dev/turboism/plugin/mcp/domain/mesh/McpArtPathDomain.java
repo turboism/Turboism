@@ -109,8 +109,10 @@ public final class McpArtPathDomain {
             "update_brush",
             "delete_brush",
             "set_default_brush");
-    private static final List<String> COLOR_COMPOSITION_NAMES =
-            java.util.Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
+    private static final List<String> COLOR_COMPOSITION_NAMES = java.util.Arrays.stream(ColorComposition.values())
+            .filter(value -> value != ColorComposition.UNKNOWN)
+            .map(Enum::name)
+            .toList();
     private static final List<String> LINE_ALIGNMENT_NAMES = java.util.Arrays.stream(ArtPathLineAlignment.values())
             .map(Enum::name)
             .toList();
@@ -1111,7 +1113,11 @@ public final class McpArtPathDomain {
             throw new IllegalArgumentException("colorComposition must be a non-blank string");
         }
         try {
-            return ColorComposition.valueOf(text.trim());
+            final ColorComposition composition = ColorComposition.valueOf(text.trim());
+            if (composition == ColorComposition.UNKNOWN) {
+                throw new IllegalArgumentException("Unsupported colorComposition: " + text);
+            }
+            return composition;
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("Unsupported colorComposition: " + text, failure);
         }

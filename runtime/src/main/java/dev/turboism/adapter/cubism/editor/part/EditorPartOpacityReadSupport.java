@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.part;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
@@ -586,22 +587,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                             + " alpha-composition member).");
         }
         final Object host = resolver.invoke("cubism.editor-model.part-source.alpha-composition", binding.source());
-        if (host == resolver.readStaticField("cubism.editor-model.alpha-composition.over")) {
-            return AlphaComposition.OVER;
-        }
-        if (host == resolver.readStaticField("cubism.editor-model.alpha-composition.atop")) {
-            return AlphaComposition.ATOP;
-        }
-        if (host == resolver.readStaticField("cubism.editor-model.alpha-composition.out")) {
-            return AlphaComposition.OUT;
-        }
-        if (host == resolver.readStaticField("cubism.editor-model.alpha-composition.conjoint")) {
-            return AlphaComposition.CONJOINT;
-        }
-        if (host == resolver.readStaticField("cubism.editor-model.alpha-composition.disjoint")) {
-            return AlphaComposition.DISJOINT;
-        }
-        return AlphaComposition.UNKNOWN;
+        return EditorCompositionCodec.decodeAlphaComposition(host);
     }
 
     @Override

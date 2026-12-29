@@ -851,6 +851,11 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         @Override
+        public ColorComposition colorComposition() {
+            return partColorComposition(current());
+        }
+
+        @Override
         public void setColorComposition(final ColorComposition composition) {
             setPartColorComposition(identity, source, model, id, expectedSource, expectedPart, composition);
         }
@@ -941,6 +946,8 @@ abstract class EditorPartOpacityKeyframeSync {
     }
 
     abstract BlendMode partBlendMode(final PartBinding binding);
+
+    abstract ColorComposition partColorComposition(final PartBinding binding);
 
     abstract void setPartColorComposition(
             final String identity,

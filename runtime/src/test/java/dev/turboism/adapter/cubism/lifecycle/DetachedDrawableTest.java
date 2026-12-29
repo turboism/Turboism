@@ -10,8 +10,10 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
@@ -42,9 +44,48 @@ class DetachedDrawableTest {
         assertThrows(IllegalStateException.class, detached::constantFlag);
         assertThrows(IllegalStateException.class, detached::dynamicFlag);
         assertThrows(IllegalStateException.class, detached::blendMode);
+        assertEquals(ColorComposition.UNKNOWN, detached.colorComposition());
+        assertEquals(AlphaComposition.UNKNOWN, detached.alphaComposition());
         assertThrows(IllegalStateException.class, detached::renderOrder);
         assertThrows(IllegalStateException.class, detached::multiplyColor);
         assertThrows(IllegalStateException.class, detached::screenColor);
+    }
+
+    @Test
+    void capturePreservesColorAndAlphaCompositionSnapshotsAndDeferredUnsupported() {
+        final Drawable with53 = new PartialDrawable() {
+            @Override
+            public ColorComposition colorComposition() {
+                return ColorComposition.OVERLAY;
+            }
+
+            @Override
+            public AlphaComposition alphaComposition() {
+                return AlphaComposition.CONJOINT;
+            }
+        };
+        final DetachedDrawable captured = DetachedDrawable.capture(with53, 0.75F);
+        assertEquals(ColorComposition.OVERLAY, captured.colorComposition());
+        assertEquals(AlphaComposition.CONJOINT, captured.alphaComposition());
+
+        final Drawable without53Alpha = new PartialDrawable() {
+            @Override
+            public ColorComposition colorComposition() {
+                return ColorComposition.MULTIPLY;
+            }
+
+            @Override
+            public AlphaComposition alphaComposition() {
+                throw new UnsupportedOperationException("5.2 host");
+            }
+        };
+        final DetachedDrawable degraded = DetachedDrawable.capture(without53Alpha, 0.75F);
+        assertEquals(ColorComposition.MULTIPLY, degraded.colorComposition());
+        assertThrows(UnsupportedOperationException.class, degraded::alphaComposition);
+
+        final DetachedDrawable observed = DetachedDrawable.observed(new ArtMeshId("ArtMeshObserved"), 1.0F);
+        assertThrows(IllegalStateException.class, observed::colorComposition);
+        assertThrows(IllegalStateException.class, observed::alphaComposition);
     }
 
     @Test
@@ -365,7 +406,7 @@ class DetachedDrawableTest {
     }
 
     /** Evaluated-surface getters fail closed exactly like the editor overlay. */
-    private static final class PartialDrawable implements Drawable {
+    private static class PartialDrawable implements Drawable {
         static final String UNAVAILABLE =
                 "Core evaluated data is unavailable: Verified Core structural selector failed safely: cubism.core.model.get-canvas-info (RESOLUTION).";
 

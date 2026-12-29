@@ -2659,6 +2659,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Alias",
+    "method": "colorComposition",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Alias",
     "method": "drawOrder",
     "readOnly": true
   }, {
@@ -3407,6 +3411,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
+    "method": "colorComposition",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ArtPath",
     "method": "controlPointCount",
     "readOnly": true
   }, {
@@ -4127,6 +4135,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawable",
+    "method": "alphaComposition",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Drawable",
     "method": "authoringSnapshot",
     "readOnly": true
   }, {
@@ -4140,6 +4152,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawable",
     "method": "blendMode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Drawable",
+    "method": "colorComposition",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Drawable",
@@ -5016,6 +5032,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Part",
     "method": "childIds",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Part",
+    "method": "colorComposition",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Part",

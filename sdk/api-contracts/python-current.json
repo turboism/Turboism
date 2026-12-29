@@ -51423,6 +51423,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
+              }
+            ],
             "draw_order": [
               {
                 "is_async": false,
@@ -60001,6 +60009,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
+              }
+            ],
             "control_point_count": [
               {
                 "is_async": false,
@@ -64027,6 +64043,15 @@
                 "dev.turboism.sdk.cubism.model.ColorComposition",
                 "SOFTLIGHT"
               ]
+            },
+            "UNKNOWN": {
+              "annotation": "ColorComposition",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ColorComposition",
+                "UNKNOWN"
+              ]
             }
           },
           "is_dataclass": false,
@@ -67252,6 +67277,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "alpha_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AlphaComposition"
+              }
+            ],
             "authoring_snapshot": [
               {
                 "is_async": false,
@@ -67302,6 +67335,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "BlendMode"
+              }
+            ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
               }
             ],
             "constant_flag": [
@@ -76721,6 +76762,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[PartId]"
+              }
+            ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
               }
             ],
             "default_order": [

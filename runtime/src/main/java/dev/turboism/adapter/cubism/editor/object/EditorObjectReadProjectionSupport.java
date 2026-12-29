@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathDefaultBrushSelectorContract;
@@ -650,16 +651,18 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
      * @return the art path blend mode
      */
     public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
+        return EditorCompositionCodec.toBlendMode(artPathColorComposition(artPathSource));
+    }
+
+    /**
+     * Decodes this ArtPath's host color composition.
+     *
+     * @param artPathSource the art path source
+     * @return the art path color composition
+     */
+    public dev.turboism.sdk.cubism.model.ColorComposition artPathColorComposition(final Object artPathSource) {
         final Object composition = handles().artPathSourceColorComposition().invoke(artPathSource);
-        if (!(composition instanceof Enum<?> mode)) {
-            return dev.turboism.sdk.cubism.model.BlendMode.UNKNOWN;
-        }
-        return switch (mode.name()) {
-            case "NORMAL" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
-            case "ADD" -> dev.turboism.sdk.cubism.model.BlendMode.ADDITIVE;
-            case "MULTIPLY" -> dev.turboism.sdk.cubism.model.BlendMode.MULTIPLICATIVE;
-            default -> dev.turboism.sdk.cubism.model.BlendMode.ADVANCED;
-        };
+        return EditorCompositionCodec.decodeColorComposition(composition);
     }
 
     /**

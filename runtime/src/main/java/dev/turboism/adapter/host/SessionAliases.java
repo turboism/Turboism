@@ -221,6 +221,11 @@ final class SessionAlias implements Alias {
     }
 
     @Override
+    public ColorComposition colorComposition() {
+        return host.guarded(generation, delegate::colorComposition);
+    }
+
+    @Override
     public void setColorComposition(final ColorComposition composition) {
         host.guardedVoid(generation, () -> delegate.setColorComposition(composition));
     }

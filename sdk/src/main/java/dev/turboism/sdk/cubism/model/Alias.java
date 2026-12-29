@@ -264,6 +264,15 @@ public interface Alias {
     }
 
     /**
+     * Returns this Alias's color-composition mode, or {@link ColorComposition#UNKNOWN} when unavailable.
+     *
+     * @return the color composition
+     */
+    default ColorComposition colorComposition() {
+        return ColorComposition.UNKNOWN;
+    }
+
+    /**
      * Writes this Alias's color-composition mode inside the native Undo envelope.
      *
      * @param composition the color composition

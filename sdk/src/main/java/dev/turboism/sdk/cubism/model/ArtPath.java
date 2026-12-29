@@ -201,6 +201,16 @@ public interface ArtPath {
     }
 
     /**
+     * Returns this ArtPath's color-composition mode, or {@link ColorComposition#UNKNOWN} when the
+     * backend does not expose it.
+     *
+     * @return current color composition
+     */
+    default ColorComposition colorComposition() {
+        return ColorComposition.UNKNOWN;
+    }
+
+    /**
      * Returns this ArtPath's current multiply (base) color.
      *
      * @return current multiply color

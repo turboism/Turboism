@@ -13,8 +13,10 @@ public final class McpSourcePropertiesSchemas {
     private static final int MAX_MASK_IDS = 64;
     private static final List<String> KINDS =
             List.of("art_mesh", "warp_deformer", "rotation_deformer", "part", "alias", "parameter_group", "parameter");
-    private static final List<String> COLOR_COMPOSITIONS =
-            Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
+    private static final List<String> COLOR_COMPOSITIONS = Arrays.stream(ColorComposition.values())
+            .filter(value -> value != ColorComposition.UNKNOWN)
+            .map(Enum::name)
+            .toList();
     private static final List<String> ALPHA_COMPOSITIONS = Arrays.stream(AlphaComposition.values())
             .filter(value -> value != AlphaComposition.UNKNOWN)
             .map(Enum::name)
