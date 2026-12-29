@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -133,11 +134,11 @@ final class NativeHistoryClosureRuleCatalog {
         if (!loaded || entryKind == null || resolver == null) {
             return Optional.empty();
         }
-        final Optional<VersionTuple> hostVersion = parseHostVersion(resolver.admittedCubismVersion());
+        final Optional<CubismVersion> hostVersion = parseHostVersion(resolver.admittedCubismVersion());
         if (hostVersion.isEmpty()) {
             return Optional.empty();
         }
-        final VersionTuple version = hostVersion.orElseThrow();
+        final CubismVersion version = hostVersion.orElseThrow();
         final Optional<ClosureClassification> primary = classifyCandidate(entryKind, resolver, version, primaryClosure);
         if (primary.isPresent()) {
             return primary;
@@ -148,7 +149,7 @@ final class NativeHistoryClosureRuleCatalog {
     private Optional<ClosureClassification> classifyCandidate(
             final EntryKind entryKind,
             final VerifiedMemberResolver resolver,
-            final VersionTuple hostVersion,
+            final CubismVersion hostVersion,
             final Object candidate) {
         if (candidate == null) {
             return Optional.empty();
@@ -163,7 +164,7 @@ final class NativeHistoryClosureRuleCatalog {
         return Optional.of(new ClosureClassification(rule.id(), target, rule.property()));
     }
 
-    private Optional<VersionTuple> parseHostVersion(final String rawVersion) {
+    private Optional<CubismVersion> parseHostVersion(final String rawVersion) {
         if (rawVersion == null) {
             return Optional.empty();
         }
@@ -171,13 +172,24 @@ final class NativeHistoryClosureRuleCatalog {
         if (cached != null && rawVersion.equals(cached.rawVersion())) {
             return cached.parsed();
         }
-        final Optional<VersionTuple> parsed = VersionTuple.tryParse(rawVersion);
+        final Optional<CubismVersion> parsed = tryParseVersion(rawVersion);
         this.cachedHostVersion = new CachedHostVersion(rawVersion, parsed);
         return parsed;
     }
 
+    static Optional<CubismVersion> tryParseVersion(final String raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        return CubismVersion.tryParse(raw.strip());
+    }
+
+    static CubismVersion parseVersion(final String raw) {
+        return tryParseVersion(raw).orElseThrow(() -> new IllegalArgumentException("Invalid version: " + raw));
+    }
+
     Optional<ClosureRule> matchRule(
-            final EntryKind entryKind, final VersionTuple hostVersion, final String closureClassName) {
+            final EntryKind entryKind, final CubismVersion hostVersion, final String closureClassName) {
         if (entryKind == null || hostVersion == null || closureClassName == null) {
             return Optional.empty();
         }
@@ -275,75 +287,27 @@ final class NativeHistoryClosureRuleCatalog {
 
     record VersionVariant(VersionRange versions, Set<String> closureClasses) {}
 
-    record VersionRange(VersionTuple minInclusive, VersionTuple maxInclusive) {
+    record VersionRange(CubismVersion minInclusive, CubismVersion maxInclusive) {
         static VersionRange parse(final String spec) {
             final int dash = spec.indexOf('-');
             if (dash < 0) {
-                final VersionTuple exact = VersionTuple.parse(spec);
+                final CubismVersion exact = parseVersion(spec);
                 return new VersionRange(exact, exact);
             }
-            final VersionTuple min = VersionTuple.parse(spec.substring(0, dash));
-            final VersionTuple max = VersionTuple.parse(spec.substring(dash + 1));
+            final CubismVersion min = parseVersion(spec.substring(0, dash));
+            final CubismVersion max = parseVersion(spec.substring(dash + 1));
             if (min.compareTo(max) > 0) {
                 throw new IllegalArgumentException("Inverted version range: " + spec);
             }
             return new VersionRange(min, max);
         }
 
-        boolean contains(final VersionTuple version) {
+        boolean contains(final CubismVersion version) {
             return version.compareTo(minInclusive) >= 0 && version.compareTo(maxInclusive) <= 0;
-        }
-    }
-
-    record VersionTuple(int major, int minor, int patch) implements Comparable<VersionTuple> {
-        static VersionTuple parse(final String raw) {
-            return tryParse(raw).orElseThrow(() -> new IllegalArgumentException("Invalid version: " + raw));
-        }
-
-        static Optional<VersionTuple> tryParse(final String raw) {
-            if (raw == null) {
-                return Optional.empty();
-            }
-            final String stripped = raw.strip();
-            if (stripped.isEmpty()) {
-                return Optional.empty();
-            }
-            final int dot1 = stripped.indexOf('.');
-            if (dot1 <= 0) {
-                return Optional.empty();
-            }
-            final int dot2 = stripped.indexOf('.', dot1 + 1);
-            if (dot2 <= dot1 + 1 || dot2 >= stripped.length() - 1) {
-                return Optional.empty();
-            }
-            if (stripped.indexOf('.', dot2 + 1) >= 0) {
-                return Optional.empty();
-            }
-            try {
-                return Optional.of(new VersionTuple(
-                        Integer.parseInt(stripped, 0, dot1, 10),
-                        Integer.parseInt(stripped, dot1 + 1, dot2, 10),
-                        Integer.parseInt(stripped, dot2 + 1, stripped.length(), 10)));
-            } catch (NumberFormatException ignored) {
-                return Optional.empty();
-            }
-        }
-
-        @Override
-        public int compareTo(final VersionTuple other) {
-            int cmp = Integer.compare(this.major, other.major);
-            if (cmp != 0) {
-                return cmp;
-            }
-            cmp = Integer.compare(this.minor, other.minor);
-            if (cmp != 0) {
-                return cmp;
-            }
-            return Integer.compare(this.patch, other.patch);
         }
     }
 
     private record IndexedVariant(VersionRange versions, ClosureRule rule) {}
 
-    private record CachedHostVersion(String rawVersion, Optional<VersionTuple> parsed) {}
+    private record CachedHostVersion(String rawVersion, Optional<CubismVersion> parsed) {}
 }

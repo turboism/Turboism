@@ -4,6 +4,7 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.json.RuntimeJson;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -304,13 +305,16 @@ public final class ModelUpdateBridgeSupport {
     }
 
     /**
-     * Escapes backslashes, double quotes, and newlines for inline JSON string fields.
+     * Escapes quotes, backslashes, and control characters for inline JSON string fields via
+     * {@link RuntimeJson#escapeString(String)}.
      *
      * @param text raw string
      * @return escaped string
      */
     public static String escapeJson(final String text) {
-        Objects.requireNonNull(text, "text");
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+        if (text == null) {
+            return "";
+        }
+        return RuntimeJson.escapeString(text);
     }
 }

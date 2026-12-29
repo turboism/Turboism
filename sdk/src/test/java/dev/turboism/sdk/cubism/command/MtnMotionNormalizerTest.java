@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class MtnMotionNormalizerTest {
@@ -133,5 +135,21 @@ class MtnMotionNormalizerTest {
         String surrogates = header + "\uD800".repeat(MtnMotionNormalizer.MAX_MTN_BYTES - header.length());
         assertEquals(MtnMotionNormalizer.MAX_MTN_BYTES, surrogates.getBytes(StandardCharsets.UTF_8).length);
         assertEquals(1, MtnMotionNormalizer.normalize(surrogates, 0.0d).curveCount());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void escapesQuotesBackslashesAndControlCharactersInCurveIdsViaSdkJson() {
+        String specialId = "PARAM_\"A\"\\B\t\b\u0000\u001f_END";
+        String mtn = "$fps=30\n" + specialId + "=0,1\n";
+
+        MtnMotionNormalizer.NormalizedMotion result = MtnMotionNormalizer.normalize(mtn, 0.0d);
+        String json = result.motion3Json();
+
+        assertTrue(json.contains("\"Id\": \"PARAM_\\\"A\\\"\\\\B\\t\\b\\u0000\\u001f_END\""));
+        Map<String, ?> parsed = Json.parseObject(json);
+        List<Map<String, ?>> curves = (List<Map<String, ?>>) parsed.get("Curves");
+        assertEquals(1, curves.size());
+        assertEquals(specialId, curves.get(0).get("Id"));
     }
 }

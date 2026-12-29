@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
@@ -14,10 +17,20 @@ import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterDefinition;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
+import dev.turboism.sdk.cubism.model.ParameterType;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Domain-scoped executor for Wave 3 parameter, bookmark, constraint, and paste settings commands.
@@ -116,21 +129,38 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_PARAMETER_GET_GUID,
             Aliases.EXTENDED_ID_GET_ID_STRING);
 
+    private static final Set<String> REQUIRED_DETAILED_DEFINITION_WRITE_ALIASES = Stream.concat(
+                    EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES.stream(),
+                    EditorParameterDefinitionWriteSelectorContract.METADATA_ALIASES.stream())
+            .collect(Collectors.toUnmodifiableSet());
+
     private static final String PARAMETER_GROUP_UNDO_LABEL = "Edit Parameter Group";
-    private static final String PARAMETER_UNDO_LABEL = "Edit Parameter";
     private static final String MORPH_CONSTRAINT_UNDO_LABEL = "Edit Morph Target Constraint";
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver extendedCommandResolver;
     private final VerifiedMemberResolver modelingCommandResolver;
+    private final VerifiedMemberResolver editorModelResolver;
+    private final Supplier<CubismModel> activeModelSupplier;
 
     VerifiedParameterSettingsCommandExecutor(
             final VerifiedCommandSupport support,
             final VerifiedMemberResolver extendedCommandResolver,
             final VerifiedMemberResolver modelingCommandResolver) {
+        this(support, extendedCommandResolver, modelingCommandResolver, null, null);
+    }
+
+    VerifiedParameterSettingsCommandExecutor(
+            final VerifiedCommandSupport support,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final Supplier<CubismModel> activeModelSupplier) {
         this.support = Objects.requireNonNull(support, "support");
         this.extendedCommandResolver = extendedCommandResolver;
         this.modelingCommandResolver = modelingCommandResolver;
+        this.editorModelResolver = editorModelResolver;
+        this.activeModelSupplier = activeModelSupplier;
     }
 
     @Override
@@ -487,135 +517,104 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     }
 
     private EditorCommandResult parameterSetting(final EditorParameterSettingRequest request) {
-        final VerifiedMemberResolver extended = extendedCommandResolver;
-        if (extended == null
-                || !extended.authorizesFeature(
-                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                        PARAMETER_SETTING_ALIASES)) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
-        }
-        if (!request.command().supports(extended.cubismVersion())) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-        }
-        support.requireModelingContextSelectors();
-        support.requireCanvasEditSelectors();
-        support.requireSimpleUndoSelectors();
-        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        if (support.isCanvasEditing(context.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object target = parameter(extended, context.modelSource(), request.parameterId());
-        if (target == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target);
-        final float oldMin = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target);
-        final float oldDefault = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target);
-        final float oldMax = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target);
-        final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
-        final int undoPosBefore = support.undoPosition(context.editMode());
-        try {
-            final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
-            support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DEFAULT, target, request.defaultValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_REPEAT, target, request.repeat());
-            if (!matches(target, extended, request)) {
-                throw new IllegalStateException("Parameter setting readback mismatch");
-            }
-            support.endCanvasEditAndMarkDirty(context);
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                if (!Objects.equals(oldName, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), oldMin)
-                                != 0
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), oldMax)
-                                != 0
-                        || Float.compare(
-                                        (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
-                                        oldDefault)
-                                != 0
-                        || (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) != oldRepeat) {
-                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
-                            "parameter setting rollback unverified for " + request.parameterId(), null);
-                }
-            });
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        return applyParameterDefinitionSetting(
+                request.commandId(),
+                request.command(),
+                PARAMETER_SETTING_ALIASES,
+                request.parameterId(),
+                request.name(),
+                request.minValue(),
+                request.defaultValue(),
+                request.maxValue(),
+                request.repeat(),
+                ParameterMetadata.empty());
     }
 
     private EditorCommandResult parameterDetailedSetting(final EditorParameterDetailedSettingRequest request) {
+        return applyParameterDefinitionSetting(
+                request.commandId(),
+                request.command(),
+                PARAMETER_DETAILED_SETTING_ALIASES,
+                request.parameterId(),
+                request.name(),
+                request.minValue(),
+                request.defaultValue(),
+                request.maxValue(),
+                request.repeat(),
+                ParameterMetadata.of(request.decimalPlaces(), request.description()));
+    }
+
+    private EditorCommandResult applyParameterDefinitionSetting(
+            final String commandId,
+            final EditorParameterizedCommand command,
+            final Set<String> extendedAliases,
+            final String parameterId,
+            final String name,
+            final float minValue,
+            final float defaultValue,
+            final float maxValue,
+            final boolean repeat,
+            final ParameterMetadata metadata) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
         if (extended == null
                 || !extended.authorizesFeature(
                         EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
                         EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                        PARAMETER_DETAILED_SETTING_ALIASES)) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+                        extendedAliases)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
-        if (!request.command().supports(extended.cubismVersion())) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
+        if (!command.supports(extended.cubismVersion())) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, commandId);
+        }
+        final Set<String> requiredWriteAliases = metadata.isEmpty()
+                ? EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES
+                : REQUIRED_DETAILED_DEFINITION_WRITE_ALIASES;
+        if (editorModelResolver == null
+                || activeModelSupplier == null
+                || !editorModelResolver.authorizesFeature(
+                        EditorParameterDefinitionWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterDefinitionWriteSelectorContract.CAPABILITY_ID,
+                        requiredWriteAliases)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
-        support.requireSimpleUndoSelectors();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object target = parameter(extended, context.modelSource(), request.parameterId());
-        if (target == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        final CubismModel model = activeModelSupplier.get();
+        if (model == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target);
-        final float oldMin = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target);
-        final float oldDefault = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target);
-        final float oldMax = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target);
-        final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
-        final int oldDecimalPlaces = (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target);
-        final String oldDescription = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target);
-        final int undoPosBefore = support.undoPosition(context.editMode());
+        final ParameterId id = new ParameterId(parameterId);
+        final Parameter target;
         try {
-            final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
-            support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DEFAULT, target, request.defaultValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_REPEAT, target, request.repeat());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DECIMAL_PLACES, target, request.decimalPlaces());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DESCRIPTION, target, request.description());
-            if (!matchesDetailed(target, extended, request)) {
-                throw new IllegalStateException("Parameter detailed setting readback mismatch");
-            }
-            support.endCanvasEditAndMarkDirty(context);
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                if (!Objects.equals(oldName, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), oldMin)
-                                != 0
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), oldMax)
-                                != 0
-                        || Float.compare(
-                                        (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
-                                        oldDefault)
-                                != 0
-                        || (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) != oldRepeat
-                        || (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
-                                != oldDecimalPlaces
-                        || !Objects.equals(
-                                oldDescription, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target))) {
-                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
-                            "parameter detailed setting rollback unverified for " + request.parameterId(), null);
-                }
-            });
+            target = model.parameters().find(id);
+        } catch (NoSuchElementException absent) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        final ParameterType currentType = target.type();
+        if (currentType == null || currentType == ParameterType.UNKNOWN) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final ParameterDefinition definition =
+                new ParameterDefinition(id, name, minValue, defaultValue, maxValue, currentType, repeat);
+        try {
+            target.updateDefinition(definition, metadata);
+        } catch (EditorParameterDefinitionWriteAccess.ValidationRejectedException
+                | IllegalArgumentException
+                | NoSuchElementException rejected) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        } catch (UnsupportedOperationException unavailable) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+        } catch (VerifiedAccessException accessFailure) {
+            if (accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+            }
+            throw accessFailure;
+        }
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
     }
 
     private EditorCommandResult morphTargetConstraintEdit(final EditorMorphTargetConstraintEditRequest request) {
@@ -784,44 +783,5 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             }
         }
         return null;
-    }
-
-    /** Reads back the parameter fields the request claims to have written. */
-    private static boolean matches(
-            final Object target, final VerifiedMemberResolver extended, final EditorParameterSettingRequest request) {
-        return request.name().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), request.minValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), request.maxValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
-                                request.defaultValue())
-                        == 0
-                && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat();
-    }
-
-    /** Reads back the parameter fields including decimalPlaces and description. */
-    private static boolean matchesDetailed(
-            final Object target,
-            final VerifiedMemberResolver extended,
-            final EditorParameterDetailedSettingRequest request) {
-        return request.name().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), request.minValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), request.maxValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
-                                request.defaultValue())
-                        == 0
-                && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat()
-                && (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
-                        == request.decimalPlaces()
-                && request.description().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target));
     }
 }

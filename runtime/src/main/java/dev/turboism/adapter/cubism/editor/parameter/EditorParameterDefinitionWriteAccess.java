@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -322,7 +323,7 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                                 Float.valueOf(definition.minimumValue()),
                                 Float.valueOf(definition.maximumValue())),
                 "Editor parameter range validation is unavailable.")) {
-            throw new IllegalStateException("The requested range would exclude existing parameter keys.");
+            throw new ValidationRejectedException("The requested range would exclude existing parameter keys.");
         }
 
         final boolean desiredMorphTarget = definition.type() == ParameterType.BLEND_SHAPE;
@@ -331,25 +332,26 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
             if (!booleanValue(
                     callSites.parameterValidatorSupportsType().invoke(validator, Boolean.valueOf(desiredMorphTarget)),
                     "Editor parameter type capability is unavailable.")) {
-                throw new IllegalStateException(
+                throw new ValidationRejectedException(
                         "The active Editor target does not support the requested parameter type.");
             }
             if (hasParameterBindings(source)) {
-                throw new IllegalStateException(
+                throw new ValidationRejectedException(
                         "Cannot change Blend Shape because the parameter is bound to one or more model objects.");
             }
             if (desiredMorphTarget
                     && !booleanValue(
                             callSites.parameterHelperMorphTargetEligible().invoke(helper, source),
                             "Editor morph-target eligibility is unavailable.")) {
-                throw new IllegalStateException("The parameter's effect-group role blocks Blend Shape conversion.");
+                throw new ValidationRejectedException(
+                        "The parameter's effect-group role blocks Blend Shape conversion.");
             }
             if (booleanValue(
                     callSites
                             .parameterValidatorRejectTypeChange()
                             .invoke(validator, source, Boolean.valueOf(desiredMorphTarget), Boolean.FALSE),
                     "Editor parameter type validation is unavailable.")) {
-                throw new IllegalStateException("The Editor rejected the requested parameter type change.");
+                throw new ValidationRejectedException("The Editor rejected the requested parameter type change.");
             }
         }
         if (current.repeat() != definition.repeat()) {
@@ -358,7 +360,7 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                             .parameterValidatorAllowRepeat()
                             .invoke(validator, source, Boolean.valueOf(definition.repeat())),
                     "Editor parameter repeat validation is unavailable.")) {
-                throw new IllegalStateException("The Editor rejected the requested repeat setting.");
+                throw new ValidationRejectedException("The Editor rejected the requested repeat setting.");
             }
         }
 
@@ -367,12 +369,12 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                         .parameterValidatorDefaultChangeAffectsMorphTarget()
                         .invoke(validator, source, Float.valueOf(definition.defaultValue())),
                 "Editor morph-target default validation is unavailable.")) {
-            throw new IllegalStateException("Changing this default would affect existing morph-target keyforms.");
+            throw new ValidationRejectedException("Changing this default would affect existing morph-target keyforms.");
         }
 
+        final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
         if (authoringCoordinator.ambientScopeActive()) {
             final Object parameterSet = callSites.modelParameterSet().invoke(expectedModel);
-            final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
             authoringWriter.apply(EditorAuthoringWrite.of(
                             "turboism.cubism.parameter.update-definition", "Turboism: Update Parameter Definition")
                     .subject(expectedIdentity + ":parameter:" + currentId.value())
@@ -401,20 +403,8 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                                     .invoke(source, metadata.description().get());
                         }
                     })
-                    .verifyApplied(() -> definition(source, definition.id()).equals(definition)
-                            && (!decimalChanged
-                                    || integerValue(
-                                                    callSites
-                                                            .parameterSourceDecimalPlaces()
-                                                            .invoke(source),
-                                                    "Editor parameter decimal places are invalid.")
-                                            == metadata.decimalPlaces().getAsInt())
-                            && (!descriptionChanged
-                                    || metadata.description()
-                                            .get()
-                                            .equals(callSites
-                                                    .parameterSourceDescription()
-                                                    .invoke(source))))
+                    .verifyApplied(
+                            () -> matchesApplied(source, definition, metadata, decimalChanged, descriptionChanged))
                     .compensate(() -> {
                         applyParameterDefinition(
                                 operation, propertyEditor, source, current, typeChanged, currentMorphTarget);
@@ -427,18 +417,13 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                             callSites.parameterSourceSetDescription().invoke(source, currentDescription);
                         }
                     })
-                    .restored(() -> definition(source, current.id()).equals(current)
-                            && (!decimalChanged
-                                    || integerValue(
-                                                    callSites
-                                                            .parameterSourceDecimalPlaces()
-                                                            .invoke(source),
-                                                    "Editor parameter decimal places are invalid.")
-                                            == currentDecimalPlaces)
-                            && (!descriptionChanged
-                                    || currentDescription.equals(callSites
-                                            .parameterSourceDescription()
-                                            .invoke(source))))
+                    .restored(() -> matchesRestored(
+                            source,
+                            current,
+                            decimalChanged,
+                            currentDecimalPlaces,
+                            descriptionChanged,
+                            currentDescription))
                     .refresh(EnumSet.of(
                             EditorRefreshRequirement.PARAMETER_STRUCTURE,
                             EditorRefreshRequirement.CANVAS,
@@ -446,19 +431,67 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                     .afterCommit(() -> refreshDefinitionUi(operation))
                     .build());
         } else {
-            applyParameterDefinition(operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
-            if (decimalChanged || descriptionChanged) {
-                applyParameterMetadataWrite(
-                        expectedIdentity,
-                        definition.id(),
-                        source,
-                        metadata,
-                        decimalChanged,
-                        currentDecimalPlaces,
-                        descriptionChanged,
-                        currentDescription);
+            boolean definitionApplied = false;
+            try {
+                // Native PropertyEditor.updateDefinition opens one GroupUndo, snapshots the entire
+                // CParameterSource (including decimalPlaces and description) via SimpleUndo before
+                // mutating, attaches the GroupUndo UndoRedoListener rebuild callback, and commits
+                // that single GroupUndo. Applying decimalPlaces/description immediately afterwards
+                // keeps everything inside that single native Undo entry: SimpleUndo lazily captures
+                // redoData on the first undo() and restores both definition and metadata atomically.
+                applyParameterDefinition(
+                        operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
+                definitionApplied = true;
+                if (decimalChanged) {
+                    callSites
+                            .parameterSourceSetDecimalPlaces()
+                            .invoke(
+                                    source,
+                                    Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                }
+                if (descriptionChanged) {
+                    callSites
+                            .parameterSourceSetDescription()
+                            .invoke(source, metadata.description().get());
+                }
+                if (!matchesApplied(source, definition, metadata, decimalChanged, descriptionChanged)) {
+                    throw new IllegalStateException("Editor parameter definition postcondition failed.");
+                }
+                refreshDefinitionUi(operation);
+            } catch (ValidationRejectedException rejected) {
+                throw rejected;
+            } catch (RuntimeException | Error failure) {
+                // @containment-exempt: restore previous parameter definition and metadata on failure
+                try {
+                    if (decimalChanged) {
+                        callSites
+                                .parameterSourceSetDecimalPlaces()
+                                .invoke(source, Integer.valueOf(currentDecimalPlaces));
+                    }
+                    if (descriptionChanged) {
+                        callSites.parameterSourceSetDescription().invoke(source, currentDescription);
+                    }
+                    if (definitionApplied) {
+                        applyParameterDefinition(
+                                operation, propertyEditor, source, current, typeChanged, currentMorphTarget);
+                        refreshDefinitionUi(operation);
+                    }
+                    if (!matchesRestored(
+                            source,
+                            current,
+                            decimalChanged,
+                            currentDecimalPlaces,
+                            descriptionChanged,
+                            currentDescription)) {
+                        throw new IllegalStateException(
+                                "Editor parameter definition rollback verification failed for " + currentId.value());
+                    }
+                } catch (RuntimeException | Error rollbackFailure) {
+                    // @containment-exempt: fatal prioritized before rethrow
+                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+                }
+                throw failure;
             }
-            refreshDefinitionUi(operation);
         }
         modelGuard.requireCurrent(expectedIdentity, expectedModel);
     }
@@ -495,19 +528,12 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                                 .invoke(source, metadata.description().get());
                     }
                 })
-                .verifyApplied(() -> (!decimalChanged
-                                || integerValue(
-                                                callSites
-                                                        .parameterSourceDecimalPlaces()
-                                                        .invoke(source),
-                                                "Editor parameter decimal places are invalid.")
-                                        == metadata.decimalPlaces().getAsInt())
-                        && (!descriptionChanged
-                                || metadata.description()
-                                        .get()
-                                        .equals(callSites
-                                                .parameterSourceDescription()
-                                                .invoke(source))))
+                .verifyApplied(() -> matchesMetadata(
+                        source,
+                        decimalChanged,
+                        decimalChanged ? metadata.decimalPlaces().getAsInt() : 0,
+                        descriptionChanged,
+                        descriptionChanged ? metadata.description().get() : null))
                 .compensate(() -> {
                     if (decimalChanged) {
                         callSites
@@ -518,16 +544,8 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                         callSites.parameterSourceSetDescription().invoke(source, currentDescription);
                     }
                 })
-                .restored(() -> (!decimalChanged
-                                || integerValue(
-                                                callSites
-                                                        .parameterSourceDecimalPlaces()
-                                                        .invoke(source),
-                                                "Editor parameter decimal places are invalid.")
-                                        == currentDecimalPlaces)
-                        && (!descriptionChanged
-                                || currentDescription.equals(
-                                        callSites.parameterSourceDescription().invoke(source))))
+                .restored(() -> matchesMetadata(
+                        source, decimalChanged, currentDecimalPlaces, descriptionChanged, currentDescription))
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.PARAMETER_STRUCTURE,
                         EditorRefreshRequirement.CANVAS,
@@ -559,9 +577,64 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
                         Boolean.valueOf(desiredMorphTarget),
                         refreshCallback);
         if (!booleanValue(updated, "Editor parameter definition update is unavailable.")) {
-            throw new IllegalStateException("The Editor rejected the parameter definition update.");
+            throw new ValidationRejectedException("The Editor rejected the parameter definition update.");
         }
         callSites.parameterPropertyEditorRebuildKeepValue().invoke(propertyEditor);
+    }
+
+    private boolean matchesApplied(
+            final Object source,
+            final ParameterDefinition expectedDefinition,
+            final ParameterMetadata metadata,
+            final boolean decimalChanged,
+            final boolean descriptionChanged) {
+        return definition(source, expectedDefinition.id()).equals(expectedDefinition)
+                && matchesMetadata(
+                        source,
+                        decimalChanged,
+                        decimalChanged ? metadata.decimalPlaces().getAsInt() : 0,
+                        descriptionChanged,
+                        descriptionChanged ? metadata.description().get() : null);
+    }
+
+    private boolean matchesRestored(
+            final Object source,
+            final ParameterDefinition expectedDefinition,
+            final boolean decimalChanged,
+            final int expectedDecimalPlaces,
+            final boolean descriptionChanged,
+            final String expectedDescription) {
+        return definition(source, expectedDefinition.id()).equals(expectedDefinition)
+                && matchesMetadata(
+                        source, decimalChanged, expectedDecimalPlaces, descriptionChanged, expectedDescription);
+    }
+
+    private boolean matchesMetadata(
+            final Object source,
+            final boolean checkDecimal,
+            final int expectedDecimalPlaces,
+            final boolean checkDescription,
+            final String expectedDescription) {
+        if (checkDecimal) {
+            final int actualDecimalPlaces = integerValue(
+                    callSites.parameterSourceDecimalPlaces().invoke(source),
+                    "Editor parameter decimal places are invalid.");
+            final float expectedSnapEpsilon = (float) Math.pow(0.1, expectedDecimalPlaces);
+            final float actualSnapEpsilon =
+                    number(callSites.parameterSourceSnapEpsilon().invoke(source));
+            if (actualDecimalPlaces != expectedDecimalPlaces
+                    || Float.compare(actualSnapEpsilon, expectedSnapEpsilon) != 0) {
+                return false;
+            }
+        }
+        if (checkDescription) {
+            final Object actualDescription =
+                    callSites.parameterSourceDescription().invoke(source);
+            if (!Objects.equals(expectedDescription, actualDescription)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private ParameterDefinition definition(final Object source, final ParameterId id) {
@@ -638,6 +711,22 @@ public final class EditorParameterDefinitionWriteAccess implements AutoCloseable
 
     private static IllegalStateException unavailable(final String message) {
         return new IllegalStateException(message);
+    }
+
+    /**
+     * Signals that a native Cubism parameter-definition validator rejected the requested edit
+     * before mutating model state.
+     */
+    public static final class ValidationRejectedException extends IllegalStateException {
+
+        /**
+         * Creates a validation rejection exception.
+         *
+         * @param message human-readable rejection reason
+         */
+        public ValidationRejectedException(final String message) {
+            super(message);
+        }
     }
 
     /** Looks up the native parameter source object for a model and parameter id. */

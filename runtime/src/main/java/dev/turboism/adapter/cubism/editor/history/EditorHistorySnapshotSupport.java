@@ -1,0 +1,359 @@
+package dev.turboism.adapter.cubism.editor.history;
+
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.ui.host.EdtDispatch;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.concurrent.Callable;
+
+/** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
+final class EditorHistorySnapshotSupport {
+    private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
+
+    private EditorHistorySnapshotSupport() {}
+
+    static boolean isVerifiedInterfaceManager(final Object manager, final VerifiedMemberResolver swingResolver) {
+        if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)
+                || !swingResolver.authorizesFeature(
+                        EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                        EditorSwingHistorySliceLoader.MANAGER_INTERFACE_READ_ALIASES)) {
+            return false;
+        }
+        try {
+            return swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS, manager);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    static boolean isVerifiedLegacyManager(final Object manager, final VerifiedMemberResolver swingResolver) {
+        if (!swingResolver.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                Set.of(
+                        EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS))) {
+            return false;
+        }
+        try {
+            return swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, manager);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    static boolean swingObservedUsable(
+            final VerifiedMemberResolver swingResolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled) {
+        if (cached.detail()
+                .degradationCode()
+                .filter("history.swing.decoder-failed"::equals)
+                .isPresent()) {
+            return false;
+        }
+        final Optional<HistoryGroup> group = cached.detail().group();
+        if (group.isPresent()) {
+            if (settled) {
+                return true;
+            }
+            try {
+                if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                        && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)
+                        && swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                    final Object rawList =
+                            swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                    if (rawList instanceof List<?> childEdits) {
+                        return childEdits.size() <= group.orElseThrow().observedChildCount();
+                    }
+                    return true;
+                }
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+                    return true;
+                }
+                final Object rawList =
+                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                if (!(rawList instanceof List<?> childEdits)) {
+                    return true;
+                }
+                return childEdits.size() <= group.orElseThrow().observedChildCount();
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
+        }
+        try {
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
+                    return true;
+                }
+                final Object rawList = swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                if (rawList instanceof List<?> childEdits) {
+                    return childEdits.isEmpty();
+                }
+                return true;
+            }
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS)
+                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+                if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
+                    return true;
+                }
+                final Object rawList =
+                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                if (rawList instanceof List<?> childEdits) {
+                    return childEdits.isEmpty();
+                }
+                return true;
+            }
+            return true;
+        } catch (RuntimeException unavailable) {
+            return true;
+        }
+    }
+
+    static boolean readSwingGroupActive(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
+        if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS)) {
+            return false;
+        }
+        try {
+            if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    && !swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, swingUndoManager)) {
+                return false;
+            }
+            return flag(swingResolver.readField(
+                    EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS, swingUndoManager));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    static int resolveSwingPosition(
+            final List<?> rawEdits,
+            final int entryCount,
+            final boolean canUndo,
+            final boolean canRedo,
+            final boolean groupActive) {
+        if (entryCount == 0 || (!canUndo && !groupActive)) {
+            return 0;
+        }
+        if (!canRedo && !groupActive) {
+            return entryCount;
+        }
+        int position = 0;
+        for (final Object edit : rawEdits) {
+            if (edit == null) {
+                continue;
+            }
+            if (edit instanceof javax.swing.undo.UndoableEdit swingEdit && swingEdit.canUndo()) {
+                position++;
+            } else {
+                break;
+            }
+        }
+        return Math.min(position, entryCount);
+    }
+
+    static <T> boolean replaceEntriesWithGroup(
+            final VerifiedMemberResolver activeResolver,
+            final Object manager,
+            final List<T> entries,
+            final Object group,
+            final int start,
+            final int position) {
+        final List<T> mergedEntries = new ArrayList<>(entries.subList(start, position));
+        try {
+            for (int index = position - 1; index >= start; index--) {
+                entries.remove(index);
+            }
+            setManagerPosition(activeResolver, manager, start);
+            final Object accepted = activeResolver.invoke("cubism.editor-history.manager.add-edit", manager, group);
+            final int afterPosition = number(activeResolver.invoke("cubism.editor-history.manager.position", manager));
+            if (!Boolean.TRUE.equals(accepted) || afterPosition != start + 1) {
+                restoreMergedEntries(activeResolver, manager, entries, mergedEntries, start, position);
+                return false;
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            restoreMergedEntries(activeResolver, manager, entries, mergedEntries, start, position);
+            return false;
+        }
+    }
+
+    /**
+     * Resolves the first entry index added after {@code since}, compensating for native
+     * {@code CUndoManager.addEdit} pruning trailing insignificant entries before a significant edit.
+     */
+    static int resolveMergeStart(
+            final VerifiedMemberResolver activeResolver,
+            final HistorySnapshot since,
+            final List<?> entries,
+            final int position) {
+        final int recordedStart = since.position();
+        if (recordedStart < INSIGNIFICANT_PRUNE_MIN_POSITION) {
+            return recordedStart;
+        }
+        final int lastSignificantEnd = lastSignificantEnd(since);
+        if (lastSignificantEnd >= recordedStart || lastSignificantEnd > position) {
+            return recordedStart;
+        }
+        return containsSignificantEntry(activeResolver, entries, lastSignificantEnd, position)
+                ? lastSignificantEnd
+                : recordedStart;
+    }
+
+    private static int lastSignificantEnd(final HistorySnapshot snapshot) {
+        final List<HistoryEntry> entries = snapshot.entries();
+        final int bound = Math.min(snapshot.position(), entries.size());
+        for (int index = bound - 1; index >= 0; index--) {
+            if (entries.get(index).significant()) {
+                return index + 1;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean containsSignificantEntry(
+            final VerifiedMemberResolver activeResolver,
+            final List<?> entries,
+            final int startInclusive,
+            final int endExclusive) {
+        for (int index = startInclusive; index < endExclusive; index++) {
+            if (flag(activeResolver.invoke("cubism.editor-history.entry.significant", entries.get(index)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void setManagerPosition(
+            final VerifiedMemberResolver activeResolver, final Object manager, final int position) {
+        activeResolver.invoke("cubism.editor-history.manager.set-position", manager, Integer.valueOf(position));
+    }
+
+    private static <T> void restoreMergedEntries(
+            final VerifiedMemberResolver activeResolver,
+            final Object manager,
+            final List<T> entries,
+            final List<T> mergedEntries,
+            final int start,
+            final int originalPosition) {
+        try {
+            for (int index = entries.size() - 1; index >= start; index--) {
+                entries.remove(index);
+            }
+            for (int index = 0; index < mergedEntries.size(); index++) {
+                entries.add(start + index, mergedEntries.get(index));
+            }
+            setManagerPosition(activeResolver, manager, originalPosition);
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback of a failed grouping attempt; the host manager stays usable.
+        }
+    }
+
+    static OptionalInt readGroupCountIfGroup(
+            final VerifiedMemberResolver resolver, final Object entry, final HistoryEntryDetail detail) {
+        if (detail == null || detail.group().isEmpty()) {
+            return OptionalInt.empty();
+        }
+        return readGroupCount(resolver, entry);
+    }
+
+    static OptionalInt readGroupCount(final VerifiedMemberResolver resolver, final Object entry) {
+        try {
+            final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
+            if (rawCount instanceof Number count) {
+                return OptionalInt.of(count.intValue());
+            }
+        } catch (RuntimeException unavailable) {
+            // Fall through to empty when the group count selector is unavailable.
+        }
+        return OptionalInt.empty();
+    }
+
+    /**
+     * Decides whether a commit-time observed detail still describes this entry.
+     *
+     * <p>A group may have been decoded while the host was still appending children. When the live
+     * child count exceeds what the observed detail saw, the snapshot decodes again instead of
+     * presenting a stale group as complete.</p>
+     */
+    static boolean observedUsable(
+            final VerifiedMemberResolver resolver,
+            final Object entry,
+            final Optional<HistoryEntryDetail> observed,
+            final OptionalInt observedNativeGroupCount,
+            final boolean settled) {
+        if (observed.isEmpty()) return false;
+        if (observed.orElseThrow()
+                .degradationCode()
+                .filter("history.detail.post-state-unavailable"::equals)
+                .isPresent()) {
+            return false;
+        }
+        final Optional<HistoryGroup> group = observed.orElseThrow().group();
+        if (group.isEmpty()) return true;
+        if (group.orElseThrow().truncated()) return false;
+        if (settled) return true;
+        try {
+            final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
+            if (!(rawCount instanceof Number count)) return true;
+            final int expectedCount =
+                    observedNativeGroupCount.orElse(group.orElseThrow().observedChildCount());
+            return count.intValue() <= expectedCount;
+        } catch (RuntimeException unavailable) {
+            return true;
+        }
+    }
+
+    static boolean entriesEqual(final List<HistoryEntry> left, final List<HistoryEntry> right) {
+        if (left == right) {
+            return true;
+        }
+        final int size = left.size();
+        if (size != right.size()) {
+            return false;
+        }
+        for (int index = 0; index < size; index++) {
+            if (!Objects.equals(left.get(index), right.get(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static int number(final Object value) {
+        if (!(value instanceof Integer number)) throw new IllegalStateException("History position is invalid");
+        return number;
+    }
+
+    static boolean flag(final Object value) {
+        if (!(value instanceof Boolean flag)) throw new IllegalStateException("History flag is invalid");
+        return flag;
+    }
+
+    static <T> T onEdt(final Callable<T> call) throws Exception {
+        try {
+            return EdtDispatch.callExact("editor history EDT operation", EdtDispatch.DEFAULT_ACCEPT_TIMEOUT, call);
+        } catch (Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            if (failure instanceof Exception exception) throw exception;
+            // Callers catch Exception only; keep non-fatal Errors reachable behind the same
+            // checked wrapper the pre-dispatch handoff produced.
+            throw new java.lang.reflect.InvocationTargetException(failure);
+        }
+    }
+}

@@ -80,36 +80,38 @@ public final class CubismHostCompatibilityResolver {
             final Path editorJar, final Path coreJar, final Function<String, byte[]> recordSource) {
         Objects.requireNonNull(editorJar, "editorJar");
         Objects.requireNonNull(recordSource, "recordSource");
-        try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open();
-                StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
-            final HostIdentityProbe probe = CubismEditorReleaseDetector.probe(editorJar);
-            if (!probe.declared()) {
-                return CompatibilityResolution.rejected(probe);
-            }
-            final CubismHostIdentity identity = probe.identity().orElseThrow();
-            final Optional<String> reviewed = ReviewedHostArtifacts.cubismVersionOf(identity.artifact());
+        try (StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
             final CompatibilityResolution resolution;
-            if (reviewed.isPresent()) {
-                resolution = resolveVerified(probe, identity, reviewed.orElseThrow(), coreJar, session, recordSource);
-            } else {
-                resolution = resolveCompatible(probe, identity, editorJar, coreJar, session, recordSource);
-            }
-            final HostArtifactDigest editorDigest;
-            final StaticSelectorVerifier.CachedArtifact editorCached = session.get(editorJar);
-            if (editorCached != null) {
-                editorDigest = editorCached.initialDigest;
-            } else {
-                try {
-                    editorDigest = HostArtifactDigest.cached(editorJar);
-                } catch (IOException | RuntimeException failure) {
-                    return CompatibilityResolution.rejected(HostIdentityProbe.rejected(
-                            HostIdentityProbe.Status.UNREADABLE, "failed to read editor host artifact"));
+            try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+                final HostIdentityProbe probe = CubismEditorReleaseDetector.probe(editorJar);
+                if (!probe.declared()) {
+                    return CompatibilityResolution.rejected(probe);
                 }
-            }
-            if (!identity.artifact().equals(editorDigest)) {
-                return CompatibilityResolution.rejected(HostIdentityProbe.rejected(
-                        HostIdentityProbe.Status.DECLARATION_AMBIGUOUS,
-                        "editor artifact digest conflicts with probe identity"));
+                final CubismHostIdentity identity = probe.identity().orElseThrow();
+                final Optional<String> reviewed = ReviewedHostArtifacts.cubismVersionOf(identity.artifact());
+                if (reviewed.isPresent()) {
+                    resolution =
+                            resolveVerified(probe, identity, reviewed.orElseThrow(), coreJar, session, recordSource);
+                } else {
+                    resolution = resolveCompatible(probe, identity, editorJar, coreJar, session, recordSource);
+                }
+                final HostArtifactDigest editorDigest;
+                final StaticSelectorVerifier.CachedArtifact editorCached = session.get(editorJar);
+                if (editorCached != null) {
+                    editorDigest = editorCached.initialDigest;
+                } else {
+                    try {
+                        editorDigest = HostArtifactDigest.cached(editorJar);
+                    } catch (IOException | RuntimeException failure) {
+                        return CompatibilityResolution.rejected(HostIdentityProbe.rejected(
+                                HostIdentityProbe.Status.UNREADABLE, "failed to read editor host artifact"));
+                    }
+                }
+                if (!identity.artifact().equals(editorDigest)) {
+                    return CompatibilityResolution.rejected(HostIdentityProbe.rejected(
+                            HostIdentityProbe.Status.DECLARATION_AMBIGUOUS,
+                            "editor artifact digest conflicts with probe identity"));
+                }
             }
             try {
                 session.verifyAllUnchanged();

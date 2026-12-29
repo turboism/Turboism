@@ -76,6 +76,8 @@ interface: embedded
 
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
+| `turboism.ui.file-chooser.request` | `application` | ユーザーが外部 PSD ファイルを選択できるようにします。 |
+| `turboism.file.read` | `application` | 選択されたファイルからレイヤーメタデータを読み取ります。 |
 | `turboism.cubism.model.read` | `application` | 順序付き PSD レイヤー関係を読み取り、既存 Drawable ID に解決します。 |
 | `turboism.cubism.model.write` | `application` | 確認済みクリッピングマスク割り当てを条件付きモデルバッチで原子的にコミットします。 |
 | `turboism.action.register` | `application` | PSD クリッピングマスクインポートアクションを登録します。 |
