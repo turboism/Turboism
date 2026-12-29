@@ -1,0 +1,11 @@
+{
+  "format": "turboism.host-class-classification/v1",
+  "schemaVersion": 1,
+  "hostPackagePrefixes": [ "com/live2d/", "jp/live2d/", "jp/noids/" ],
+  "internalFrameworkPrefixes": [ "dev/turboism/" ],
+  "externalNonHostPackagePrefixes": [ "java/", "javax/", "jdk/", "sun/", "com/sun/", "kotlin/", "com/jogamp/", "jogamp/", "com/formdev/flatlaf/", "org/objectweb/asm/", "[" ],
+  "defaultPackageHostClass": {
+    "failClosedInStructuredClassPositions": true,
+    "excludedNames": [ "module-info", "package-info" ]
+  }
+}
