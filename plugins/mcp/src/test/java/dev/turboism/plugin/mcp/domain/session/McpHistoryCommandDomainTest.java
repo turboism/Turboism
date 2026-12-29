@@ -634,6 +634,54 @@ final class McpHistoryCommandDomainTest {
         assertTrue(emptyParamIds.isError());
         assertEquals("INVALID_ARGUMENT", errorCode(emptyParamIds));
 
+        // edit_reverse_all_keys: backward-compatible single parameterId
+        final McpHistoryCommandDomain.ToolCallResult legacyReverse = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "edit_reverse_all_keys", "parameterId", "ParamAngleX"));
+        assertFalse(legacyReverse.isError());
+        final var legacyReverseReq =
+                (dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest) commands.lastParameterized;
+        assertEquals("ParamAngleX", legacyReverseReq.parameterId());
+        assertEquals(List.of("ParamAngleX"), legacyReverseReq.parameterIds());
+
+        // edit_reverse_all_keys: multi-parameter parameterIds
+        final McpHistoryCommandDomain.ToolCallResult multiReverse = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "edit_reverse_all_keys",
+                        "parameterIds",
+                        List.of("ParamAngleX", "ParamAngleY", "ParamAngleX")));
+        assertFalse(multiReverse.isError());
+        final var multiReverseReq =
+                (dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest) commands.lastParameterized;
+        assertEquals("ParamAngleX", multiReverseReq.parameterId());
+        assertEquals(List.of("ParamAngleX", "ParamAngleY"), multiReverseReq.parameterIds());
+
+        // edit_reverse_all_keys: validation errors
+        final McpHistoryCommandDomain.ToolCallResult reverseMissingParam =
+                domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "edit_reverse_all_keys"));
+        assertTrue(reverseMissingParam.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(reverseMissingParam));
+
+        final McpHistoryCommandDomain.ToolCallResult reverseBothParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "edit_reverse_all_keys",
+                        "parameterId",
+                        "ParamAngleX",
+                        "parameterIds",
+                        List.of("ParamAngleY")));
+        assertTrue(reverseBothParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(reverseBothParams));
+
+        final McpHistoryCommandDomain.ToolCallResult reverseEmptyParamIds = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "edit_reverse_all_keys", "parameterIds", List.of()));
+        assertTrue(reverseEmptyParamIds.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(reverseEmptyParamIds));
+
         final Set<Class<?>> covered =
                 new java.util.HashSet<>(McpParameterizedCommandRegistry.EXCLUDED_FILE_GRANT_REQUESTS);
         covered.addAll(McpParameterizedCommandRegistry.EXCLUDED_UNAVAILABLE_REQUESTS);

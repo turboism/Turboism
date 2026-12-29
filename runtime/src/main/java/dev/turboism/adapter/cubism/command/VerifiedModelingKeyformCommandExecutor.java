@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -729,55 +730,24 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private EditorCommandResult editReverseAllKeys(final EditorEditReverseAllKeysRequest request) {
+        if (!ReverseAllKeysSupport.hasAllRequiredAliases(modelingCommandResolver)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
         support.requireSimpleUndoSelectors();
-        return support.executeSelectedModelingEdit(
+        return support.executeModelWideModelingEditRejectingFormAnimationView(
                 modelingCommandResolver,
                 request.commandId(),
                 "Reverse All Keys",
-                (context, selected, groupUndo) -> {
-                    final Object parameter = support.findParameter(
-                            modelingCommandResolver, context.modelSource(), request.parameterId());
-                    if (parameter == null) {
-                        return false;
-                    }
-                    final Object paramGuid = support.callSites(modelingCommandResolver)
-                            .modelingParameterGuid()
-                            .invoke(parameter);
-                    if (paramGuid == null) {
-                        return false;
-                    }
-                    int reversed = 0;
-                    for (Object obj : selected) {
-                        if (obj == null
-                                || !support.callSites(modelingCommandResolver)
-                                        .modelingParameterControllableSourceClass()
-                                        .isInstance(obj)) {
-                            continue;
-                        }
-                        final Object grid = support.callSites(modelingCommandResolver)
-                                .modelingControllableKeyformGrid()
-                                .invoke(obj);
-                        if (grid != null
-                                && Boolean.TRUE.equals(support.callSites(modelingCommandResolver)
-                                        .modelingKeyformGridContainsParameter()
-                                        .invoke(grid, paramGuid))) {
-                            support.admitSimpleUndo(groupUndo, "Reverse All Keys", grid);
-                            support.callSites(modelingCommandResolver)
-                                    .modelingKeyformGridReverseOnParameter()
-                                    .invoke(grid, paramGuid);
-                            reversed++;
-                        }
-                    }
-                    return reversed > 0;
-                },
-                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                Aliases.MODELING_PARAMETER_ID,
-                Aliases.MODELING_PARAMETER_GUID,
-                Aliases.MODELING_ID_STRING,
-                Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
-                Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
-                Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
-                Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER);
+                (context, ignoredSelected, groupUndo) -> ReverseAllKeysSupport.reverseInTransaction(
+                        support.keyformCallSites(modelingCommandResolver).reverseAllKeys(),
+                        context.modelSource(),
+                        groupUndo,
+                        grid -> support.admitSimpleUndo(groupUndo, "Reverse All Keys", grid),
+                        undoItem -> support.callSites(support.resolver())
+                                .canvasGroupAdd()
+                                .invoke(groupUndo, undoItem),
+                        request),
+                ReverseAllKeysSupport.requiredAliases());
     }
 
     private EditorCommandResult autoCreateDeformers(final EditorAutoCreateDeformersRequest request) {

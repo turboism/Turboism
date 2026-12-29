@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -181,10 +182,10 @@ final class VerifiedCommandSupport implements AutoCloseable {
 
     /**
      * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
-     * before mutating {@code copyableTarget}. Fails closed when {@code groupUndo} or
-     * {@code copyableTarget} is absent.
+     * before mutating {@code copyableTarget} and returns the admitted undoable for optional listener wiring.
+     * Fails closed when {@code groupUndo} or {@code copyableTarget} is absent.
      */
-    void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+    Object admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
         if (groupUndo == null) {
             throw new IllegalStateException("Active GroupUndo is required before mutating " + undoLabel);
         }
@@ -193,6 +194,21 @@ final class VerifiedCommandSupport implements AutoCloseable {
         }
         final Object undo = callSites(resolver).newCanvasSimpleUndo().construct(undoLabel, copyableTarget, null);
         callSites(resolver).canvasGroupAdd().invoke(groupUndo, undo);
+        return undo;
+    }
+
+    /**
+     * Admits a pre-constructed native {@code ACUndoable} (such as {@code Undo_atlasUpdate}) into
+     * {@code groupUndo}.
+     */
+    void admitUndoable(final Object groupUndo, final String undoLabel, final Object undoable) {
+        if (groupUndo == null) {
+            throw new IllegalStateException("Active GroupUndo is required before admitting " + undoLabel);
+        }
+        if (undoable == null) {
+            throw new IllegalStateException("Undoable must not be null for " + undoLabel);
+        }
+        callSites(resolver).canvasGroupAdd().invoke(groupUndo, undoable);
     }
 
     /**
@@ -362,15 +378,51 @@ final class VerifiedCommandSupport implements AutoCloseable {
             final String undoLabel,
             final ModelingEditAction action,
             final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, false, action, extraModelingAliases);
+    }
+
+    EditorCommandResult executeModelWideModelingEditRejectingFormAnimationView(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, true, action, extraModelingAliases);
+    }
+
+    private EditorCommandResult executeModelWideModelingEdit(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final boolean rejectFormAnimationView,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
         requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
         requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
+        if (rejectFormAnimationView) {
+            requireResolvable(modelingCommandResolver, ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS);
+        }
         final ModelingContext context = openModelingContext();
+        if (rejectFormAnimationView) {
+            rejectFormAnimationView(modelingCommandResolver, context.viewContext());
+        }
         if (isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         return executeModelingEditTransaction(
                 modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
+    }
+
+    void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
+        if (keyformCallSites(modelingCommandResolver)
+                .reverseAllKeys()
+                .modelingFormAnimationViewClass()
+                .isInstance(viewContext)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+        }
     }
 
     EditorCommandResult executeMeshEditorEdit(

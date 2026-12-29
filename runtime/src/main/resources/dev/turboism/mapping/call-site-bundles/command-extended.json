@@ -901,6 +901,96 @@
       "alias": "cubism.editor-command.extended.warp-deformer.class",
       "kind": "class",
       "optional": true
+    },
+    "extendedCompletePackRepaintCanvas": {
+      "alias": "cubism.editor-command.extended.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditorTextureAutoInsertVisible": {
+      "alias": "cubism.editor-command.extended.editor-texture.auto-insert-visible",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedEditorTextureCompanion": {
+      "alias": "cubism.editor-command.extended.editor-texture.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedEditorTextureCreateAtlas": {
+      "alias": "cubism.editor-command.extended.editor-texture.create-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditorTextureLayoutSettingCtor": {
+      "alias": "cubism.editor-command.extended.editor-texture.layout-setting.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedEditorTextureLayoutSettingGetAutoLayout": {
+      "alias": "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedSimpleUndoableForceRedo": {
+      "alias": "cubism.editor-command.extended.simple-undoable.force-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasGetLockCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetDirtyCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-dirty-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetLockCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-lock-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetupCacheImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.setup-cache-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasUndoCreate": {
+      "alias": "cubism.editor-command.extended.texture-atlas.undo-create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedTextureAtlasUpdateTexture": {
+      "alias": "cubism.editor-command.extended.texture-atlas.update-texture",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerChangeInputToAtlas": {
+      "alias": "cubism.editor-command.extended.texture-manager.change-input-to-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerChangeInputToModelImage": {
+      "alias": "cubism.editor-command.extended.texture-manager.change-input-to-model-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerReinitInput": {
+      "alias": "cubism.editor-command.extended.texture-manager.reinit-input",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerRemoveAllTextureAtlas": {
+      "alias": "cubism.editor-command.extended.texture-manager.remove-all-texture-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedUndoableAddListener": {
+      "alias": "cubism.editor-command.extended.undoable.add-listener",
+      "kind": "method",
+      "optional": true
     }
   }
 }

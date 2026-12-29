@@ -540,14 +540,23 @@ final class McpParameterizedCommandRegistry {
                     "edit_reverse_all_keys",
                     EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS,
                     EditorEditReverseAllKeysRequest.class,
-                    List.of("parameterId"),
+                    List.of("parameterId", "parameterIds"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("edit_reverse_all_keys")),
-                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH))),
-                            List.of("kind", "parameterId")),
+                                    entry(
+                                            "parameterId",
+                                            stringSchema(
+                                                    "Single target parameter ID (backward-compatible alias for parameterIds).",
+                                                    1,
+                                                    MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "parameterIds",
+                                            stringArraySchema(
+                                                    "One or more Live2D parameter IDs whose keys will be reversed atomically across the model."))),
+                            List.of("kind")),
                     arguments -> new EditorEditReverseAllKeysRequest(
-                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"))),
+                            McpMultiKeyCommandContracts.resolveParameterIds(arguments))),
             McpMultiKeyCommandContracts.editMultiKeyContract(),
             McpMultiKeyCommandContracts.editMultiKeyForArtPathContract(),
             new Contract(
@@ -1082,20 +1091,7 @@ final class McpParameterizedCommandRegistry {
     }
 
     private static EditorInversionOfMovementRequest parseInversionOfMovement(final Map<String, Object> arguments) {
-        final boolean hasSingle = arguments.containsKey("parameterId") && arguments.get("parameterId") != null;
-        final boolean hasList = arguments.containsKey("parameterIds") && arguments.get("parameterIds") != null;
-        if (hasSingle && hasList) {
-            throw new McpHistoryCommandDomain.InputException("provide either parameterId or parameterIds, not both");
-        }
-        if (!hasSingle && !hasList) {
-            throw new McpHistoryCommandDomain.InputException("either parameterId or parameterIds must be provided");
-        }
-        final List<String> parameterIds = hasSingle
-                ? List.of(McpHistoryCommandDomain.requiredString(arguments, "parameterId"))
-                : optionalStringList(arguments, "parameterIds");
-        if (parameterIds.isEmpty()) {
-            throw new McpHistoryCommandDomain.InputException("parameterIds must not be empty");
-        }
+        final List<String> parameterIds = McpMultiKeyCommandContracts.resolveParameterIds(arguments);
         final boolean invertHorizontal = McpHistoryCommandDomain.requiredBoolean(arguments, "invertHorizontal");
         final boolean invertVertical = McpHistoryCommandDomain.requiredBoolean(arguments, "invertVertical");
         final boolean skipSetupCulling =
@@ -1170,7 +1166,7 @@ final class McpParameterizedCommandRegistry {
         return immutableMap(entry("type", "boolean"));
     }
 
-    private static List<String> optionalStringList(final Map<String, Object> arguments, final String key) {
+    static List<String> optionalStringList(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return List.of();

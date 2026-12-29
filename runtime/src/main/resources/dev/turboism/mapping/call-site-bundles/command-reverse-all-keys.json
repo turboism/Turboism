@@ -1,0 +1,110 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.keyform",
+  "className": "GeneratedReverseAllKeysCallSites",
+  "description": "Generated prebound call sites for model-wide EDIT_REVERSE_ALL_KEYS execution.",
+  "strictAccessors": true,
+  "entries": {
+    "modelingControllableKeyformGrid": {
+      "alias": "cubism.editor-command.modeling.controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableMorphTargetSet": {
+      "alias": "cubism.editor-command.modeling.controllable.morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingExtendedInterpAddUndo": {
+      "alias": "cubism.editor-command.modeling.extended-interp.add-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingExtendedInterpInstance": {
+      "alias": "cubism.editor-command.modeling.extended-interp.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingExtendedInterpSyncObjects": {
+      "alias": "cubism.editor-command.modeling.extended-interp.sync-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFormAnimationViewClass": {
+      "alias": "cubism.editor-command.modeling.view-context.form-animation.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingIdString": {
+      "alias": "cubism.editor-command.modeling.id.string",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridContainsParameter": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.contains-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridReverseOnParameter": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.reverse-on-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceAllObjects": {
+      "alias": "cubism.editor-command.modeling.model-source.all-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceAllParameters": {
+      "alias": "cubism.editor-command.modeling.model-source.all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceUpdateInstances": {
+      "alias": "cubism.editor-command.modeling.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetKeyValue": {
+      "alias": "cubism.editor-command.modeling.morph-target.key-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetSetContainsParameter": {
+      "alias": "cubism.editor-command.modeling.morph-target-set.contains-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetSetListForParameter": {
+      "alias": "cubism.editor-command.modeling.morph-target-set.list-for-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetUtilsChangeParameter": {
+      "alias": "cubism.editor-command.modeling.morph-target-utils.change-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetUtilsInstance": {
+      "alias": "cubism.editor-command.modeling.morph-target-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingParameterControllableSourceClass": {
+      "alias": "cubism.editor-command.modeling.parameter-controllable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingParameterGuid": {
+      "alias": "cubism.editor-command.modeling.parameter.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterId": {
+      "alias": "cubism.editor-command.modeling.parameter.id",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

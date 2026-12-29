@@ -6,6 +6,9 @@
   "description": "Generated prebound call sites for modeling keyform commands.",
   "strictAccessors": true,
   "aliasIndexes": [ "staticField" ],
+  "subTables": {
+    "reverseAllKeys": "command-reverse-all-keys.json"
+  },
   "entries": {
     "modelingAutoBlendApply4Corner": {
       "alias": "cubism.editor-command.modeling.auto-blend.apply-4-corner",

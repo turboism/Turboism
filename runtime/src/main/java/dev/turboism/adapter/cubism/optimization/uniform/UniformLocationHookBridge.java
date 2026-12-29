@@ -530,6 +530,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         expected = false;
         expectedName = null;
         frameState.endScope(current, retired);
+        GlFrameLifecycleHooks.notifyRenderFrameCompleted();
     }
 
     private boolean canRetainDeferredResults(final Object gl) {
