@@ -232,6 +232,7 @@ def _signature_incompatible_reason(
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
     allow_zero_arg_property_promotion: bool = False,
+    allow_any_param_narrowing: bool = False,
 ) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
@@ -289,6 +290,10 @@ def _signature_incompatible_reason(
                 np["annotation"],
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
+            ) and not (
+                allow_any_param_narrowing
+                and op["annotation"] == "Any"
+                and np["annotation"] is not None
             ):
                 return f"parameter '{op['name']}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
         elif new_vararg is not None:
@@ -318,6 +323,8 @@ def _signature_incompatible_reason(
             np["annotation"],
             old_type_vars=old_type_vars,
             new_type_vars=new_type_vars,
+        ) and not (
+            allow_any_param_narrowing and op["annotation"] == "Any" and np["annotation"] is not None
         ):
             return f"keyword-only parameter '{name}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
 
@@ -351,6 +358,7 @@ def _check_callable_overloads(
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
     allow_zero_arg_property_promotion: bool = False,
+    allow_any_param_narrowing: bool = False,
 ) -> None:
     if not new_sigs:
         violations.append(
@@ -377,6 +385,7 @@ def _check_callable_overloads(
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
                 allow_zero_arg_property_promotion=allow_zero_arg_property_promotion,
+                allow_any_param_narrowing=allow_any_param_narrowing,
             )
             if reason is None:
                 matched = True

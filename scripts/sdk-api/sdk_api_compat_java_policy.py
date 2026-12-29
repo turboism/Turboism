@@ -33,6 +33,7 @@ from sdk_api_compat_java_models import (
     JavaClassRecord,
     PythonConstantExceptionEntry,
     PythonNarrowingExceptionEntry,
+    PythonParamNarrowingExceptionEntry,
     PythonPropertyPromotionExceptionEntry,
     PythonStubExceptionEntry,
     RetirementEntry,
@@ -119,6 +120,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "python_constant_exceptions",
         "python_property_promotion_exceptions",
         "python_narrowing_exceptions",
+        "python_param_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
     if unknown_root:
@@ -428,6 +430,15 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         for symbol, rationale in raw_py_narrowing_pairs
     ]
 
+    raw_py_param_narrowing_pairs, _ = _parse_sealed_policy_entries(
+        data.get("python_param_narrowing_exceptions", []),
+        field_name="python_param_narrowing_exceptions",
+    )
+    py_param_narrowing_entries = [
+        PythonParamNarrowingExceptionEntry(symbol=symbol, rationale=rationale)
+        for symbol, rationale in raw_py_param_narrowing_pairs
+    ]
+
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
@@ -437,6 +448,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         python_constant_exceptions=tuple(py_const_entries),
         python_property_promotion_exceptions=tuple(py_prop_entries),
         python_narrowing_exceptions=tuple(py_narrowing_entries),
+        python_param_narrowing_exceptions=tuple(py_param_narrowing_entries),
     )
 
 

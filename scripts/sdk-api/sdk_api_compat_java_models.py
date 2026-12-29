@@ -112,6 +112,14 @@ class PythonNarrowingExceptionEntry:
 
 
 @dataclass(frozen=True)
+class PythonParamNarrowingExceptionEntry:
+    """One audited Python parameter narrowing exception (narrowing an untyped ``Any`` fallback)."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class CompatPolicy:
     """Parsed versioned SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
 
@@ -123,6 +131,7 @@ class CompatPolicy:
     python_constant_exceptions: tuple[PythonConstantExceptionEntry, ...] = ()
     python_property_promotion_exceptions: tuple[PythonPropertyPromotionExceptionEntry, ...] = ()
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
+    python_param_narrowing_exceptions: tuple[PythonParamNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         """Return whether *symbol* is classified as an extensible sealed SDK type."""
@@ -159,6 +168,10 @@ class CompatPolicy:
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         """Return whether *symbol* has an audited Python SDK narrowing exception."""
         return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
+
+    def is_python_param_narrowing_exception(self, symbol: str) -> bool:
+        """Return whether *symbol* has an audited Python parameter narrowing exception."""
+        return any(entry.symbol == symbol for entry in self.python_param_narrowing_exceptions)
 
 
 @dataclass(frozen=True)

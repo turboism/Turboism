@@ -464,6 +464,30 @@ def validate_python_compat_policy(
                     ),
                 )
             )
+    active_callable_symbols: set[str] = set()
+    for mod_name, mod_info in current_modules.items():
+        for fname in mod_info.get("functions", {}):
+            active_callable_symbols.add(f"{mod_name}.{fname}")
+        for cls_name, cls_info in mod_info.get("classes", {}).items():
+            for mname in cls_info.get("methods", {}):
+                active_callable_symbols.add(f"{mod_name}.{cls_name}.{mname}")
+    for param_narrowing_entry in policy.python_param_narrowing_exceptions:
+        if param_narrowing_entry.symbol not in active_callable_symbols:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=param_narrowing_entry.symbol,
+                    message=(
+                        "python_param_narrowing_exceptions entry does not match any active "
+                        "callable in the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove or correct '{param_narrowing_entry.symbol}' in "
+                        f"python_param_narrowing_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
     return violations
 
 
@@ -597,8 +621,9 @@ def check_python_compatibility(
         old_funcs = old_mod.get("functions", {})
         new_funcs = new_mod.get("functions", {})
         for fname in sorted(old_funcs):
+            func_symbol = f"{mod_name}.{fname}"
             _check_callable_overloads(
-                symbol=f"{mod_name}.{fname}",
+                symbol=func_symbol,
                 code_removed="PY_FUNCTION_REMOVED",
                 code_sig="PY_FUNCTION_SIGNATURE_CHANGED",
                 old_sigs=old_funcs[fname],
@@ -606,6 +631,10 @@ def check_python_compatibility(
                 violations=violations,
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
+                allow_any_param_narrowing=(
+                    compat_policy is not None
+                    and compat_policy.is_python_param_narrowing_exception(func_symbol)
+                ),
             )
 
         # 4. Classes
@@ -886,6 +915,10 @@ def check_python_compatibility(
                     allow_zero_arg_property_promotion=(
                         compat_policy is not None
                         and compat_policy.is_python_property_promotion_exception(member_symbol)
+                    ),
+                    allow_any_param_narrowing=(
+                        compat_policy is not None
+                        and compat_policy.is_python_param_narrowing_exception(member_symbol)
                     ),
                 )
 

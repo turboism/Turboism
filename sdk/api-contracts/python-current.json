@@ -14,6 +14,7 @@
         "SdkInputStream",
         "SdkObject",
         "SdkRecord",
+        "SdkWritableStream",
         "SharedArrayView",
         "action",
         "active_context",
@@ -1020,6 +1021,30 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "SdkWritableStream": {
+          "bases": [
+            "Protocol"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "write": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bytes",
+                    "has_default": false,
+                    "kind": "posonly",
+                    "name": "data"
+                  }
+                ],
+                "return_annotation": "Any"
+              }
+            ]
+          }
+        },
         "SharedArrayView": {
           "bases": [],
           "fields": {},
@@ -1200,6 +1225,7 @@
         "SdkInputStream",
         "SdkObject",
         "SdkRecord",
+        "SdkWritableStream",
         "SharedArrayView",
         "active_context",
         "authoring_transaction",
@@ -1393,11 +1419,12 @@
                 "name": "no_failure_interception"
               }
             ],
-            "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
+            "return_annotation": "Callable[[_EventHandlerT], _EventHandlerT]"
           }
         ]
       },
       "type_vars": {
+        "_EventHandlerT": "Callable[..., None]",
         "_T": "Any",
         "_TClosable": "ClosableSdkObject"
       }
@@ -64288,7 +64315,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"
@@ -64301,7 +64328,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"
@@ -64388,7 +64415,7 @@
                     "name": "allow_parallel_strips"
                   },
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"

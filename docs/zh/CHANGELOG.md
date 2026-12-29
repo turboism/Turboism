@@ -12,7 +12,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 - **破坏性变更（Python SDK）**：将 50 个 Python SDK 接口族中与 `@dataclass(frozen=True)` `SdkRecord` 字段同名的零参数实例访问器统一为只读 `@property` 属性（共涉及 113 个接口属性、32 个非记录代理类如 `BeforeVeto`/`Before`，以及 3 个记录非组件覆写），使接口、非记录代理与记录变体具备一致的多态属性访问方式，并彻底移除生成的 `# pyright: ignore[reportIncompatibleMethodOverride]` 抑制注释（例如 `event.kind()` -> `event.kind`）。完整受影响符号清单与迁移示例请参阅 [Python SDK 接口属性迁移指南](../python-sdk-property-migration.md)。
 
-## [0.70.19] - 2026-12-25
+## [0.70.19-beta.1] - 2026-12-25
 
 ### 新增
 
@@ -708,7 +708,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - Turboism 现在会针对已部署的发布 API（`api.turboism.dev/v1/releases/stable.json`）检查稳定版更新。比较使用安装包内嵌的权威构建号，因此更低的构建号永远不会被当作更新提供，构建号相同但版本不同的情况会被视为身份冲突而不是更新。早于构建号机制的安装仍然只按版本比较，并且永远不会被赋予臆造的编号。
 - 可用更新现在以绘图区上的原生 Cubism 提示呈现，与宿主自身右下角消息使用同一层界面，而不再是 Turboism 停靠面板中的条目。提示以 key 标识，因此更新的构建会替换旧文案；一旦更新不再被提供，提示会自动消失。点击提示会打开固定的官方下载页；不会打开或安装来自发布源的任何 URL，也不会自动下载或执行安装程序。
 - 更新检查不阻塞界面，最多每 24 小时运行一次，并始终提供手动检查。自动检查在“启动”设置页有独立的持久开关，且不受 Cubism 自身更新抑制设置的影响。
-- 插件现在可以通过 `UiHostCapabilityService.notifyCanvasHint`、`notifyDismissibleCanvasHint` 和 `showCanvasHintWhile`，以及 `CanvasHintNotification`、`CanvasHintHandle`、`CanvasHintPosition` 和 `ConditionalCanvasHint`，在绘图区显示原生 Cubism 提示（需要新增的 `turboism.ui.canvas.hint` 权限）。该能力按版本路由到已校验的 5.2.03、5.3.02 和 5.3.03 宿主路径；在无法解析该路径的宿主上会报告为不可用，而不是以近似方式实现。详见 [SDK v10 评审](sdk/api-contracts/sdk-api-v10-review.md)：本次修订为纯增量，插件无需迁移。
+- 插件现在可以通过 `UiHostCapabilityService.notifyCanvasHint`、`notifyDismissibleCanvasHint` 和 `showCanvasHintWhile`，以及 `CanvasHintNotification`、`CanvasHintHandle`、`CanvasHintPosition` 和 `ConditionalCanvasHint`，在绘图区显示原生 Cubism 提示（需要新增的 `turboism.ui.canvas.hint` 权限）。该能力按版本路由到已校验的 5.2.03、5.3.02 和 5.3.03 宿主路径；在无法解析该路径的宿主上会报告为不可用，而不是以近似方式实现。详见 SDK v10 历史评审记录（已归档，原路径 `sdk/api-contracts/sdk-api-v10-review.md` 已从仓库移除）：本次修订为纯增量，插件无需迁移。
 - 发布说明现在在简体中文与日文之外还提供经过审阅的韩文：发布文档通过 `notesByLanguage` 暴露，缺少译文时网站回退显示英文；Nightly 的标题与警告提供四种语言，而原始提交标题保持原文并明确标注。
 
 ### 改进
@@ -756,8 +756,8 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ### 改进
 
-- 采用经评审的 SDK v9 精确发布基线，并将 v8 降级为历史审计。该锚点新增一个展示字段：`CubismOperationEvent` 获得可选的 `label`，使观察到的原生 Cubism Editor 编辑可以携带可本地化的原生编辑名称。该组件追加在 `subjectId` 之后，且明确不作为身份标识。**插件 API 可能需要迁移：** 直接构造 `CubismOperationEvent` 的插件必须传入新增的第五个组件；参见 [SDK v9 评审](sdk/api-contracts/sdk-api-v9-review.md)。
-- 采用经评审的 SDK v8 精确发布基线，并将 v7 降级为历史审计。该锚点捕获了 v7 门禁未曾记录的已捕获语义时间线与 UI 接口，以及原生编辑器编辑的四个新增 `CubismOperation` 标识（`SET_HIERARCHY_PARENT`、`DETACH_HIERARCHY_PARENT`、`MOVE_DRAWABLE`、`SET_DRAWABLE_COLOR`，均为追加因此不移动既有常量序数）。**插件 API 可能需要迁移：** `HistoryEntry`、`RuntimeSettings` 与 `PanelView.Toggle` 的构造函数已变更；参见 [SDK v8 评审](sdk/api-contracts/sdk-api-v8-review.md)。
+- 采用经评审的 SDK v9 精确发布基线，并将 v8 降级为历史审计。该锚点新增一个展示字段：`CubismOperationEvent` 获得可选的 `label`，使观察到的原生 Cubism Editor 编辑可以携带可本地化的原生编辑名称。该组件追加在 `subjectId` 之后，且明确不作为身份标识。**插件 API 可能需要迁移：** 直接构造 `CubismOperationEvent` 的插件必须传入新增的第五个组件；参见 SDK v9 历史评审记录（已归档，原路径 `sdk/api-contracts/sdk-api-v9-review.md` 已从仓库移除）。
+- 采用经评审的 SDK v8 精确发布基线，并将 v7 降级为历史审计。该锚点捕获了 v7 门禁未曾记录的已捕获语义时间线与 UI 接口，以及原生编辑器编辑的四个新增 `CubismOperation` 标识（`SET_HIERARCHY_PARENT`、`DETACH_HIERARCHY_PARENT`、`MOVE_DRAWABLE`、`SET_DRAWABLE_COLOR`，均为追加因此不移动既有常量序数）。**插件 API 可能需要迁移：** `HistoryEntry`、`RuntimeSettings` 与 `PanelView.Toggle` 的构造函数已变更；参见 SDK v8 历史评审记录（已归档，原路径 `sdk/api-contracts/sdk-api-v8-review.md` 已从仓库移除）。
 - 将产品发行拆分为只读候选构建和明确授权的受保护 GitHub 发布流程。失败的候选尝试沿用预期版本；只有发布阶段才创建正式附注标签，并直接发布已验证文件，不重新构建
 - 采用已审阅的 SDK v8 当前页纹理排布契约
 - 新增四语言项目与安装文档，以及限制在任务范围内的本地宿主验证监督
@@ -782,7 +782,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 采用经评审的 SDK v7 精确发布基线，同时保留 v2–v6 历史基线。**插件 API 可能需要
   迁移：** `McpHttpConnection` 现在只接受 endpoint/protocol，不再暴露 `authorization()`；
   `HistoryEntry` 携带额外的身份字段；异常枚举序数已变更。见
-  [SDK v7 评审](sdk/api-contracts/sdk-api-v7-review.md)。
+  SDK v7 历史评审记录（已归档，原路径 `sdk/api-contracts/sdk-api-v7-review.md` 已从仓库移除）。
 - 统一调色板工具栏/过滤器贡献，减少重复的模型与历史扫描。
 - 本地回环 MCP 服务器不再需要 bearer 认证即可工作。
 - 发布包排除托管 fx 运行时字节与仅开发用途的 Turboism with fx 插件。
