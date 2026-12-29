@@ -1389,6 +1389,7 @@ def check_gates(
     assert '"scripts"' in typecheck_body, (
         "checkPythonTypecheck must track all non-test Python scripts under scripts/ as inputs"
     )
+    assert "checkScriptRatchets" in dev_check, "script size ratchet gate must run in devCheck"
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
         "devCheck must cover update and UI regressions"

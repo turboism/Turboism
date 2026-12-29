@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+import sys
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 from python_sdk_gen.constants import to_snake_case
@@ -34,6 +36,14 @@ _JAVA_HELPER_DECLARATION = "    private static "
 #: Primary dispatcher state that relocated helper families still read, qualified when moving them.
 JAVA_COMPANION_BORROWED_STATE = ("TYPE_DESCRIPTORS",)
 
+_INVOKE_CHUNK_SIZE = 200
+_DESC_CHUNK_SIZE = 200
+_NAME_CHUNK_SIZE = 500
+_INDEX_CHUNK_SIZE = 250
+_SIG_CHUNK_SIZE = 250
+_CLASS_CHUNK_SIZE = 300
+_REC_CHUNK_SIZE = 120
+
 
 def split_java_helper_methods(block: list[str]) -> list[list[str]]:
     """Split emitted class-body lines into one block per generated helper method."""
@@ -56,40 +66,24 @@ def java_helper_method_name(method: list[str]) -> str:
     return match.group(1)
 
 
-def render_java_dispatcher(
-    admitted_classes: list[ClassInfo],
-    members: list[AdmittedMember],
-    output_file: Path,
-) -> None:
-    """Render the static zero-reflection ``GeneratedSdkDispatcher.java`` source file."""
-    CHUNK_SIZE = 200
-    table_hash = compute_dispatch_table_hash(members)
-    import sys as _sys
+class _JavaCompanionEmitter:
+    """Collects primary dispatcher lines and relocates bulky helper families into companions."""
 
-    _facade = _sys.modules.get("generate_python_sdk")
-    _line_budget = (
-        getattr(_facade, "JAVA_COMPANION_LINE_BUDGET", JAVA_COMPANION_LINE_BUDGET)
-        if _facade is not None
-        else JAVA_COMPANION_LINE_BUDGET
-    )
-    lines: list[str] = []
-    # The generated tables and dispatch case bodies cost about one constant-pool entry per emitted
-    # line, and one class cannot exceed 65_534 entries. Bulky helper families are therefore emitted
-    # into bounded companion classes in this same file: each class keeps its own pool, the split
-    # follows the SDK surface automatically, and the public dispatcher entry points stay unchanged.
-    companions: list[list[str]] = []
-    companion_by_method: dict[str, str] = {}
-    companion_family = ""
+    def __init__(self, line_budget: int) -> None:
+        self.lines: list[str] = []
+        self.companions: list[list[str]] = []
+        self.companion_by_method: dict[str, str] = {}
+        self._companion_family = ""
+        self._line_budget = line_budget
 
-    def detach(start: int) -> list[str]:
+    def detach(self, start: int) -> list[str]:
         """Cut the lines emitted since ``start`` out of the primary dispatcher body."""
-        block = lines[start:]
-        del lines[start:]
+        block = self.lines[start:]
+        del self.lines[start:]
         return block
 
-    def adopt(family: str, block: list[str]) -> None:
+    def adopt(self, family: str, block: list[str]) -> None:
         """Move one emitted helper family into line-bounded companion classes."""
-        nonlocal companion_family
         for method in split_java_helper_methods(block):
             name = java_helper_method_name(method)
             method[0] = method[0].replace(_JAVA_HELPER_DECLARATION, "    static ", 1)
@@ -98,15 +92,99 @@ def render_java_dispatcher(
                     line = line.replace(state + "[", "GeneratedSdkDispatcher." + state + "[")
                 method[index] = line
             if (
-                not companions
-                or family != companion_family
-                or len(companions[-1]) + len(method) > _line_budget
+                not self.companions
+                or family != self._companion_family
+                or len(self.companions[-1]) + len(method) > self._line_budget
             ):
-                companions.append([])
-                companion_family = family
-            companions[-1].extend(method)
-            companion_by_method[name] = f"GeneratedSdkDispatcherCompanion{len(companions) - 1}"
+                self.companions.append([])
+                self._companion_family = family
+            self.companions[-1].extend(method)
+            self.companion_by_method[name] = (
+                f"GeneratedSdkDispatcherCompanion{len(self.companions) - 1}"
+            )
 
+    def render_source(self) -> str:
+        """Bind relocated helper call sites and append companion class declarations."""
+        source = "\n".join(self.lines)
+        for method_name, companion in self.companion_by_method.items():
+            # Helper families are emitted unqualified, so bind the relocated ones at their call sites.
+            source = source.replace(f"{method_name}(", f"{companion}.{method_name}(")
+        for index, block in enumerate(self.companions):
+            source += (
+                "\n/**\n"
+                f" * Generated constant-pool companion {index + 1} of {len(self.companions)} for"
+                " {@code GeneratedSdkDispatcher}. The dispatch surface is spread over companion classes"
+                " so no generated class approaches the JVM constant-pool limit.\n"
+                " */\n"
+                '@SuppressWarnings({"unchecked", "rawtypes", "deprecation", "removal"})\n'
+                f"final class GeneratedSdkDispatcherCompanion{index} {{\n"
+                "\n" + "\n".join(block) + "}\n"
+            )
+        return source
+
+
+def _collect_type_descriptors(
+    admitted_classes: list[ClassInfo],
+    members: list[AdmittedMember],
+) -> tuple[
+    list[ClassInfo],
+    dict[str, list[ResolvedTypeDescriptor]],
+    dict[ResolvedTypeDescriptor, int],
+    list[ResolvedTypeDescriptor],
+]:
+    """Pre-resolve record component descriptors and deduplicate parameterized type descriptors."""
+    admitted_by_name = {c.name: c for c in admitted_classes}
+    record_classes = [
+        c
+        for c in admitted_classes
+        if c.is_record and descriptor_allowed_for_record(c, admitted_classes)
+    ]
+    record_comp_descriptors: dict[str, list[ResolvedTypeDescriptor]] = {}
+    descriptor_index: dict[ResolvedTypeDescriptor, int] = {}
+    ordered_descriptors: list[ResolvedTypeDescriptor] = []
+
+    def register_descriptor(desc: ResolvedTypeDescriptor) -> int:
+        """Assign and return a stable table index for a parameterized type descriptor."""
+        existing = descriptor_index.get(desc)
+        if existing is not None:
+            return existing
+        idx = len(ordered_descriptors)
+        descriptor_index[desc] = idx
+        ordered_descriptors.append(desc)
+        return idx
+
+    for m in members:
+        for p_desc in m.param_type_descriptors:
+            if p_desc.is_parameterized:
+                register_descriptor(p_desc)
+
+    for rc in record_classes:
+        rc_type_env = resolve_class_type_env(rc, admitted_by_name)
+        resolved_comps: list[ResolvedTypeDescriptor] = []
+        for comp in rc.attributes.record_components:
+            if comp.attributes.signature:
+                comp_desc = resolve_sig_type(
+                    parse_strict_field_signature(comp.attributes.signature),
+                    rc_type_env,
+                    by_name=admitted_by_name,
+                )
+            else:
+                t, _ = parse_type(comp.descriptor)
+                comp_desc = ResolvedTypeDescriptor(t)
+            if comp_desc.is_parameterized:
+                register_descriptor(comp_desc)
+            resolved_comps.append(comp_desc)
+        record_comp_descriptors[rc.name] = resolved_comps
+
+    return record_classes, record_comp_descriptors, descriptor_index, ordered_descriptors
+
+
+def _emit_dispatcher_header(
+    lines: list[str],
+    members: list[AdmittedMember],
+    table_hash: str,
+) -> None:
+    """Emit package header, imports, ``Candidate`` record, and top-level dispatcher fields."""
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
     lines.append("import java.util.Arrays;")
@@ -141,51 +219,6 @@ def render_java_dispatcher(
     )
     lines.append(f'    public static final String TABLE_HASH = "{table_hash}";')
     lines.append("")
-    admitted_by_name = {c.name: c for c in admitted_classes}
-    record_classes = [
-        c
-        for c in admitted_classes
-        if c.is_record and descriptor_allowed_for_record(c, admitted_classes)
-    ]
-
-    # Pre-resolve record component descriptors and deduplicate all parameterized SdkTypeDescriptors
-    record_comp_descriptors: dict[str, list[ResolvedTypeDescriptor]] = {}
-    descriptor_index: dict[ResolvedTypeDescriptor, int] = {}
-    ordered_descriptors: list[ResolvedTypeDescriptor] = []
-
-    def register_descriptor(desc: ResolvedTypeDescriptor) -> int:
-        """Register a resolved type descriptor in the generated constant table and return its index."""
-        existing = descriptor_index.get(desc)
-        if existing is not None:
-            return existing
-        idx = len(ordered_descriptors)
-        descriptor_index[desc] = idx
-        ordered_descriptors.append(desc)
-        return idx
-
-    for m in members:
-        for p_desc in m.param_type_descriptors:
-            if p_desc.is_parameterized:
-                register_descriptor(p_desc)
-
-    for rc in record_classes:
-        rc_type_env = resolve_class_type_env(rc, admitted_by_name)
-        resolved_comps: list[ResolvedTypeDescriptor] = []
-        for comp in rc.attributes.record_components:
-            if comp.attributes.signature:
-                comp_desc = resolve_sig_type(
-                    parse_strict_field_signature(comp.attributes.signature),
-                    rc_type_env,
-                    by_name=admitted_by_name,
-                )
-            else:
-                t, _ = parse_type(comp.descriptor)
-                comp_desc = ResolvedTypeDescriptor(t)
-            if comp_desc.is_parameterized:
-                register_descriptor(comp_desc)
-            resolved_comps.append(comp_desc)
-        record_comp_descriptors[rc.name] = resolved_comps
-
     lines.append(
         "    private static final Map<String, Candidate[]> OVERLOAD_INDEX = buildOverloadIndex();"
     )
@@ -198,8 +231,14 @@ def render_java_dispatcher(
     lines.append("    private GeneratedSdkDispatcher() {}")
     lines.append("")
 
-    DESC_CHUNK = 200
-    num_desc_chunks = (len(ordered_descriptors) + DESC_CHUNK - 1) // DESC_CHUNK
+
+def _emit_type_descriptors(
+    emitter: _JavaCompanionEmitter,
+    ordered_descriptors: list[ResolvedTypeDescriptor],
+) -> None:
+    """Emit ``buildTypeDescriptors`` and its companion population chunks."""
+    lines = emitter.lines
+    num_desc_chunks = (len(ordered_descriptors) + _DESC_CHUNK_SIZE - 1) // _DESC_CHUNK_SIZE
     lines.append("    private static SdkTypeDescriptor[] buildTypeDescriptors() {")
     lines.append(
         f"        final SdkTypeDescriptor[] descriptors = new SdkTypeDescriptor[{len(ordered_descriptors)}];"
@@ -211,18 +250,88 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_desc_chunks):
-        sub = ordered_descriptors[idx * DESC_CHUNK : (idx + 1) * DESC_CHUNK]
+        sub = ordered_descriptors[idx * _DESC_CHUNK_SIZE : (idx + 1) * _DESC_CHUNK_SIZE]
         lines.append(
             f"    private static void populateTypeDescriptors{idx}(final SdkTypeDescriptor[] descriptors) {{"
         )
         for offset, desc in enumerate(sub):
-            tid = idx * DESC_CHUNK + offset
+            tid = idx * _DESC_CHUNK_SIZE + offset
             lines.append(f"        descriptors[{tid}] = {render_type_descriptor_expr(desc)};")
         lines.append("    }")
         lines.append("")
-    adopt("type-descriptors", detach(companion_start))
+    emitter.adopt("type-descriptors", emitter.detach(companion_start))
 
-    # invoke(...) router
+
+def _emit_invoke_case(
+    lines: list[str],
+    m: AdmittedMember,
+    descriptor_index: dict[ResolvedTypeDescriptor, int],
+) -> None:
+    """Emit one ``case <methodId>`` arm inside ``invokeChunk*``."""
+    lines.append(f"            case {m.method_id} -> {{")
+    arg_exprs: list[str] = []
+    for p_idx, p_type in enumerate(m.params):
+        p_desc = m.param_type_descriptors[p_idx]
+        if p_desc.is_parameterized:
+            tid = descriptor_index[p_desc]
+            arg_exprs.append(
+                f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], TYPE_DESCRIPTORS[{tid}])"
+            )
+        elif p_type.array_dims == 0 and p_type.base_kind in "ZBSCIJFD":
+            arg_exprs.append(
+                f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_boxed_name}.class)"
+            )
+        else:
+            arg_exprs.append(f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})")
+    joined_args = ", ".join(arg_exprs)
+    if m.is_field_getter:
+        call_expr = f"{m.owner_java}.{m.name}"
+    elif m.is_constructor:
+        call_expr = f"new {m.owner_java}({joined_args})"
+    elif m.is_static:
+        call_expr = f"{m.owner_java}.{m.name}({joined_args})"
+    else:
+        call_expr = f'(({m.owner_java}) Objects.requireNonNull(receiver, "receiver")).{m.name}({joined_args})'
+
+    # Handle EventSubscriberHandler#handle throwing Throwable
+    throws_throwable = (
+        m.owner_internal == "dev/turboism/sdk/event/EventSubscriberHandler" and m.name == "handle"
+    )
+    if throws_throwable:
+        lines.append("                try {")
+        if m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
+            lines.append(f"                    {call_expr};")
+            lines.append("                    return null;")
+        else:
+            lines.append(f"                    return {call_expr};")
+        lines.append("                } catch (ThreadDeath | VirtualMachineError fatal) {")
+        lines.append("                    throw fatal;")
+        lines.append("                } catch (Throwable failure) {")
+        lines.append("                    if (failure instanceof Exception ex) {")
+        lines.append("                        throw ex;")
+        lines.append("                    }")
+        lines.append("                    throw new RuntimeException(failure);")
+        lines.append("                }")
+    else:
+        if (
+            not m.is_constructor
+            and m.return_type.base_kind == "V"
+            and m.return_type.array_dims == 0
+        ):
+            lines.append(f"                {call_expr};")
+            lines.append("                return null;")
+        else:
+            lines.append(f"                return {call_expr};")
+    lines.append("            }")
+
+
+def _emit_invoke_dispatch(
+    emitter: _JavaCompanionEmitter,
+    members: list[AdmittedMember],
+    descriptor_index: dict[ResolvedTypeDescriptor, int],
+) -> None:
+    """Emit the top-level ``invoke`` router and companion ``invokeChunk*`` switch methods."""
+    lines = emitter.lines
     lines.append("    @Override")
     lines.append("    public Object invoke(")
     lines.append("            final int methodId,")
@@ -237,8 +346,8 @@ def render_java_dispatcher(
             '        throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
         )
     else:
-        lines.append(f"        switch (methodId / {CHUNK_SIZE}) {{")
-        num_chunks = (len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE
+        lines.append(f"        switch (methodId / {_INVOKE_CHUNK_SIZE}) {{")
+        num_chunks = (len(members) + _INVOKE_CHUNK_SIZE - 1) // _INVOKE_CHUNK_SIZE
         for chunk_idx in range(num_chunks):
             lines.append(f"            case {chunk_idx} -> {{")
             lines.append(
@@ -252,10 +361,11 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
-    # Chunk methods
     companion_start = len(lines)
-    for chunk_idx in range((len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE):
-        slice_members = members[chunk_idx * CHUNK_SIZE : (chunk_idx + 1) * CHUNK_SIZE]
+    for chunk_idx in range((len(members) + _INVOKE_CHUNK_SIZE - 1) // _INVOKE_CHUNK_SIZE):
+        slice_members = members[
+            chunk_idx * _INVOKE_CHUNK_SIZE : (chunk_idx + 1) * _INVOKE_CHUNK_SIZE
+        ]
         lines.append(f"    private static Object invokeChunk{chunk_idx}(")
         lines.append("            final int methodId,")
         lines.append("            final Object receiver,")
@@ -264,74 +374,27 @@ def render_java_dispatcher(
         lines.append("            throws Exception {")
         lines.append("        switch (methodId) {")
         for m in slice_members:
-            lines.append(f"            case {m.method_id} -> {{")
-            arg_exprs: list[str] = []
-            for p_idx, p_type in enumerate(m.params):
-                p_desc = m.param_type_descriptors[p_idx]
-                if p_desc.is_parameterized:
-                    tid = descriptor_index[p_desc]
-                    arg_exprs.append(
-                        f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], TYPE_DESCRIPTORS[{tid}])"
-                    )
-                elif p_type.array_dims == 0 and p_type.base_kind in "ZBSCIJFD":
-                    arg_exprs.append(
-                        f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_boxed_name}.class)"
-                    )
-                else:
-                    arg_exprs.append(f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})")
-            joined_args = ", ".join(arg_exprs)
-            if m.is_field_getter:
-                call_expr = f"{m.owner_java}.{m.name}"
-            elif m.is_constructor:
-                call_expr = f"new {m.owner_java}({joined_args})"
-            elif m.is_static:
-                call_expr = f"{m.owner_java}.{m.name}({joined_args})"
-            else:
-                call_expr = f'(({m.owner_java}) Objects.requireNonNull(receiver, "receiver")).{m.name}({joined_args})'
-
-            # Handle EventSubscriberHandler#handle throwing Throwable
-            throws_throwable = (
-                m.owner_internal == "dev/turboism/sdk/event/EventSubscriberHandler"
-                and m.name == "handle"
-            )
-            if throws_throwable:
-                lines.append("                try {")
-                if m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
-                    lines.append(f"                    {call_expr};")
-                    lines.append("                    return null;")
-                else:
-                    lines.append(f"                    return {call_expr};")
-                lines.append("                } catch (ThreadDeath | VirtualMachineError fatal) {")
-                lines.append("                    throw fatal;")
-                lines.append("                } catch (Throwable failure) {")
-                lines.append("                    if (failure instanceof Exception ex) {")
-                lines.append("                        throw ex;")
-                lines.append("                    }")
-                lines.append("                    throw new RuntimeException(failure);")
-                lines.append("                }")
-            else:
-                if (
-                    not m.is_constructor
-                    and m.return_type.base_kind == "V"
-                    and m.return_type.array_dims == 0
-                ):
-                    lines.append(f"                {call_expr};")
-                    lines.append("                return null;")
-                else:
-                    lines.append(f"                return {call_expr};")
-            lines.append("            }")
+            _emit_invoke_case(lines, m, descriptor_index)
         lines.append(
             '            default -> throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
         )
         lines.append("        }")
         lines.append("    }")
         lines.append("")
-    adopt("invoke-chunks", detach(companion_start))
+    emitter.adopt("invoke-chunks", emitter.detach(companion_start))
 
-    # requiresUiThread bitset
+
+def _emit_member_bitset(
+    lines: list[str],
+    members: list[AdmittedMember],
+    field_name: str,
+    method_name: str,
+    predicate: Callable[[AdmittedMember], bool],
+) -> None:
+    """Emit a packed ``long[]`` member bitset constant and its boolean lookup method."""
     words = [0] * ((len(members) + 63) // 64 or 1)
     for m in members:
-        if m.requires_ui_thread:
+        if predicate(m):
             words[m.method_id // 64] |= 1 << (m.method_id % 64)
     word_literals = ", ".join(
         f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
@@ -339,96 +402,26 @@ def render_java_dispatcher(
         else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
         for w in words
     )
-    lines.append(
-        f"    private static final long[] UI_THREAD_BITS = new long[] {{{word_literals}}};"
-    )
+    lines.append(f"    private static final long[] {field_name} = new long[] {{{word_literals}}};")
     lines.append("")
     lines.append("    @Override")
-    lines.append("    public boolean requiresUiThread(final int methodId) {")
+    lines.append(f"    public boolean {method_name}(final int methodId) {{")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
     lines.append("            return false;")
     lines.append("        }")
-    lines.append("        return (UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
+    lines.append(f"        return ({field_name}[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
     lines.append("    }")
     lines.append("")
 
-    # forbidsUiThread bitset
-    forbid_words = [0] * ((len(members) + 63) // 64 or 1)
-    for m in members:
-        if m.forbids_ui_thread:
-            forbid_words[m.method_id // 64] |= 1 << (m.method_id % 64)
-    forbid_word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
-        if w < (1 << 63)
-        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
-        for w in forbid_words
-    )
-    lines.append(
-        f"    private static final long[] FORBIDS_UI_THREAD_BITS = new long[] {{{forbid_word_literals}}};"
-    )
-    lines.append("")
-    lines.append("    @Override")
-    lines.append("    public boolean forbidsUiThread(final int methodId) {")
-    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
-    lines.append("            return false;")
-    lines.append("        }")
-    lines.append(
-        "        return (FORBIDS_UI_THREAD_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
-    )
-    lines.append("    }")
-    lines.append("")
 
-    # isReadOnly bitset
-    ro_words = [0] * ((len(members) + 63) // 64 or 1)
-    for m in members:
-        if m.is_read_only:
-            ro_words[m.method_id // 64] |= 1 << (m.method_id % 64)
-    ro_word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
-        if w < (1 << 63)
-        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
-        for w in ro_words
-    )
-    lines.append(
-        f"    private static final long[] READ_ONLY_BITS = new long[] {{{ro_word_literals}}};"
-    )
-    lines.append("")
-    lines.append("    @Override")
-    lines.append("    public boolean isReadOnly(final int methodId) {")
-    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
-    lines.append("            return false;")
-    lines.append("        }")
-    lines.append("        return (READ_ONLY_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
-    lines.append("    }")
-    lines.append("")
+def _emit_member_name_tables(
+    emitter: _JavaCompanionEmitter,
+    members: list[AdmittedMember],
+) -> None:
+    """Emit chunked ``MEMBER_NAMES`` and ``OWNER_BINARY_NAMES`` lookup tables."""
+    lines = emitter.lines
+    num_name_chunks = (len(members) + _NAME_CHUNK_SIZE - 1) // _NAME_CHUNK_SIZE
 
-    # isStaticCall bitset
-    static_words = [0] * ((len(members) + 63) // 64 or 1)
-    for m in members:
-        if m.is_static:
-            static_words[m.method_id // 64] |= 1 << (m.method_id % 64)
-    static_word_literals = ", ".join(
-        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
-        if w < (1 << 63)
-        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
-        for w in static_words
-    )
-    lines.append(
-        f"    private static final long[] STATIC_CALL_BITS = new long[] {{{static_word_literals}}};"
-    )
-    lines.append("")
-    lines.append("    @Override")
-    lines.append("    public boolean isStaticCall(final int methodId) {")
-    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
-    lines.append("            return false;")
-    lines.append("        }")
-    lines.append(
-        "        return (STATIC_CALL_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
-    )
-    lines.append("    }")
-    lines.append("")
-    NAME_CHUNK = 500
-    num_name_chunks = (len(members) + NAME_CHUNK - 1) // NAME_CHUNK
     lines.append("    private static final String[] MEMBER_NAMES = buildMemberNames();")
     lines.append("")
     lines.append("    private static String[] buildMemberNames() {")
@@ -440,13 +433,13 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_name_chunks):
-        name_sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
+        name_sub = members[idx * _NAME_CHUNK_SIZE : (idx + 1) * _NAME_CHUNK_SIZE]
         lines.append(f"    private static void populateMemberNames{idx}(final String[] names) {{")
         for m in name_sub:
             lines.append(f'        names[{m.method_id}] = "{m.name}";')
         lines.append("    }")
         lines.append("")
-    adopt("member-names", detach(companion_start))
+    emitter.adopt("member-names", emitter.detach(companion_start))
     lines.append("    @Override")
     lines.append("    public String memberName(final int methodId) {")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
@@ -455,6 +448,7 @@ def render_java_dispatcher(
     lines.append("        return MEMBER_NAMES[methodId];")
     lines.append("    }")
     lines.append("")
+
     lines.append("    private static final String[] OWNER_BINARY_NAMES = buildOwnerBinaryNames();")
     lines.append("")
     lines.append("    private static String[] buildOwnerBinaryNames() {")
@@ -466,7 +460,7 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_name_chunks):
-        owner_sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
+        owner_sub = members[idx * _NAME_CHUNK_SIZE : (idx + 1) * _NAME_CHUNK_SIZE]
         lines.append(
             f"    private static void populateOwnerBinaryNames{idx}(final String[] owners) {{"
         )
@@ -474,7 +468,7 @@ def render_java_dispatcher(
             lines.append(f'        owners[{m.method_id}] = "{m.owner_binary}";')
         lines.append("    }")
         lines.append("")
-    adopt("owner-binary-names", detach(companion_start))
+    emitter.adopt("owner-binary-names", emitter.detach(companion_start))
     lines.append("    @Override")
     lines.append("    public String ownerBinaryName(final int methodId) {")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
@@ -484,7 +478,13 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
-    # Overload resolution
+
+def _emit_overload_and_signature_indexes(
+    emitter: _JavaCompanionEmitter,
+    members: list[AdmittedMember],
+) -> None:
+    """Emit overload resolvers, ``OVERLOAD_INDEX``, and ``SIGNATURE_INDEX`` builders."""
+    lines = emitter.lines
     lines.append("    @Override")
     lines.append("    public int resolveMethodId(")
     lines.append("            final String ownerBinaryName,")
@@ -555,8 +555,7 @@ def render_java_dispatcher(
         key = f"{m.owner_binary}#{m.name}/{len(m.params)}"
         grouped[key].append(m)
     grouped_items = sorted(grouped.items())
-    INDEX_CHUNK = 250
-    num_idx_chunks = (len(grouped_items) + INDEX_CHUNK - 1) // INDEX_CHUNK
+    num_idx_chunks = (len(grouped_items) + _INDEX_CHUNK_SIZE - 1) // _INDEX_CHUNK_SIZE
     lines.append("    private static Map<String, Candidate[]> buildOverloadIndex() {")
     lines.append(
         f"        final Map<String, Candidate[]> map = new LinkedHashMap<>({len(grouped_items) * 2 + 16});"
@@ -568,7 +567,7 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_idx_chunks):
-        group_sub = grouped_items[idx * INDEX_CHUNK : (idx + 1) * INDEX_CHUNK]
+        group_sub = grouped_items[idx * _INDEX_CHUNK_SIZE : (idx + 1) * _INDEX_CHUNK_SIZE]
         lines.append(
             f"    private static void populateOverloadChunk{idx}(final Map<String, Candidate[]> map) {{"
         )
@@ -580,7 +579,7 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{key}", new Candidate[] {{{cands_src}}});')
         lines.append("    }")
         lines.append("")
-    adopt("overload-index", detach(companion_start))
+    emitter.adopt("overload-index", emitter.detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public String tableHash() {")
@@ -595,8 +594,7 @@ def render_java_dispatcher(
     lines.append("        return SIGNATURE_INDEX.getOrDefault(memberKey, -1);")
     lines.append("    }")
     lines.append("")
-    SIG_CHUNK = 250
-    num_sig_chunks = (len(members) + SIG_CHUNK - 1) // SIG_CHUNK
+    num_sig_chunks = (len(members) + _SIG_CHUNK_SIZE - 1) // _SIG_CHUNK_SIZE
     lines.append("    private static Map<String, Integer> buildSignatureIndex() {")
     lines.append(
         f"        final Map<String, Integer> map = new LinkedHashMap<>({len(members) * 2 + 16});"
@@ -608,7 +606,7 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_sig_chunks):
-        sig_sub = members[idx * SIG_CHUNK : (idx + 1) * SIG_CHUNK]
+        sig_sub = members[idx * _SIG_CHUNK_SIZE : (idx + 1) * _SIG_CHUNK_SIZE]
         lines.append(
             f"    private static void populateSignatureChunk{idx}(final Map<String, Integer> map) {{"
         )
@@ -616,11 +614,16 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{canonical_member_key(m)}", {m.method_id});')
         lines.append("    }")
         lines.append("")
-    adopt("signature-index", detach(companion_start))
+    emitter.adopt("signature-index", emitter.detach(companion_start))
 
-    # Class index
-    CLASS_CHUNK = 300
-    num_cls_chunks = (len(admitted_classes) + CLASS_CHUNK - 1) // CLASS_CHUNK
+
+def _emit_class_index(
+    emitter: _JavaCompanionEmitter,
+    admitted_classes: list[ClassInfo],
+) -> None:
+    """Emit ``SDK_CLASSES`` map builder and ``resolveSdkClass`` lookup."""
+    lines = emitter.lines
+    num_cls_chunks = (len(admitted_classes) + _CLASS_CHUNK_SIZE - 1) // _CLASS_CHUNK_SIZE
     lines.append("    private static Map<String, Class<?>> buildClassIndex() {")
     lines.append(
         f"        final Map<String, Class<?>> map = new LinkedHashMap<>({len(admitted_classes) * 2 + 16});"
@@ -632,7 +635,7 @@ def render_java_dispatcher(
     lines.append("")
     companion_start = len(lines)
     for idx in range(num_cls_chunks):
-        cls_sub = admitted_classes[idx * CLASS_CHUNK : (idx + 1) * CLASS_CHUNK]
+        cls_sub = admitted_classes[idx * _CLASS_CHUNK_SIZE : (idx + 1) * _CLASS_CHUNK_SIZE]
         lines.append(
             f"    private static void populateClassChunk{idx}(final Map<String, Class<?>> map) {{"
         )
@@ -642,7 +645,7 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{bname}", {jname}.class);')
         lines.append("    }")
         lines.append("")
-    adopt("class-index", detach(companion_start))
+    emitter.adopt("class-index", emitter.detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public Class<?> resolveSdkClass(final String binaryTypeName) {")
@@ -656,9 +659,16 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
-    # Record & Enum static value codecs (zero reflection!)
-    REC_CHUNK = 120
-    num_rec_chunks = (len(record_classes) + REC_CHUNK - 1) // REC_CHUNK
+
+def _emit_record_codecs(
+    emitter: _JavaCompanionEmitter,
+    record_classes: list[ClassInfo],
+    record_comp_descriptors: dict[str, list[ResolvedTypeDescriptor]],
+    descriptor_index: dict[ResolvedTypeDescriptor, int],
+) -> None:
+    """Emit zero-reflection record/enum wire encoders and decoders."""
+    lines = emitter.lines
+    num_rec_chunks = (len(record_classes) + _REC_CHUNK_SIZE - 1) // _REC_CHUNK_SIZE
     lines.append("    @Override")
     lines.append(
         "    public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) throws Exception {"
@@ -680,7 +690,7 @@ def render_java_dispatcher(
 
     companion_start = len(lines)
     for idx in range(num_rec_chunks):
-        rec_sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
+        rec_sub = record_classes[idx * _REC_CHUNK_SIZE : (idx + 1) * _REC_CHUNK_SIZE]
         lines.append(f"    private static Object tryEncodeRecordChunk{idx}(")
         lines.append(
             "            final String typeName, final Object value, final SdkValueBridge bridge) throws Exception {"
@@ -711,7 +721,7 @@ def render_java_dispatcher(
         lines.append("        }")
         lines.append("    }")
         lines.append("")
-    adopt("record-encode", detach(companion_start))
+    emitter.adopt("record-encode", emitter.detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public Object decodeValueType(")
@@ -744,7 +754,7 @@ def render_java_dispatcher(
 
     companion_start = len(lines)
     for idx in range(num_rec_chunks):
-        dec_sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
+        dec_sub = record_classes[idx * _REC_CHUNK_SIZE : (idx + 1) * _REC_CHUNK_SIZE]
         lines.append(f"    private static Object tryDecodeRecordChunk{idx}(")
         lines.append(
             "            final String typeName, final Map<?, ?> fields, final SdkValueBridge bridge)"
@@ -781,25 +791,57 @@ def render_java_dispatcher(
         lines.append("            }")
         lines.append("        }")
         lines.append("    }")
-    adopt("record-decode", detach(companion_start))
+    emitter.adopt("record-decode", emitter.detach(companion_start))
 
-    lines.append("}")
-    lines.append("")
 
-    source = "\n".join(lines)
-    for method_name, companion in companion_by_method.items():
-        # Helper families are emitted unqualified, so bind the relocated ones at their call sites.
-        source = source.replace(f"{method_name}(", f"{companion}.{method_name}(")
-    for index, block in enumerate(companions):
-        source += (
-            "\n/**\n"
-            f" * Generated constant-pool companion {index + 1} of {len(companions)} for"
-            " {@code GeneratedSdkDispatcher}. The dispatch surface is spread over companion classes"
-            " so no generated class approaches the JVM constant-pool limit.\n"
-            " */\n"
-            '@SuppressWarnings({"unchecked", "rawtypes", "deprecation", "removal"})\n'
-            f"final class GeneratedSdkDispatcherCompanion{index} {{\n"
-            "\n" + "\n".join(block) + "}\n"
-        )
+def render_java_dispatcher(
+    admitted_classes: list[ClassInfo],
+    members: list[AdmittedMember],
+    output_file: Path,
+) -> None:
+    """Render the static zero-reflection ``GeneratedSdkDispatcher.java`` source file."""
+    table_hash = compute_dispatch_table_hash(members)
+    facade = sys.modules.get("generate_python_sdk")
+    line_budget = (
+        getattr(facade, "JAVA_COMPANION_LINE_BUDGET", JAVA_COMPANION_LINE_BUDGET)
+        if facade is not None
+        else JAVA_COMPANION_LINE_BUDGET
+    )
+    # The generated tables and dispatch case bodies cost about one constant-pool entry per emitted
+    # line, and one class cannot exceed 65_534 entries. Bulky helper families are therefore emitted
+    # into bounded companion classes in this same file: each class keeps its own pool, the split
+    # follows the SDK surface automatically, and the public dispatcher entry points stay unchanged.
+    emitter = _JavaCompanionEmitter(line_budget)
+    record_classes, record_comp_descriptors, descriptor_index, ordered_descriptors = (
+        _collect_type_descriptors(admitted_classes, members)
+    )
+
+    _emit_dispatcher_header(emitter.lines, members, table_hash)
+    _emit_type_descriptors(emitter, ordered_descriptors)
+    _emit_invoke_dispatch(emitter, members, descriptor_index)
+    _emit_member_bitset(
+        emitter.lines, members, "UI_THREAD_BITS", "requiresUiThread", lambda m: m.requires_ui_thread
+    )
+    _emit_member_bitset(
+        emitter.lines,
+        members,
+        "FORBIDS_UI_THREAD_BITS",
+        "forbidsUiThread",
+        lambda m: m.forbids_ui_thread,
+    )
+    _emit_member_bitset(
+        emitter.lines, members, "READ_ONLY_BITS", "isReadOnly", lambda m: m.is_read_only
+    )
+    _emit_member_bitset(
+        emitter.lines, members, "STATIC_CALL_BITS", "isStaticCall", lambda m: m.is_static
+    )
+    _emit_member_name_tables(emitter, members)
+    _emit_overload_and_signature_indexes(emitter, members)
+    _emit_class_index(emitter, admitted_classes)
+    _emit_record_codecs(emitter, record_classes, record_comp_descriptors, descriptor_index)
+
+    emitter.lines.append("}")
+    emitter.lines.append("")
+
     output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text(source, encoding="utf-8")
+    output_file.write_text(emitter.render_source(), encoding="utf-8")
