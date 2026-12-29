@@ -229,7 +229,7 @@ class SourceRatchetEvaluatorTest {
                 "MCP domain root package",
                 "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain",
                 SourceRatchetEvaluator.Scope.DIRECT_ONLY,
-                3,
+                2,
                 1500,
                 "move into domain/<subpkg>",
                 "decompose collaborators",
@@ -378,6 +378,80 @@ class SourceRatchetEvaluatorTest {
                         "Missing shared plugin library line-count ratchet for :plugins:shared:io-utils: register it in gradle/boundaries/ratchets.json",
                         "Stale shared plugin library ratchet in gradle/boundaries/ratchets.json: :plugins:shared:removed is not a shared plugin library in settings.gradle.kts"),
                 violations);
+    }
+
+    @Test
+    void enforcesTighteningForDirectoryLineLimitsAndMaxFiles(@TempDir Path tempDir) throws IOException {
+        Path editorDir = tempDir.resolve("runtime/src/main/java/dev/turboism/adapter/cubism/editor");
+        Files.createDirectories(editorDir);
+        writeLines(editorDir.resolve("Tightenable.java"), 60);
+        writeLines(editorDir.resolve("Small.java"), 20);
+
+        SourceRatchetEvaluator.DirectoryRatchet spec = new SourceRatchetEvaluator.DirectoryRatchet(
+                "editorRoot",
+                "Editor root package",
+                "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
+                SourceRatchetEvaluator.Scope.DIRECT_ONLY,
+                4,
+                50,
+                "move to sub-package",
+                "decompose collaborators",
+                Map.of("Tightenable.java", 75));
+
+        List<String> strictViolations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, spec, true);
+        assertEquals(
+                List.of(
+                        "Editor root package file-count ratchet can be tightened: "
+                                + "runtime/src/main/java/dev/turboism/adapter/cubism/editor now contains 2 direct .java files (< limit 4); "
+                                + "tighten maxFiles in gradle/boundaries/ratchets.json to 2",
+                        "Editor root package line-count allowlist entry can be tightened: "
+                                + "runtime/src/main/java/dev/turboism/adapter/cubism/editor/Tightenable.java now has 60 lines (< legacy limit 75); "
+                                + "tighten legacyFileLimits in gradle/boundaries/ratchets.json to 60"),
+                strictViolations);
+
+        List<String> fixtureViolations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, spec, false);
+        assertEquals(
+                List.of("Editor root package line-count allowlist entry can be tightened: "
+                        + "runtime/src/main/java/dev/turboism/adapter/cubism/editor/Tightenable.java now has 60 lines (< legacy limit 75); "
+                        + "tighten legacyFileLimits in gradle/boundaries/ratchets.json to 60"),
+                fixtureViolations);
+    }
+
+    @Test
+    void enforcesTighteningForRuntimeTopPackagesAndModuleRatchets(@TempDir Path tempDir) throws IOException {
+        Path devRoot = tempDir.resolve("runtime/src/main/java/dev/turboism");
+        Files.createDirectories(devRoot.resolve("adapter/cubism"));
+        writeLines(devRoot.resolve("adapter/cubism/TightenableAdapter.java"), 1200);
+
+        List<String> runtimeViolations = SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
+                devRoot,
+                1000,
+                Map.of(
+                        "adapter",
+                        new SourceRatchetEvaluator.LineRatchet(null, Map.of("cubism/TightenableAdapter.java", 1350))),
+                true);
+        assertEquals(
+                List.of("Runtime package line-count allowlist entry can be tightened: "
+                        + "runtime/src/main/java/dev/turboism/adapter/cubism/TightenableAdapter.java now has 1200 lines (< legacy limit 1350); "
+                        + "tighten legacyFileLimits in gradle/boundaries/ratchets.json to 1200"),
+                runtimeViolations);
+
+        Path sdkJava = tempDir.resolve("sdk/src/main/java/dev/turboism/sdk");
+        Files.createDirectories(sdkJava);
+        writeLines(sdkJava.resolve("TightenableSdk.java"), 1433);
+
+        List<String> moduleViolations = SourceRatchetEvaluator.evaluateModuleLineRatchet(
+                ":sdk",
+                tempDir,
+                tempDir.resolve("sdk/src/main/java"),
+                1000,
+                new SourceRatchetEvaluator.LineRatchet(null, Map.of("dev/turboism/sdk/TightenableSdk.java", 1439)),
+                true);
+        assertEquals(
+                List.of("Module :sdk line-count allowlist entry can be tightened: "
+                        + "sdk/src/main/java/dev/turboism/sdk/TightenableSdk.java now has 1433 lines (< legacy limit 1439); "
+                        + "tighten legacyFileLimits in gradle/boundaries/ratchets.json to 1433"),
+                moduleViolations);
     }
 
     private static void writeLines(Path file, int count) throws IOException {
