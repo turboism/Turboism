@@ -495,6 +495,16 @@ public final class EditorTextureAccess implements AutoCloseable {
         }
 
         @Override
+        public ModelImageBinding registerImageAndRebind(
+                final AuthorizedImageContent image,
+                final ArtMeshId target,
+                final boolean syncSourceUvs,
+                final boolean removePreviousInputs) {
+            return registrationBindingAccess.registerImageAndRebind(
+                    identity, source, model, image, target, syncSourceUvs, removePreviousInputs);
+        }
+
+        @Override
         public Optional<ArtMeshTextureInput> textureInput(final ArtMeshId target) {
             return registrationBindingAccess.textureInput(identity, source, model, target);
         }

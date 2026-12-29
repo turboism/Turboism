@@ -486,6 +486,7 @@ class CompleteCubismModelReadApiContractTest {
                 "rebindModelImage",
                 "rebindTextureAtlasRegion",
                 "registerImageAndBind",
+                "registerImageAndRebind",
                 "relations",
                 "removeModelImage",
                 "removeRawImage",

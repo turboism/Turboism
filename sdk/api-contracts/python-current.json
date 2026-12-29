@@ -75812,6 +75812,39 @@
                 "return_annotation": "ModelImageBinding"
               }
             ],
+            "register_image_and_rebind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthorizedImageContent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "image"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ModelImageBinding"
+              }
+            ],
             "relations": [
               {
                 "is_async": false,

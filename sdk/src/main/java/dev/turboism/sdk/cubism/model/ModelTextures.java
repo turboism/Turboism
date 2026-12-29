@@ -262,6 +262,38 @@ public interface ModelTextures {
     }
 
     /**
+     * Registers one authorized image as a raw layered image plus model image and
+     * rebinds an already-bound ArtMesh (carrying a {@code CTextureInputExtension})
+     * to the newly registered model image inside a single Editor authoring
+     * transaction and native Undo group.
+     *
+     * <p>Unlike {@link #registerImageAndBind(AuthorizedImageContent, ArtMeshId)},
+     * this method explicitly targets ArtMeshes that already hold a
+     * {@code CTextureInputExtension} and may sit under parent deformers, preserving
+     * existing mesh topology, deformer hierarchy, and parameter keyframes. Pre-validation
+     * failures (absent, locked, or unbound ArtMesh without a texture-input extension)
+     * are rejected before consuming the image grant or opening an Undo group. On any
+     * in-transaction failure, both registration and rebinding roll back atomically
+     * leaving no orphan raw image or model image.</p>
+     *
+     * @param image the authorized image content to register
+     * @param target the already-bound target ArtMesh identifier
+     * @param syncSourceUvs whether to recompute and synchronize the ArtMesh source UVs
+     * @param removePreviousInputs whether to remove previous non-target texture inputs from the extension
+     * @return the detached registration/binding handle referencing the newly registered image and target ArtMesh
+     */
+    @CubismEditor(from = "5.0.00")
+    default ModelImageBinding registerImageAndRebind(
+            final AuthorizedImageContent image,
+            final ArtMeshId target,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        Objects.requireNonNull(image, "image");
+        Objects.requireNonNull(target, "target");
+        throw unavailable("Model image registration and rebinding");
+    }
+
+    /**
      * Groups image registrations in one authoring transaction. Hosts without grouping support register images separately.
      * Only registration consumes a grant.
      *

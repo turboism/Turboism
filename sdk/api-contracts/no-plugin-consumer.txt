@@ -131,7 +131,6 @@ dev.turboism.sdk.cubism.model.ParameterDefinitions
 dev.turboism.sdk.cubism.model.PartAppearanceAccess
 dev.turboism.sdk.cubism.model.PartKeyform
 dev.turboism.sdk.cubism.model.Parts
-dev.turboism.sdk.cubism.model.RawImageDetails
 dev.turboism.sdk.cubism.model.RawLayerBinding
 dev.turboism.sdk.cubism.model.RotationDeformers
 dev.turboism.sdk.cubism.model.WarpDeformers

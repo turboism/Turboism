@@ -379,8 +379,14 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("EXTERNAL_SIDE_EFFECT", effect);
                 assertFalse(transactionEligible);
                 assertEquals("RUNTIME_VERIFIED", undoVerification);
-                assertEquals(McpImageRegistrationDomain.START, row.get("endpoint"));
-                assertEquals("authorized_png_registration", row.get("operation"));
+                assertEquals(
+                        Map.of(
+                                        McpImageRegistrationDomain.START,
+                                        "authorized_png_registration",
+                                        McpImageRegistrationDomain.REPLACE,
+                                        "authorized_png_replacement")
+                                .get(row.get("endpoint")),
+                        row.get("operation"));
                 assertFalse(versions.isEmpty());
             }
             if ("MCP_COMMAND_NON_UNDOABLE".equals(classification)) {

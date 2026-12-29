@@ -232,6 +232,247 @@ final class McpPsdRoundTripDomainTest {
         assertEquals(1, harness.stopCount.get());
     }
 
+    @Test
+    void replacePsdPopulatesLayerDiffAndMeshCoverageSummaryWhenRelationsAndPixelsAvailable() {
+        final PsdHarness harness = new PsdHarness();
+        final var rawBefore = new RawImageId("raw-1");
+        final var rawAfter = new RawImageId("raw-2");
+        final var imgId = new dev.turboism.sdk.cubism.id.ModelImageId("img-1");
+        final var meshClipped = new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-clipped");
+        final var meshCovered = new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-covered");
+
+        final var retainedBefore = new dev.turboism.sdk.cubism.model.RawLayerDetails(
+                new dev.turboism.sdk.cubism.id.RawLayerId("rl-1"),
+                rawBefore,
+                dev.turboism.sdk.cubism.model.RawLayerDetails.EntryKind.PIXEL,
+                "Face",
+                Optional.of("10"),
+                List.of());
+        final var removed = new dev.turboism.sdk.cubism.model.RawLayerDetails(
+                new dev.turboism.sdk.cubism.id.RawLayerId("rl-2"),
+                rawBefore,
+                dev.turboism.sdk.cubism.model.RawLayerDetails.EntryKind.PIXEL,
+                "OldHat",
+                Optional.of("11"),
+                List.of());
+        final var retainedAfter = new dev.turboism.sdk.cubism.model.RawLayerDetails(
+                new dev.turboism.sdk.cubism.id.RawLayerId("rl-1"),
+                rawAfter,
+                dev.turboism.sdk.cubism.model.RawLayerDetails.EntryKind.PIXEL,
+                "Face",
+                Optional.of("10"),
+                List.of());
+        final var added = new dev.turboism.sdk.cubism.model.RawLayerDetails(
+                new dev.turboism.sdk.cubism.id.RawLayerId("rl-3"),
+                rawAfter,
+                dev.turboism.sdk.cubism.model.RawLayerDetails.EntryKind.PIXEL,
+                "NewHat",
+                Optional.of("12"),
+                List.of());
+
+        final dev.turboism.sdk.cubism.model.ModelImageEntry imgEntry =
+                new dev.turboism.sdk.cubism.model.ModelImageEntry() {
+                    @Override
+                    public dev.turboism.sdk.cubism.id.ModelImageId id() {
+                        return imgId;
+                    }
+
+                    @Override
+                    public String name() {
+                        return "Face";
+                    }
+
+                    @Override
+                    public int width() {
+                        return 16;
+                    }
+
+                    @Override
+                    public int height() {
+                        return 16;
+                    }
+                };
+        final RawTexture rawBeforeTex = new RawTexture() {
+            @Override
+            public RawImageId id() {
+                return rawBefore;
+            }
+
+            @Override
+            public String name() {
+                return "char.psd";
+            }
+
+            @Override
+            public int width() {
+                return 16;
+            }
+
+            @Override
+            public int height() {
+                return 16;
+            }
+        };
+        final RawTexture rawAfterTex = new RawTexture() {
+            @Override
+            public RawImageId id() {
+                return rawAfter;
+            }
+
+            @Override
+            public String name() {
+                return "char.psd";
+            }
+
+            @Override
+            public int width() {
+                return 16;
+            }
+
+            @Override
+            public int height() {
+                return 16;
+            }
+        };
+
+        harness.beforeRelations = new dev.turboism.sdk.cubism.model.TextureRelationsSnapshot(
+                dev.turboism.sdk.cubism.model.TextureRelationsSnapshot.Availability.AVAILABLE,
+                "doc-1",
+                1L,
+                1L,
+                List.of(new dev.turboism.sdk.cubism.model.RawImageDetails(
+                        rawBeforeTex,
+                        dev.turboism.sdk.cubism.model.RawImageDetails.SourceKind.PSD,
+                        List.of(retainedBefore, removed),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())),
+                List.of(new dev.turboism.sdk.cubism.model.ModelImageRelation(
+                        imgId,
+                        imgEntry,
+                        List.of(rawBefore),
+                        Optional.of(rawBefore),
+                        Map.of(),
+                        List.of(meshClipped, meshCovered))),
+                List.of(),
+                List.of());
+
+        final var afterRelations = new dev.turboism.sdk.cubism.model.TextureRelationsSnapshot(
+                dev.turboism.sdk.cubism.model.TextureRelationsSnapshot.Availability.AVAILABLE,
+                "doc-1",
+                1L,
+                2L,
+                List.of(new dev.turboism.sdk.cubism.model.RawImageDetails(
+                        rawAfterTex,
+                        dev.turboism.sdk.cubism.model.RawImageDetails.SourceKind.PSD,
+                        List.of(retainedAfter, added),
+                        true,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())),
+                List.of(new dev.turboism.sdk.cubism.model.ModelImageRelation(
+                        imgId,
+                        imgEntry,
+                        List.of(rawAfter),
+                        Optional.of(rawAfter),
+                        Map.of(),
+                        List.of(meshClipped, meshCovered))),
+                List.of(),
+                List.of());
+
+        final int[] argb = new int[16 * 16];
+        java.util.Arrays.fill(argb, 0xFFFFFFFF);
+        final var tex = new dev.turboism.sdk.cubism.model.TexturePixels(16, 16, argb);
+        final var halfQuad = new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final var fullQuad = new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(0, 1, 2, 0, 2, 3));
+        harness.meshGeometries.put(meshClipped, halfQuad);
+        harness.meshGeometries.put(meshCovered, fullQuad);
+        harness.meshPixels.put(meshClipped, tex);
+        harness.meshPixels.put(meshCovered, tex);
+
+        final McpPsdRoundTripDomain domain = new McpPsdRoundTripDomain(harness.facade(), harness.execution());
+        final McpToolCatalog tools = domain.tools();
+
+        final Map<String, Object> exportStart = callInSession(
+                tools,
+                "session-A",
+                McpPsdRoundTripDomain.EXPORT,
+                Map.of("expectedState", harness.expectedState(), "rawImageId", "raw-1"));
+        final String exportJobId = (String) exportStart.get("jobId");
+        final PsdFileRevision rev0 = new FakeRevision("r0");
+        harness.exportFuture.complete(new PsdExportResult(
+                PsdExportResult.Status.EXPORTED, "SAVED", rawBefore, Optional.of(harness.editFile), Optional.of(rev0)));
+        final Map<String, Object> exportDone =
+                callInSession(tools, "session-A", McpPsdRoundTripDomain.STATUS, Map.of("jobId", exportJobId));
+        final String handleId = (String) exportDone.get("handleId");
+        final String revId = (String) exportDone.get("revisionId");
+
+        final Map<String, Object> replaceStart = callInSession(
+                tools,
+                "session-A",
+                McpPsdRoundTripDomain.REPLACE,
+                Map.of(
+                        "expectedState",
+                        harness.expectedState(),
+                        "rawImageId",
+                        "raw-1",
+                        "handleId",
+                        handleId,
+                        "revisionId",
+                        revId));
+        final String replaceJobId = (String) replaceStart.get("jobId");
+
+        harness.replaceFuture.complete(new PsdReplaceResult(
+                PsdReplaceResult.Status.APPLIED,
+                "REPLACED",
+                rawBefore,
+                Optional.of(rawAfter),
+                Optional.of(rev0),
+                Optional.of(afterRelations)));
+
+        final Map<String, Object> replaceDone =
+                callInSession(tools, "session-A", McpPsdRoundTripDomain.STATUS, Map.of("jobId", replaceJobId));
+        assertEquals("APPLIED", replaceDone.get("status"));
+
+        final Map<String, Object> layerDiff = object(replaceDone.get("layerDiff"));
+        assertNotNull(layerDiff, "layerDiff must be populated");
+        assertEquals(1, ((Number) layerDiff.get("addedCount")).intValue());
+        assertEquals(1, ((Number) layerDiff.get("removedCount")).intValue());
+        assertEquals(1, ((Number) layerDiff.get("retainedCount")).intValue());
+        assertEquals(List.of("mesh-clipped", "mesh-covered"), layerDiff.get("affectedArtMeshIds"));
+
+        final Map<String, Object> coverage = object(replaceDone.get("meshCoverageSummary"));
+        assertNotNull(coverage, "meshCoverageSummary must be populated");
+        assertEquals("ANALYZED", coverage.get("status"));
+        assertEquals(2, ((Number) coverage.get("analyzedMeshes")).intValue());
+        assertEquals(1, ((Number) coverage.get("uncoveredAlertCount")).intValue());
+
+        domain.close();
+    }
+
     private static Map<String, Object> callInSession(
             final McpToolCatalog tools,
             final String sessionId,
@@ -255,6 +496,11 @@ final class McpPsdRoundTripDomainTest {
         final AtomicInteger replaceCalls = new AtomicInteger();
         final AtomicReference<PsdFileRevision> lastReplaceRevision = new AtomicReference<>();
         final List<Consumer<PsdFileRevision>> listeners = new ArrayList<>();
+        dev.turboism.sdk.cubism.model.TextureRelationsSnapshot beforeRelations;
+        final Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.ArtMeshGeometry> meshGeometries =
+                new java.util.LinkedHashMap<>();
+        final Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.TexturePixels> meshPixels =
+                new java.util.LinkedHashMap<>();
 
         final PsdEditFile editFile = (PsdEditFile) Proxy.newProxyInstance(
                 PsdEditFile.class.getClassLoader(),
@@ -304,6 +550,20 @@ final class McpPsdRoundTripDomainTest {
                     new Class<?>[] {ModelTextures.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "rawImages" -> List.of(raw);
+                        case "relations" ->
+                            beforeRelations != null
+                                    ? beforeRelations
+                                    : dev.turboism.sdk.cubism.model.TextureRelationsSnapshot.unavailable();
+                        case "observeArtMeshTextureInput" -> {
+                            final var id = (dev.turboism.sdk.cubism.id.ArtMeshId) args[0];
+                            yield Optional.of(new dev.turboism.sdk.cubism.model.ArtMeshTextureInput(
+                                    id,
+                                    new dev.turboism.sdk.cubism.id.ModelId("model-1"),
+                                    1,
+                                    dev.turboism.sdk.cubism.model.ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                                    Optional.of(new dev.turboism.sdk.cubism.id.ModelImageId("img-1")),
+                                    Optional.empty()));
+                        }
                         case "exportRawImagePsd" -> (CompletionStage<PsdExportResult>) exportFuture;
                         case "replaceRawImagePsd" -> {
                             replaceCalls.incrementAndGet();
@@ -312,12 +572,35 @@ final class McpPsdRoundTripDomainTest {
                         }
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
+            final dev.turboism.sdk.cubism.model.Drawables drawables =
+                    (dev.turboism.sdk.cubism.model.Drawables) Proxy.newProxyInstance(
+                            dev.turboism.sdk.cubism.model.Drawables.class.getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.cubism.model.Drawables.class},
+                            (proxy, method, args) -> {
+                                if ("find".equals(method.getName()) && args != null && args.length == 1) {
+                                    final var id = (dev.turboism.sdk.cubism.id.ArtMeshId) args[0];
+                                    final var geom = meshGeometries.get(id);
+                                    if (geom == null) throw new java.util.NoSuchElementException(id.value());
+                                    final var px = Optional.ofNullable(meshPixels.get(id));
+                                    return Proxy.newProxyInstance(
+                                            dev.turboism.sdk.cubism.model.Drawable.class.getClassLoader(),
+                                            new Class<?>[] {dev.turboism.sdk.cubism.model.Drawable.class},
+                                            (dp, dm, da) -> switch (dm.getName()) {
+                                                case "id" -> id;
+                                                case "geometry" -> geom;
+                                                case "texturePixels" -> px;
+                                                default -> throw new UnsupportedOperationException(dm.getName());
+                                            });
+                                }
+                                throw new UnsupportedOperationException(method.getName());
+                            });
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
                     CubismModel.class.getClassLoader(),
                     new Class<?>[] {CubismModel.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "id" -> "model-1";
                         case "textures" -> textures;
+                        case "drawables" -> drawables;
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
             final CubismHistory history = (CubismHistory) Proxy.newProxyInstance(
