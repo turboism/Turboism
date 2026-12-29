@@ -110,7 +110,9 @@ interface: embedded
 | `turboism.cubism.model.write` | `application` | 将生成的网格几何写回 ArtMesh。 |
 | `turboism.action.register` | `application` | 注册自定义布点动作。 |
 | `turboism.ui.context-menu.contribute` | `application` | 在 ArtMesh 右键菜单中注册布点入口。 |
+| `turboism.ui.dialog.contribute` | `application` | 显示布点模式选择器和应用前后确认对话框。 |
 | `turboism.ui.status.notify` | `application` | 报告布点结果与失败。 |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | 在编辑器的自动生成网格入口中提供分区和自适应布点算法。 |
 
 ## 隐私与数据
 

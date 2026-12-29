@@ -6,6 +6,7 @@ import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import java.util.*;
 
 /** Closed ordinary-write union; never accepts arbitrary SDK method/property names. */
@@ -164,6 +165,7 @@ public final class McpKeyformWriteSchemas {
         rootProps.put("modelId", text(4096));
         rootProps.put("operationId", text(128));
         rootProps.put("allowHistoryAdvance", Map.of("type", "boolean"));
+        rootProps.put("geometrySafety", McpPreCommitGeometryGate.policyInputSchema());
         rootProps.put("targets", nonEmptyBoundedArray(Map.of("oneOf", targets), McpKeyformWriteDomain.MAX_TARGETS));
         var root = new LinkedHashMap<>(object(rootProps));
         root.put("required", List.of("documentId", "modelId", "operationId", "targets"));
@@ -382,13 +384,30 @@ public final class McpKeyformWriteSchemas {
         opProps.put("form", Collections.unmodifiableMap(rotSchema));
         var opSchema = new LinkedHashMap<>(object(opProps));
         opSchema.put("required", List.of("action", "objectKind", "objectId"));
-        var input = object(Map.of(
+        var inputProps = new LinkedHashMap<String, Object>();
+        inputProps.put(
                 "operations",
                 nonEmptyBoundedArray(
-                        Collections.unmodifiableMap(opSchema), McpKeyformWriteDomain.MAX_MANAGE_OPERATIONS)));
-        var okOutput =
-                object(Map.of("ok", Map.of("const", true), "appliedCount", Map.of("type", "integer", "minimum", 0)));
-        var errOutput = object(Map.of("ok", Map.of("const", false), "error", text(128), "message", text(1024)));
+                        Collections.unmodifiableMap(opSchema), McpKeyformWriteDomain.MAX_MANAGE_OPERATIONS));
+        inputProps.put("geometrySafety", McpPreCommitGeometryGate.policyInputSchema());
+        var inputMap = new LinkedHashMap<>(object(inputProps));
+        inputMap.put("required", List.of("operations"));
+        var input = Collections.unmodifiableMap(inputMap);
+        var okProps = new LinkedHashMap<String, Object>();
+        okProps.put("ok", Map.of("const", true));
+        okProps.put("appliedCount", Map.of("type", "integer", "minimum", 0));
+        okProps.put("safetyReport", McpPreCommitGeometryGate.safetyReportSchema());
+        var okOutputMap = new LinkedHashMap<>(object(okProps));
+        okOutputMap.put("required", List.of("ok", "appliedCount"));
+        var okOutput = Collections.unmodifiableMap(okOutputMap);
+        var errProps = new LinkedHashMap<String, Object>();
+        errProps.put("ok", Map.of("const", false));
+        errProps.put("error", text(128));
+        errProps.put("message", text(1024));
+        errProps.put("safetyReport", McpPreCommitGeometryGate.safetyReportSchema());
+        var errOutputMap = new LinkedHashMap<>(object(errProps));
+        errOutputMap.put("required", List.of("ok", "error", "message"));
+        var errOutput = Collections.unmodifiableMap(errOutputMap);
         return Map.of(
                 "name",
                 McpKeyformWriteDomain.MANAGE,
@@ -471,6 +490,20 @@ public final class McpKeyformWriteSchemas {
         fields.put("diagnosticId", nullableString());
         fields.put("receipt", Map.of("oneOf", List.of(receipt, Map.of("type", "null"))));
         fields.put("targets", Map.of("type", "array", "maxItems", McpKeyformWriteDomain.MAX_TARGETS, "items", target));
-        return object(fields);
+        fields.put("safetyReport", McpPreCommitGeometryGate.safetyReportSchema());
+        var outMap = new LinkedHashMap<>(object(fields));
+        outMap.put(
+                "required",
+                List.of(
+                        "ok",
+                        "operationId",
+                        "outcome",
+                        "code",
+                        "message",
+                        "transactionOutcome",
+                        "diagnosticId",
+                        "receipt",
+                        "targets"));
+        return Collections.unmodifiableMap(outMap);
     }
 }

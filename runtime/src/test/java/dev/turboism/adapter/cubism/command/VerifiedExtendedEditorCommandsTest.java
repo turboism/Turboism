@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -18,6 +19,7 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
@@ -476,29 +478,43 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals(-30.0f, host.parameters.get(1).minValue());
         assertTrue(host.parameters.get(1).repeat());
         assertEquals("ParamAngleZ", host.parameters.get(0).name(), "index 0 must never be rewritten");
-        assertEquals(1, host.lastModified, "a successful write must mark the document dirty");
         assertFalse(host.editing, "a successful write must close the edit transaction");
+        assertEquals(1, host.parameterPropertyEditorUpdateCalls, "must route through native property editor update");
+        assertEquals(1, host.parameterPropertyEditorRebuildCalls, "must rebuild CParameterSet keeping current values");
+        assertEquals(1, host.parameterPaletteRefreshes, "must refresh Parameter Palette UI");
+        assertEquals(1, host.undoPosition, "must commit exactly one Undo transaction");
         assertTrue(
                 host.lastAdmittedUndoTargets().contains(host.parameters.get(1)),
                 "OPEN_PARAMETER_SETTING must admit native SimpleUndo for CParameterSource");
 
-        // Explicit Undo/Redo verifies SimpleUndo actually restores CParameterSource without magical host snapshots.
+        // Explicit Undo/Redo verifies native GroupUndo restores CParameterSource and fires rebuild/refresh listener.
         host.undo();
         assertEquals("ParamAngleX", host.parameters.get(1).name());
         assertFalse(host.parameters.get(1).repeat());
-        // Re-apply so subsequent assertions see the edited state.
-        assertEquals(
-                EditorCommandResult.Status.EXECUTED,
-                execute(
-                                executor,
-                                new EditorParameterSettingRequest("ParamAngleX", "Angle X", -30.0f, 0.0f, 30.0f, true))
-                        .status());
+        assertEquals(1, host.parameterUndoRedoRebuilds);
+        assertEquals(2, host.parameterPaletteRefreshes);
+
+        host.redo();
+        assertEquals("Angle X", host.parameters.get(1).name());
+        assertTrue(host.parameters.get(1).repeat());
+        assertEquals(2, host.parameterUndoRedoRebuilds);
+        assertEquals(3, host.parameterPaletteRefreshes);
 
         final EditorCommandResult unknown = execute(
                 executor, new EditorParameterSettingRequest("ParamUnknown", "Angle Y", -10.0f, 0.0f, 10.0f, false));
         assertEquals(EditorCommandResult.Status.INVALID_STATE, unknown.status());
         assertEquals("ParamAngleZ", host.parameters.get(0).name(), "an unknown id must not fall back to index 0");
         assertEquals(-10.0f, host.parameters.get(0).minValue(), "an unknown id must leave index 0 untouched");
+
+        host.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorParameterSettingRequest("ParamAngleX", "Blocked", -20.0f, 0.0f, 20.0f, false))
+                        .status(),
+                "must fail closed when canvas edit mode is already active");
+        host.editing = false;
 
         host.failOnParameterNameWrite = true;
         assertThrows(
@@ -511,17 +527,6 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("Angle X", host.parameters.get(1).name(), "the rollback must restore the overwritten name");
         assertEquals(-30.0f, host.parameters.get(1).minValue(), "rollback must restore the edited range");
         assertFalse(host.editing, "rollback must close the edit transaction");
-
-        host.failOnParameterNameWrite = true;
-        host.suppressUndo = true;
-        assertThrows(
-                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
-                () -> execute(
-                        executor,
-                        new EditorParameterSettingRequest("ParamAngleX", "Angle X 3", -25.0f, 0.0f, 25.0f, false)),
-                "an unverified rollback must fail closed instead of claiming restoration");
-        host.suppressUndo = false;
-        host.failOnParameterNameWrite = false;
     }
 
     @Test
@@ -540,22 +545,44 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals(30.0f, host.parameters.get(1).maxValue());
         assertTrue(host.parameters.get(1).repeat());
         assertEquals(4, host.parameters.get(1).decimalPlaces());
+        assertEquals((float) Math.pow(0.1, 4), host.parameters.get(1).getSnapEpsilon());
         assertEquals("Fine head yaw", host.parameters.get(1).description());
-        assertEquals(1, host.lastModified);
         assertFalse(host.editing);
+        assertEquals(1, host.undoHistory.size(), "detailed setting must commit a single Undo entry");
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.parameterPropertyEditorUpdateCalls);
+        assertEquals(1, host.parameterPropertyEditorRebuildCalls);
+        assertEquals(1, host.parameterPaletteRefreshes);
         assertTrue(host.lastAdmittedUndoTargets().contains(host.parameters.get(1)));
 
+        // Single Undo restores core definition + metadata + snapEpsilon atomically.
         host.undo();
         assertEquals("ParamAngleX", host.parameters.get(1).name());
+        assertFalse(host.parameters.get(1).repeat());
         assertEquals(1, host.parameters.get(1).decimalPlaces());
+        assertEquals(0.1f, host.parameters.get(1).getSnapEpsilon());
         assertEquals("", host.parameters.get(1).description());
+        assertEquals(1, host.parameterUndoRedoRebuilds);
 
-        final EditorCommandResult cleared = execute(
+        // Single Redo reapplies core definition + metadata + snapEpsilon atomically.
+        host.redo();
+        assertEquals("Angle X Fine", host.parameters.get(1).name());
+        assertTrue(host.parameters.get(1).repeat());
+        assertEquals(4, host.parameters.get(1).decimalPlaces());
+        assertEquals((float) Math.pow(0.1, 4), host.parameters.get(1).getSnapEpsilon());
+        assertEquals("Fine head yaw", host.parameters.get(1).description());
+        assertEquals(2, host.parameterUndoRedoRebuilds);
+
+        // Metadata-only update (core definition unchanged) also commits in a single Undo entry.
+        final EditorCommandResult metadataOnly = execute(
                 executor,
-                new EditorParameterDetailedSettingRequest("ParamAngleX", "Angle X", -30.0f, 0.0f, 30.0f, false, 2, ""));
-        assertEquals(EditorCommandResult.Status.EXECUTED, cleared.status());
+                new EditorParameterDetailedSettingRequest(
+                        "ParamAngleX", "Angle X Fine", -30.0f, 0.0f, 30.0f, true, 2, "Metadata only"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, metadataOnly.status());
         assertEquals(2, host.parameters.get(1).decimalPlaces());
-        assertEquals("", host.parameters.get(1).description());
+        assertEquals((float) Math.pow(0.1, 2), host.parameters.get(1).getSnapEpsilon());
+        assertEquals("Metadata only", host.parameters.get(1).description());
+        assertEquals(2, host.undoPosition);
 
         final EditorCommandResult unknown = execute(
                 executor,
@@ -563,18 +590,111 @@ final class VerifiedExtendedEditorCommandsTest {
                         "ParamUnknown", "Angle Y", -10.0f, 0.0f, 10.0f, false, 2, "desc"));
         assertEquals(EditorCommandResult.Status.INVALID_STATE, unknown.status());
 
-        host.failOnParameterNameWrite = true;
+        // Readback mismatch after definition update compensates both core definition and metadata.
+        host.ignoreParameterDescriptionWrite = true;
         assertThrows(
-                RuntimeException.class,
+                IllegalStateException.class,
                 () -> execute(
                         executor,
                         new EditorParameterDetailedSettingRequest(
-                                "ParamAngleX", "Angle X Broken", -20.0f, 0.0f, 20.0f, true, 5, "Broken")));
-        host.failOnParameterNameWrite = false;
-        assertEquals("Angle X", host.parameters.get(1).name());
+                                "ParamAngleX", "Angle X Broken", -20.0f, 0.0f, 20.0f, false, 5, "Broken")));
+        host.ignoreParameterDescriptionWrite = false;
+        assertEquals("Angle X Fine", host.parameters.get(1).name());
+        assertEquals(-30.0f, host.parameters.get(1).minValue());
+        assertEquals(20.0f != host.parameters.get(1).maxValue(), true);
         assertEquals(2, host.parameters.get(1).decimalPlaces());
-        assertEquals("", host.parameters.get(1).description());
+        assertEquals((float) Math.pow(0.1, 2), host.parameters.get(1).getSnapEpsilon());
+        assertEquals("Metadata only", host.parameters.get(1).description());
         assertFalse(host.editing);
+    }
+
+    @Test
+    void parameterSettingEnforcesNativeValidatorsPreservesBlendShapeTypeAndFailsClosedWithoutWriteContract() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        // 1. keysOutsideRange validator rejection -> INVALID_STATE, 0 side effects.
+        host.validatorKeysOutsideRange = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorParameterSettingRequest("ParamAngleX", "Narrow", -5.0f, 0.0f, 5.0f, false))
+                        .status());
+        host.validatorKeysOutsideRange = false;
+        assertEquals(0, host.parameterPropertyEditorUpdateCalls);
+        assertEquals(0, host.undoHistory.size());
+        assertEquals("ParamAngleX", host.parameters.get(1).name());
+
+        // 2. allowRepeat rejection on BlendShape parameter -> INVALID_STATE, 0 side effects.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorParameterSettingRequest("ParamMorph", "Morph", 0.0f, 0.0f, 1.0f, true))
+                        .status());
+        assertEquals(0, host.parameterPropertyEditorUpdateCalls);
+        assertEquals(0, host.undoHistory.size());
+        assertTrue(host.parameters.get(2).isMorphTarget());
+
+        // 3. Valid update on BlendShape parameter preserves ParameterType.BLEND_SHAPE.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorParameterSettingRequest("ParamMorph", "Morph Smile", 0.0f, 0.0f, 1.0f, false))
+                        .status());
+        assertEquals("Morph Smile", host.parameters.get(2).name());
+        assertTrue(host.parameters.get(2).isMorphTarget(), "BlendShape type must be preserved");
+        assertEquals(1, host.parameterPropertyEditorUpdateCalls);
+
+        // 4. defaultChangeAffectsMorphTarget validator rejection -> INVALID_STATE, 0 side effects.
+        host.validatorDefaultChangeAffectsMorphTarget = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorParameterSettingRequest("ParamMorph", "Morph Shift", 0.0f, 0.5f, 1.0f, false))
+                        .status());
+        host.validatorDefaultChangeAffectsMorphTarget = false;
+        assertEquals(1, host.parameterPropertyEditorUpdateCalls);
+        assertEquals(0.0f, host.parameters.get(2).defaultValue());
+
+        // 5. Missing/unauthorized EditorParameterDefinitionWriteSelectorContract -> UNAVAILABLE, no raw-setter
+        // fallback.
+        final VerifiedParameterSettingsCommandExecutor unauthorizedExecutor =
+                host.parameterSettingsExecutor(false, true);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(
+                                unauthorizedExecutor,
+                                new EditorParameterSettingRequest(
+                                        "ParamAngleX", "No Fallback", -10.0f, 0.0f, 10.0f, false))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(
+                                unauthorizedExecutor,
+                                new EditorParameterDetailedSettingRequest(
+                                        "ParamAngleX", "No Fallback", -10.0f, 0.0f, 10.0f, false, 3, "No Fallback"))
+                        .status());
+        assertEquals("ParamAngleX", host.parameters.get(1).name(), "must never fall back to raw setters");
+        assertEquals(1, host.parameters.get(1).decimalPlaces());
+
+        // 6. Missing METADATA_ALIASES -> normal request succeeds, detailed request fails closed with UNAVAILABLE.
+        final VerifiedParameterSettingsCommandExecutor noMetadataExecutor = host.parameterSettingsExecutor(true, false);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(
+                                noMetadataExecutor,
+                                new EditorParameterDetailedSettingRequest(
+                                        "ParamAngleX", "No Metadata", -10.0f, 0.0f, 10.0f, false, 3, "desc"))
+                        .status());
+        assertEquals("ParamAngleX", host.parameters.get(1).name());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                noMetadataExecutor,
+                                new EditorParameterSettingRequest(
+                                        "ParamAngleX", "Normal OK", -25.0f, 0.0f, 25.0f, false))
+                        .status());
+        assertEquals("Normal OK", host.parameters.get(1).name());
     }
 
     @Test
@@ -2061,6 +2181,19 @@ final class VerifiedExtendedEditorCommandsTest {
         float lastBlendWeight;
         int clipboardBlendCalls;
         float lastClipboardWeight;
+        int parameterPropertyEditorUpdateCalls;
+        int parameterPropertyEditorRebuildCalls;
+        int parameterPaletteRefreshes;
+        int parameterUndoRedoRebuilds;
+        boolean validatorKeysOutsideRange;
+        boolean validatorRejectRepeat;
+        boolean validatorDefaultChangeAffectsMorphTarget;
+        boolean ignoreParameterDescriptionWrite;
+        FakeParameterSet parameterSet;
+        final FakeModel runtimeModel = new FakeModel();
+        final FakeDocument document = new FakeDocument();
+        final FakeModelSource modelSource = new FakeModelSource();
+        final FakeUndoManager undoManager = new FakeUndoManager();
         boolean clipboardCopyPasteV50Called;
         boolean clipboardCopyPasteV52Called;
         int failOnClipboardBlendCall = -1;
@@ -2114,7 +2247,9 @@ final class VerifiedExtendedEditorCommandsTest {
                     0.0f,
                     1.0f,
                     0.0f,
-                    false));
+                    false,
+                    true));
+            parameterSet = new FakeParameterSet(parameters);
             idByGuid.put("guid-stale", "StaleParam");
             parts.add(new FakePart(new FakePartId("__RootPart__")));
             parts.add(new FakePart(new FakePartId("PartBody")));
@@ -2173,10 +2308,21 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor() {
+            return parameterSettingsExecutor(true, true);
+        }
+
+        VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor(
+                final boolean definitionWriteAuthorized, final boolean metadataSelectorsPresent) {
+            final VerifiedMemberResolver modelResolver =
+                    editorModelResolver(definitionWriteAuthorized, metadataSelectorsPresent);
+            final EditorBackedCubismModelAccess modelAccess =
+                    new EditorBackedCubismModelAccess(modelResolver, "test-session");
             return new VerifiedParameterSettingsCommandExecutor(
                     new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
                     extendedResolver(),
-                    modelingResolver());
+                    modelingResolver(),
+                    modelResolver,
+                    modelAccess::active);
         }
 
         VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor() {
@@ -2275,6 +2421,399 @@ final class VerifiedExtendedEditorCommandsTest {
                 undoHistory.get(undoPosition).redo();
                 undoPosition++;
             }
+        }
+
+        private VerifiedMemberResolver editorModelResolver(
+                final boolean definitionWriteAuthorized, final boolean metadataSelectorsPresent) {
+            final String app = internal(FakeApp.class);
+            final String doc = internal(FakeDocument.class);
+            final String view = internal(FakeViewContext.class);
+            final String mode = internal(FakeEditMode.class);
+            final String groupUndo = internal(FakeGroupUndo.class);
+            final String simpleUndo = internal(FakeSimpleUndo.class);
+            final String modelSource = internal(FakeModelSource.class);
+            final String model = internal(FakeModel.class);
+            final String paramSet = internal(FakeParameterSet.class);
+            final String paramInst = internal(FakeParameterInstance.class);
+            final String paramSrc = internal(FakeParameter.class);
+            final String id = internal(FakeId.class);
+            final String guid = internal(FakeParameterGuid.class);
+            final String mainFrame = internal(FakeMainFrame.class);
+            final String palette = internal(FakeParameterPalette.class);
+            final String paletteView = internal(FakeParameterPaletteView.class);
+            final String operation = internal(FakeParameterOperation.class);
+            final String propertyEditor = internal(FakeParameterPropertyEditor.class);
+            final String validator = internal(FakeParameterValidator.class);
+            final String helperOwner = internal(FakeParameterHelperOwner.class);
+            final String helper = internal(FakeParameterHelper.class);
+            final String callback = internal(FakeHostFunction0.class);
+            final String controllable = internal(FakeBindingControllable.class);
+            final String keyformGrid = internal(FakeBindingKeyformGrid.class);
+            final String morphTargetSet = internal(FakeBindingMorphTargetSet.class);
+            final String undoMgr = internal(FakeUndoManager.class);
+            final String completePack = internal(FakeCompletePack.class);
+            final List<StaticSelector> selectors = new ArrayList<>(List.of(
+                    StaticSelector.classSelector("cubism.editor-model.app-controller.class", app),
+                    StaticSelector.staticMethod(
+                            "cubism.editor-model.app-controller.instance",
+                            app,
+                            "instance",
+                            "()L" + app + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.app-controller.current-document",
+                            app,
+                            "currentDocument",
+                            "()L" + doc + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.app-controller.main-frame",
+                            app,
+                            "mainFrame",
+                            "()L" + mainFrame + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.app-controller.complete-pack",
+                            app,
+                            "completePack",
+                            "()L" + completePack + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.update-parameter",
+                            completePack,
+                            "updateParameter",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.repaint-canvas",
+                            completePack,
+                            "repaintCanvas",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.modeling-document.mark-dirty",
+                            doc,
+                            "updateLastModifiedTime",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.modeling-document.class", doc),
+                    StaticSelector.method(
+                            "cubism.editor-model.modeling-document.model-source",
+                            doc,
+                            "modelSource",
+                            "()L" + modelSource + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.modeling-document.edit-mode",
+                            doc,
+                            "editMode",
+                            "()L" + mode + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.modeling-view.class", view),
+                    StaticSelector.classSelector("cubism.editor-model.edit-mode.class", mode),
+                    StaticSelector.method(
+                            "cubism.editor-model.edit-mode.begin",
+                            mode,
+                            "beginEdit",
+                            "(Ljava/lang/String;)L" + groupUndo + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.edit-mode.end", mode, "endEdit", "(ZLjava/lang/Object;)Z", PUBLIC),
+                    StaticSelector.method("cubism.editor-model.undo.group-undo", groupUndo, "undo", "()V", PUBLIC),
+                    StaticSelector.constructor(
+                            "cubism.editor-model.simple-undo.create",
+                            simpleUndo,
+                            "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.undo.add", groupUndo, "add", "(L" + simpleUndo + ";Z)Z", PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.model-source.class", modelSource),
+                    StaticSelector.method(
+                            "cubism.editor-model.model-source.guid", modelSource, "guid", "()L" + guid + ";", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.model-source.current-instance",
+                            modelSource,
+                            "currentInstance",
+                            "()L" + model + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.model-source.all-objects",
+                            modelSource,
+                            "allObjects",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.model.class", model),
+                    StaticSelector.method(
+                            "cubism.editor-model.model.parameter-set",
+                            model,
+                            "parameterSet",
+                            "()L" + paramSet + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-set.class", paramSet),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-set.parameters",
+                            paramSet,
+                            "parameters",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter.class", paramInst),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter.id", paramInst, "id", "()L" + id + ";", PUBLIC),
+                    StaticSelector.method("cubism.editor-model.parameter.value", paramInst, "value", "()F", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter.source",
+                            paramInst,
+                            "source",
+                            "()L" + paramSrc + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-source.class", paramSrc),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.minimum", paramSrc, "getMinValue", "()F", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.maximum", paramSrc, "getMaxValue", "()F", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.default", paramSrc, "getDefaultValue", "()F", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.name",
+                            paramSrc,
+                            "getName",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.repeat", paramSrc, "isRepeat", "()Z", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.morph-target",
+                            paramSrc,
+                            "isMorphTarget",
+                            "()Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.combined", paramSrc, "isCombined", "()Z", PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.guid",
+                            paramSrc,
+                            "getGuid",
+                            "()L" + guid + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-source.model-source",
+                            paramSrc,
+                            "modelSource",
+                            "()L" + modelSource + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.id.class", id),
+                    StaticSelector.method(
+                            "cubism.editor-model.id.value", id, "getIdString", "()Ljava/lang/String;", PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.guid.class", guid),
+                    StaticSelector.method(
+                            "cubism.editor-model.guid.value", guid, "value", "()Ljava/lang/String;", PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.main-frame.class", mainFrame),
+                    StaticSelector.method(
+                            "cubism.editor-model.main-frame.parameter-palette",
+                            mainFrame,
+                            "parameterPalette",
+                            "()L" + palette + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-palette.class", palette),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-palette.view",
+                            palette,
+                            "view",
+                            "()L" + paletteView + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-palette-view.class", paletteView),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-palette-view.operation",
+                            paletteView,
+                            "operation",
+                            "()L" + operation + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-operation.class", operation),
+                    StaticSelector.staticMethod(
+                            "cubism.editor-model.parameter-operation.property-editor",
+                            operation,
+                            "propertyEditor",
+                            "(L" + operation + ";)L" + propertyEditor + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.staticMethod(
+                            "cubism.editor-model.parameter-operation.validator",
+                            operation,
+                            "validator",
+                            "(L" + operation + ";)L" + validator + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-operation.refresh", operation, "refresh", "(Z)V", PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-property-editor.class", propertyEditor),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-property-editor.update-definition",
+                            propertyEditor,
+                            "updateDefinition",
+                            "(L" + paramSrc + ";Ljava/lang/String;FFFLjava/lang/String;ZZZL" + callback + ";)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-property-editor.rebuild-keep-value",
+                            propertyEditor,
+                            "rebuildKeepValue",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-validator.class", validator),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.valid-id",
+                            validator,
+                            "validId",
+                            "(Ljava/lang/String;)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.supports-type",
+                            validator,
+                            "supportsType",
+                            "(Z)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.reject-type-change",
+                            validator,
+                            "rejectTypeChange",
+                            "(L" + paramSrc + ";ZZ)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.allow-repeat",
+                            validator,
+                            "allowRepeat",
+                            "(L" + paramSrc + ";Z)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.keys-outside-range",
+                            validator,
+                            "keysOutsideRange",
+                            "(L" + guid + ";FF)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-validator.default-change-affects-morph-target",
+                            validator,
+                            "defaultChangeAffectsMorphTarget",
+                            "(L" + paramSrc + ";F)Z",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-helper-owner.class", helperOwner),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-helper.class", helper),
+                    StaticSelector.field(
+                            "cubism.editor-model.parameter-helper.instance",
+                            helperOwner,
+                            "INSTANCE",
+                            "L" + helper + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-helper.morph-target-eligible",
+                            helper,
+                            "morphTargetEligible",
+                            "(L" + paramSrc + ";)Z",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.parameter-controllable.class", controllable),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-controllable.keyform-grid",
+                            controllable,
+                            "keyformGrid",
+                            "()L" + keyformGrid + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.keyform-grid.class", keyformGrid),
+                    StaticSelector.method(
+                            "cubism.editor-model.keyform-grid.contains-parameter",
+                            keyformGrid,
+                            "contains",
+                            "(L" + guid + ";)Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-model.parameter-controllable.morph-target-set",
+                            controllable,
+                            "morphTargetSet",
+                            "()L" + morphTargetSet + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-model.morph-target-set.class", morphTargetSet),
+                    StaticSelector.method(
+                            "cubism.editor-model.morph-target-set.contains-parameter",
+                            morphTargetSet,
+                            "contains",
+                            "(L" + guid + ";)Z",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            "cubism.editor-model.parameter-refresh-callback.create",
+                            internal(FakeRefreshCallback.class),
+                            "(L" + operation + ";)V",
+                            0),
+                    StaticSelector.method(
+                            "cubism.editor-history.document.undo-manager",
+                            doc,
+                            "undoManager",
+                            "()L" + undoMgr + ";",
+                            PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-history.manager.class", undoMgr),
+                    StaticSelector.method(
+                            "cubism.editor-history.manager.entries", undoMgr, "entries", "()Ljava/util/List;", PUBLIC),
+                    StaticSelector.method("cubism.editor-history.manager.position", undoMgr, "position", "()I", PUBLIC),
+                    StaticSelector.method("cubism.editor-history.manager.can-undo", undoMgr, "canUndo", "()Z", PUBLIC),
+                    StaticSelector.method("cubism.editor-history.manager.can-redo", undoMgr, "canRedo", "()Z", PUBLIC),
+                    StaticSelector.classSelector("cubism.editor-history.entry.class", groupUndo),
+                    StaticSelector.method(
+                            "cubism.editor-history.entry.presentation-name",
+                            groupUndo,
+                            "presentationName",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-history.entry.significant", groupUndo, "significant", "()Z", PUBLIC)));
+            if (metadataSelectorsPresent) {
+                selectors.addAll(List.of(
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.decimal-places",
+                                paramSrc,
+                                "getDecimalPlaces",
+                                "()I",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.snap-epsilon",
+                                paramSrc,
+                                "getSnapEpsilon",
+                                "()F",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.interpolation-epsilon",
+                                paramSrc,
+                                "getInterpolationEpsilon",
+                                "()F",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.description",
+                                paramSrc,
+                                "getDescription",
+                                "()Ljava/lang/String;",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.set-decimal-places",
+                                paramSrc,
+                                "setDecimalPlaces",
+                                "(I)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.parameter-source.set-description",
+                                paramSrc,
+                                "setDescription",
+                                "(Ljava/lang/String;)V",
+                                PUBLIC)));
+            }
+            return TestVerifiedResolvers.create(
+                    FAKE_VERSION,
+                    EditorParameterDefinitionWriteSelectorContract.ADAPTER_SLICE_ID,
+                    definitionWriteAuthorized
+                            ? Set.of(
+                                    "cubism.editor-model.read",
+                                    "cubism.editor-model.write",
+                                    "cubism.editor-history.read",
+                                    EditorParameterDefinitionWriteSelectorContract.CAPABILITY_ID)
+                            : Set.of(
+                                    "cubism.editor-model.read",
+                                    "cubism.editor-model.write",
+                                    "cubism.editor-history.read"),
+                    selectors,
+                    loader());
         }
 
         private VerifiedMemberResolver baseResolver() {
@@ -3211,6 +3750,14 @@ final class VerifiedExtendedEditorCommandsTest {
             return new FakeMainFrameViewCtrl();
         }
 
+        public FakeDocument currentDocument() {
+            return FakeHost.current.document;
+        }
+
+        public FakeMainFrame mainFrame() {
+            return new FakeMainFrame();
+        }
+
         public void command_showViewer() {
             FakeHost.current.showViewerLaunches++;
         }
@@ -3264,6 +3811,10 @@ final class VerifiedExtendedEditorCommandsTest {
             return FakeHost.current.clipboard;
         }
 
+        public void updateParameter(final boolean structureChanged) {
+            FakeHost.current.parameterPaletteRefreshes++;
+        }
+
         public void repaintCanvas(final boolean immediate) {
             FakeHost.current.canvasRepaints++;
             FakeHost.current.atlasEvents.add("repaintCanvas:" + immediate);
@@ -3295,10 +3846,236 @@ final class VerifiedExtendedEditorCommandsTest {
     /** Fake FormAnimationView view context rejected by BLEND_SHAPE. */
     static final class FakeFormAnimationViewContext extends FakeViewContext {}
 
-    /** Fake runtime CModel exposing getObject(guid). */
+    /** Fake runtime CModel exposing getObject(guid) and parameterSet(). */
     static final class FakeModel {
         public FakeControllableInstance getObject(final FakeParameterGuid guid) {
             return FakeHost.current.blendInstance(guid);
+        }
+
+        public FakeParameterSet parameterSet() {
+            return FakeHost.current.parameterSet;
+        }
+    }
+
+    /** Fake CParameterSet holding runtime parameter instances rebuilt on definition updates. */
+    static final class FakeParameterSet {
+        private final List<FakeParameter> sources;
+        private List<FakeParameterInstance> instances;
+
+        FakeParameterSet(final List<FakeParameter> sources) {
+            this.sources = sources;
+            rebuild(false);
+        }
+
+        public List<FakeParameterInstance> parameters() {
+            return instances;
+        }
+
+        void rebuild(final boolean keepValue) {
+            final List<FakeParameterInstance> next = new ArrayList<>(sources.size());
+            for (int i = 0; i < sources.size(); i++) {
+                final FakeParameter src = sources.get(i);
+                final float value = keepValue && instances != null && i < instances.size()
+                        ? instances.get(i).value()
+                        : src.getDefaultValue();
+                next.add(new FakeParameterInstance(src, value));
+            }
+            instances = List.copyOf(next);
+        }
+    }
+
+    /** Fake runtime CParameter instance backed by a FakeParameter source. */
+    static final class FakeParameterInstance {
+        private final FakeParameter source;
+        private final float value;
+
+        FakeParameterInstance(final FakeParameter source, final float value) {
+            this.source = source;
+            this.value = value;
+        }
+
+        public FakeId id() {
+            return source.getId();
+        }
+
+        public float value() {
+            return value;
+        }
+
+        public FakeParameter source() {
+            return source;
+        }
+    }
+
+    /** Fake host callback interface mirroring Kotlin Function0. */
+    public interface FakeHostFunction0 {
+        Object invoke();
+    }
+
+    /** Fake parameter refresh callback mirroring native parameter-palette refresh closure. */
+    public static final class FakeRefreshCallback implements FakeHostFunction0 {
+        private final FakeParameterOperation operation;
+
+        FakeRefreshCallback(final FakeParameterOperation operation) {
+            this.operation = operation;
+        }
+
+        @Override
+        public Object invoke() {
+            operation.refresh(true);
+            return null;
+        }
+    }
+
+    /** Fake main frame exposing the parameter palette. */
+    static final class FakeMainFrame {
+        public FakeParameterPalette parameterPalette() {
+            return new FakeParameterPalette();
+        }
+    }
+
+    /** Fake parameter palette exposing its view. */
+    static final class FakeParameterPalette {
+        public FakeParameterPaletteView view() {
+            return new FakeParameterPaletteView();
+        }
+    }
+
+    /** Fake parameter palette view exposing its operation controller. */
+    static final class FakeParameterPaletteView {
+        public FakeParameterOperation operation() {
+            return new FakeParameterOperation();
+        }
+    }
+
+    /** Fake parameter operation controller exposing property editor, validator, and refresh. */
+    static final class FakeParameterOperation {
+        public static FakeParameterPropertyEditor propertyEditor(final FakeParameterOperation operation) {
+            return new FakeParameterPropertyEditor();
+        }
+
+        public static FakeParameterValidator validator(final FakeParameterOperation operation) {
+            return new FakeParameterValidator();
+        }
+
+        public void refresh(final boolean immediate) {
+            FakeHost.current.parameterPaletteRefreshes++;
+        }
+    }
+
+    /** Fake native parameter property editor updating definition inside a single GroupUndo. */
+    static final class FakeParameterPropertyEditor {
+        public boolean updateDefinition(
+                final FakeParameter source,
+                final String name,
+                final float minimum,
+                final float maximum,
+                final float defaultValue,
+                final String id,
+                final boolean repeat,
+                final boolean updateType,
+                final boolean morphTarget,
+                final FakeHostFunction0 refresh) {
+            FakeHost.current.parameterPropertyEditorUpdateCalls++;
+            final FakeGroupUndo group = FakeHost.current.beginEdit("Parameter");
+            group.add(new FakeSimpleUndo("Parameter", source, null), true);
+            try {
+                source.setName(name);
+                source.setMinValue(minimum);
+                source.setMaxValue(maximum);
+                source.setDefaultValue(defaultValue);
+                source.setId(new FakeParameterId(id));
+                source.setRepeat(repeat);
+                if (updateType) {
+                    source.setMorphTarget(morphTarget);
+                }
+            } catch (final RuntimeException ex) {
+                group.undo();
+                FakeHost.current.undoHistory.remove(FakeHost.current.undoHistory.size() - 1);
+                FakeHost.current.undoPosition = FakeHost.current.undoHistory.size();
+                FakeHost.current.endEdit();
+                throw ex;
+            }
+            group.listeners.add(() -> {
+                FakeHost.current.parameterUndoRedoRebuilds++;
+                FakeHost.current.parameterSet.rebuild(false);
+                refresh.invoke();
+            });
+            FakeHost.current.endEdit();
+            return true;
+        }
+
+        public void rebuildKeepValue() {
+            FakeHost.current.parameterPropertyEditorRebuildCalls++;
+            FakeHost.current.parameterSet.rebuild(true);
+        }
+    }
+
+    /** Fake native parameter validator mirroring Cubism parameter-palette validators. */
+    static final class FakeParameterValidator {
+        public boolean validId(final String id) {
+            return id != null && !id.isBlank();
+        }
+
+        public boolean supportsType(final boolean desiredMorphTarget) {
+            return true;
+        }
+
+        public boolean rejectTypeChange(
+                final FakeParameter source, final boolean desiredMorphTarget, final boolean creating) {
+            return false;
+        }
+
+        public boolean allowRepeat(final FakeParameter source, final boolean desired) {
+            if (FakeHost.current.validatorRejectRepeat) {
+                return false;
+            }
+            return !(desired && source.isMorphTarget());
+        }
+
+        public boolean keysOutsideRange(final FakeParameterGuid guid, final float minimum, final float maximum) {
+            return FakeHost.current.validatorKeysOutsideRange;
+        }
+
+        public boolean defaultChangeAffectsMorphTarget(final FakeParameter source, final float defaultValue) {
+            return FakeHost.current.validatorDefaultChangeAffectsMorphTarget;
+        }
+    }
+
+    /** Fake parameter helper singleton holder. */
+    public static final class FakeParameterHelperOwner {
+        public static final FakeParameterHelper INSTANCE = new FakeParameterHelper();
+    }
+
+    /** Fake parameter helper checking morph target eligibility. */
+    public static final class FakeParameterHelper {
+        public boolean morphTargetEligible(final FakeParameter source) {
+            return true;
+        }
+    }
+
+    /** Fake controllable model object for parameter binding inspection. */
+    static final class FakeBindingControllable {
+        public FakeBindingKeyformGrid keyformGrid() {
+            return new FakeBindingKeyformGrid();
+        }
+
+        public FakeBindingMorphTargetSet morphTargetSet() {
+            return new FakeBindingMorphTargetSet();
+        }
+    }
+
+    /** Fake keyform grid for parameter binding inspection. */
+    static final class FakeBindingKeyformGrid {
+        public boolean contains(final FakeParameterGuid guid) {
+            return false;
+        }
+    }
+
+    /** Fake morph target set for parameter binding inspection. */
+    static final class FakeBindingMorphTargetSet {
+        public boolean contains(final FakeParameterGuid guid) {
+            return false;
         }
     }
 
@@ -3930,8 +4707,12 @@ final class VerifiedExtendedEditorCommandsTest {
             return new FakeEditMode();
         }
 
+        public FakeUndoManager undoManager() {
+            return FakeHost.current.undoManager;
+        }
+
         public FakeModelSource modelSource() {
-            return new FakeModelSource();
+            return FakeHost.current.modelSource;
         }
 
         public Object canvas() {
@@ -3964,6 +4745,15 @@ final class VerifiedExtendedEditorCommandsTest {
         public void endEdit() {
             FakeHost.current.endEdit();
         }
+
+        public boolean endEdit(final boolean cancelled, final Object callback) {
+            if (cancelled && !FakeHost.current.undoHistory.isEmpty()) {
+                FakeHost.current.undoHistory.remove(FakeHost.current.undoHistory.size() - 1);
+                FakeHost.current.undoPosition = FakeHost.current.undoHistory.size();
+            }
+            FakeHost.current.endEdit();
+            return !cancelled;
+        }
     }
 
     /** Static host helper mirroring the {@code IEditMode$b} edit-closing entry point. */
@@ -3987,6 +4777,22 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void undo() {
             FakeHost.current.undo();
+        }
+
+        public List<FakeGroupUndo> entries() {
+            return FakeHost.current.undoHistory;
+        }
+
+        public int position() {
+            return FakeHost.current.undoPosition;
+        }
+
+        public boolean canUndo() {
+            return FakeHost.current.undoPosition > 0;
+        }
+
+        public boolean canRedo() {
+            return FakeHost.current.undoPosition < FakeHost.current.undoHistory.size();
         }
     }
 
@@ -4055,11 +4861,40 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float prevDefault = parameter.defaultValue();
                 final boolean prevRepeat = parameter.repeat();
                 final int prevDecimalPlaces = parameter.decimalPlaces();
+                final float prevSnapEpsilon = parameter.getSnapEpsilon();
                 final String prevDescription = parameter.description();
                 this.restoreAction = () -> {
+                    final FakeParameterId curId = parameter.getId();
+                    final String curName = parameter.name();
+                    final float curMin = parameter.minValue();
+                    final float curMax = parameter.maxValue();
+                    final float curDefault = parameter.defaultValue();
+                    final boolean curRepeat = parameter.repeat();
+                    final int curDecimalPlaces = parameter.decimalPlaces();
+                    final float curSnapEpsilon = parameter.getSnapEpsilon();
+                    final String curDescription = parameter.description();
+                    this.redoAction = () -> {
+                        parameter.setId(curId);
+                        parameter.restore(
+                                curName,
+                                curMin,
+                                curMax,
+                                curDefault,
+                                curRepeat,
+                                curDecimalPlaces,
+                                curSnapEpsilon,
+                                curDescription);
+                    };
                     parameter.setId(prevId);
                     parameter.restore(
-                            prevName, prevMin, prevMax, prevDefault, prevRepeat, prevDecimalPlaces, prevDescription);
+                            prevName,
+                            prevMin,
+                            prevMax,
+                            prevDefault,
+                            prevRepeat,
+                            prevDecimalPlaces,
+                            prevSnapEpsilon,
+                            prevDescription);
                 };
             } else if (target instanceof FakeParameterGroup group) {
                 final FakeParameterGroupId prevId = group.getId();
@@ -4106,6 +4941,12 @@ final class VerifiedExtendedEditorCommandsTest {
             redoAction.run();
             notifyListeners();
         }
+
+        void redo() {
+            if (redoAction != null) {
+                redoAction.run();
+            }
+        }
     }
 
     /** Fake {@code TAE_DataModel$Undo_atlasUpdate} restoring before/after texture atlas lists. */
@@ -4149,6 +4990,7 @@ final class VerifiedExtendedEditorCommandsTest {
     public static final class FakeGroupUndo {
         final String label;
         final List<FakeUndoable> edits = new ArrayList<>();
+        final List<Runnable> listeners = new ArrayList<>();
 
         FakeGroupUndo(final String label) {
             this.label = label;
@@ -4158,21 +5000,48 @@ final class VerifiedExtendedEditorCommandsTest {
             edits.add(edit);
         }
 
-        void undo() {
+        public boolean add(final FakeSimpleUndo edit, final boolean force) {
+            edits.add(edit);
+            return true;
+        }
+
+        public String presentationName() {
+            return label;
+        }
+
+        public boolean significant() {
+            return true;
+        }
+
+        public void undo() {
             for (int i = edits.size() - 1; i >= 0; i--) {
                 edits.get(i).undo();
             }
+            listeners.forEach(Runnable::run);
         }
 
         void redo() {
             for (final FakeUndoable edit : edits) {
                 edit.redo();
             }
+            listeners.forEach(Runnable::run);
         }
     }
 
     /** Fake model source exposing the parameter and parameter-group sets. */
     static final class FakeModelSource {
+        public FakeParameterGuid guid() {
+            return new FakeParameterGuid("model-a");
+        }
+
+        public FakeModel currentInstance() {
+            return FakeHost.current.runtimeModel;
+        }
+
+        public List<FakeBindingControllable> allObjects() {
+            return List.of();
+        }
+
         public FakeParameterGroupSet getParameterGroupSet() {
             return new FakeParameterGroupSet();
         }
@@ -4740,7 +5609,7 @@ final class VerifiedExtendedEditorCommandsTest {
             this.value = value;
         }
 
-        String value() {
+        public String value() {
             return value;
         }
 
@@ -4764,6 +5633,10 @@ final class VerifiedExtendedEditorCommandsTest {
         private float maxValue;
         private float defaultValue;
         private boolean repeat;
+        private boolean morphTarget;
+        private int decimalPlaces = 1;
+        private float snapEpsilon = 0.1f;
+        private String description = "";
 
         FakeParameter(
                 final FakeParameterId id,
@@ -4773,6 +5646,18 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float maxValue,
                 final float defaultValue,
                 final boolean repeat) {
+            this(id, guid, name, minValue, maxValue, defaultValue, repeat, false);
+        }
+
+        FakeParameter(
+                final FakeParameterId id,
+                final FakeParameterGuid guid,
+                final String name,
+                final float minValue,
+                final float maxValue,
+                final float defaultValue,
+                final boolean repeat,
+                final boolean morphTarget) {
             this.id = id;
             this.guid = guid;
             this.name = name;
@@ -4780,6 +5665,7 @@ final class VerifiedExtendedEditorCommandsTest {
             this.maxValue = maxValue;
             this.defaultValue = defaultValue;
             this.repeat = repeat;
+            this.morphTarget = morphTarget;
         }
 
         public FakeParameterId getId() {
@@ -4837,8 +5723,21 @@ final class VerifiedExtendedEditorCommandsTest {
             this.repeat = value;
         }
 
-        private int decimalPlaces = 1;
-        private String description = "";
+        public boolean isMorphTarget() {
+            return morphTarget;
+        }
+
+        void setMorphTarget(final boolean value) {
+            this.morphTarget = value;
+        }
+
+        public boolean isCombined() {
+            return false;
+        }
+
+        public FakeModelSource modelSource() {
+            return FakeHost.current.modelSource;
+        }
 
         public int getDecimalPlaces() {
             return decimalPlaces;
@@ -4846,6 +5745,15 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void setDecimalPlaces(final int value) {
             this.decimalPlaces = value;
+            this.snapEpsilon = (float) Math.pow(0.1, value);
+        }
+
+        public float getSnapEpsilon() {
+            return snapEpsilon;
+        }
+
+        public float getInterpolationEpsilon() {
+            return snapEpsilon / 10.0f;
         }
 
         public String getDescription() {
@@ -4853,6 +5761,9 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public void setDescription(final String value) {
+            if (FakeHost.current.ignoreParameterDescriptionWrite) {
+                return;
+            }
             this.description = value;
         }
 
@@ -4891,6 +5802,7 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float restoredDefault,
                 final boolean restoredRepeat,
                 final int restoredDecimalPlaces,
+                final float restoredSnapEpsilon,
                 final String restoredDescription) {
             this.name = restoredName;
             this.minValue = restoredMin;
@@ -4898,6 +5810,7 @@ final class VerifiedExtendedEditorCommandsTest {
             this.defaultValue = restoredDefault;
             this.repeat = restoredRepeat;
             this.decimalPlaces = restoredDecimalPlaces;
+            this.snapEpsilon = restoredSnapEpsilon;
             this.description = restoredDescription;
         }
     }

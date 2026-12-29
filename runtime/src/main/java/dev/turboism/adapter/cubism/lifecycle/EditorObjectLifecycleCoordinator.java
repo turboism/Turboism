@@ -99,6 +99,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        exportLifecycle.close();
         clipboardEvents.close();
         semantic.close();
         deformer.close();

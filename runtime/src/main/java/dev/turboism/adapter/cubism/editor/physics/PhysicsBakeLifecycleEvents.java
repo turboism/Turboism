@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,7 +14,8 @@ import java.util.Optional;
  */
 public final class PhysicsBakeLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Physics-bake lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned physics-bake observations and vetoes.
@@ -22,13 +23,14 @@ public final class PhysicsBakeLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Physics-bake lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -44,30 +46,21 @@ public final class PhysicsBakeLifecycleEvents {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(modelIdentity, "modelIdentity");
         Objects.requireNonNull(targetScene, "targetScene");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(PhysicsBakeLifecycleEvent.BeforeVeto.class, () -> {
-                final PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback =
-                        PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(mode, modelIdentity, targetScene);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public PhysicsBakeLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(PhysicsBakeLifecycleEvent.BeforeVeto.class, () -> {
+            final PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback =
+                    PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(mode, modelIdentity, targetScene);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public PhysicsBakeLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -79,7 +72,7 @@ public final class PhysicsBakeLifecycleEvents {
      */
     public void before(
             final PhysicsBakeLifecycleEvent.Mode mode, final String modelIdentity, final Optional<String> targetScene) {
-        publishSync(new PhysicsBakeLifecycleEvent.Before(
+        publisher.publishSync(new PhysicsBakeLifecycleEvent.Before(
                 Objects.requireNonNull(mode, "mode"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetScene, "targetScene")));
@@ -100,7 +93,7 @@ public final class PhysicsBakeLifecycleEvents {
             final Optional<String> targetScene,
             final int bakedParameterCount,
             final int totalKeyframesWritten) {
-        publish(new PhysicsBakeLifecycleEvent.On(
+        publisher.publish(new PhysicsBakeLifecycleEvent.On(
                 Objects.requireNonNull(mode, "mode"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetScene, "targetScene"),
@@ -125,36 +118,12 @@ public final class PhysicsBakeLifecycleEvents {
             final boolean succeeded,
             final int bakedParameterCount,
             final int totalKeyframesWritten) {
-        publish(new PhysicsBakeLifecycleEvent.After(
+        publisher.publish(new PhysicsBakeLifecycleEvent.After(
                 Objects.requireNonNull(mode, "mode"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetScene, "targetScene"),
                 succeeded,
                 bakedParameterCount,
                 totalKeyframesWritten));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }

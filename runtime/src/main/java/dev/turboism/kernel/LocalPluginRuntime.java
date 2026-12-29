@@ -55,6 +55,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
     private final PluginLifecycleLane lifecycleLane;
     private final RetainedPluginGenerations retention;
     private final RuntimeCrashFaultRegistry crashFaults;
+    private final AutoCloseable archiveLifecycleCleanup;
     /** Composition-supplied shell factory; {@code null} is the supported headless mode. */
     private final dev.turboism.internal.core.ShellAdmission shellAdmission;
 
@@ -472,6 +473,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.lifecycleLane = resources.lifecycleLane();
         this.retention = resources.retention();
         this.crashFaults = resources.crashFaults();
+        this.archiveLifecycleCleanup = resources.archiveLifecycleCleanup();
         this.shellAdmission = shellAdmission;
         this.keybindingService = new dev.turboism.keybinding.RuntimeKeybindingService(
                 home.resolve("state").resolve("runtime").resolve("keybindings.properties"),
@@ -755,12 +757,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
                         // cannot be raced by shortcut-triggered plugin work.
                         keybindingService.close();
                     },
-                    () -> {
-                        // Immediate non-blocking fence of every live plugin before any close
-                        // wait: even a closeAll that dies mid-sequence leaves no plugin able
-                        // to admit new work while the shell drain barrier holds teardown.
-                        shutdown.fence(loaded);
-                    },
+                    // Immediate non-blocking fence of every live plugin before any close wait:
+                    // leaves no plugin able to admit new work while teardown drains.
+                    () -> shutdown.fence(loaded),
                     () -> {
                         closedSummaries = KernelPluginSummaryFactory.sorted(shutdown.closeAll(loaded));
                         loaded.clear();
@@ -784,6 +783,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
                     },
                     updateService::close,
                     this::closeJvmSettings,
+                    archiveLifecycleCleanup::close,
                     contextFactory::close,
                     editorLifecycleEvents::close,
                     projectFileLifecycle::close,

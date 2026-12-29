@@ -2,6 +2,10 @@ package dev.turboism.ui.overlay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.Point2;
@@ -176,5 +180,214 @@ final class CanvasOverlayDispatcherTest {
         assertEquals(17, merged.lineLayers().get(1).polylines().get(0).size());
         assertEquals(1, merged.pointLayers().size());
         assertTrue(merged.circleLayers().isEmpty());
+    }
+
+    @Test
+    void sceneRevisionIncrementsMonotonicallyAndMergedSceneCachesUntilChanged() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("rev", "canvas", 100));
+        assertEquals(0L, entry.sceneRevision());
+
+        final long initialRev = dispatcher.sceneRevision();
+        final CanvasOverlayScene empty1 = dispatcher.mergedScene();
+        final CanvasOverlayScene empty2 = dispatcher.mergedScene();
+        assertSame(empty1, empty2);
+        assertEquals(initialRev, dispatcher.sceneRevision());
+
+        dispatcher.updateEntries(List.of(entry));
+        final long afterBindRev = dispatcher.sceneRevision();
+        assertTrue(afterBindRev > initialRev);
+
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(0, 0), new Point2(10, 0))), COLOR_A, 2.0F)),
+                List.of(),
+                List.of()));
+        assertEquals(1L, entry.sceneRevision());
+
+        final CanvasOverlayScene firstMerged = dispatcher.mergedScene();
+        final long afterFirstUpdateRev = dispatcher.sceneRevision();
+        assertTrue(afterFirstUpdateRev > afterBindRev);
+        assertEquals(1, firstMerged.lineLayers().size());
+
+        // Repeated calls with no mutation return the exact cached instance
+        assertSame(firstMerged, dispatcher.mergedScene());
+        assertEquals(afterFirstUpdateRev, dispatcher.sceneRevision());
+
+        // Explicit dirty mark advances revision and invalidates cache
+        dispatcher.markSceneDirty();
+        final long afterDirtyRev = dispatcher.sceneRevision();
+        assertTrue(afterDirtyRev > afterFirstUpdateRev);
+        final CanvasOverlayScene rebuilt = dispatcher.mergedScene();
+        assertNotSame(firstMerged, rebuilt);
+        assertSame(rebuilt, dispatcher.mergedScene());
+
+        // Clearing entry advances revision and returns empty scene
+        entry.clear();
+        assertEquals(2L, entry.sceneRevision());
+        final CanvasOverlayScene cleared = dispatcher.mergedScene();
+        assertTrue(dispatcher.sceneRevision() > afterDirtyRev);
+        assertTrue(cleared.isEmpty());
+    }
+
+    @Test
+    void detachingPointerListenerCancelsPreviousListenerBeforeClearingReference() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        final AtomicInteger cancels = new AtomicInteger();
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("detach", "canvas", 100));
+        entry.bindHostCallbacks(() -> {}, () -> dispatcher.cancelDragFor(entry.id()));
+
+        final CanvasOverlayPointerListener listener = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancels.incrementAndGet();
+                return true;
+            }
+        };
+        entry.setPointerListener(listener);
+        dispatcher.updateEntries(List.of(entry));
+
+        final CanvasPointerEvent primary =
+                new CanvasPointerEvent(new Point2(4, 6), CanvasPointerButton.PRIMARY, false, false, false);
+        assertTrue(dispatcher.dispatchPointerPress(primary));
+        assertTrue(dispatcher.hasActiveDragCapture());
+
+        entry.setPointerListener(null);
+
+        assertFalse(dispatcher.hasActiveDragCapture());
+        assertNull(entry.pointerListener());
+        assertEquals(1, cancels.get());
+    }
+
+    @Test
+    void replacingPointerListenerCancelsOldListenerOnlyAndPreservesSameListenerDrag() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        final AtomicInteger cancelsA = new AtomicInteger();
+        final AtomicInteger cancelsB = new AtomicInteger();
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("replace", "canvas", 100));
+        entry.bindHostCallbacks(() -> {}, () -> dispatcher.cancelDragFor(entry.id()));
+
+        final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancelsA.incrementAndGet();
+                return true;
+            }
+        };
+        final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancelsB.incrementAndGet();
+                return true;
+            }
+        };
+        entry.setPointerListener(listenerA);
+        dispatcher.updateEntries(List.of(entry));
+
+        final CanvasPointerEvent primary =
+                new CanvasPointerEvent(new Point2(4, 6), CanvasPointerButton.PRIMARY, false, false, false);
+        assertTrue(dispatcher.dispatchPointerPress(primary));
+        assertTrue(dispatcher.hasActiveDragCapture());
+
+        entry.setPointerListener(listenerB);
+
+        assertFalse(dispatcher.hasActiveDragCapture());
+        assertSame(listenerB, entry.pointerListener());
+        assertEquals(1, cancelsA.get());
+        assertEquals(0, cancelsB.get());
+
+        // Re-setting the exact same listener instance does not cancel an active drag.
+        assertTrue(dispatcher.dispatchPointerPress(primary));
+        assertTrue(dispatcher.hasActiveDragCapture());
+        entry.setPointerListener(listenerB);
+        assertTrue(dispatcher.hasActiveDragCapture());
+        assertEquals(0, cancelsB.get());
+    }
+
+    @Test
+    void reentrantSetPointerListenerInsideOnDragCancelPreservesInnerUpdate() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        final AtomicInteger cancelsA = new AtomicInteger();
+        final AtomicInteger cancelsB = new AtomicInteger();
+        final AtomicInteger cancelsC = new AtomicInteger();
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("reentrant", "canvas", 100));
+        entry.bindHostCallbacks(() -> {}, () -> dispatcher.cancelDragFor(entry.id()));
+
+        final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {
+            @Override
+            public boolean onDragCancel() {
+                cancelsB.incrementAndGet();
+                return true;
+            }
+        };
+        final CanvasOverlayPointerListener listenerC = new CanvasOverlayPointerListener() {
+            @Override
+            public boolean onDragCancel() {
+                cancelsC.incrementAndGet();
+                return true;
+            }
+        };
+        final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancelsA.incrementAndGet();
+                entry.setPointerListener(listenerC);
+                return true;
+            }
+        };
+
+        entry.setPointerListener(listenerA);
+        dispatcher.updateEntries(List.of(entry));
+
+        final CanvasPointerEvent primary =
+                new CanvasPointerEvent(new Point2(2, 3), CanvasPointerButton.PRIMARY, false, false, false);
+        assertTrue(dispatcher.dispatchPointerPress(primary));
+        assertTrue(dispatcher.hasActiveDragCapture());
+
+        entry.setPointerListener(listenerB);
+
+        assertFalse(dispatcher.hasActiveDragCapture());
+        assertSame(listenerC, entry.pointerListener());
+        assertEquals(1, cancelsA.get());
+        assertEquals(0, cancelsB.get());
+        assertEquals(0, cancelsC.get());
+    }
+
+    @Test
+    void setPointerListenerUpdatesReferenceEvenIfCancelCallbackThrows() {
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("throw", "canvas", 100));
+        entry.bindHostCallbacks(() -> {}, () -> {
+            throw new IllegalStateException("cancel failure");
+        });
+
+        final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {};
+        final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {};
+        entry.setPointerListener(listenerA);
+
+        assertThrows(IllegalStateException.class, () -> entry.setPointerListener(listenerB));
+        assertSame(listenerB, entry.pointerListener());
     }
 }

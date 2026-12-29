@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -18,6 +19,9 @@ import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
+import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
@@ -31,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -968,10 +973,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             final java.util.function.Consumer<File> templateApplier,
             final Supplier<CubismModel> activeModelSupplier,
             final BooleanSupplier headlessChecker,
-            final java.util.function.Function<
-                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                    autoDeformerCreator,
+            final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this(
                 resolver,
@@ -1005,10 +1007,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final Supplier<CubismModel> activeModelSupplier,
             final BooleanSupplier headlessChecker,
-            final java.util.function.Function<
-                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                    autoDeformerCreator,
+            final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this(
                 resolver,
@@ -1043,13 +1042,9 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final Supplier<CubismModel> activeModelSupplier,
             final BooleanSupplier headlessChecker,
-            final java.util.function.Function<
-                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                    autoDeformerCreator,
+            final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
-            final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-                    animationResourceLifecycleEventsSupplier) {
+            final Supplier<AnimationResourceLifecycleEvents> animationResourceLifecycleEventsSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
@@ -1084,7 +1079,12 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
                 new VerifiedWave2ModelingCommandExecutor(
                         support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
-                new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
+                new VerifiedParameterSettingsCommandExecutor(
+                        support,
+                        extendedCommandResolver,
+                        modelingCommandResolver,
+                        editorModelResolver,
+                        activeModelSupplier),
                 validationAndToolsExecutor));
     }
 
