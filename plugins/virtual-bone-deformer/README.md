@@ -14,7 +14,7 @@ interface: swing
 
 # Virtual Bone Deformer
 
-> **Official Turboism plugin** · **Status: Preview**
+> **Official Turboism plugin** · **Status: Development**
 
 Spine 2D-style virtual bone deformer ("骨骼变形器") syntactic sugar plugin for Live2D Cubism Editor with FK/2-Bone IK/Transform constraints, 4-DOF skeletal physics, LBS/DQS WarpDeformer baking, native compilation, Parts tree custom nodes, canvas overlay, and isolated-copy export baking.
 
@@ -51,7 +51,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Virtual Bone Deformer ships bundled in standard Turboism release packages and is also available from the official Plugin Marketplace. Enable it in **Turboism -> Plugin Management** (or select it in the installer).
+This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages or the official Plugin Marketplace. Build and load it from this repository's development runtime, then enable **Virtual Bone Deformer** in **Turboism -> Plugin Management**.
 
 ## How to use
 
@@ -96,7 +96,7 @@ Virtual Bone Deformer stores per-model rig definitions locally inside the plugin
 
 ## Status and limitations
 
-This plugin ships in preview as both a bundled release plugin and an official Plugin Marketplace entry. Exporting a model without the plugin installed produces standard Cubism objects when baked or compiled.
+This is a **development-only** source module and is not currently distributed in standard Turboism release packages or the official Plugin Marketplace. Exporting a model without the plugin installed produces standard Cubism objects when baked or compiled.
 
 ## Troubleshooting
 

@@ -22,6 +22,7 @@ import java.util.Set;
  */
 public final class EditorIntegrationWebSocketSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
     /** Capability gating the edit-protocol dispatch interception feature. */

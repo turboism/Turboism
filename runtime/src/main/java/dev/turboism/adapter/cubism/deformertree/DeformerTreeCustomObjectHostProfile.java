@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.deformertree;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.customtree.CustomTreeHostProfile;
+import dev.turboism.adapter.cubism.customtree.TreeNodeSelectors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.CubismVersionAdapter;
 import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
@@ -23,7 +24,8 @@ public record DeformerTreeCustomObjectHostProfile(
         String attachTableDesc,
         String treeCellRendererClass,
         String treeNodeBaseClass,
-        NodeSelectors nodeSelectors) {
+        NodeSelectors nodeSelectors)
+        implements CustomTreeHostProfile {
 
     /** Target-class table name for Deformer tree custom-object bindings. */
     public static final String TABLE = "deformer-tree-custom-object";
@@ -36,15 +38,6 @@ public record DeformerTreeCustomObjectHostProfile(
     private static final String ATTACH_TABLE_DESC_KEY = "attachTableDesc";
     private static final String TREE_CELL_RENDERER_CLASS_KEY = "treeCellRendererClass";
     private static final String TREE_NODE_BASE_CLASS_KEY = "treeNodeBaseClass";
-    private static final String NODE_GET_USER_OBJECT_METHOD_KEY = "nodeGetUserObjectMethod";
-    private static final String NODE_SET_USER_OBJECT_METHOD_KEY = "nodeSetUserObjectMethod";
-    private static final String NODE_SET_GUID_METHOD_KEY = "nodeSetGuidMethod";
-    private static final String NODE_GET_CHILDREN_METHOD_KEY = "nodeGetChildrenMethod";
-    private static final String NODE_SET_CHILDREN_METHOD_KEY = "nodeSetChildrenMethod";
-    private static final String NODE_SET_NAME_METHOD_KEY = "nodeSetNameMethod";
-    private static final String NODE_SET_VISIBLE_METHOD_KEY = "nodeSetVisibleMethod";
-    private static final String NODE_SET_LOCKED_METHOD_KEY = "nodeSetLockedMethod";
-    private static final String NODE_SET_ID_METHOD_KEY = "nodeSetIdMethod";
 
     private static final CubismVersionAdapter<DeformerTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, DeformerTreeCustomObjectHostProfile::reviewed);
@@ -75,15 +68,51 @@ public record DeformerTreeCustomObjectHostProfile(
          * @param setIdMethod obfuscated method name for assigning a node's identifier
          */
         public NodeSelectors {
-            getUserObjectMethod = Requirements.text(getUserObjectMethod, NODE_GET_USER_OBJECT_METHOD_KEY);
-            setUserObjectMethod = Requirements.text(setUserObjectMethod, NODE_SET_USER_OBJECT_METHOD_KEY);
-            setGuidMethod = Requirements.text(setGuidMethod, NODE_SET_GUID_METHOD_KEY);
-            getChildrenMethod = Requirements.text(getChildrenMethod, NODE_GET_CHILDREN_METHOD_KEY);
-            setChildrenMethod = Requirements.text(setChildrenMethod, NODE_SET_CHILDREN_METHOD_KEY);
-            setNameMethod = Requirements.text(setNameMethod, NODE_SET_NAME_METHOD_KEY);
-            setVisibleMethod = Requirements.text(setVisibleMethod, NODE_SET_VISIBLE_METHOD_KEY);
-            setLockedMethod = Requirements.text(setLockedMethod, NODE_SET_LOCKED_METHOD_KEY);
-            setIdMethod = Requirements.text(setIdMethod, NODE_SET_ID_METHOD_KEY);
+            final TreeNodeSelectors validated = new TreeNodeSelectors(
+                    getUserObjectMethod,
+                    setUserObjectMethod,
+                    setGuidMethod,
+                    getChildrenMethod,
+                    setChildrenMethod,
+                    setNameMethod,
+                    setVisibleMethod,
+                    setLockedMethod,
+                    setIdMethod);
+            getUserObjectMethod = validated.getUserObjectMethod();
+            setUserObjectMethod = validated.setUserObjectMethod();
+            setGuidMethod = validated.setGuidMethod();
+            getChildrenMethod = validated.getChildrenMethod();
+            setChildrenMethod = validated.setChildrenMethod();
+            setNameMethod = validated.setNameMethod();
+            setVisibleMethod = validated.setVisibleMethod();
+            setLockedMethod = validated.setLockedMethod();
+            setIdMethod = validated.setIdMethod();
+        }
+
+        private TreeNodeSelectors toShared() {
+            return new TreeNodeSelectors(
+                    getUserObjectMethod,
+                    setUserObjectMethod,
+                    setGuidMethod,
+                    getChildrenMethod,
+                    setChildrenMethod,
+                    setNameMethod,
+                    setVisibleMethod,
+                    setLockedMethod,
+                    setIdMethod);
+        }
+
+        private static NodeSelectors fromShared(final TreeNodeSelectors selectors) {
+            return new NodeSelectors(
+                    selectors.getUserObjectMethod(),
+                    selectors.setUserObjectMethod(),
+                    selectors.setGuidMethod(),
+                    selectors.getChildrenMethod(),
+                    selectors.setChildrenMethod(),
+                    selectors.setNameMethod(),
+                    selectors.setVisibleMethod(),
+                    selectors.setLockedMethod(),
+                    selectors.setIdMethod());
         }
     }
 
@@ -112,6 +141,21 @@ public record DeformerTreeCustomObjectHostProfile(
         treeCellRendererClass = Requirements.text(treeCellRendererClass, TREE_CELL_RENDERER_CLASS_KEY);
         treeNodeBaseClass = Requirements.text(treeNodeBaseClass, TREE_NODE_BASE_CLASS_KEY);
         nodeSelectors = Objects.requireNonNull(nodeSelectors, "nodeSelectors");
+    }
+
+    @Override
+    public String panelOwner() {
+        return deformerPanelOwner;
+    }
+
+    @Override
+    public String treeTablePrefix() {
+        return deformerTreeTablePrefix;
+    }
+
+    @Override
+    public TreeNodeSelectors treeNodeSelectors() {
+        return nodeSelectors.toShared();
     }
 
     /**
@@ -143,22 +187,13 @@ public record DeformerTreeCustomObjectHostProfile(
      * @return latest reviewed Deformer tree host profile
      */
     public static DeformerTreeCustomObjectHostProfile defaultProfile() {
-        String latest = null;
-        for (final String version : TargetClassTable.load(TABLE).keySet()) {
-            latest = version;
-        }
-        return forReviewedVersion(latest)
+        return forReviewedVersion(CustomTreeHostProfile.latestVersion(TABLE))
                 .orElseThrow(() -> new IllegalStateException("Missing default deformer-tree-custom-object profile."));
     }
 
     private static DeformerTreeCustomObjectHostProfile reviewed(final VersionFacts facts) {
         final String panel = facts.value(DEFORMER_PANEL_OWNER_KEY);
-        final List<String> expectedDeclared = List.of(panel);
-        final List<String> declared = facts.classes();
-        if (!declared.equals(expectedDeclared)) {
-            throw new IllegalStateException(TABLE + " scopes " + declared + " for version " + facts.version()
-                    + " but names " + expectedDeclared);
-        }
+        CustomTreeHostProfile.validateDeclaredScope(TABLE, facts, List.of(panel));
         return new DeformerTreeCustomObjectHostProfile(
                 facts.version(),
                 panel,
@@ -169,15 +204,6 @@ public record DeformerTreeCustomObjectHostProfile(
                 facts.value(ATTACH_TABLE_DESC_KEY),
                 facts.value(TREE_CELL_RENDERER_CLASS_KEY),
                 facts.value(TREE_NODE_BASE_CLASS_KEY),
-                new NodeSelectors(
-                        facts.value(NODE_GET_USER_OBJECT_METHOD_KEY),
-                        facts.value(NODE_SET_USER_OBJECT_METHOD_KEY),
-                        facts.value(NODE_SET_GUID_METHOD_KEY),
-                        facts.value(NODE_GET_CHILDREN_METHOD_KEY),
-                        facts.value(NODE_SET_CHILDREN_METHOD_KEY),
-                        facts.value(NODE_SET_NAME_METHOD_KEY),
-                        facts.value(NODE_SET_VISIBLE_METHOD_KEY),
-                        facts.value(NODE_SET_LOCKED_METHOD_KEY),
-                        facts.value(NODE_SET_ID_METHOD_KEY)));
+                NodeSelectors.fromShared(TreeNodeSelectors.fromFacts(facts)));
     }
 }

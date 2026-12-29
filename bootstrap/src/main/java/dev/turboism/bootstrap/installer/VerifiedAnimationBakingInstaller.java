@@ -181,13 +181,15 @@ public final class VerifiedAnimationBakingInstaller implements AutoCloseable {
                 context, CANDIDATES, AnimationBakingTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<AnimationBakingTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedAnimationBakingInstaller::targets, VerifiedAnimationBakingInstaller::sitesProven);
+
     private WeaveSpec<AnimationBakingTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedAnimationBakingInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedAnimationBakingInstaller::targets, VerifiedAnimationBakingInstaller::sitesProven),
+                PLAN,
                 (target, launch) ->
                         BridgeLayer.of(() -> AnimationBakingBridge.publish(true), AnimationBakingBridge::unpublish),
                 WeaveEffects.none());

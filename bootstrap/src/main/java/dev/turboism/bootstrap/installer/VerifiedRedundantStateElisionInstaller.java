@@ -61,12 +61,15 @@ public final class VerifiedRedundantStateElisionInstaller implements AutoCloseab
         this.context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    static final WeavePlan<Path> PLAN =
+            WeavePlan.parallelPrepare(VerifiedRedundantStateElisionInstaller::targets, WeavePlan.PostCheck.NONE);
+
     private WeaveSpec<Path> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 "state elision",
                 VerifiedRedundantStateElisionInstaller::resolve,
-                new WeavePlan<>(VerifiedRedundantStateElisionInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (jogl, launch) -> {
                     bridge = new RedundantStateElisionBridge();
                     return BridgeLayer.of(bridge::install, bridge::uninstall);
