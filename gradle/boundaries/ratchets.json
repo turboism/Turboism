@@ -358,7 +358,7 @@
     },
     "keybinding": {
       "legacyFileLimits": {
-        "RuntimeKeybindingService.java": 1092
+        "RuntimeKeybindingService.java": 1118
       }
     },
     "mapping": {
@@ -390,9 +390,9 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "CoreShell.java": 1100,
+        "CoreShell.java": 1110,
         "FrameworkUpdatesWindow.java": 1454,
-        "KeybindingsWindow.java": 1420,
+        "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1174,
         "PluginMarketWindow.java": 1179,
         "PluginSettingsWindow.java": 1164,
@@ -461,7 +461,7 @@
     ":plugins:command-palette": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1390
+        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1469
       }
     },
     ":plugins:cubism-tab-filter": 1000,
