@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -377,6 +378,7 @@ final class ProjectedScenePasteSupport {
             final AnimationBezierKeyPastePlan plan,
             final Map<AnimationBezierKeyPastePlan.AttributePastePlan, Object> resolvedNativeAttrs,
             final Map<AnimationBezierKeyPastePlan.AttributePastePlan, Object> resolvedSequences) {
+        final TimelineTransactionIndex verifyIndex = new TimelineTransactionIndex(core);
         for (final AnimationBezierKeyPastePlan.AttributePastePlan attrPlan : plan.attributePlans()) {
             final Object nativeAttr = resolvedNativeAttrs.get(attrPlan);
             if (nativeAttr == null) {
@@ -385,7 +387,7 @@ final class ProjectedScenePasteSupport {
             if (attrPlan.requiresAttributeActivation() && !readAttributeActive(nativeAttr, true)) {
                 return false;
             }
-            final List<Integer> actualFrames = core.keyframeFrames(nativeAttr);
+            final Set<Integer> actualFrames = verifyIndex.liveFrames(nativeAttr);
             final Object sequence = resolvedSequences.get(attrPlan);
             for (final AnimationKeyframe kf : attrPlan.keyframesToWrite()) {
                 if (!actualFrames.contains(kf.frame())) {

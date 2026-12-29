@@ -14,6 +14,27 @@
     },
     "editLayer": {
       "default": "@cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage"
+    },
+    "modelSource": {
+      "default": "@cubism.doc.model.CModelSource"
+    },
+    "textureManager": {
+      "default": "@cubism.doc.model.texture.CTextureManager"
+    },
+    "textureAtlas": {
+      "default": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas"
+    },
+    "modelImageEntry": {
+      "default": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas.ModelImageEntry"
+    },
+    "modelImage": {
+      "default": "@cubism.doc.model.texture.modelImage.CModelImage"
+    },
+    "filterSet": {
+      "default": "@graphics.filter.FilterSet"
+    },
+    "modelImageFilterEnv": {
+      "default": "@cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv"
     }
   },
   "bindings": {
@@ -40,6 +61,78 @@
       "kind": "virtual",
       "member": "setDirty",
       "descriptor": "()V"
+    },
+    "modelSourceGetTextureManager": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+    },
+    "textureManagerGetTextureAtlases": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "textureAtlasGetModelImages": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getModelImages",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "modelImageEntryGetModelImage": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "getModelImage",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+    },
+    "modelImageGetFilteredImage": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getFilteredImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+    },
+    "modelImageRawFilteredImage": {
+      "owner": "@class:modelImage",
+      "kind": "getter",
+      "member": "_filteredImage",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;"
+    },
+    "modelImageRawLocalToCanvasTransform": {
+      "owner": "@class:modelImage",
+      "kind": "getter",
+      "member": "_materialLocalToCanvasTransform",
+      "descriptor": "Lcom/live2d/type/CAffine;"
+    },
+    "modelImageSetFilteredImage": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "set_filteredImage",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+    },
+    "modelImageGetInputFilter": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getInputFilter",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterSet;"
+    },
+    "modelImageGetInputFilterEnv": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getInputFilterEnv",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv;"
+    },
+    "filterSetRequestOutputValue": {
+      "owner": "@class:filterSet",
+      "kind": "virtual",
+      "member": "requestOutputValue",
+      "descriptor": "(Lcom/live2d/graphics/filter/FilterValue;Lcom/live2d/graphics/filter/FilterEnv;)Ljava/lang/Object;"
+    },
+    "modelImageFilterEnvOutputImageResource": {
+      "owner": "@class:modelImageFilterEnv",
+      "kind": "getter",
+      "member": "OUTPUT_IMAGE_RESOURCE",
+      "descriptor": "Lcom/live2d/graphics/filter/FilterValue;"
     }
   }
 }
