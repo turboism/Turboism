@@ -70,6 +70,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | Read model-image counts from the active texture-atlas editor session. |
 | `turboism.ui.panel.contribute` | `application` | Attach the statistics line to the native texture-atlas editor window. |
+| `turboism.action.register` | `application` | Register the action that opens the standalone texture-atlas statistics window. |
 | `turboism.event.subscribe` | `application` | Subscribes to texture atlas changes. |
 | `turboism.cubism.model.observe` | `application` | Observes the texture atlas lifecycle events that update the counts. |
 

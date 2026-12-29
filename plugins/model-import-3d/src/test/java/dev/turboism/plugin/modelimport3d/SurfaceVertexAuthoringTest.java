@@ -2,6 +2,9 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceVertexAuthoring;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.ByteArrayInputStream;
@@ -11,8 +14,8 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class SurfaceVertexAuthoringTest {
-    static SurfaceImport.Request request(double scale, boolean roll) {
-        return new SurfaceImport.Request(
+    static SurfaceImportRequest request(double scale, boolean roll) {
+        return new SurfaceImportRequest(
                 "Vertex source",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

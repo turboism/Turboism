@@ -2,6 +2,13 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceImportCostPlan;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceVertexAuthoring;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceAutoCamera;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceVertexPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpImagePlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.json.Json;
 import java.nio.file.*;
 import java.util.*;
@@ -14,7 +21,7 @@ class SurfaceImportCostPlanTest {
                 ModelImportTestFixtures.readBytes("artifacts/cat-textured/source-r2/cat-textured.glb"));
         var camera = SurfaceAutoCamera.fit(source, 512, 512, 400);
         var base = SurfaceVertexAuthoringTest.request(1, true);
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 base.name(), base.yaw(), base.pitch(), camera, 180, 180, base.maxProjectedVertices(), base.roll());
         var choice = SurfaceImportCostPlan.chooseEditable(source, request, 512, 1001);
         var editable = SurfaceWarpImagePlan.compileEditableVertex(choice.geometry(), camera, 1001);
@@ -68,7 +75,7 @@ class SurfaceImportCostPlanTest {
                 ModelImportTestFixtures.readBytes("artifacts/cat-textured/source-r2/cat-textured.glb"));
         var camera = SurfaceAutoCamera.fit(source, 512, 512, 400);
         var base = SurfaceVertexAuthoringTest.request(1, true);
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 base.name(), base.yaw(), base.pitch(), camera, 180, 180, base.maxProjectedVertices(), base.roll());
         var chosen = SurfaceImportCostPlan.choose(source, request, 512);
         var repeated = SurfaceImportCostPlan.choose(source, request, 512);
