@@ -138,6 +138,19 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 - `turboism.catalog.search`: 작업과 번들 가이드 섹션을 아우르는 다중 토큰 가중치 검색과 스니펫을 반환합니다.
 - `turboism.catalog.get_guide_section`: 번들 가이드 목록, 목차 또는 특정 섹션 본문(선택적 `startLine`/`endLine` 범위)을 반환합니다.
 
+### 단발 및 배치 CLI (`McpCallCli`)
+
+플러그인 시작 시 상태 디렉터리의 `TurboismMcpBridge.java` 및 `help-catalog.json` 옆에 크로스 플랫폼 실행 스크립트(`turboism-mcp-call`, `turboism-mcp-call.cmd`)도 자동으로 게시됩니다. 터미널 에이전트와 자동화 스크립트는 MCP Host 없이도 직접 도구를 호출할 수 있으며, 전송 전 로컬 `McpJsonSchema`로 인자를 검증하고 PNG/JPEG/WebP `ImageContent`를 자동으로 `--out-dir`에 저장합니다.
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+`--instance`, `--project`, `--endpoint`, `--state-dir`, `--body-json`, `--stdin`, `--batch-stdin`, `--out-dir`, `--inline-images`, `--list-instances` 및 스키마 기반 `--<param> <value>` 플래그를 지원합니다. 종료 코드는 `0`(성공), `1`(도구/비즈니스 오류), `2`(사용법/스키마 검증 오류), `3`(연결/인증 오류)입니다.
+
 ## 공개 MCP 카탈로그
 
 ### 도구

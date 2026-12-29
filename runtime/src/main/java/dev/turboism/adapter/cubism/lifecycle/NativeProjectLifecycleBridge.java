@@ -77,6 +77,26 @@ public final class NativeProjectLifecycleBridge {
         ARCHIVE_SINK.set(sink);
     }
 
+    /**
+     * Clears the archive lifecycle sink only if {@code expectedSink} is still installed, preventing
+     * a stale session close from clearing a newer session's sink.
+     *
+     * @param expectedSink sink instance expected to be currently installed
+     * @return {@code true} if the sink matched and was cleared
+     */
+    public static boolean clearArchiveLifecycleSink(final ArchiveLifecycleSink expectedSink) {
+        return ARCHIVE_SINK.compareAndSet(Objects.requireNonNull(expectedSink, "expectedSink"), null);
+    }
+
+    /**
+     * Returns the currently installed archive lifecycle sink, or {@code null} when none is set.
+     *
+     * @return active archive lifecycle sink, or {@code null}
+     */
+    public static ArchiveLifecycleSink archiveLifecycleSink() {
+        return ARCHIVE_SINK.get();
+    }
+
     /** Callback sink decoupling native project lifecycle ingress from document archive persistence. */
     public interface ArchiveLifecycleSink {
 
@@ -394,21 +414,28 @@ public final class NativeProjectLifecycleBridge {
         }
         final ProjectFileOperationType operationType =
                 invocation.lifecycle().operation().operation();
-        if (succeeded) {
-            final File resolvedFile = fileProperty(content).orElse(invocation.file());
-            if (resolvedFile != null) {
-                final List<String> ids = candidateDocumentIds(completionSnapshot);
-                if (operationType == ProjectFileOperationType.OPEN) {
-                    notifyArchiveOpenedSafely(
-                            ids,
-                            resolvedFile,
-                            content == null ? null : content.getClass().getClassLoader());
-                } else if (operationType == ProjectFileOperationType.SAVE) {
+        final File resolvedFile = succeeded ? fileProperty(content).orElse(invocation.file()) : null;
+        final ClassLoader hostLoader =
+                content == null ? null : content.getClass().getClassLoader();
+        if (succeeded && resolvedFile != null) {
+            final List<String> ids = candidateDocumentIds(completionSnapshot);
+            if (operationType == ProjectFileOperationType.OPEN) {
+                if (!projectFiles.hasInternalArchiveListeners()) {
+                    notifyArchiveOpenedSafely(ids, resolvedFile, hostLoader);
+                } else {
                     associateArchivePathsSafely(ids, resolvedFile);
                 }
+            } else if (operationType == ProjectFileOperationType.SAVE) {
+                associateArchivePathsSafely(ids, resolvedFile);
             }
         }
-        projectFiles.complete(invocation.lifecycle(), completionSnapshot, succeeded, failure);
+        projectFiles.complete(
+                invocation.lifecycle(),
+                completionSnapshot,
+                succeeded,
+                failure,
+                resolvedFile == null ? null : resolvedFile.toPath(),
+                hostLoader);
     }
 
     private void safeCompleteExit(final boolean accepted, final Throwable failure) {

@@ -154,6 +154,19 @@ When connected to a live server in `minimal` or `grouped` tool shape, the same c
 - `turboism.catalog.search`: multi-token weighted search across operations and bundled guide sections with ranked snippets.
 - `turboism.catalog.get_guide_section`: lists bundled guides, returns a guide table of contents, or reads a specific section (with optional `startLine`/`endLine` clipping).
 
+### One-shot and batch CLI (`McpCallCli`)
+
+On startup, the plugin also publishes thin cross-platform launcher scripts (`turboism-mcp-call` and `turboism-mcp-call.cmd`) next to `TurboismMcpBridge.java` and `help-catalog.json` in its state directory. Terminal agents and automation scripts can invoke MCP tools directly without configuring an MCP Host, with local `McpJsonSchema` pre-flight validation and automatic decoding of PNG/JPEG/WebP `ImageContent` to `--out-dir`:
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--endpoint <url>`, `--state-dir <dir>`, `--body-json <json>`, `--stdin`, `--batch-stdin`, `--out-dir <dir>`, `--inline-images`, `--list-instances`, and schema-driven `--<param> <value>` flags. Exit codes distinguish success (`0`), tool/business error (`1`), usage/schema validation error (`2`), and connection/auth error (`3`).
+
 ## Public MCP catalog
 
 ### Tools
