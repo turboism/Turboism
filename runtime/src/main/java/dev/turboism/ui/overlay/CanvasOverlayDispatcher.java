@@ -133,9 +133,12 @@ public final class CanvasOverlayDispatcher {
     }
 
     /**
-     * Returns whether at least one active overlay currently has a registered pointer listener.
+     * Returns whether any active overlay entry currently has a registered pointer listener.
      *
-     * @return {@code true} when any active overlay has a non-null pointer listener
+     * <p>Maintained event-driven on overlay registration/removal and listener updates so hot-path
+     * pointer callbacks can short-circuit lock-free without querying host handles.</p>
+     *
+     * @return {@code true} when at least one active overlay entry has a pointer listener
      */
     public boolean hasPointerListeners() {
         return hasPointerListeners;

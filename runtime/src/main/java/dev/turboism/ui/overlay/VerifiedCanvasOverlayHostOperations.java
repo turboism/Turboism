@@ -255,10 +255,9 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
 
         @Override
         public boolean onMouseAction(final Object actionManager, final Object actionPack) {
-            if (actionManager == null || actionPack == null) {
-                return false;
-            }
-            if (!dispatcher.hasPointerListeners() && !dispatcher.hasActiveDragCapture()) {
+            if (actionManager == null
+                    || actionPack == null
+                    || (!dispatcher.hasPointerListeners() && !dispatcher.hasActiveDragCapture())) {
                 return false;
             }
             try {

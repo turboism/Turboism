@@ -497,6 +497,10 @@ public final class McpHttpServerTestFixtures {
     public static final class CapturingLogger implements PluginLogger {
         final List<String> messages = new ArrayList<>();
 
+        public List<String> messages() {
+            return List.copyOf(messages);
+        }
+
         @Override
         public void debug(final String message) {
             messages.add(message);

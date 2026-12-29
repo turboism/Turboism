@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
 import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.CanvasPointerButton;
 import dev.turboism.sdk.ui.CanvasPointerDisposition;
 import dev.turboism.sdk.ui.CanvasPointerEvent;
 import dev.turboism.sdk.ui.OverlayContribution;
@@ -173,20 +174,20 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
                 assertFalse(handler.onMouseAction(actionManager, movePack));
             }
             assertEquals(0, host.actionManagerGetViewContextCalls.get());
-            assertEquals(0, movePack.callCount.get());
+            assertEquals(0, movePack.handleAccessCalls.get());
 
             // Attaching then detaching a listener re-enables zero-host-call short-circuit.
             entry.setPointerListener(new CanvasOverlayPointerListener() {});
             assertFalse(handler.onMouseAction(actionManager, movePack));
             assertTrue(host.actionManagerGetViewContextCalls.get() > 0);
-            assertTrue(movePack.callCount.get() > 0);
+            assertTrue(movePack.handleAccessCalls.get() > 0);
 
             entry.setPointerListener(null);
             host.actionManagerGetViewContextCalls.set(0);
-            movePack.callCount.set(0);
+            movePack.handleAccessCalls.set(0);
             assertFalse(handler.onMouseAction(actionManager, movePack));
             assertEquals(0, host.actionManagerGetViewContextCalls.get());
-            assertEquals(0, movePack.callCount.get());
+            assertEquals(0, movePack.handleAccessCalls.get());
         }
     }
 
@@ -518,6 +519,179 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
             entry.setPointerListener(null);
             assertFalse(ops.dispatcher().hasActiveDragCapture());
             assertEquals(1, cancelsB.get());
+        }
+    }
+
+    @Test
+    void onMouseActionShortCircuitsWithZeroHostHandleCallsWhenNoPointerListenersAndNoDragCapture() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("static", "canvas", 100));
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(0, 0), new Point2(10, 10))), RED, 2.0F)),
+                List.of(),
+                List.of()));
+
+        final FakeModelingView view = new FakeModelingView();
+        final FakeActionManager actionManager = new FakeActionManager(view);
+        final FakeVec2 pos = new FakeVec2(12.5F, 34.5F);
+        final FakeActionPack movePack = new FakeActionPack(false, true, false, false, pos, null, null);
+        final FakeActionPack pressPack = new FakeActionPack(true, false, false, false, pos, null, null);
+        final FakeActionPack dragPack = new FakeActionPack(false, false, true, false, pos, null, null);
+        final FakeActionPack releasePack = new FakeActionPack(false, false, false, true, pos, null, null);
+
+        try (Registration ignored = ops.install(List.of(entry))) {
+            assertFalse(ops.dispatcher().hasPointerListeners());
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            final NativeCanvasOverlayBridge.Handler handler = ops.newBridgeHandler();
+
+            for (int i = 0; i < 20; i++) {
+                assertFalse(handler.onMouseAction(actionManager, movePack));
+            }
+            assertFalse(handler.onMouseAction(actionManager, pressPack));
+            assertFalse(handler.onMouseAction(actionManager, dragPack));
+            assertFalse(handler.onMouseAction(actionManager, releasePack));
+
+            assertEquals(0, host.actionManagerGetViewContextCalls.get());
+            assertEquals(0, movePack.handleAccessCalls.get());
+            assertEquals(0, pressPack.handleAccessCalls.get());
+            assertEquals(0, dragPack.handleAccessCalls.get());
+            assertEquals(0, releasePack.handleAccessCalls.get());
+            assertEquals(0, pos.readCalls.get());
+            assertEquals(0, view.repaints.get());
+        }
+    }
+
+    @Test
+    void onMouseActionActivatesOnListenerAttachDispatchesLifecycleAndReturnsToShortCircuitOnDetach() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("interactive", "canvas", 100));
+
+        final List<String> events = new ArrayList<>();
+        final AtomicReference<CanvasPointerEvent> capturedPress = new AtomicReference<>();
+        final AtomicInteger cancels = new AtomicInteger();
+        final CanvasOverlayPointerListener listener = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                capturedPress.set(event);
+                events.add("press:" + event.button());
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
+                events.add("move:" + event.canvasPosition().x() + ","
+                        + event.canvasPosition().y());
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public CanvasPointerDisposition onPointerRelease(final CanvasPointerEvent event) {
+                events.add("release:" + event.canvasPosition().x() + ","
+                        + event.canvasPosition().y());
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancels.incrementAndGet();
+                events.add("cancel");
+                return true;
+            }
+        };
+
+        final FakeModelingView view = new FakeModelingView();
+        final FakeActionManager actionManager = new FakeActionManager(view);
+        final Component source = new JPanel();
+        final MouseEvent primaryMouse =
+                new MouseEvent(source, MouseEvent.MOUSE_PRESSED, 0L, 0, 0, 0, 1, false, MouseEvent.BUTTON1);
+        final MouseEvent secondaryMouse =
+                new MouseEvent(source, MouseEvent.MOUSE_PRESSED, 0L, 0, 0, 0, 1, false, MouseEvent.BUTTON3);
+
+        final FakeVec2 idlePos = new FakeVec2(1.0F, 2.0F);
+        final FakeActionPack idleMovePack = new FakeActionPack(false, true, false, false, idlePos, null, null);
+        final FakeActionPack pressPack = new FakeActionPack(
+                true, false, false, false, true, false, true, new FakeVec2(15.5F, 25.5F), primaryMouse, null);
+        final FakeActionPack dragPack =
+                new FakeActionPack(false, false, true, false, new FakeVec2(20.0F, 30.0F), primaryMouse, null);
+        final FakeActionPack releasePack =
+                new FakeActionPack(false, false, false, true, new FakeVec2(22.0F, 32.0F), primaryMouse, null);
+        final FakeActionPack secondaryPressPack =
+                new FakeActionPack(true, false, false, false, new FakeVec2(22.0F, 32.0F), secondaryMouse, null);
+
+        try (Registration ignored = ops.install(List.of(entry))) {
+            final NativeCanvasOverlayBridge.Handler handler = ops.newBridgeHandler();
+
+            // Initially no listener -> short-circuit with zero host handle calls.
+            assertFalse(handler.onMouseAction(actionManager, idleMovePack));
+            assertEquals(0, host.actionManagerGetViewContextCalls.get());
+            assertEquals(0, idleMovePack.handleAccessCalls.get());
+            assertEquals(0, idlePos.readCalls.get());
+
+            // Attach listener -> press / drag / release / secondary-cancel dispatch with full context.
+            entry.setPointerListener(listener);
+            assertTrue(ops.dispatcher().hasPointerListeners());
+
+            assertTrue(handler.onMouseAction(actionManager, idleMovePack));
+            assertTrue(handler.onMouseAction(actionManager, pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+            assertNotNull(capturedPress.get());
+            assertEquals(15.5, capturedPress.get().canvasPosition().x(), 1e-4);
+            assertEquals(25.5, capturedPress.get().canvasPosition().y(), 1e-4);
+            assertEquals(CanvasPointerButton.PRIMARY, capturedPress.get().button());
+            assertTrue(capturedPress.get().shiftDown());
+            assertFalse(capturedPress.get().controlDown());
+            assertTrue(capturedPress.get().altDown());
+
+            assertTrue(handler.onMouseAction(actionManager, dragPack));
+            assertTrue(handler.onMouseAction(actionManager, releasePack));
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+
+            // Start drag again and cancel via secondary click.
+            assertTrue(handler.onMouseAction(actionManager, pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+            assertTrue(handler.onMouseAction(actionManager, secondaryPressPack));
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(1, cancels.get());
+            assertEquals(
+                    List.of(
+                            "move:1.0,2.0",
+                            "press:PRIMARY",
+                            "move:20.0,30.0",
+                            "release:22.0,32.0",
+                            "press:PRIMARY",
+                            "cancel"),
+                    events);
+
+            // Detach listener -> returns to zero-handle-call short-circuit immediately.
+            entry.setPointerListener(null);
+            assertFalse(ops.dispatcher().hasPointerListeners());
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+
+            final int viewContextCallsBeforeDetach = host.actionManagerGetViewContextCalls.get();
+            final int packCallsBeforeDetach = idleMovePack.handleAccessCalls.get();
+            final int posReadsBeforeDetach = idlePos.readCalls.get();
+
+            for (int i = 0; i < 10; i++) {
+                assertFalse(handler.onMouseAction(actionManager, idleMovePack));
+            }
+            assertEquals(viewContextCallsBeforeDetach, host.actionManagerGetViewContextCalls.get());
+            assertEquals(packCallsBeforeDetach, idleMovePack.handleAccessCalls.get());
+            assertEquals(posReadsBeforeDetach, idlePos.readCalls.get());
+
+            // Re-attach then clear() -> also returns to short-circuit.
+            entry.setPointerListener(listener);
+            assertTrue(ops.dispatcher().hasPointerListeners());
+            entry.clear();
+            assertFalse(ops.dispatcher().hasPointerListeners());
+            assertFalse(handler.onMouseAction(actionManager, idleMovePack));
+            assertEquals(viewContextCallsBeforeDetach, host.actionManagerGetViewContextCalls.get());
+            assertEquals(packCallsBeforeDetach, idleMovePack.handleAccessCalls.get());
+            assertEquals(posReadsBeforeDetach, idlePos.readCalls.get());
         }
     }
 
@@ -886,6 +1060,7 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
     public static final class FakeVec2 {
         final float x;
         final float y;
+        final AtomicInteger readCalls = new AtomicInteger();
 
         FakeVec2(final float x, final float y) {
             this.x = x;
@@ -893,10 +1068,12 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
         }
 
         public float getX() {
+            readCalls.incrementAndGet();
             return x;
         }
 
         public float getY() {
+            readCalls.incrementAndGet();
             return y;
         }
     }
@@ -1107,14 +1284,17 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
     }
 
     public static final class FakeActionPack {
-        final AtomicInteger callCount = new AtomicInteger();
         final boolean pressed;
         final boolean moved;
         final boolean dragged;
         final boolean released;
+        final boolean shift;
+        final boolean ctrl;
+        final boolean alt;
         final FakeVec2 posOnCanvas;
         final FakeMouseEvent mouse;
         final FakeKeyEvent key;
+        final AtomicInteger handleAccessCalls = new AtomicInteger();
 
         FakeActionPack(
                 final boolean pressed,
@@ -1124,62 +1304,79 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
                 final FakeVec2 posOnCanvas,
                 final MouseEvent mouse,
                 final KeyEvent key) {
+            this(pressed, moved, dragged, released, false, false, false, posOnCanvas, mouse, key);
+        }
+
+        FakeActionPack(
+                final boolean pressed,
+                final boolean moved,
+                final boolean dragged,
+                final boolean released,
+                final boolean shift,
+                final boolean ctrl,
+                final boolean alt,
+                final FakeVec2 posOnCanvas,
+                final MouseEvent mouse,
+                final KeyEvent key) {
             this.pressed = pressed;
             this.moved = moved;
             this.dragged = dragged;
             this.released = released;
+            this.shift = shift;
+            this.ctrl = ctrl;
+            this.alt = alt;
             this.posOnCanvas = posOnCanvas;
             this.mouse = mouse == null ? null : new FakeMouseEvent(mouse);
             this.key = key == null ? null : new FakeKeyEvent(key);
         }
 
         public Object mouse() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return mouse;
         }
 
         public Object key() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return key;
         }
 
         public boolean isMouseMoved() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return moved;
         }
 
         public boolean isMousePressed() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return pressed;
         }
 
         public boolean isMouseDragged() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return dragged;
         }
 
         public boolean isMouseReleased() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return released;
         }
 
         public boolean ctrl() {
-            callCount.incrementAndGet();
-            return false;
+            handleAccessCalls.incrementAndGet();
+            return ctrl;
         }
 
         public boolean alt() {
-            callCount.incrementAndGet();
-            return false;
+            handleAccessCalls.incrementAndGet();
+            return alt;
         }
 
         public boolean shift() {
-            callCount.incrementAndGet();
-            return false;
+            handleAccessCalls.incrementAndGet();
+            return shift;
         }
 
         public Object posOnCanvas() {
-            callCount.incrementAndGet();
+            handleAccessCalls.incrementAndGet();
             return posOnCanvas;
         }
     }
