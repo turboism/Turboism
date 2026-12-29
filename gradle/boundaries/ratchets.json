@@ -344,7 +344,7 @@
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
         "cubism/optimization/animation/AnimationMethodEmitters.java": 1943,
         "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1383,
-        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1972,
+        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1965,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderTransformer.java": 1228,
         "cubism/optimization/baking/AnimationBakingBridge.java": 1188,
