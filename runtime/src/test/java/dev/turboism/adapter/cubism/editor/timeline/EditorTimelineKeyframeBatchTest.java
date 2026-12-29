@@ -446,6 +446,115 @@ class EditorTimelineKeyframeBatchTest {
         assertEquals(1.0f, pointAttr.pointValues.get(60).y(), 1e-4f);
     }
 
+    @Test
+    void verifyBatchExpectationsCallsKeyframeFramesOncePerAttributeAndReusesMutableSequences() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-f-batch", host.track1, true, true);
+        final FakeAttr pointAttr = host.createAttr("attr-p-batch", host.track2, true, false);
+        // Pre-seed frames to remove and frames whose curve types will be updated
+        for (int i = 0; i < 40; i++) {
+            floatAttr.setValueAuto(1000 + i, i * 0.5);
+            pointAttr.setPointAuto(1000 + i, i * 1.0f, -i * 1.0f);
+        }
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(
+                        stubTrack(
+                                "track-1",
+                                List.of(projectedAttr(
+                                        core, host, floatAttr, host.track1, AnimationAttributeKind.FLOAT, true, true))),
+                        stubTrack(
+                                "track-2",
+                                List.of(projectedAttr(
+                                        core,
+                                        host,
+                                        pointAttr,
+                                        host.track2,
+                                        AnimationAttributeKind.POINT,
+                                        true,
+                                        true)))));
+
+        final List<AnimationKeyframeBatchOperation> ops = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-f-batch", 1000 + i));
+            ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-p-batch", 1000 + i));
+        }
+        for (int i = 0; i < 100; i++) {
+            ops.add(new AnimationKeyframeBatchOperation.SetScalar("attr-f-batch", i, i * 0.25, Optional.empty()));
+            ops.add(new AnimationKeyframeBatchOperation.SetCurveType(
+                    "attr-f-batch", i, i % 2 == 0 ? AnimationCurveType.BEZIER : AnimationCurveType.STEP));
+            ops.add(new AnimationKeyframeBatchOperation.SetPoint("attr-p-batch", i, i * 0.5f, i * -0.5f));
+        }
+
+        final int[] floatKeyFramesBeforeVerify = new int[1];
+        final int[] floatValueDataBeforeVerify = new int[1];
+        final int[] pointKeyFramesBeforeVerify = new int[1];
+        floatAttr.sequence.onForceUpdate = () -> {
+            floatKeyFramesBeforeVerify[0] = floatAttr.keyFramesCalls;
+            floatValueDataBeforeVerify[0] = floatAttr.valueDataCalls;
+            pointKeyFramesBeforeVerify[0] = pointAttr.keyFramesCalls;
+        };
+
+        final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(ops);
+        assertEquals(ops.size(), result.appliedOperations());
+        assertEquals(2, result.affectedAttributes());
+
+        // verifyBatchExpectations runs right after forceUpdate and must call keyframeFrames exactly once per attribute
+        // and reuse mutableSequences without re-calling mutableSequence/valueData.
+        assertEquals(
+                1,
+                floatAttr.keyFramesCalls - floatKeyFramesBeforeVerify[0],
+                "verifyBatchExpectations must call core.keyframeFrames once for float attribute");
+        assertEquals(
+                0,
+                floatAttr.valueDataCalls - floatValueDataBeforeVerify[0],
+                "verifyBatchExpectations must reuse cached mutableSequences instead of calling core.mutableSequence");
+        assertEquals(
+                1,
+                pointAttr.keyFramesCalls - pointKeyFramesBeforeVerify[0],
+                "verifyBatchExpectations must call core.keyframeFrames once for point attribute");
+    }
+
+    @Test
+    void matchesKeyFramesPreservesExactAndNonExactSemanticsAndScalesLinearly() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+        final FakeAttr floatAttr = host.createAttr("attr-kf", host.track1, true, true);
+        final ProjectedAttribute pa =
+                projectedAttr(core, host, floatAttr, host.track1, AnimationAttributeKind.FLOAT, true, true);
+        final ProjectedAttributeKeyframeSupport support = ProjectedAttributeKeyframeSupport.of(pa);
+
+        final int frameCount = 2_000;
+        final List<TimelineProjectionValues.KeyData> expectedKeys = new ArrayList<>(frameCount);
+        for (int i = 0; i < frameCount; i++) {
+            floatAttr.setValueAuto(i * 2, i * 0.1);
+            expectedKeys.add(new TimelineProjectionValues.KeyData(
+                    i * 2, i * 0.1, 0f, 0f, AnimationCurveType.LINEAR, null, null, null));
+        }
+
+        final int callsBeforeExact = floatAttr.keyFramesCalls;
+        assertTrue(support.matchesKeyFrames(expectedKeys, true));
+        assertEquals(1, floatAttr.keyFramesCalls - callsBeforeExact);
+
+        final int callsBeforeNonExact = floatAttr.keyFramesCalls;
+        assertTrue(support.matchesKeyFrames(expectedKeys, false));
+        assertEquals(1, floatAttr.keyFramesCalls - callsBeforeNonExact);
+
+        // Superset in actual frames: exactReplace=true must fail, exactReplace=false must pass
+        floatAttr.setValueAuto(999_999, 1.0);
+        assertFalse(support.matchesKeyFrames(expectedKeys, true));
+        assertTrue(support.matchesKeyFrames(expectedKeys, false));
+
+        // Missing expected frame: both exactReplace=true and exactReplace=false must fail
+        floatAttr.removeValueAuto(0);
+        assertFalse(support.matchesKeyFrames(expectedKeys, true));
+        assertFalse(support.matchesKeyFrames(expectedKeys, false));
+    }
+
     private static ProjectedScene scene(
             final EditorTimelineAccessCore core, final FakeHost host, final List<AnimationTrack> tracks) {
         return new ProjectedScene(
@@ -858,6 +967,7 @@ class EditorTimelineKeyframeBatchTest {
         final Map<Integer, FakeCurveType> curveTypes = new TreeMap<>();
         final Map<Integer, FakeBezierPoint> points = new TreeMap<>();
         int forceUpdateCalls = 0;
+        Runnable onForceUpdate;
 
         public void setCurveType(final int frame, final FakeCurveType type) {
             curveTypes.put(frame, type);
@@ -873,6 +983,9 @@ class EditorTimelineKeyframeBatchTest {
 
         public void forceUpdate() {
             forceUpdateCalls++;
+            if (onForceUpdate != null) {
+                onForceUpdate.run();
+            }
         }
     }
 
@@ -885,6 +998,8 @@ class EditorTimelineKeyframeBatchTest {
         final Map<Integer, Double> scalarValues = new TreeMap<>();
         final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
         boolean dropWrites;
+        int keyFramesCalls;
+        int valueDataCalls;
 
         FakeAttr(final String guid, final Object track, final boolean editable, final boolean mutableSequence) {
             this.guid = guid;
@@ -906,6 +1021,7 @@ class EditorTimelineKeyframeBatchTest {
         }
 
         public Object valueData() {
+            valueDataCalls++;
             return sequence;
         }
 
@@ -914,6 +1030,7 @@ class EditorTimelineKeyframeBatchTest {
         }
 
         public int[] keyFrames() {
+            keyFramesCalls++;
             final Set<Integer> all = new java.util.TreeSet<>();
             all.addAll(scalarValues.keySet());
             all.addAll(pointValues.keySet());

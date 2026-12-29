@@ -14,12 +14,14 @@ import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 
 final class ProjectedAttribute implements AnimationAttribute {
 
@@ -265,8 +267,9 @@ final class ProjectedAttribute implements AnimationAttribute {
                     }
                 }),
                 () -> {
+                    final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
                     for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                        if (!matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
+                        if (!matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
                             return false;
                         }
                     }
@@ -772,8 +775,9 @@ final class ProjectedAttribute implements AnimationAttribute {
                     }
                 }),
                 () -> {
+                    final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
                     for (BakedSample sample : samples) {
-                        if (!matchesScalarKeyframe(sample.frame(), sample.value())) {
+                        if (!matchesScalarKeyframe(actualFrameSet, sample.frame(), sample.value())) {
                             return false;
                         }
                     }
@@ -816,8 +820,18 @@ final class ProjectedAttribute implements AnimationAttribute {
         return ProjectedAttributeKeyframeSupport.of(this).matchesScalarKeyframe(frame, expectedValue);
     }
 
+    boolean matchesScalarKeyframe(final Set<Integer> actualFrameSet, final int frame, final double expectedValue) {
+        return ProjectedAttributeKeyframeSupport.of(this).matchesScalarKeyframe(actualFrameSet, frame, expectedValue);
+    }
+
     boolean matchesPointKeyframe(final int frame, final float expectedX, final float expectedY) {
         return ProjectedAttributeKeyframeSupport.of(this).matchesPointKeyframe(frame, expectedX, expectedY);
+    }
+
+    boolean matchesPointKeyframe(
+            final Set<Integer> actualFrameSet, final int frame, final float expectedX, final float expectedY) {
+        return ProjectedAttributeKeyframeSupport.of(this)
+                .matchesPointKeyframe(actualFrameSet, frame, expectedX, expectedY);
     }
 
     boolean matchesCurveType(final int frame, final Object expectedCurveConstant) {

@@ -10,11 +10,13 @@ import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 
 /** Keyframe transform, verification, Bezier handle, and fade helpers for {@link ProjectedAttribute}. */
 final class ProjectedAttributeKeyframeSupport {
@@ -168,6 +170,17 @@ final class ProjectedAttributeKeyframeSupport {
         if (!core.keyframeFrames(attribute).contains(frame)) {
             return false;
         }
+        return matchesScalarKeyframeValue(frame, expectedValue);
+    }
+
+    boolean matchesScalarKeyframe(final Set<Integer> actualFrameSet, final int frame, final double expectedValue) {
+        if (!actualFrameSet.contains(frame)) {
+            return false;
+        }
+        return matchesScalarKeyframeValue(frame, expectedValue);
+    }
+
+    private boolean matchesScalarKeyframeValue(final int frame, final double expectedValue) {
         final double actual = core.scalarValue(attribute, frame);
         if (kind == AnimationAttributeKind.INTEGER) {
             return Math.round(actual) == Math.round(expectedValue);
@@ -179,6 +192,18 @@ final class ProjectedAttributeKeyframeSupport {
         if (!core.keyframeFrames(attribute).contains(frame)) {
             return false;
         }
+        return matchesPointKeyframeValue(frame, expectedX, expectedY);
+    }
+
+    boolean matchesPointKeyframe(
+            final Set<Integer> actualFrameSet, final int frame, final float expectedX, final float expectedY) {
+        if (!actualFrameSet.contains(frame)) {
+            return false;
+        }
+        return matchesPointKeyframeValue(frame, expectedX, expectedY);
+    }
+
+    private boolean matchesPointKeyframeValue(final int frame, final float expectedX, final float expectedY) {
         final float[] actual = core.pointValueOf(attribute, frame);
         return Float.compare(actual[0], expectedX) == 0 && Float.compare(actual[1], expectedY) == 0;
     }
@@ -195,7 +220,7 @@ final class ProjectedAttributeKeyframeSupport {
     boolean matchesKeyFrames(final List<KeyData> expectedKeys, final boolean exactReplace) {
         final List<Integer> actualFrames = core.keyframeFrames(attribute);
         if (exactReplace) {
-            final java.util.HashSet<Integer> expectedFrameSet = new java.util.HashSet<>();
+            final Set<Integer> expectedFrameSet = new HashSet<>();
             for (KeyData key : expectedKeys) {
                 expectedFrameSet.add(key.frame());
             }
@@ -203,8 +228,9 @@ final class ProjectedAttributeKeyframeSupport {
                 return false;
             }
         }
+        final Set<Integer> actualFrameSet = new HashSet<>(actualFrames);
         for (KeyData key : expectedKeys) {
-            if (!actualFrames.contains(key.frame())) {
+            if (!actualFrameSet.contains(key.frame())) {
                 return false;
             }
         }

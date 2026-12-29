@@ -21,6 +21,10 @@ final class McpPluginDevelopmentGuideTest {
     private static final String GUIDE_RESOURCE = "/META-INF/turboism/guides/plugin-development.md";
     private static final Pattern MAX_ARTIFACT_BYTES_PATTERN =
             Pattern.compile("MAX_ARTIFACT_BYTES\\s*=\\s*(\\d+)L\\s*\\*\\s*1024L\\s*\\*\\s*1024L");
+    private static final Pattern SELF_REGISTER_SUBSCRIBERS_PATTERN =
+            Pattern.compile("register_event_subscribers\\((?:self\\.)?ctx,\\s*self\\)");
+    private static final Pattern PROHIBITION_PREFIX_PATTERN =
+            Pattern.compile("(?i)(?:do\\s+\\*{0,2}not\\*{0,2}|never)\\b");
     private static final List<String> BEFORE_VETO_EVENTS = List.of(
             "ProjectFileLifecycleEvent.BeforeVeto",
             "EditorExitEvent.BeforeVeto",
@@ -204,6 +208,37 @@ final class McpPluginDevelopmentGuideTest {
         assertFalse(
                 guide.contains("EventBus.subscribeDescriptor"),
                 "Guide must not reference internal EventBus.subscribeDescriptor wire overload");
+        assertFalse(
+                guide.contains("register them with `register_event_subscribers(ctx, self)`"),
+                "Guide must not instruct calling register_event_subscribers(ctx, self) on entrypoint @subscribe_event handlers");
+        assertFalse(
+                guide.contains("register them with `register_event_subscribers(self.ctx, self)`"),
+                "Guide must not instruct calling register_event_subscribers(self.ctx, self) on entrypoint @subscribe_event handlers");
+        final Matcher selfRegisterMatcher = SELF_REGISTER_SUBSCRIBERS_PATTERN.matcher(guide);
+        while (selfRegisterMatcher.find()) {
+            final int contextStart = Math.max(0, selfRegisterMatcher.start() - 48);
+            final String precedingContext = guide.substring(contextStart, selfRegisterMatcher.start());
+            assertTrue(
+                    PROHIBITION_PREFIX_PATTERN.matcher(precedingContext).find(),
+                    "Guide must only mention register_event_subscribers(..., self) inside an explicit prohibition: "
+                            + guide.substring(contextStart, selfRegisterMatcher.end()));
+        }
+        assertTrue(
+                guide.contains(
+                        "automatically discovers and registers `@subscribe_event` handlers on the plugin entrypoint"),
+                "Guide must document that entrypoint @subscribe_event handlers are automatically discovered and registered");
+        assertTrue(
+                guide.contains(
+                        "do **not** also call `register_event_subscribers(ctx, self)` on the entrypoint or each event will fire twice"),
+                "Guide must warn against calling register_event_subscribers(ctx, self) on the entrypoint");
+        assertTrue(
+                guide.contains(
+                        "Call `register_event_subscribers(ctx, helper)` manually only for standalone non-entrypoint helper objects"),
+                "Guide must scope manual register_event_subscribers(ctx, helper) to standalone non-entrypoint helper objects");
+        assertTrue(
+                guide.contains(
+                        "close the returned registration handle in `disable()` or enroll it in `ctx.disposable_scope()`"),
+                "Guide must document closing helper registrations in disable() or enrolling them in ctx.disposable_scope()");
         assertTrue(
                 guide.contains("`no_failure_interception=True`") && guide.contains("`@ExceptionAdvice`"),
                 "Guide must document @subscribe_event(..., no_failure_interception=True) skipping @ExceptionAdvice failure interception");

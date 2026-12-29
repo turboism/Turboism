@@ -192,12 +192,24 @@ final class PaletteEntryExecutor {
                     "Could not select {0}: model selection service is unavailable.",
                     entry.name());
         }
-        final ModelSelectionResult result;
+        ModelSelectionResult result;
         try {
             if (entry.entityKind() == CommandMatcher.EntityKind.PARAMETER) {
                 result = service.selectParameter(entry.parameterId());
             } else {
                 result = service.selectObject(entry.objectReference(), true);
+                if (result != null
+                        && result.status() == ModelSelectionResult.SelectionStatus.NOT_FOUND
+                        && entry.entityKind() == CommandMatcher.EntityKind.WARP_DEFORMER) {
+                    final ModelSelectionResult rotationFallback = service.selectObject(
+                            new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                    dev.turboism.sdk.cubism.model.ModelObjectKind.ROTATION_DEFORMER,
+                                    entry.objectReference().id()),
+                            true);
+                    if (rotationFallback != null && rotationFallback.isSuccess()) {
+                        result = rotationFallback;
+                    }
+                }
             }
         } catch (RuntimeException failure) {
             logger.warn("Command Palette select entity " + entry.id() + " threw: " + failure.getMessage());

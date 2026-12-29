@@ -544,7 +544,7 @@ final class GatewayPermissionPolicy {
                 : GatewayHostUiDomainPolicy.unavailableHostUiContextAccessor(methodName, scriptPermissions);
     }
 
-    private static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
+    static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
         final Boolean cubismPermitted = GatewayCubismDomainPolicy.isCubismServicePermitted(serviceType, granted);
         if (cubismPermitted != null) {
             return cubismPermitted;

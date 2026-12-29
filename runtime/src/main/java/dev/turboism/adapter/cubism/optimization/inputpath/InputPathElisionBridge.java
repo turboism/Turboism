@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.inputpath;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.KeyboardFocusManager;
@@ -26,7 +26,7 @@ import javax.swing.SwingUtilities;
  * values stored in {@link System#getProperties()}, so no Turboism class is
  * referenced by the rewritten method. The consults resolve
  * {@code CWidget.getJComponent()} and {@code CCursor.getJCursor()} once through
- * {@link HostHandleBinder} on their reviewed descriptors and defer the decision to the
+ * {@link HostTableHandleBinder} on their reviewed descriptors and defer the decision to the
  * reviewed redundancy rules:</p>
  *
  * <ul>
@@ -79,7 +79,7 @@ public final class InputPathElisionBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed member is absent
      */
     public InputPathElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("input-path-elision", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("input-path-elision", loader);
         componentHandle = binder.virtual("getJComponent", MethodType.methodType(JComponent.class, Object.class));
         cursorHandle = binder.virtual("getJCursor", MethodType.methodType(Cursor.class, Object.class));
     }

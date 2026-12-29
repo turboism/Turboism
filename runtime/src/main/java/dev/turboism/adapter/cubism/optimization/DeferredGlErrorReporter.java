@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.Objects;
@@ -39,7 +39,7 @@ public final class DeferredGlErrorReporter {
     private DeferredGlErrorReporter() {}
 
     /**
-     * Holds JOGL frame and GL-context accessors bound through {@link HostHandleBinder}.
+     * Holds JOGL frame and GL-context accessors bound through {@link HostTableHandleBinder}.
      *
      * @param frameToGl extracts {@code GL} from the Cubism frame wrapper
      * @param glToContext extracts {@code GLContext} from {@code GL}
@@ -82,7 +82,7 @@ public final class DeferredGlErrorReporter {
     public static FrameContextAccessors resolveFrameContext(final ClassLoader loader)
             throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
         return new FrameContextAccessors(
                 binder.virtual("frameToGl", MethodType.methodType(Object.class, Object.class)),
                 binder.virtual("glToContext", MethodType.methodType(Object.class, Object.class)),
@@ -100,7 +100,7 @@ public final class DeferredGlErrorReporter {
      */
     public static MethodHandle resolveContextHandle(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
         return binder.virtual("contextHandle", MethodType.methodType(long.class, Object.class));
     }
 

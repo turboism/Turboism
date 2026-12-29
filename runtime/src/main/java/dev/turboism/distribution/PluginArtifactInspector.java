@@ -3,11 +3,11 @@ package dev.turboism.distribution;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -98,14 +98,7 @@ final class PluginArtifactInspector {
     }
 
     private static Path privateSnapshot() throws IOException {
-        try {
-            return Files.createTempFile(
-                    "turboism-plugin-artifact-",
-                    ".jar",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException exception) {
-            return Files.createTempFile("turboism-plugin-artifact-", ".jar");
-        }
+        return TempFiles.createPrivatePath("turboism-plugin-artifact-", ".jar");
     }
 
     private static String field(int index, String name) {
