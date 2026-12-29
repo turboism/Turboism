@@ -505,6 +505,12 @@ HOST_VERSION_BRANCH_PATTERN = re.compile(
 TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
 SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/shared-utils-guardrail-allowlist.json"
 FORBIDDEN_ATOMIC_MOVE_PATTERN = re.compile(r"\bStandardCopyOption\.ATOMIC_MOVE\b")
+FORBIDDEN_DELETE_RECURSIVELY_DECL_PATTERN = re.compile(
+    r"\b(?:void|boolean)\s+(deleteRecursively[A-Za-z0-9_]*)\s*\([^)]*\)[^{;]*\{"
+)
+DELEGATING_RECURSIVE_DELETE_PATTERN = re.compile(
+    r"\b(?:RecursiveDeletes\.(?:delete|deleteQuietly)|ProtectedExportStaging\.deleteRecursively)\s*\("
+)
 FORBIDDEN_SHA256_PATTERN = re.compile(r"\bMessageDigest\.getInstance\s*\(")
 FORBIDDEN_JSON_PARSER_TYPE_PATTERN = re.compile(
     r"\b(?:class|record)\s+(?:Json(?:Parser|Reader|Lexer|Scanner|Tokenizer))\b"
@@ -1364,8 +1370,22 @@ def _load_shared_utils_allowlist(root: Path) -> dict[str, dict[str, object]]:
     return entries
 
 
+def _extract_java_brace_block(source: str, open_brace_index: int) -> str:
+    """Extracts a balanced `{...}` block starting at `open_brace_index`."""
+    depth = 0
+    for idx in range(open_brace_index, len(source)):
+        ch = source[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_brace_index : idx + 1]
+    return source[open_brace_index:]
+
+
 def _shared_utils_findings_for_source(source: Path) -> list[tuple[int, str, str]]:
-    """Returns (line, kind, detail) tuples for raw atomic-move, SHA-256, or JSON parser code."""
+    """Returns (line, kind, detail) tuples for raw atomic-move, deleteRecursively, SHA-256, or JSON parser code."""
     text = source.read_text(encoding="utf-8")
     stripped = _strip_java_comments_and_strings(text)
     code_only = _strip_java_comments(text)
@@ -1377,8 +1397,22 @@ def _shared_utils_findings_for_source(source: Path) -> list[tuple[int, str, str]
             (
                 line,
                 "atomic-move",
-                "raw StandardCopyOption.ATOMIC_MOVE (use DurableFile in :runtime or "
+                "raw StandardCopyOption.ATOMIC_MOVE (use DurableFile or AtomicMoves in :runtime or "
                 "PluginAtomicFiles in plugins)",
+            )
+        )
+
+    for match in FORBIDDEN_DELETE_RECURSIVELY_DECL_PATTERN.finditer(stripped):
+        body = _extract_java_brace_block(stripped, match.end() - 1)
+        if DELEGATING_RECURSIVE_DELETE_PATTERN.search(body):
+            continue
+        line = stripped.count("\n", 0, match.start()) + 1
+        findings.append(
+            (
+                line,
+                "delete-recursively",
+                f"handwritten {match.group(1)}(...) implementation "
+                "(use dev.turboism.core.io.RecursiveDeletes)",
             )
         )
 

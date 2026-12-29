@@ -439,21 +439,27 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void registerActions() {
-        registerAction(RotationChainPosePanelView.ACTION_IK_BEND_AUTO, "Toggle Auto Bend", this::handleBendAuto);
-        registerAction(
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_IK_BEND_AUTO, "Toggle Auto Bend", this::handleBendAuto);
+        registerInternalWidgetAction(
                 RotationChainPosePanelView.ACTION_IK_BEND_DIRECTION, "Set Bend Direction", this::handleBendDirection);
-        registerAction(RotationChainPosePanelView.ACTION_IK_SOFTNESS, "Set IK Softness", this::handleSoftness);
-        registerAction(RotationChainPosePanelView.ACTION_IK_STRETCH, "Toggle IK Stretch", this::handleStretch);
-        registerAction(RotationChainPosePanelView.ACTION_IK_COMPRESS, "Toggle IK Compress", this::handleCompress);
-        registerAction(RotationChainPosePanelView.ACTION_IK_MIX, "Set IK Mix", this::handleMix);
-        registerAction(RotationChainPosePanelView.ACTION_WRITE_TARGET, "Set Write Target", this::handleWriteTarget);
-        registerAction(RotationChainPosePanelView.ACTION_FK_SPACE, "Set FK Space", this::handleFkSpace);
-        registerAction(RotationChainPosePanelView.ACTION_FK_NODE_ANGLE, "Set FK Node Angle", this::handleFkNodeAngle);
-        registerAction(
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_IK_SOFTNESS, "Set IK Softness", this::handleSoftness);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_IK_STRETCH, "Toggle IK Stretch", this::handleStretch);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_IK_COMPRESS, "Toggle IK Compress", this::handleCompress);
+        registerInternalWidgetAction(RotationChainPosePanelView.ACTION_IK_MIX, "Set IK Mix", this::handleMix);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_WRITE_TARGET, "Set Write Target", this::handleWriteTarget);
+        registerInternalWidgetAction(RotationChainPosePanelView.ACTION_FK_SPACE, "Set FK Space", this::handleFkSpace);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_FK_NODE_ANGLE, "Set FK Node Angle", this::handleFkNodeAngle);
+        registerInternalWidgetAction(
                 RotationChainPosePanelView.ACTION_FK_NODE_NUDGE_MINUS,
                 "Nudge FK Node -5 deg",
                 ctx -> handleFkNodeNudge(ctx, -FK_NUDGE_STEP_DEG));
-        registerAction(
+        registerInternalWidgetAction(
                 RotationChainPosePanelView.ACTION_FK_NODE_NUDGE_PLUS,
                 "Nudge FK Node +5 deg",
                 ctx -> handleFkNodeNudge(ctx, FK_NUDGE_STEP_DEG));
@@ -466,7 +472,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 "Apply FK Chain",
                 ctx -> poseStagedFk(ExecutionMode.COMMIT));
         registerAction(RotationChainPosePanelView.ACTION_FK_RESET, "Reset FK Chain", ctx -> resetStagedFkAngles());
-        registerAction(
+        registerInternalWidgetAction(
                 RotationChainPosePanelView.ACTION_STORAGE_BACKEND,
                 "Switch Storage Backend",
                 this::handleStorageBackend);
@@ -477,6 +483,12 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     private void registerAction(
             final String id, final String label, final java.util.function.Consumer<ActionContext> handler) {
         final Registration reg = context.actions().register(id, Action.of(id, label, handler));
+        context.disposableScope().register(reg);
+    }
+
+    private void registerInternalWidgetAction(
+            final String id, final String label, final java.util.function.Consumer<ActionContext> handler) {
+        final Registration reg = context.actions().register(id, Action.internalWidget(id, label, handler));
         context.disposableScope().register(reg);
     }
 

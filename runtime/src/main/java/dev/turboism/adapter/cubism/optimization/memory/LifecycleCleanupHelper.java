@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Component;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -33,7 +33,7 @@ final class LifecycleCleanupHelper {
     // Matches CUndoManager.DEFAULT_UNDO_LIMIT when an editor mode passes an unbounded limit (e.g. MeshEditor -1).
     private static final int DEFAULT_UNDO_LIMIT_FALLBACK = 100;
 
-    private final HostHandleBinder binder;
+    private final HostTableHandleBinder binder;
     private final Listener statsListener;
 
     // CUndoManager handles
@@ -89,7 +89,7 @@ final class LifecycleCleanupHelper {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(target, "target");
         this.statsListener = Objects.requireNonNull(statsListener, "statsListener");
-        this.binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        this.binder = HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
         undoListField = binder.field("undoList");
         undoPosField = binder.field("undoPos");

@@ -35,6 +35,8 @@ inspector.section.basic
 inspector.section.constraints
 inspector.section.physics
 inspector.section.transform
+plugin.description
+plugin.name
 status.bake_failed
 status.bake_no_active_model
 status.bake_no_bindings

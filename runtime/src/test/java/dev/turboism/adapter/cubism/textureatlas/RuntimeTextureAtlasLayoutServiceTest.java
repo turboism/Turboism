@@ -569,6 +569,142 @@ class RuntimeTextureAtlasLayoutServiceTest {
         assertFalse(service.isAvailable(), "a detached provider reports unavailable again");
     }
 
+    @Test
+    void coordinatorOnlyBrokerAttachmentPublishesLifecycleForAllNativeOutcomesAndDerivedViews() {
+        final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
+        final RuntimeTextureAtlasLayoutService rootService = service(coordinator, permissions(), new ArrayList<>());
+        final RuntimeTextureAtlasLayoutService derivedService = rootService.withPermissionGate(
+                new CubismPermissionGate("plugin.derived", permissions(), ignored -> {}, Clock.systemUTC()));
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.test.texture-atlas.native-apply.outcomes");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                        phases.add("veto:" + event.operation());
+                        if (shouldVeto.get()) {
+                            event.cancel("locked");
+                        }
+                    });
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            // Production wiring: attach broker ONLY on the coordinator, never on the service.
+            coordinator.attachEventBroker(broker);
+
+            // 1. Vetoed via root service.
+            shouldVeto.set(true);
+            final AtomicInteger actionCalls = new AtomicInteger();
+            final var vetoedInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            final var vetoed = rootService.applyNative(
+                    vetoedInvocation,
+                    () -> {
+                        actionCalls.incrementAndGet();
+                        return TextureAtlasLayoutProvider.ApplyOutcome.APPLIED;
+                    },
+                    "rejected");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(Optional.of(TextureAtlasLayoutFailureCode.VETOED), vetoed.failureCode());
+            assertEquals(0, actionCalls.get());
+            assertFalse(vetoedInvocation.handled());
+            assertEquals(List.of("veto:APPLY_LAYOUT"), List.copyOf(phases));
+
+            // 2. APPLIED via withPermissionGate-derived view.
+            phases.clear();
+            shouldVeto.set(false);
+            final var appliedInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            final var applied = derivedService.applyNative(
+                    appliedInvocation, () -> TextureAtlasLayoutProvider.ApplyOutcome.APPLIED, "rejected");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(Optional.of(TextureAtlasLayoutApplyStatus.APPLIED), applied.status());
+            assertTrue(appliedInvocation.handled());
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+
+            // 3. NO_CHANGE publishes On and After(true) and marks handled.
+            phases.clear();
+            final var noChangeInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            final var noChange = rootService.applyNative(
+                    noChangeInvocation, () -> TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE, "rejected");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(Optional.of(TextureAtlasLayoutApplyStatus.NO_CHANGE), noChange.status());
+            assertTrue(noChangeInvocation.handled());
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+
+            // 4. REJECTED skips On, publishes After(false), leaves handled false.
+            phases.clear();
+            final var rejectedInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            final var rejected = derivedService.applyNative(
+                    rejectedInvocation, () -> TextureAtlasLayoutProvider.ApplyOutcome.REJECTED, "rejected-msg");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(Optional.of(TextureAtlasLayoutFailureCode.PROVIDER_REJECTED), rejected.failureCode());
+            assertEquals(Optional.of("rejected-msg"), rejected.message());
+            assertFalse(rejectedInvocation.handled());
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "after:APPLY_LAYOUT:false"),
+                    List.copyOf(phases));
+
+            // 5. RuntimeException publishes paired After(false), returns PROVIDER_FAILED, leaves handled false.
+            phases.clear();
+            final var runtimeFailInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            final var runtimeFailed = rootService.applyNative(
+                    runtimeFailInvocation,
+                    () -> {
+                        throw new IllegalStateException("native write boom");
+                    },
+                    "rejected");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(Optional.of(TextureAtlasLayoutFailureCode.PROVIDER_FAILED), runtimeFailed.failureCode());
+            assertFalse(runtimeFailInvocation.handled());
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "after:APPLY_LAYOUT:false"),
+                    List.copyOf(phases));
+
+            // 6. Error publishes paired After(false), leaves handled false, and propagates the Error.
+            phases.clear();
+            final var errorInvocation = new TextureAtlasNativeInvocationCoordinator.Invocation(
+                    new Object(), 1L, new Object(), Thread.currentThread(), null);
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    AssertionError.class,
+                    () -> rootService.applyNative(
+                            errorInvocation,
+                            () -> {
+                                throw new AssertionError("native error");
+                            },
+                            "rejected"));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertFalse(errorInvocation.handled());
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "after:APPLY_LAYOUT:false"),
+                    List.copyOf(phases));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static RuntimeTextureAtlasLayoutService service(
             final TextureAtlasLayoutCoordinator coordinator,
             final List<PluginPermission> permissions,
