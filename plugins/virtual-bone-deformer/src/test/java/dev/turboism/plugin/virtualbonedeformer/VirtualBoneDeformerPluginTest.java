@@ -13,6 +13,8 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
+import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
+import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
@@ -23,16 +25,28 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.cubism.skinning.SkinningService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -41,6 +55,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject;
@@ -54,17 +69,25 @@ import dev.turboism.test.plugin.NoopPluginLogger;
 import dev.turboism.test.storage.InMemoryPluginStorage;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -572,19 +595,24 @@ final class VirtualBoneDeformerPluginTest {
     }
 
     @Test
-    void inspectorPhysicsActionsPersistClampedValuesAndContextMenusExcludeDeadActions() {
+    void inspectorPhysicsActionsPersistValidValuesAndRejectOutOfRangeInputsWithWarning() {
         final InMemoryPluginStorage storage = new InMemoryPluginStorage();
         final String modelGuid = "model-inspector-physics";
-        final TestHarness harness = new TestHarness(storage, modelGuid);
+        final TestHarness harness =
+                new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.ENGLISH));
         final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
         plugin.init(harness.context);
         plugin.enable();
 
-        // Dead actions edit-bone / bind-target must not be registered in Parts or Deformer tree context menus.
-        assertFalse(harness.registeredType.get().actions().stream()
-                .anyMatch(a -> "edit-bone".equals(a.id()) || "bind-target".equals(a.id())));
-        assertFalse(harness.registeredDeformerType.get().actions().stream()
-                .anyMatch(a -> "edit-bone".equals(a.id()) || "bind-target".equals(a.id())));
+        // Both Parts and Deformer tree context menus register NODE_ACTION_EDIT and NODE_ACTION_BIND_TARGET.
+        assertTrue(harness.registeredType.get().actions().stream()
+                .anyMatch(a -> VirtualBoneDeformerPlugin.NODE_ACTION_EDIT.equals(a.id())));
+        assertTrue(harness.registeredType.get().actions().stream()
+                .anyMatch(a -> VirtualBoneDeformerPlugin.NODE_ACTION_BIND_TARGET.equals(a.id())));
+        assertTrue(harness.registeredDeformerType.get().actions().stream()
+                .anyMatch(a -> VirtualBoneDeformerPlugin.NODE_ACTION_EDIT.equals(a.id())));
+        assertTrue(harness.registeredDeformerType.get().actions().stream()
+                .anyMatch(a -> VirtualBoneDeformerPlugin.NODE_ACTION_BIND_TARGET.equals(a.id())));
 
         final BoneDefinition root = new BoneDefinition(
                 "b_phys",
@@ -616,7 +644,7 @@ final class VirtualBoneDeformerPluginTest {
         assertNotNull(node);
 
         final var handler = harness.registeredDeformerType.get().handler();
-        // Setting inertia on a bone without an existing physics config creates one and persists it.
+        // Setting inertia on a bone without an existing physics config creates one and persists all 5 fields.
         handler.onInspectorAction(
                 node,
                 VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA,
@@ -628,7 +656,7 @@ final class VirtualBoneDeformerPluginTest {
         handler.onInspectorAction(
                 node,
                 VirtualBoneInspectorView.ACTION_SET_PHYSICS_DAMPING,
-                Optional.of(UiActionEvent.text("vbone.inspector.damping", "1.4")));
+                Optional.of(UiActionEvent.text("vbone.inspector.damping", "0.65")));
         handler.onInspectorAction(
                 node,
                 VirtualBoneInspectorView.ACTION_SET_PHYSICS_GRAVITY,
@@ -645,31 +673,47 @@ final class VirtualBoneDeformerPluginTest {
         assertEquals("b_phys", cfg.boneId());
         assertEquals(0.75, cfg.inertia(), 1e-6);
         assertEquals(180.5, cfg.strength(), 1e-6);
-        assertEquals(1.0, cfg.damping(), 1e-6, "Damping above 1.0 must clamp to 1.0");
+        assertEquals(0.65, cfg.damping(), 1e-6);
         assertEquals(-14.2, cfg.gravity(), 1e-6);
         assertEquals(3.25, cfg.wind(), 1e-6);
+        assertEquals(
+                "4DOF", harness.upsertedObjects.get(modelGuid + "|" + nodeId).statusBadge());
 
-        // Negative inertia/strength/damping clamp to 0.0; non-finite input is ignored.
-        handler.onInspectorAction(
-                node,
-                VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA,
-                Optional.of(UiActionEvent.text("vbone.inspector.inertia", "-5.0")));
+        // Invalid / out-of-range inputs must NOT throw, must NOT overwrite previous values, and must emit WARNING.
+        harness.notifications.clear();
         handler.onInspectorAction(
                 node,
                 VirtualBoneInspectorView.ACTION_SET_PHYSICS_DAMPING,
-                Optional.of(UiActionEvent.text("vbone.inspector.damping", "-0.2")));
+                Optional.of(UiActionEvent.text("vbone.inspector.damping", "1.5")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA,
+                Optional.of(UiActionEvent.text("vbone.inspector.inertia", "-1.0")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_STRENGTH,
+                Optional.of(UiActionEvent.text("vbone.inspector.strength", "-10.0")));
         handler.onInspectorAction(
                 node,
                 VirtualBoneInspectorView.ACTION_SET_PHYSICS_WIND,
                 Optional.of(UiActionEvent.text("vbone.inspector.wind", "NaN")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_PHYSICS_GRAVITY,
+                Optional.of(UiActionEvent.text("vbone.inspector.gravity", "not-a-number")));
 
-        final SkeletalPhysicsConfig clamped =
+        final SkeletalPhysicsConfig unchanged =
                 plugin.rigsForModel(modelGuid).get(0).physicsConfigs().get(0);
-        assertEquals(0.0, clamped.inertia(), 1e-6);
-        assertEquals(0.0, clamped.damping(), 1e-6);
-        assertEquals(3.25, clamped.wind(), 1e-6, "Non-finite NaN edit must be ignored");
+        assertEquals(0.75, unchanged.inertia(), 1e-6, "Negative inertia must not overwrite existing value");
+        assertEquals(180.5, unchanged.strength(), 1e-6, "Negative strength must not overwrite existing value");
+        assertEquals(0.65, unchanged.damping(), 1e-6, "Damping > 1.0 must not overwrite existing value");
+        assertEquals(-14.2, unchanged.gravity(), 1e-6, "Unparseable gravity must not overwrite existing value");
+        assertEquals(3.25, unchanged.wind(), 1e-6, "Non-finite wind must not overwrite existing value");
+        assertEquals(5, harness.notifications.size(), "Each rejected physics input must emit a warning");
+        assertTrue(harness.notifications.stream().allMatch(n -> "WARNING".equals(n.severity())));
+        assertTrue(harness.notifications.stream().noneMatch(n -> n.message().contains("{0}")));
 
-        // Verify persisted sidecar JSON reflects the Inspector physics edits.
+        // Verify persisted sidecar JSON reflects the valid Inspector physics edits.
         final String persistedJson = storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
                 .toCompletableFuture()
                 .join()
@@ -678,8 +722,483 @@ final class VirtualBoneDeformerPluginTest {
         final List<VirtualBoneRig> reloaded = VirtualBoneRigStore.parse(persistedJson);
         assertEquals(1, reloaded.get(0).physicsConfigs().size());
         assertEquals(-14.2, reloaded.get(0).physicsConfigs().get(0).gravity(), 1e-6);
+        assertEquals(0.65, reloaded.get(0).physicsConfigs().get(0).damping(), 1e-6);
 
         plugin.disable();
+    }
+
+    @Test
+    void treeEditActionSelectsBoneRefreshesHandlesAndWarnsWhenLocked() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-edit-action";
+        final TestHarness harness = new TestHarness(
+                storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.SIMPLIFIED_CHINESE));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition unlocked = new BoneDefinition(
+                "b_open",
+                "HairRoot",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final BoneDefinition locked = new BoneDefinition(
+                "b_locked",
+                "HairLocked",
+                Optional.of("b_open"),
+                60.0,
+                new BoneTransform(80.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                true,
+                List.of());
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-edit",
+                modelGuid,
+                "HairRig",
+                Optional.empty(),
+                List.of(unlocked, locked),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+
+        final String openNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-edit", "b_open");
+        final String lockedNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-edit", "b_locked");
+        final PartsTreeCustomObject openPartsNode = harness.upsertedObjects.get(modelGuid + "|" + openNodeId);
+        final DeformerTreeCustomObject lockedDeformerNode =
+                harness.upsertedDeformerObjects.get(modelGuid + "|" + lockedNodeId);
+
+        harness.registeredType.get().handler().onAction(openPartsNode, VirtualBoneDeformerPlugin.NODE_ACTION_EDIT);
+        final BoneOverlayScene sceneAfterOpen =
+                plugin.overlaySceneForModel(modelGuid).orElseThrow();
+        assertTrue(sceneAfterOpen.bones().stream()
+                .filter(b -> "b_open".equals(b.boneId()))
+                .findFirst()
+                .orElseThrow()
+                .selected());
+        assertFalse(sceneAfterOpen.handles().isEmpty());
+        final StatusNotification readyNotice = harness.lastNotification();
+        assertEquals("INFO", readyNotice.severity());
+        assertTrue(readyNotice.message().contains("HairRoot"));
+        assertFalse(readyNotice.message().contains("{0}"));
+
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onAction(lockedDeformerNode, VirtualBoneDeformerPlugin.NODE_ACTION_EDIT);
+        final StatusNotification lockedNotice = harness.lastNotification();
+        assertEquals("WARNING", lockedNotice.severity());
+        assertTrue(lockedNotice.message().contains("HairLocked"));
+        assertFalse(lockedNotice.message().contains("{0}"));
+
+        plugin.disable();
+    }
+
+    @Test
+    void treeBindTargetActionBindsNativeTargetsFiltersBoneDeformersAndPreservesSkinningMethod() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-bind-target";
+        final List<Deformer> projectDeformers = List.of(
+                fakeDeformer(WarpDeformer.class, "D_WARP_HAIR", "HairWarp", Optional.empty(), Optional.empty()),
+                fakeDeformer(RotationDeformer.class, "D_ROT_HEAD", "HeadRot", Optional.empty(), Optional.empty()),
+                fakeDeformer(
+                        WarpDeformer.class,
+                        "turboism_bone_deformer_rig_bind_b0",
+                        "BackingBone",
+                        Optional.empty(),
+                        Optional.empty()));
+        final List<Drawable> projectDrawables = List.of(fakeDrawable("ArtMesh_Hair_Front", "HairFront"));
+        final TestHarness harness = new TestHarness(
+                storage, modelGuid, projectDeformers, projectDrawables, bundleLocalization(Locale.SIMPLIFIED_CHINESE));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition root = new BoneDefinition(
+                "b0",
+                "HairRoot",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final WarpBindingDefinition existingLbsBinding = new WarpBindingDefinition(
+                "D_WARP_EXISTING",
+                "D_WARP_EXISTING",
+                SkinningMethod.LBS,
+                WarpBindingDefinition.DEFAULT_MAX_ROTATION_STEP_DEG,
+                List.of(),
+                WarpBindingDefinition.DEFAULT_AUTO_WEIGHT_RADIUS,
+                WarpBindingDefinition.DEFAULT_AUTO_WEIGHT_FALLOFF);
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-bind",
+                modelGuid,
+                "HairRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(existingLbsBinding),
+                List.of(),
+                true));
+
+        final String nodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-bind", "b0");
+        final PartsTreeCustomObject partsNode = harness.upsertedObjects.get(modelGuid + "|" + nodeId);
+
+        // 1) No native target selected -> WARNING guidance notification and no mutation.
+        harness.registeredType.get().handler().onAction(partsNode, VirtualBoneDeformerPlugin.NODE_ACTION_BIND_TARGET);
+        assertEquals("WARNING", harness.lastNotification().severity());
+        assertEquals(1, plugin.rigsForModel(modelGuid).get(0).warpBindings().size());
+
+        // 2) Only virtual bone backing deformer selected -> still rejected with WARNING.
+        plugin.onSelectionChanged(new SelectionChangedEvent(
+                SelectionSummary.empty(),
+                new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(),
+                        List.of(new DeformerId("turboism_bone_deformer_rig_bind_b0")),
+                        List.of())));
+        harness.registeredType.get().handler().onAction(partsNode, VirtualBoneDeformerPlugin.NODE_ACTION_BIND_TARGET);
+        assertEquals("WARNING", harness.lastNotification().severity());
+
+        // 3) Native WarpDeformer + RotationDeformer + backing bone deformer + ArtMesh selected.
+        plugin.onSelectionChanged(new SelectionChangedEvent(
+                SelectionSummary.empty(),
+                new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(new ArtMeshId("ArtMesh_Hair_Front"), new ArtMeshId("ArtMesh_Hair_Front")),
+                        List.of(
+                                new DeformerId("D_WARP_HAIR"),
+                                new DeformerId("D_WARP_HAIR"),
+                                new DeformerId("D_ROT_HEAD"),
+                                new DeformerId("turboism_bone_deformer_rig_bind_b0")),
+                        List.of())));
+        final DeformerTreeCustomObject deformerNode = harness.upsertedDeformerObjects.get(modelGuid + "|" + nodeId);
+        harness.registeredDeformerType
+                .get()
+                .handler()
+                .onAction(deformerNode, VirtualBoneDeformerPlugin.NODE_ACTION_BIND_TARGET);
+
+        final VirtualBoneRig updatedRig = plugin.rigsForModel(modelGuid).get(0);
+        assertEquals(2, updatedRig.warpBindings().size(), "Only native WarpDeformer added without duplicates");
+        final WarpBindingDefinition addedWarp = updatedRig.warpBindings().stream()
+                .filter(wb -> "D_WARP_HAIR".equals(wb.warpDeformerId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(SkinningMethod.LBS, addedWarp.skinningMethod(), "Existing SkinningMethod must be preserved");
+        assertEquals(
+                List.of("ArtMesh_Hair_Front"),
+                updatedRig.findBone("b0").orElseThrow().linkedTargetGuids(),
+                "Native ArtMesh must be deduplicated into bone linkedTargetGuids");
+        assertEquals("INFO", harness.lastNotification().severity());
+        assertTrue(harness.lastNotification().message().contains("HairRoot"));
+        assertTrue(harness.lastNotification().message().contains("2"));
+
+        plugin.disable();
+    }
+
+    @Test
+    void compileActionsResolveBoundAndSelectedArtMeshIdsAndSubmitNonEmptySkinningRequests() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-compile-actions";
+        final List<Drawable> drawables = List.of(
+                fakeDrawable("ArtMesh_Bound_Linked", "LinkedMesh"),
+                fakeDrawable("ArtMesh_Bound_Child", "ChildMesh"),
+                fakeDrawable("ArtMesh_Selected", "SelectedMesh"));
+        final TestHarness harness = new TestHarness(
+                storage, modelGuid, List.of(), drawables, bundleLocalization(Locale.SIMPLIFIED_CHINESE));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition root = new BoneDefinition(
+                "b_root",
+                "HairRoot",
+                Optional.empty(),
+                60.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of("ArtMesh_Bound_Linked", "turboism_bone_deformer_ignore_me"),
+                Optional.empty(),
+                List.of("ArtMesh_Bound_Child"));
+        final BoneDefinition tip = new BoneDefinition(
+                "b_tip",
+                "HairTip",
+                Optional.of("b_root"),
+                50.0,
+                new BoneTransform(60.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-compile",
+                modelGuid,
+                "HairRig",
+                Optional.empty(),
+                List.of(root, tip),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+
+        plugin.onSelectionChanged(new SelectionChangedEvent(
+                SelectionSummary.empty(),
+                new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(new ArtMeshId("ArtMesh_Selected"), new ArtMeshId("ArtMesh_Bound_Linked")),
+                        List.of(),
+                        List.of())));
+
+        final String nodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-compile", "b_root");
+        final PartsTreeCustomObject partsNode = harness.upsertedObjects.get(modelGuid + "|" + nodeId);
+
+        // 1) Tree context menu NODE_ACTION_COMPILE_NATIVE submits deduplicated ArtMesh skinning requests.
+        harness.registeredType
+                .get()
+                .handler()
+                .onAction(partsNode, VirtualBoneDeformerPlugin.NODE_ACTION_COMPILE_NATIVE);
+        assertTrue(
+                plugin.lastCompilationSucceeded(), () -> "Compilation failed; notifications=" + harness.notifications);
+        assertEquals(
+                List.of("ArtMesh_Bound_Linked", "ArtMesh_Bound_Child", "ArtMesh_Selected"),
+                harness.appliedSkinningRequests.stream()
+                        .map(SkinningService.ApplyRequest::artMeshId)
+                        .toList());
+
+        // 2) Inspector ACTION_COMPILE also resolves target ArtMesh IDs and submits skinning requests.
+        harness.appliedSkinningRequests.clear();
+        harness.registeredType
+                .get()
+                .handler()
+                .onInspectorAction(partsNode, VirtualBoneInspectorView.ACTION_COMPILE, Optional.empty());
+        assertTrue(plugin.lastCompilationSucceeded());
+        assertEquals(3, harness.appliedSkinningRequests.size());
+
+        // 3) Single-bone rig skips Glue Skinning with explicit localized feedback.
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-short",
+                modelGuid,
+                "ShortRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+        harness.appliedSkinningRequests.clear();
+        final String shortNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-short", "b_root");
+        final PartsTreeCustomObject shortNode = harness.upsertedObjects.get(modelGuid + "|" + shortNodeId);
+        harness.registeredType
+                .get()
+                .handler()
+                .onAction(shortNode, VirtualBoneDeformerPlugin.NODE_ACTION_COMPILE_NATIVE);
+        assertTrue(plugin.lastCompilationSucceeded());
+        assertTrue(harness.appliedSkinningRequests.isEmpty());
+        assertTrue(harness.lastNotification().message().contains("胶水蒙皮"));
+
+        plugin.disable();
+    }
+
+    @Test
+    void createAndDeleteStatusNotificationsSubstituteNamesWithoutPlaceholderLeakage() {
+        for (final Locale locale : List.of(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH)) {
+            final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+            final String modelGuid = "model-status-" + locale.toLanguageTag();
+            final TestHarness harness =
+                    new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(locale));
+            final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+            plugin.init(harness.context);
+            plugin.enable();
+
+            harness.registeredActions
+                    .get(VirtualBoneDeformerPlugin.ACTION_CREATE_RIG)
+                    .handler()
+                    .accept(null);
+            final StatusNotification createdNotice = harness.lastNotification();
+            assertEquals("INFO", createdNotice.severity());
+            assertFalse(createdNotice.message().contains("{0}"), "status.created must not leak {0}");
+            assertTrue(createdNotice.message().contains("VirtualBoneRig"));
+
+            final PartsTreeCustomObject createdNode =
+                    harness.upsertedObjects.values().iterator().next();
+            harness.registeredType.get().handler().onDeleteRequested(createdNode);
+            final StatusNotification deletedNotice = harness.lastNotification();
+            assertEquals("INFO", deletedNotice.severity());
+            assertFalse(deletedNotice.message().contains("{0}"), "status.deleted must not leak {0}");
+            assertTrue(deletedNotice.message().contains("RootBone"));
+
+            plugin.disable();
+        }
+    }
+
+    @Test
+    void inspectorViewAndAllI18nCatalogsRenderLocalizedTextWithoutHardcodedEnglish() throws IOException {
+        // 1) Verify baseline-keys.txt and all 6 language bundles have identical keys and matching placeholders.
+        final List<String> baselineKeys;
+        try (InputStream in = getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt")) {
+            assertNotNull(in, "Missing baseline-keys.txt");
+            baselineKeys = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        }
+        final Set<String> expectedKeySet = new LinkedHashSet<>(baselineKeys);
+        assertEquals(baselineKeys.size(), expectedKeySet.size(), "baseline-keys.txt must not have duplicates");
+
+        final List<String> bundleNames = List.of(
+                "messages.properties",
+                "messages_en.properties",
+                "messages_ja.properties",
+                "messages_ko.properties",
+                "messages_zh_Hans.properties",
+                "messages_zh_Hant.properties");
+        final Properties defaultProps = loadBundleProperties("messages.properties");
+        final Pattern placeholderPattern = Pattern.compile("\\{\\d+\\}");
+        for (final String bundleName : bundleNames) {
+            final Properties props = loadBundleProperties(bundleName);
+            assertEquals(
+                    expectedKeySet, props.stringPropertyNames(), bundleName + " keys must match baseline-keys.txt");
+            for (final String key : expectedKeySet) {
+                assertFalse(props.getProperty(key).isBlank(), bundleName + " has blank value for " + key);
+                assertEquals(
+                        extractPlaceholders(defaultProps.getProperty(key), placeholderPattern),
+                        extractPlaceholders(props.getProperty(key), placeholderPattern),
+                        bundleName + " placeholder mismatch for " + key);
+            }
+        }
+
+        // 2) Verify VirtualBoneInspectorView.build(...) in Simplified Chinese and English has zero hardcoded English.
+        final BoneDefinition root = new BoneDefinition(
+                "b_root",
+                "HairBase",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final IkConstraintDefinition ik = new IkConstraintDefinition(
+                "ik_1",
+                "HairIK",
+                0,
+                "b_root",
+                Optional.empty(),
+                Optional.empty(),
+                80.0,
+                0.0,
+                1,
+                0.75,
+                0.0,
+                false,
+                false,
+                false,
+                true);
+        final TransformConstraintDefinition tc = new TransformConstraintDefinition(
+                "tc_1",
+                "HairFollow",
+                0,
+                "b_root",
+                List.of("b_root"),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                false,
+                false,
+                true);
+        final VirtualBoneRig rigWithConstraints = new VirtualBoneRig(
+                "rig-i18n",
+                "model-i18n",
+                "HairRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(ik),
+                List.of(tc),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+        final VirtualBoneRig rigWithoutConstraints =
+                rigWithConstraints.withIkConstraints(List.of()).withTransformConstraints(List.of());
+
+        final PluginLocalization zh = bundleLocalization(Locale.SIMPLIFIED_CHINESE);
+        final List<String> zhStringsWithConstraints =
+                collectRenderedStrings(VirtualBoneInspectorView.build(rigWithConstraints, root, zh));
+        final List<String> zhStringsWithoutConstraints =
+                collectRenderedStrings(VirtualBoneInspectorView.build(rigWithoutConstraints, root, zh));
+
+        assertTrue(zhStringsWithConstraints.contains("DQS（双四元数）"));
+        assertTrue(zhStringsWithConstraints.contains("LBS（线性混合）"));
+        assertTrue(zhStringsWithConstraints.stream().anyMatch(s -> s.contains("根节点")));
+        assertTrue(zhStringsWithConstraints.contains("IK 约束：HairIK（混合=0.75）"));
+        assertTrue(zhStringsWithConstraints.contains("变换约束：HairFollow"));
+        assertTrue(zhStringsWithoutConstraints.contains("无"));
+
+        final List<String> forbiddenHardcoded = List.of(
+                "DQS (Dual Quaternion)", "LBS (Linear Blend)", "Root", "IK: HairIK", "Transform: HairFollow", "None");
+        for (final String forbidden : forbiddenHardcoded) {
+            assertFalse(
+                    zhStringsWithConstraints.stream().anyMatch(s -> s.equals(forbidden) || s.contains(forbidden)),
+                    "Simplified Chinese Inspector leaked hardcoded English: " + forbidden);
+            assertFalse(
+                    zhStringsWithoutConstraints.stream().anyMatch(s -> s.equals(forbidden) || s.contains(forbidden)),
+                    "Simplified Chinese Inspector (empty constraints) leaked hardcoded English: " + forbidden);
+        }
+
+        final PluginLocalization en = bundleLocalization(Locale.ENGLISH);
+        final List<String> enStringsWithConstraints =
+                collectRenderedStrings(VirtualBoneInspectorView.build(rigWithConstraints, root, en));
+        final List<String> enStringsWithoutConstraints =
+                collectRenderedStrings(VirtualBoneInspectorView.build(rigWithoutConstraints, root, en));
+        assertTrue(enStringsWithConstraints.contains("DQS (Dual Quaternion)"));
+        assertTrue(enStringsWithConstraints.contains("LBS (Linear Blend)"));
+        assertTrue(enStringsWithConstraints.stream().anyMatch(s -> s.contains("Root")));
+        assertTrue(enStringsWithConstraints.contains("IK: HairIK (mix=0.75)"));
+        assertTrue(enStringsWithConstraints.contains("Transform: HairFollow"));
+        assertTrue(enStringsWithoutConstraints.contains("None"));
     }
 
     @Test
@@ -724,21 +1243,135 @@ final class VirtualBoneDeformerPluginTest {
                 });
     }
 
+    private static Drawable fakeDrawable(final String id, final String name) {
+        return (Drawable) Proxy.newProxyInstance(
+                Drawable.class.getClassLoader(),
+                new Class<?>[] {Drawable.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new ArtMeshId(id);
+                    case "name" -> name;
+                    default -> null;
+                });
+    }
+
+    private static Properties loadBundleProperties(final String filename) throws IOException {
+        final Properties props = new Properties();
+        try (InputStream in =
+                VirtualBoneDeformerPluginTest.class.getResourceAsStream("/META-INF/turboism/i18n/" + filename)) {
+            assertNotNull(in, "Missing i18n bundle: " + filename);
+            props.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        return props;
+    }
+
+    private static Set<String> extractPlaceholders(final String template, final Pattern pattern) {
+        final Set<String> found = new LinkedHashSet<>();
+        final Matcher matcher = pattern.matcher(template);
+        while (matcher.find()) {
+            found.add(matcher.group());
+        }
+        return found;
+    }
+
+    private static PluginLocalization bundleLocalization(final Locale locale) {
+        final String fileName =
+                Locale.SIMPLIFIED_CHINESE.equals(locale) ? "messages_zh_Hans.properties" : "messages_en.properties";
+        final Properties props;
+        try {
+            props = loadBundleProperties(fileName);
+        } catch (final IOException failure) {
+            throw new IllegalStateException("Failed to load i18n bundle " + fileName, failure);
+        }
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return locale;
+            }
+
+            @Override
+            public String text(final String key) {
+                final String value = props.getProperty(key);
+                if (value == null) {
+                    throw new IllegalArgumentException("Missing i18n key: " + key);
+                }
+                return value;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return MessageFormat.format(text(key), arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return props.containsKey(key);
+            }
+        };
+    }
+
+    private static List<String> collectRenderedStrings(final PanelView view) {
+        final List<String> out = new ArrayList<>();
+        collectRenderedStrings(view, out);
+        return out;
+    }
+
+    private static void collectRenderedStrings(final PanelView view, final List<String> out) {
+        if (view instanceof PanelView.Column column) {
+            for (final PanelView child : column.children()) {
+                collectRenderedStrings(child, out);
+            }
+        } else if (view instanceof PanelView.Row row) {
+            for (final PanelView child : row.children()) {
+                collectRenderedStrings(child, out);
+            }
+        } else if (view instanceof PanelView.CollapsibleSection section) {
+            out.add(section.title());
+            for (final PanelView child : section.children()) {
+                collectRenderedStrings(child, out);
+            }
+        } else if (view instanceof PanelView.Text text) {
+            out.add(text.value());
+        } else if (view instanceof PanelView.TextInput input) {
+            out.add(input.label());
+            out.add(input.value());
+        } else if (view instanceof PanelView.Toggle toggle) {
+            out.add(toggle.label());
+        } else if (view instanceof PanelView.Button button) {
+            out.add(button.label());
+        } else if (view instanceof PanelView.Select select) {
+            out.add(select.label());
+            for (final PanelView.Option option : select.options()) {
+                out.add(option.label());
+            }
+        }
+    }
+
     private static final class TestHarness {
         final Map<String, PartsTreeCustomObject> upsertedObjects = new LinkedHashMap<>();
         final Map<String, DeformerTreeCustomObject> upsertedDeformerObjects = new LinkedHashMap<>();
         final Map<String, ActionRegistry.Action> registeredActions = new LinkedHashMap<>();
         final List<String> createdWarpIds = new ArrayList<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
+        final List<StatusNotification> notifications = new ArrayList<>();
+        final List<SkinningService.ApplyRequest> appliedSkinningRequests = new ArrayList<>();
         final AtomicReference<PartsTreeCustomObjectType> registeredType = new AtomicReference<>();
         final AtomicReference<DeformerTreeCustomObjectType> registeredDeformerType = new AtomicReference<>();
         final PluginContext context;
 
         TestHarness(final PluginStorage storage, final String activeModelGuid) {
-            this(storage, activeModelGuid, List.of());
+            this(storage, activeModelGuid, List.of(), List.of(), null);
         }
 
         TestHarness(final PluginStorage storage, final String activeModelGuid, final List<Deformer> projectDeformers) {
+            this(storage, activeModelGuid, projectDeformers, List.of(), null);
+        }
+
+        TestHarness(
+                final PluginStorage storage,
+                final String activeModelGuid,
+                final List<Deformer> projectDeformers,
+                final List<Drawable> projectDrawables,
+                final PluginLocalization localizationOverride) {
             final DisposableScope scope = new DisposableScope();
             final Deformers deformers = (Deformers) Proxy.newProxyInstance(
                     Deformers.class.getClassLoader(),
@@ -755,21 +1388,80 @@ final class VirtualBoneDeformerPluginTest {
                                         }
                                         return null;
                                     });
+                        case "createRotation" ->
+                            (RotationDeformer) Proxy.newProxyInstance(
+                                    RotationDeformer.class.getClassLoader(),
+                                    new Class<?>[] {RotationDeformer.class},
+                                    (rp, rm, ra) -> switch (rm.getName()) {
+                                        case "id" -> new DeformerId((String) args[0]);
+                                        case "addRotationParameter" -> (ParameterId) ra[1];
+                                        case "hashCode" -> System.identityHashCode(rp);
+                                        case "equals" -> rp == ra[0];
+                                        case "toString" -> "FakeRotationDeformer[" + args[0] + "]";
+                                        default -> null;
+                                    });
                         default -> null;
                     });
+            final Drawables drawables = (Drawables) Proxy.newProxyInstance(
+                    Drawables.class.getClassLoader(),
+                    new Class<?>[] {Drawables.class},
+                    (proxy, method, args) -> "all".equals(method.getName()) ? projectDrawables : null);
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
                     CubismModel.class.getClassLoader(),
                     new Class<?>[] {CubismModel.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "id" -> new ModelId(activeModelGuid);
                         case "deformers" -> deformers;
+                        case "drawables" -> drawables;
                         default -> null;
                     });
             final CubismModelAccess modelAccess = () -> model;
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    try {
+                        final T value = work.run();
+                        final HistorySnapshot snap = HistorySnapshot.unavailable();
+                        return AuthoringTransactionResult.committed(
+                                value,
+                                new AuthoringTransactionReceipt(
+                                        "tx-1", options.label(), snap, snap, Optional.of("hist-1")));
+                    } catch (final Exception failure) {
+                        final HistorySnapshot snap = HistorySnapshot.unavailable();
+                        return AuthoringTransactionResult.rolledBack(
+                                new AuthoringTransactionReceipt("tx-rb", options.label(), snap, snap, Optional.empty()),
+                                failure.getMessage());
+                    }
+                }
+            };
+            final SkinningService skinningService = new SkinningService() {
+                @Override
+                public Inspection inspect() {
+                    return new Inspection(true, List.of(), List.of(), List.of());
+                }
+
+                @Override
+                public List<String> apply(final String artMeshId, final List<String> rotationDeformerIds) {
+                    appliedSkinningRequests.add(new ApplyRequest(artMeshId, rotationDeformerIds));
+                    return List.of("Glue_" + artMeshId);
+                }
+
+                @Override
+                public List<String> apply(final ApplyRequest request) {
+                    appliedSkinningRequests.add(request);
+                    return List.of("Glue_" + request.artMeshId());
+                }
+            };
             final CubismFacade cubism = (CubismFacade) Proxy.newProxyInstance(
                     CubismFacade.class.getClassLoader(),
                     new Class<?>[] {CubismFacade.class},
-                    (proxy, method, args) -> "model".equals(method.getName()) ? modelAccess : Optional.empty());
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "model" -> modelAccess;
+                        case "authoringTransactions" -> txService;
+                        case "skinning" -> skinningService;
+                        default -> Optional.empty();
+                    });
 
             final PartsTreeCustomObjectRegistry partsTree = (PartsTreeCustomObjectRegistry) Proxy.newProxyInstance(
                     PartsTreeCustomObjectRegistry.class.getClassLoader(),
@@ -818,7 +1510,10 @@ final class VirtualBoneDeformerPluginTest {
                             overlays.add(c);
                             yield (Registration) () -> overlays.remove(c);
                         }
-                        case "notifyStatus" -> (Registration) () -> {};
+                        case "notifyStatus" -> {
+                            notifications.add((StatusNotification) args[0]);
+                            yield (Registration) () -> {};
+                        }
                         default -> null;
                     });
 
@@ -827,21 +1522,23 @@ final class VirtualBoneDeformerPluginTest {
                 registeredActions.put(id, action);
                 return () -> registeredActions.remove(id);
             };
+            final PluginLocalization localization = localizationOverride != null
+                    ? localizationOverride
+                    : (PluginLocalization) Proxy.newProxyInstance(
+                            PluginLocalization.class.getClassLoader(),
+                            new Class<?>[] {PluginLocalization.class},
+                            (p, m, a) -> switch (m.getName()) {
+                                case "locale" -> Locale.ROOT;
+                                case "contains" -> true;
+                                default -> a != null && a.length > 0 ? String.valueOf(a[0]) : "";
+                            });
 
             this.context = (PluginContext) Proxy.newProxyInstance(
                     PluginContext.class.getClassLoader(),
                     new Class<?>[] {PluginContext.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "logger" -> NoopPluginLogger.INSTANCE;
-                        case "localization" ->
-                            (PluginLocalization) Proxy.newProxyInstance(
-                                    PluginLocalization.class.getClassLoader(),
-                                    new Class<?>[] {PluginLocalization.class},
-                                    (p, m, a) -> switch (m.getName()) {
-                                        case "locale" -> Locale.ROOT;
-                                        case "contains" -> true;
-                                        default -> a != null && a.length > 0 ? String.valueOf(a[0]) : "";
-                                    });
+                        case "localization" -> localization;
                         case "storage" -> storage;
                         case "uiScheduler" -> FakeDirectUiScheduler.direct();
                         case "disposableScope" -> scope;
@@ -856,6 +1553,10 @@ final class VirtualBoneDeformerPluginTest {
                                     .build();
                         default -> null;
                     });
+        }
+
+        StatusNotification lastNotification() {
+            return notifications.get(notifications.size() - 1);
         }
     }
 }
