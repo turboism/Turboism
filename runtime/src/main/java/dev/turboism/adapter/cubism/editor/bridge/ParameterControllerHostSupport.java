@@ -23,8 +23,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -340,7 +342,8 @@ abstract class ParameterControllerHostSupport {
     List<Object> collectParamCtrlTracksInScene(
             final VerifiedMemberResolver resolver, final Object scene, final Object currentTrack) {
         final List<Object> tracks = new ArrayList<>();
-        if (currentTrack != null) {
+        final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (currentTrack != null && seen.add(currentTrack)) {
             tracks.add(currentTrack);
         }
         if (scene != null
@@ -355,7 +358,7 @@ abstract class ParameterControllerHostSupport {
             final Object rawTracks = handles().paramCtrlTrackProviderAllTracks().invoke(scene);
             if (rawTracks instanceof List<?> providedTracks) {
                 for (final Object candidate : providedTracks) {
-                    if (candidate != null && !containsByIdentity(tracks, candidate)) {
+                    if (candidate != null && seen.add(candidate)) {
                         tracks.add(candidate);
                     }
                 }
@@ -364,35 +367,26 @@ abstract class ParameterControllerHostSupport {
         }
         final Object rootTrack =
                 scene == null ? null : handles().sceneSourceRootTrack().invoke(scene);
-        collectParamCtrlTracksRecursive(resolver, rootTrack, tracks);
+        collectParamCtrlTracksRecursive(resolver, rootTrack, tracks, seen);
         return tracks;
     }
 
     void collectParamCtrlTracksRecursive(
-            final VerifiedMemberResolver resolver, final Object node, final List<Object> out) {
+            final VerifiedMemberResolver resolver, final Object node, final List<Object> out, final Set<Object> seen) {
         if (node == null) {
             return;
         }
-        if (handles().paramCtrlTrackSourceClass().isInstance(node) && !containsByIdentity(out, node)) {
+        if (handles().paramCtrlTrackSourceClass().isInstance(node) && seen.add(node)) {
             out.add(node);
         }
         if (handles().trackGroupClass().isInstance(node)) {
             final Object rawChildren = handles().trackGroupChildren().invoke(node);
             if (rawChildren instanceof List<?> children) {
                 for (final Object child : children) {
-                    collectParamCtrlTracksRecursive(resolver, child, out);
+                    collectParamCtrlTracksRecursive(resolver, child, out, seen);
                 }
             }
         }
-    }
-
-    boolean containsByIdentity(final List<Object> list, final Object candidate) {
-        for (final Object existing : list) {
-            if (existing == candidate) {
-                return true;
-            }
-        }
-        return false;
     }
 
     Object resolveTargetMarkerInScene(
