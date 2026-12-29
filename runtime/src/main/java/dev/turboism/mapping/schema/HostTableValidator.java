@@ -1,6 +1,7 @@
 package dev.turboism.mapping.schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
 import dev.turboism.mapping.verification.HostClassNameRules;
@@ -48,7 +49,6 @@ public final class HostTableValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
     private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
-    private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private static final Pattern INTERNAL_CLASS_NAME_PATTERN =
             Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(?:/[A-Za-z_$][A-Za-z0-9_$]*)*$");
     private static final Pattern BINARY_CLASS_NAME_PATTERN =
@@ -737,7 +737,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
     }
 
     private boolean isValidVersion(final String version) {
-        if (version == null || !VERSION_PATTERN.matcher(version).matches()) {
+        if (!CubismVersion.isWellFormed(version)) {
             return false;
         }
         return reviewedVersions.isEmpty() || reviewedVersions.contains(version);
@@ -747,15 +747,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
         if (!reviewedVersions.isEmpty()) {
             return Integer.compare(reviewedVersions.indexOf(left), reviewedVersions.indexOf(right));
         }
-        final String[] a = left.split("\\.");
-        final String[] b = right.split("\\.");
-        for (int i = 0; i < 3; i++) {
-            final int cmp = Integer.compare(Integer.parseInt(a[i]), Integer.parseInt(b[i]));
-            if (cmp != 0) {
-                return cmp;
-            }
-        }
-        return 0;
+        return CubismVersion.parse(left).compareTo(CubismVersion.parse(right));
     }
 
     private boolean overlaps(final VersionSpan first, final VersionSpan second) {
