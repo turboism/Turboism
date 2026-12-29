@@ -293,11 +293,56 @@ val generateHostTableBindings by
         }
     }
 
+val generatedCallSiteBundlesRoot =
+    layout.buildDirectory.dir("generated/sources/call-site-bundles/java/main")
+
+val generateCallSiteBundles by
+    tasks.registering(Exec::class) {
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        group = "build"
+        description =
+            "Validates declarative call-site bundle JSON manifests against reviewed verification records and generates strongly-typed VerifiedCallSiteBundle tables."
+        inputs.files(
+            rootProject.file("scripts/generate_call_site_bundles.py"),
+            rootProject.file("scripts/turboism_dev/json_io.py"),
+            rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"
+            ),
+            rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            fileTree(
+                rootProject.file(
+                    "runtime/src/main/resources/dev/turboism/mapping/call-site-bundles"
+                )
+            ) {
+                include("*.json")
+            },
+            fileTree(rootProject.file("build/generated/verification")) {
+                include("cubism-*.json")
+            },
+        )
+        outputs.dir(generatedCallSiteBundlesRoot)
+        outputs.cacheIf { true }
+        doFirst {
+            generatedCallSiteBundlesRoot.get().asFile.mkdirs()
+            commandLine(
+                "python3",
+                rootProject.file("scripts/generate_call_site_bundles.py").absolutePath,
+                rootProject.rootDir.absolutePath,
+                "render",
+                "--out",
+                generatedCallSiteBundlesRoot.get().asFile.absolutePath,
+            )
+        }
+    }
+
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
     java.srcDir(generatedVerificationRoot)
     java.srcDir(generatedPythonSdkJavaRoot)
     java.srcDir(generatedHostTableBindingsRoot)
+    java.srcDir(generatedCallSiteBundlesRoot)
     resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
@@ -396,6 +441,7 @@ tasks.named<JavaCompile>("compileJava") {
         generateVerificationSources,
         generatePythonSdkBindings,
         generateHostTableBindings,
+        generateCallSiteBundles,
     )
 }
 
@@ -549,6 +595,11 @@ val hostTableArtifactTest by
             rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
                 include("*.json")
             },
+            rootProject.fileTree(
+                "runtime/src/main/resources/dev/turboism/mapping/call-site-bundles"
+            ) {
+                include("*.json")
+            },
         )
         if (refRoot.get().isNotBlank()) {
             inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })
@@ -560,6 +611,9 @@ val hostTableArtifactTest by
         }
         filter {
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest"
+            )
             isFailOnNoMatchingTests = true
         }
     }
@@ -738,6 +792,9 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
             )
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest"
+            )
             includeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
             includeTestsMatching(
                 "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
@@ -997,6 +1054,9 @@ tasks.named<Test>("test") {
         )
         excludeTestsMatching("dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest")
         excludeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+        excludeTestsMatching(
+            "dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest"
+        )
         excludeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
         excludeTestsMatching(
             "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"

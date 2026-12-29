@@ -29,7 +29,6 @@
     "legacyFileLimits": {
       "editor/deformer/NativeDeformPathBridge.java": 2031,
       "editor/history/EditorHistorySnapshotProvider.java": 2024,
-      "editor/physics/NativePhysicsSimulationEngine.java": 2234,
       "optimization/EdgeCleanFastOp.java": 2063,
       "optimization/geometry/MatrixScratchBridge.java": 2041,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,
@@ -486,7 +485,7 @@
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1106,
         "dev/turboism/plugin/mcp/domain/animation/McpMotionSyncDomain.java": 1643,
         "dev/turboism/plugin/mcp/domain/animation/McpPhysicsDomain.java": 1561,
-        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1722,
+        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1721,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1089,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,

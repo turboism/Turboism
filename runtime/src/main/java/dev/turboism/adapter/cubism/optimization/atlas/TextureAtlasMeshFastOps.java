@@ -601,9 +601,7 @@ public final class TextureAtlasMeshFastOps {
                 final Field companionField = HostHandleBinder.publicField(meshClass, COMPANION_FIELD);
                 final Object companion = companionField.get(null);
                 final Field edgesField = HostHandleBinder.declaredField(meshClass, EDGES_FIELD);
-                edgesField.setAccessible(true);
                 final Field edgeVersionField = HostHandleBinder.declaredField(meshClass, EDGE_VERSION_FIELD);
-                edgeVersionField.setAccessible(true);
                 final Object autoType = HostHandleBinder.publicField(edgeTypeClass, AUTO_TRIANGULATION_NAME)
                         .get(null);
                 final Method priorityMethod = HostHandleBinder.publicMethod(edgeTypeClass, EDGE_PRIORITY_METHOD);

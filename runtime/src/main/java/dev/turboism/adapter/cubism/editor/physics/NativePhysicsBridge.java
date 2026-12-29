@@ -821,7 +821,6 @@ public final class NativePhysicsBridge {
     private static Object newInstance(final Class<?> type, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
             final Constructor<?> ctor = HostHandleBinder.declaredConstructorMember(type, parameterTypes);
-            ctor.setAccessible(true);
             return HostHandleBinder.newInstance(ctor, arguments);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Failed to instantiate Cubism physics object: " + type.getName(), failure);

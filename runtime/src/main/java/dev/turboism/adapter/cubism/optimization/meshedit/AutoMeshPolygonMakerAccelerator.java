@@ -490,15 +490,9 @@ public final class AutoMeshPolygonMakerAccelerator {
             final Field distancesField = HostHandleBinder.declaredField(type, DIST_VALUES_FIELD);
             final Field widthField = HostHandleBinder.declaredField(type, DIST_WIDTH_FIELD);
             final Field heightField = HostHandleBinder.declaredField(type, DIST_HEIGHT_FIELD);
-            flagField.setAccessible(true);
-            labelsField.setAccessible(true);
-            distancesField.setAccessible(true);
-            widthField.setAccessible(true);
-            heightField.setAccessible(true);
             int maxDist = DEFAULT_MAX_DISTANCE;
             try {
                 final Field maxField = HostHandleBinder.declaredField(type, DIST_MAX_FIELD);
-                maxField.setAccessible(true);
                 maxDist = maxField.getInt(null);
             } catch (final ReflectiveOperationException ignored) {
                 // Keep default clamp when the host constant field is absent.
@@ -519,7 +513,6 @@ public final class AutoMeshPolygonMakerAccelerator {
     private static PolygonMakerBindings resolvePolygonMakerBindings(final Class<?> type) {
         try {
             final Field labelMapField = HostHandleBinder.declaredField(type, MAKER_LABEL_MAP_FIELD);
-            labelMapField.setAccessible(true);
             return new PolygonMakerBindings(labelMapField);
         } catch (final ReflectiveOperationException failure) {
             return null;
@@ -532,10 +525,6 @@ public final class AutoMeshPolygonMakerAccelerator {
             final Field widthField = HostHandleBinder.declaredField(type, LABEL_MAP_WIDTH_FIELD);
             final Field heightField = HostHandleBinder.declaredField(type, LABEL_MAP_HEIGHT_FIELD);
             final Field dirtyField = HostHandleBinder.declaredField(type, LABEL_MAP_DIRTY_FIELD);
-            dataField.setAccessible(true);
-            widthField.setAccessible(true);
-            heightField.setAccessible(true);
-            dirtyField.setAccessible(true);
             if (dataField.getType() != short[].class
                     || widthField.getType() != int.class
                     || heightField.getType() != int.class

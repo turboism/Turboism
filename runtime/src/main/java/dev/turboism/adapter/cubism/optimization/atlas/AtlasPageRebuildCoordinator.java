@@ -359,12 +359,12 @@ public final class AtlasPageRebuildCoordinator {
                 final Class<?> taeClass = HostClassCache.load(loader, CLASS_TAE_DATA_MODEL, false);
                 Field foundAtlas = null;
                 Field foundModel = null;
-                for (final Field field : taskClass.getDeclaredFields()) {
+                for (final Field field : HostHandleBinder.declaredFields(taskClass)) {
                     if (atlasClass.equals(field.getType())) {
-                        field.setAccessible(true);
+                        HostHandleBinder.open(field);
                         foundAtlas = field;
                     } else if (taeClass.equals(field.getType())) {
-                        field.setAccessible(true);
+                        HostHandleBinder.open(field);
                         foundModel = field;
                     }
                 }
