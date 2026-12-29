@@ -238,7 +238,6 @@ public final class ModelInputNormalizer {
         throw new IllegalArgumentException("Incomplete ZIP archive.");
     }
 
-    // Parsed glTF JSON root is verified to be a Map before narrowing to Map<String, Object>.
     /**
      * Returns or handles gltf.
      *
@@ -247,6 +246,7 @@ public final class ModelInputNormalizer {
      * @param base the base
      * @return the gltf result
      */
+    // Parsed glTF JSON root is verified to be a Map before narrowing to Map<String, Object>.
     @SuppressWarnings("unchecked")
     public static byte[] gltf(byte[] json, Map<String, byte[]> files, String base) throws IOException {
         require(json.length <= LIMIT, "glTF JSON exceeds the 16 MiB limit.");
