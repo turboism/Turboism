@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -124,7 +124,7 @@ public final class BezierGridBridge implements AutoCloseable {
      */
     public BezierGridBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         final Class<?> warpFormClass = binder.loadClass("warpForm");
         final Class<?> warpDeformerClass = binder.loadClass("warpDeformer");
         final Class<?> simpleGridClass = binder.loadClass("simpleGrid");

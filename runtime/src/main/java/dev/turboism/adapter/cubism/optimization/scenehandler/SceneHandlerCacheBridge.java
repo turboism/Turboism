@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -114,7 +114,7 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed class or member is unavailable
      */
     public SceneHandlerCacheBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("scene-handler-cache", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("scene-handler-cache", loader);
         this.mouseHandlerType = binder.loadClass("mouseHandler");
         this.entityType = binder.loadClass("entity");
         this.entitiesType = binder.loadClass("entities");

@@ -3,7 +3,7 @@ package dev.turboism.plugin.acp.support;
 import java.util.Objects;
 
 /** Opaque durable ACP session identity plus optional agent- and document-provided display metadata. */
-public record AcpSessionSummary(String sessionId, String title, String updatedAt, String model) {
+public record AcpSessionSummary(String sessionId, String title, String updatedAt, String model, boolean pinned) {
 
     /**
      * Creates a new {@code AcpSessionSummary} instance.
@@ -33,6 +33,19 @@ public record AcpSessionSummary(String sessionId, String title, String updatedAt
      * @param title the title
      * @param updatedAt the updated at
      * @param model the model
+     */
+    public AcpSessionSummary(final String sessionId, final String title, final String updatedAt, final String model) {
+        this(sessionId, title, updatedAt, model, false);
+    }
+
+    /**
+     * Creates a new {@code AcpSessionSummary} instance.
+     *
+     * @param sessionId the session id
+     * @param title the title
+     * @param updatedAt the updated at
+     * @param model the model
+     * @param pinned whether the session is pinned to the top of the sidebar
      */
     public AcpSessionSummary {
         sessionId = requireText(sessionId, "sessionId", 512);

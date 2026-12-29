@@ -711,6 +711,187 @@ final class AcpChatWindowTest {
         });
     }
 
+    @Test
+    void sessionRendererShowsPinIconAndPinnedBadgeInTooltipAndAccessibleName() {
+        final AcpChatWindow.SessionRenderer renderer = new AcpChatWindow.SessionRenderer("Pinned");
+        final javax.swing.JList<AcpChatWindow.SessionItem> list = new javax.swing.JList<>();
+        renderer.getListCellRendererComponent(
+                list,
+                new AcpChatWindow.SessionItem("s1", "Rigging", "now", "hero.cmo3", "2026-08-25 18:00", true),
+                0,
+                false,
+                false);
+        assertNotNull(renderer.titleLabel().getIcon());
+        assertTrue(renderer.getToolTipText().startsWith("Pinned · Rigging"));
+        assertEquals(renderer.getToolTipText(), renderer.getAccessibleContext().getAccessibleName());
+
+        renderer.getListCellRendererComponent(
+                list, new AcpChatWindow.SessionItem("s2", "Normal", "5m", "", "", false), 1, false, false);
+        assertNull(renderer.titleLabel().getIcon());
+        assertFalse(renderer.getToolTipText().contains("Pinned"));
+    }
+
+    @Test
+    void sessionSearchFiltersByTitleAndModelWithoutSpuriousSelectionAndClearsOnEscape() throws Exception {
+        final PluginLocalization i18n = keyEchoLocalization();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(i18n, "codex", "", "");
+            try {
+                final AtomicInteger selections = new AtomicInteger();
+                window.bind(
+                        () -> {},
+                        ignored -> {},
+                        () -> {},
+                        (k, v) -> {},
+                        () -> {},
+                        ignored -> selections.incrementAndGet(),
+                        () -> {},
+                        () -> {},
+                        ignored -> {},
+                        () -> {},
+                        () -> {},
+                        () -> {});
+                window.showSessions(
+                        java.util.List.of(
+                                new AcpSessionSummary("s1", "Alpha Rig", "2026-08-25T10:00:00Z", "cat.cmo3", true),
+                                new AcpSessionSummary("s2", "Beta Physics", "2026-08-25T09:00:00Z", "fox.cmo3", false)),
+                        "s1",
+                        true);
+
+                final javax.swing.JTextField search = findNamed(
+                        window.agentFrameForTest().getContentPane(),
+                        "turboism-acp.session-search",
+                        javax.swing.JTextField.class);
+                final javax.swing.JList<?> list = findNamed(
+                        window.agentFrameForTest().getContentPane(), "turboism-acp.sessions", javax.swing.JList.class);
+                assertNotNull(search);
+                assertNotNull(list);
+                assertEquals(2, list.getModel().getSize());
+                assertEquals(0, selections.get());
+
+                // Filter by model name (case-insensitive) hiding active session s1.
+                search.setText("FOX");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals("Beta Physics", list.getModel().getElementAt(0).toString());
+                assertEquals(-1, list.getSelectedIndex());
+                assertEquals(0, selections.get(), "hiding active session must not trigger onSelectSession");
+
+                // Unmatched query yields empty list.
+                search.setText("nonexistent-query");
+                assertEquals(0, list.getModel().getSize());
+
+                // Escape key clears search and restores active selection without firing onSelectSession.
+                final Object escapeKey = search.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+                        .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+                assertNotNull(escapeKey);
+                search.getActionMap()
+                        .get(escapeKey)
+                        .actionPerformed(new java.awt.event.ActionEvent(search, 0, "escape"));
+                assertEquals("", search.getText());
+                assertEquals(2, list.getModel().getSize());
+                assertEquals(0, list.getSelectedIndex());
+                assertEquals(0, selections.get(), "restoring selection after search clear must not fire callback");
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void sessionContextMenuRenameDialogAndTitleBarExportRespectPromptingState() throws Exception {
+        final PluginLocalization i18n = keyEchoLocalization();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(i18n, "codex", "", "");
+            try {
+                final var pinnedCall = new java.util.concurrent.atomic.AtomicReference<String>();
+                final var renamedCall = new java.util.concurrent.atomic.AtomicReference<String>();
+                window.bindSessionManagement(
+                        (id, title) -> renamedCall.set(id + ":" + title),
+                        (id, pinned) -> pinnedCall.set(id + ":" + pinned),
+                        (id, cb) -> cb.accept(null));
+                window.showHistory(java.util.List.of(), "codex");
+                window.showSessions(
+                        java.util.List.of(new AcpSessionSummary("s1", "Original", "2026-08-25T10:00:00Z", "", false)),
+                        "s1",
+                        true);
+
+                final javax.swing.JButton exportButton = findNamed(
+                        window.agentFrameForTest().getContentPane(),
+                        "turboism-acp.export-session",
+                        javax.swing.JButton.class);
+                assertNotNull(exportButton);
+                assertFalse(exportButton.isEnabled(), "export button must be disabled when transcript has no messages");
+
+                window.appendUser("Hello");
+                assertTrue(exportButton.isEnabled(), "export button must enable once transcript has messages");
+
+                final AcpChatWindow.SessionItem item =
+                        new AcpChatWindow.SessionItem("s1", "Original", "now", "", "", false);
+                final javax.swing.JPopupMenu menu = window.buildSessionContextMenu(item);
+                final javax.swing.JMenuItem renameItem =
+                        findNamed(menu, "turboism-acp.session-rename-item", javax.swing.JMenuItem.class);
+                final javax.swing.JMenuItem pinItem =
+                        findNamed(menu, "turboism-acp.session-pin-item", javax.swing.JMenuItem.class);
+                final javax.swing.JMenuItem copyItem =
+                        findNamed(menu, "turboism-acp.session-copy-markdown-item", javax.swing.JMenuItem.class);
+                final javax.swing.JMenuItem exportItem =
+                        findNamed(menu, "turboism-acp.session-export-markdown-item", javax.swing.JMenuItem.class);
+                final javax.swing.JMenuItem deleteItem =
+                        findNamed(menu, "turboism-acp.session-delete-item", javax.swing.JMenuItem.class);
+                assertNotNull(renameItem);
+                assertNotNull(pinItem);
+                assertNotNull(copyItem);
+                assertNotNull(exportItem);
+                assertNotNull(deleteItem);
+                assertTrue(renameItem.isEnabled());
+                assertTrue(pinItem.isEnabled());
+                assertTrue(deleteItem.isEnabled());
+
+                pinItem.doClick();
+                assertEquals("s1:true", pinnedCall.get());
+
+                // Rename dialog rejects blank input and submits normalized title.
+                final javax.swing.JDialog dialog = window.createRenameSessionDialog(
+                        window.agentFrameForTest(), item, title -> renamedCall.set(title));
+                try {
+                    final javax.swing.JTextField input = findNamed(
+                            dialog.getContentPane(), "turboism-acp.rename-session.input", javax.swing.JTextField.class);
+                    final javax.swing.JLabel error = findNamed(
+                            dialog.getContentPane(), "turboism-acp.rename-session.error", javax.swing.JLabel.class);
+                    final javax.swing.JButton save = findNamed(
+                            dialog.getContentPane(), "turboism-acp.rename-session.save", javax.swing.JButton.class);
+                    assertNotNull(input);
+                    assertNotNull(error);
+                    assertNotNull(save);
+
+                    input.setText("   ");
+                    save.doClick();
+                    assertEquals("session.rename.empty", error.getText());
+                    assertNull(renamedCall.get());
+
+                    input.setText("  Updated Title  ");
+                    save.doClick();
+                    assertEquals("Updated Title", renamedCall.get());
+                } finally {
+                    dialog.dispose();
+                }
+
+                // During prompting, rename/pin/delete and title bar export are disabled.
+                window.showPrompting();
+                assertFalse(exportButton.isEnabled());
+                final javax.swing.JPopupMenu busyMenu = window.buildSessionContextMenu(item);
+                assertFalse(findNamed(busyMenu, "turboism-acp.session-rename-item", javax.swing.JMenuItem.class)
+                        .isEnabled());
+                assertFalse(findNamed(busyMenu, "turboism-acp.session-pin-item", javax.swing.JMenuItem.class)
+                        .isEnabled());
+                assertFalse(findNamed(busyMenu, "turboism-acp.session-delete-item", javax.swing.JMenuItem.class)
+                        .isEnabled());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
     private static PluginLocalization keyEchoLocalization() {
         return new PluginLocalization() {
             @Override

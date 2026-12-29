@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.action.RuntimeActionRegistry;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.runtime.json.RuntimeJson;
-import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
@@ -90,6 +89,8 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     private final AtomicBoolean catalogPending = new AtomicBoolean();
 
+    private final KeybindingChangeListeners changeListeners = new KeybindingChangeListeners();
+
     private final java.awt.KeyEventDispatcher dispatcher = this::dispatchKeyEvent;
     /** Set on the EDT while a translated event is being redispatched so it passes through. */
     private final ThreadLocal<Boolean> translating = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -107,7 +108,33 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             final RuntimeEditorUiActionRouter actionRouter,
             final Function<String, String> pluginNames,
             final Consumer<String> diagnostic) {
-        this(storeFile, actionRouter, pluginNames, diagnostic, NativeShortcutCatalog::scan);
+        this(storeFile, actionRouter, pluginNames, diagnostic, () -> NativeShortcutCatalog.scan());
+    }
+
+    /**
+     * Creates a new {@code RuntimeKeybindingService} instance with a resolver that maps host
+     * native menu action commands to canonical {@code EditorCommand} identifiers.
+     *
+     * @param storeFile the store file
+     * @param actionRouter the action router
+     * @param pluginNames the plugin names
+     * @param diagnostic the diagnostic
+     * @param nativeCommandIdResolver maps a host native action command to an {@code EditorCommand}
+     *     id (or empty string when unmapped)
+     */
+    public RuntimeKeybindingService(
+            final Path storeFile,
+            final RuntimeEditorUiActionRouter actionRouter,
+            final Function<String, String> pluginNames,
+            final Consumer<String> diagnostic,
+            final Function<String, String> nativeCommandIdResolver) {
+        this(
+                storeFile,
+                actionRouter,
+                pluginNames,
+                diagnostic,
+                () -> NativeShortcutCatalog.scan(
+                        Objects.requireNonNull(nativeCommandIdResolver, "nativeCommandIdResolver")));
     }
 
     /** Visible for tests — injects the native catalog source. */
@@ -138,7 +165,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     public void load() {
         final KeybindingStore.Snapshot snapshot = store.load();
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         final List<KeybindingTable.NativeRow> catalog = scanNativeCatalog();
         synchronized (lock) {
             mergeNativeRows(catalog);
@@ -179,6 +206,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                     .forEach(key -> diagnostic.accept("keybindings: invalid plugin binding for " + key));
             applyScan(scan);
         }
+        notifyListeners();
     }
 
     private static final String KEYBINDING_INSTALL_EDT_LABEL = "keybinding dispatcher install";
@@ -218,6 +246,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             actionListeners.values().forEach(Registration::close);
             actionListeners.clear();
         }
+        changeListeners.clear();
         if (installed.compareAndSet(true, false)) {
             EdtDispatch.runEventually(
                     "keybinding dispatcher removal",
@@ -230,7 +259,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     @Override
     public List<Row> snapshot() {
         rescanNative();
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         synchronized (lock) {
             applyScan(scan);
             return table.describe();
@@ -248,7 +277,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.BOUND, text);
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -261,7 +290,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.DISABLED, "");
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -274,7 +303,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.UNSET, "");
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -292,7 +321,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 }
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -309,7 +338,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             table.putNativeRow(new KeybindingTable.NativeRow(
                     id, label.trim(), text, KeybindingTable.State.UNSET, "", true, order));
         }
-        persist();
+        persistAndNotify();
         return KeybindingTable.nativeRowId(id);
     }
 
@@ -319,7 +348,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         synchronized (lock) {
             table.removeNativeRow(KeybindingTable.nativeId(rowId));
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -327,7 +356,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         synchronized (lock) {
             resetAllLocked();
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -408,7 +437,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             });
             table.restorePluginBindings(validated.pluginStates());
         }
-        persist();
+        persistAndNotify();
     }
 
     private ValidatedProfile parseAndValidateProfile(final String json) {
@@ -784,6 +813,20 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         };
     }
 
+    @Override
+    public Registration listen(final Runnable listener) {
+        return changeListeners.add(listener, closed::get);
+    }
+
+    private void persistAndNotify() {
+        persist();
+        notifyListeners();
+    }
+
+    private void notifyListeners() {
+        changeListeners.notifyAll(closed::get, diagnostic);
+    }
+
     // ------------------------------------------------------------------ dispatch
 
     /**
@@ -890,9 +933,11 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     private void rescanNative() {
         final List<KeybindingTable.NativeRow> catalog = scanNativeCatalog();
+        final boolean changed;
         synchronized (lock) {
-            mergeNativeRows(catalog);
+            changed = mergeNativeRows(catalog);
         }
+        if (changed) notifyListeners();
     }
 
     /**
@@ -913,34 +958,13 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     }
 
     /** Merges a scanned catalog under {@link #lock}; empty scans arm the pending retry flag. */
-    private void mergeNativeRows(final List<KeybindingTable.NativeRow> catalog) {
+    private boolean mergeNativeRows(final List<KeybindingTable.NativeRow> catalog) {
         if (catalog.isEmpty()) {
             catalogPending.set(true);
-            return;
+            return false;
         }
         catalogPending.set(false);
-        for (KeybindingTable.NativeRow row : catalog) {
-            catalogStrokes.put(row.id(), row.nativeStroke());
-            final KeybindingTable.NativeRow existing = table.nativeRows().get(row.id());
-            if (existing == null) {
-                table.putNativeRow(row);
-            } else if (!existing.custom()) {
-                // Overridden rows keep their user-set forward target; everything else
-                // tracks whatever the host currently reports.
-                final String stroke = nativeOverrides.contains(row.id()) ? existing.nativeStroke() : row.nativeStroke();
-                if (!existing.label().equals(row.label())
-                        || !existing.nativeStroke().equals(stroke)) {
-                    table.putNativeRow(new KeybindingTable.NativeRow(
-                            row.id(),
-                            row.label(),
-                            stroke,
-                            existing.state(),
-                            existing.boundStroke(),
-                            false,
-                            existing.order()));
-                }
-            }
-        }
+        return NativeShortcutCatalog.mergeRows(table, catalog, catalogStrokes, nativeOverrides);
     }
 
     /**
@@ -952,15 +976,12 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         if (closed.get()) {
             return;
         }
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         synchronized (lock) {
             applyScan(scan);
         }
+        notifyListeners();
     }
-
-    /** Plugin rows plus the runtime registries seen during enumeration. */
-    private record PluginScan(
-            Map<String, KeybindingTable.PluginRow> rows, java.util.Set<RuntimeActionRegistry> registries) {}
 
     /**
      * Enumerates registered plugin actions without holding {@link #lock}: router and registry
@@ -970,39 +991,16 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      * so a registration racing the enumeration is redelivered through
      * {@link #registriesChanged()} instead of slipping through unobserved.
      */
-    private PluginScan scanPluginRows() {
-        final Map<String, KeybindingTable.PluginRow> rows = new TreeMap<>();
-        final java.util.Set<RuntimeActionRegistry> live = new java.util.HashSet<>();
-        actionRouter.snapshot().forEach((pluginId, registries) -> {
-            if (registries.isEmpty()) {
-                return;
-            }
-            final ActionRegistry registry = registries.get(registries.size() - 1);
-            if (!(registry instanceof RuntimeActionRegistry runtime)) {
-                return;
-            }
-            live.add(runtime);
+    private KeybindingPluginActionScanner.PluginScan scanPluginRows() {
+        return KeybindingPluginActionScanner.scan(actionRouter, pluginNames, diagnostic, runtime -> {
             synchronized (lock) {
                 actionListeners.computeIfAbsent(runtime, target -> target.listen(this::registriesChanged));
             }
-            runtime.snapshot().forEach((actionId, action) -> {
-                final String key = KeybindingTable.pluginRowKey(pluginId, actionId);
-                rows.put(
-                        key,
-                        new KeybindingTable.PluginRow(
-                                key,
-                                pluginId,
-                                actionId,
-                                pluginNames.apply(pluginId),
-                                action.label(),
-                                declaredStroke(action)));
-            });
         });
-        return new PluginScan(rows, live);
     }
 
     /** Applies an enumeration under {@link #lock}: drops stale listeners, replaces the rows. */
-    private void applyScan(final PluginScan scan) {
+    private void applyScan(final KeybindingPluginActionScanner.PluginScan scan) {
         final java.util.Iterator<Map.Entry<RuntimeActionRegistry, Registration>> entries =
                 actionListeners.entrySet().iterator();
         while (entries.hasNext()) {
@@ -1013,15 +1011,6 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             }
         }
         table.setPluginRows(scan.rows());
-    }
-
-    private String declaredStroke(final ActionRegistry.Action action) {
-        try {
-            return action.defaultShortcut().map(KeyStrokeCodec::display).orElse("");
-        } catch (RuntimeException invalid) {
-            diagnostic.accept("keybindings: invalid declared default shortcut on action " + action.id());
-            return "";
-        }
     }
 
     /**

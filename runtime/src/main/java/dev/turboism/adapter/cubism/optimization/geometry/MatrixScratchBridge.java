@@ -8,8 +8,9 @@ import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -279,7 +280,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     public MatrixScratchBridge(final ClassLoader loader, final AtomicBoolean admission)
             throws ReflectiveOperationException {
         this.admission = Objects.requireNonNull(admission, "admission");
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         transformType = binder.loadClass("transform");
         final Class<?> entityType = binder.loadClass("entity");
         final Class<?> matrixType = binder.loadClass("matrix");
@@ -838,7 +839,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static RenderAccessors resolveRenderAccessors(
             final ClassLoader loader,
-            final HostHandleBinder binder,
+            final HostTableHandleBinder binder,
             final Class<?> entityType,
             final Class<?> transformType,
             final Class<?> matrixType,
@@ -952,7 +953,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static boolean hasPublicMethod(
             final Class<?> owner, final String name, final Class<?> returnType, final Class<?>... parameterTypes) {
-        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.publicMethods(owner)) {
+        for (final Method method : HostHandleBinder.publicMethods(owner)) {
             if (name.equals(method.getName())
                     && Modifier.isPublic(method.getModifiers())
                     && !Modifier.isStatic(method.getModifiers())
@@ -1353,8 +1354,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static Object compileHostAccessor(final ClassLoader loader, final Class<?> transformType) {
         try {
-            final Field staticField =
-                    dev.turboism.core.reflect.HostHandleBinder.declaredField(transformType, STATIC_MATRIX_FIELD);
+            final Field staticField = HostHandleBinder.declaredField(transformType, STATIC_MATRIX_FIELD);
             final MethodHandles.Lookup privateLookup =
                     MethodHandles.privateLookupIn(transformType, MethodHandles.lookup());
             final VarHandle staticMatrixVarHandle = privateLookup.unreflectVarHandle(staticField);

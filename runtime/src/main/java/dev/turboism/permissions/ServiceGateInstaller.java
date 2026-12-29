@@ -11,6 +11,8 @@ import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
@@ -407,6 +409,58 @@ public final class ServiceGateInstaller {
                     "isAvailable",
                     null,
                     "cubism.archive.extension.available",
+                    ServiceGate.Access.READ),
+
+            // Plugin catalog observation and offline package preflight inspection.
+            new ServiceGate(
+                    PluginCatalogService.class,
+                    "listPlugins",
+                    PermissionIds.TURBOISM_PLUGIN_CATALOG_READ,
+                    "plugin.catalog.list",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    PluginCatalogService.class,
+                    "pluginDetails",
+                    PermissionIds.TURBOISM_PLUGIN_CATALOG_READ,
+                    "plugin.catalog.details",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    PluginCatalogService.class,
+                    "devContract",
+                    PermissionIds.TURBOISM_PLUGIN_CATALOG_READ,
+                    "plugin.catalog.dev_contract",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    PluginCatalogService.class,
+                    "inspectPackage",
+                    PermissionIds.TURBOISM_PLUGIN_PACKAGE_INSPECT,
+                    "plugin.package.inspect",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    PluginCatalogService.class,
+                    "isAvailable",
+                    null,
+                    "plugin.catalog.available",
+                    ServiceGate.Access.READ),
+
+            // Controlled development hot-reload and plugin enablement mutations.
+            new ServiceGate(
+                    PluginDevReloadService.class,
+                    "hotReload",
+                    PermissionIds.TURBOISM_PLUGIN_DEV_RELOAD,
+                    "plugin.dev.hot_reload",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    PluginDevReloadService.class,
+                    "setEnabled",
+                    PermissionIds.TURBOISM_PLUGIN_DEV_RELOAD,
+                    "plugin.dev.set_enabled",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    PluginDevReloadService.class,
+                    "isAvailable",
+                    null,
+                    "plugin.dev.available",
                     ServiceGate.Access.READ));
 
     private ServiceGateInstaller() {}

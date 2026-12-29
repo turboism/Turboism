@@ -5,18 +5,24 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPsdSnapshotSelectorContract;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -122,6 +128,164 @@ final class EditorPsdSnapshotAccessTest {
                 IllegalStateException.class,
                 () -> new EditorPsdSnapshotAccess(resolver, (identity, model) -> {})
                         .snapshots(SESSION, fixture.source, fixture.model));
+    }
+
+    @Test
+    void precomputesTrailingAndLeadingClippingBasesInLinearPassWithSingleGuidLookup() {
+        final Fixture fixture = new Fixture();
+        final LayerEntry trailingClip1 = fixture.layer("TC1", "Trail Clip 1", true);
+        final LayerEntry trailingClip2 = fixture.layer("TC2", "Trail Clip 2", true);
+        final LayerEntry trailingClip3 = fixture.layer("TC3", "Trail Clip 3", true);
+        final LayerEntry trailingBase = fixture.layer("TB", "Trail Base", false);
+
+        final LayerEntry leadingBase = fixture.layer("LB", "Lead Base", false);
+        final LayerEntry leadingClip1 = fixture.layer("LC1", "Lead Clip 1", true);
+        final LayerEntry leadingClip2 = fixture.layer("LC2", "Lead Clip 2", true);
+
+        final LayerEntry allClip1 = fixture.layer("AC1", "All Clip 1", true);
+        final LayerEntry allClip2 = fixture.layer("AC2", "All Clip 2", true);
+
+        final LayerEntry blankName = fixture.layer("BN1", "   ", false);
+        final LayerEntry nullName = fixture.layer("NN1", null, false);
+
+        final LayerGroup trailingGroup =
+                fixture.group("G-TRAIL", trailingClip1, trailingClip2, trailingClip3, trailingBase);
+        final LayerGroup leadingGroup = fixture.group("G-LEAD", leadingBase, leadingClip1, leadingClip2);
+        final LayerGroup allClipGroup = fixture.group("G-ALL-CLIP", allClip1, allClip2);
+
+        fixture.image.children.addAll(List.of(trailingGroup, leadingGroup, allClipGroup, blankName, nullName));
+        final VerifiedMemberResolver resolver = resolver(Set.of(
+                EditorObjectReadSelectorContract.CAPABILITY_ID, EditorPsdSnapshotSelectorContract.CAPABILITY_ID));
+
+        try (EditorPsdSnapshotAccess access = new EditorPsdSnapshotAccess(resolver, (identity, model) -> {})) {
+            final List<PsdClipMaskDocumentSnapshot> snapshots =
+                    access.snapshots(SESSION, fixture.source, fixture.model);
+            final List<PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> roots =
+                    snapshots.get(0).layers();
+            assertEquals(5, roots.size());
+
+            // Group with consecutive clipping layers sharing a trailing base.
+            final List<PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> trailingLayers =
+                    roots.get(0).children();
+            assertEquals("TB", trailingLayers.get(0).clippingBaseLayerId().orElseThrow());
+            assertEquals("TB", trailingLayers.get(1).clippingBaseLayerId().orElseThrow());
+            assertEquals("TB", trailingLayers.get(2).clippingBaseLayerId().orElseThrow());
+            assertTrue(trailingLayers.get(3).clippingBaseLayerId().isEmpty());
+
+            // Group with consecutive clipping layers falling back to a leading base.
+            final List<PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> leadingLayers =
+                    roots.get(1).children();
+            assertTrue(leadingLayers.get(0).clippingBaseLayerId().isEmpty());
+            assertEquals("LB", leadingLayers.get(1).clippingBaseLayerId().orElseThrow());
+            assertEquals("LB", leadingLayers.get(2).clippingBaseLayerId().orElseThrow());
+
+            // Group where every layer is clipping and has no base.
+            final List<PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> allClipLayers =
+                    roots.get(2).children();
+            assertTrue(allClipLayers.get(0).clipping());
+            assertTrue(allClipLayers.get(0).clippingBaseLayerId().isEmpty());
+            assertTrue(allClipLayers.get(1).clipping());
+            assertTrue(allClipLayers.get(1).clippingBaseLayerId().isEmpty());
+
+            // Blank and null names fall back to layerId without extra GUID lookups.
+            assertEquals("BN1", roots.get(3).name());
+            assertEquals("NN1", roots.get(4).name());
+
+            for (LayerEntry entry : List.of(
+                    trailingClip1,
+                    trailingClip2,
+                    trailingClip3,
+                    trailingBase,
+                    leadingBase,
+                    leadingClip1,
+                    leadingClip2,
+                    allClip1,
+                    allClip2,
+                    blankName,
+                    nullName)) {
+                assertEquals(1, entry.clippingCalls, "clipping() should be invoked once for " + entry.guid.value);
+                assertEquals(1, entry.guidCalls, "guid() should be invoked once for " + entry.guid.value);
+                assertEquals(1, entry.guid.valueCalls, "guid.value() should be invoked once for " + entry.guid.value);
+            }
+        }
+    }
+
+    @Test
+    void preservesTrailingOverLeadingPriorityAndHandlesMixedNonLayerEntries() {
+        final Fixture fixture = new Fixture();
+        final LayerEntry baseA = fixture.layer("BASE-A", "Base A", false);
+        final LayerEntry clip1 = fixture.layer("CLIP-1", "Clip 1", true);
+        final LayerEntry baseB = fixture.layer("BASE-B", "Base B", false);
+        fixture.image.children.add(baseA);
+        fixture.image.children.add(clip1);
+        fixture.image.children.add(null);
+        fixture.image.children.add(baseB);
+        fixture.image.children.add("unreachable-non-layer-entry");
+
+        final VerifiedMemberResolver resolver = resolver(Set.of(
+                EditorObjectReadSelectorContract.CAPABILITY_ID, EditorPsdSnapshotSelectorContract.CAPABILITY_ID));
+
+        try (EditorPsdSnapshotAccess access = new EditorPsdSnapshotAccess(resolver, (identity, model) -> {})) {
+            final List<PsdClipMaskDocumentSnapshot.PsdLayerSnapshot> layers = access.snapshots(
+                            SESSION, fixture.source, fixture.model)
+                    .get(0)
+                    .layers();
+            assertEquals(3, layers.size());
+            assertEquals("BASE-B", layers.get(1).clippingBaseLayerId().orElseThrow());
+        }
+
+        // A non-layer-entry positioned between a clipping layer and its base preserves nearestBase's failure semantics.
+        final Fixture invalidForwardFixture = new Fixture();
+        invalidForwardFixture.image.children.add(invalidForwardFixture.layer("C1", "Clip", true));
+        invalidForwardFixture.image.children.add("unexpected-candidate");
+        invalidForwardFixture.image.children.add(invalidForwardFixture.layer("B1", "Base", false));
+        try (EditorPsdSnapshotAccess access = new EditorPsdSnapshotAccess(resolver, (identity, model) -> {})) {
+            assertThrows(
+                    VerifiedAccessException.class,
+                    () -> access.snapshots(SESSION, invalidForwardFixture.source, invalidForwardFixture.model));
+        }
+
+        // A non-layer-entry reached during backward fallback also preserves nearestBase's failure semantics.
+        final Fixture invalidBackwardFixture = new Fixture();
+        invalidBackwardFixture.image.children.add("unexpected-candidate");
+        invalidBackwardFixture.image.children.add(invalidBackwardFixture.layer("C1", "Clip", true));
+        try (EditorPsdSnapshotAccess access = new EditorPsdSnapshotAccess(resolver, (identity, model) -> {})) {
+            assertThrows(
+                    VerifiedAccessException.class,
+                    () -> access.snapshots(SESSION, invalidBackwardFixture.source, invalidBackwardFixture.model));
+        }
+    }
+
+    @Test
+    void reusesEditorObjectReadCoreAcrossSnapshotsAndClosesItOnClose() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.image.children.add(fixture.layer("L1", "Base", false));
+        final VerifiedMemberResolver resolver = resolver(Set.of(
+                EditorObjectReadSelectorContract.CAPABILITY_ID, EditorPsdSnapshotSelectorContract.CAPABILITY_ID));
+        final Field coreField = EditorPsdSnapshotAccess.class.getDeclaredField("objectReadCore");
+        coreField.setAccessible(true);
+
+        final EditorPsdSnapshotAccess access = new EditorPsdSnapshotAccess(resolver, (identity, model) -> {});
+        assertNull(coreField.get(access), "EditorObjectReadCore should be lazily initialized");
+
+        assertEquals(1, access.snapshots(SESSION, fixture.source, fixture.model).size());
+        final EditorObjectReadCore firstCore = (EditorObjectReadCore) coreField.get(access);
+        assertNotNull(firstCore);
+
+        assertEquals(1, access.snapshots(SESSION, fixture.source, fixture.model).size());
+        final EditorObjectReadCore secondCore = (EditorObjectReadCore) coreField.get(access);
+        assertSame(firstCore, secondCore, "Repeated snapshots() calls must reuse the same EditorObjectReadCore");
+
+        access.close();
+        assertNull(coreField.get(access), "close() should release the EditorObjectReadCore reference");
+        assertThrows(
+                IllegalStateException.class,
+                () -> firstCore.artMeshes(SESSION, fixture.source, fixture.model),
+                "Reused EditorObjectReadCore should be closed when EditorPsdSnapshotAccess closes");
+
+        // Repeated close() is idempotent and subsequent snapshots() calls fail closed.
+        access.close();
+        assertThrows(IllegalStateException.class, () -> access.snapshots(SESSION, fixture.source, fixture.model));
     }
 
     private static VerifiedMemberResolver resolver(final Set<String> capabilities) {
@@ -374,7 +538,7 @@ final class EditorPsdSnapshotAccessTest {
     public static final class LayeredImage {
         final Id guid;
         final File psdFile = new File("textures/source.psd");
-        final List<LayerEntry> children = new ArrayList<>();
+        final List<Object> children = new ArrayList<>();
 
         LayeredImage(final String guid) {
             this.guid = new Id(guid);
@@ -388,7 +552,7 @@ final class EditorPsdSnapshotAccessTest {
             return psdFile;
         }
 
-        public List<LayerEntry> children() {
+        public List<Object> children() {
             return children;
         }
     }
@@ -398,6 +562,8 @@ final class EditorPsdSnapshotAccessTest {
         final String name;
         final boolean visible;
         final boolean clipping;
+        int guidCalls;
+        int clippingCalls;
 
         LayerEntry(final Id guid, final String name, final boolean visible, final boolean clipping) {
             this.guid = guid;
@@ -407,6 +573,7 @@ final class EditorPsdSnapshotAccessTest {
         }
 
         public Id guid() {
+            guidCalls++;
             return guid;
         }
 
@@ -419,6 +586,7 @@ final class EditorPsdSnapshotAccessTest {
         }
 
         public boolean clipping() {
+            clippingCalls++;
             return clipping;
         }
     }
@@ -438,12 +606,14 @@ final class EditorPsdSnapshotAccessTest {
 
     public static final class Id {
         final String value;
+        int valueCalls;
 
         Id(final String value) {
             this.value = value;
         }
 
         public String value() {
+            valueCalls++;
             return value;
         }
     }

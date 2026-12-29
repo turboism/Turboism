@@ -4,7 +4,9 @@ import java.util.Set;
 
 /** Exact-version trust roots for Cubism workspace control. */
 public final class WorkspaceControlVerificationManifest {
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.workspace.control";
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "workspace.app.class",
             "workspace.app.instance",

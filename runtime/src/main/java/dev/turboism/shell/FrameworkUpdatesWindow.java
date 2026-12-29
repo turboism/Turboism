@@ -1252,10 +1252,6 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         return emptyList;
     }
 
-    JTextArea detailArea() {
-        return detail;
-    }
-
     PluginSelectionTableModel tableModel() {
         return pluginTableModel;
     }

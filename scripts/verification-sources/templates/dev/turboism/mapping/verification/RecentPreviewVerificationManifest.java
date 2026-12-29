@@ -14,8 +14,10 @@ import java.util.Set;
  */
 public final class RecentPreviewVerificationManifest {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "adapter.recent-preview";
 
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS =
             Set.of("cubism.recent-file.read", "cubism.screenshot.capture", "ui.recent-preview.contribute");
 
@@ -51,7 +53,13 @@ public final class RecentPreviewVerificationManifest {
 
     private RecentPreviewVerificationManifest() {}
 
-    /** Accepts only same-version reviewed resolver pairs on the same host artifact. */
+    /**
+     * Accepts only same-version reviewed resolver pairs on the same host artifact.
+     *
+     * @param projectResolver resolver backing the project/workspace slice
+     * @param panelResolver resolver backing the embedded-panel slice
+     * @return {@code true} when both resolvers authorize the recent-preview slice on the same host artifact
+     */
     public static boolean authorizes(
             final VerifiedMemberResolver projectResolver, final VerifiedMemberResolver panelResolver) {
         if (projectResolver == null || panelResolver == null) {
@@ -77,7 +85,12 @@ public final class RecentPreviewVerificationManifest {
                         PANEL_REQUIRED_ALIASES);
     }
 
-    /** Fails closed with an explicit message when the resolver pair is not authorized. */
+    /**
+     * Fails closed with an explicit message when the resolver pair is not authorized.
+     *
+     * @param projectResolver resolver backing the project/workspace slice
+     * @param panelResolver resolver backing the embedded-panel slice
+     */
     public static void requireAuthorized(
             final VerifiedMemberResolver projectResolver, final VerifiedMemberResolver panelResolver) {
         if (!authorizes(
