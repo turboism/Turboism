@@ -34755,6 +34755,15 @@
                 "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
                 "RESET_CALCULATION_FPS"
               ]
+            },
+            "SIMULATE_TRANSIENT": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "SIMULATE_TRANSIENT"
+              ]
             }
           },
           "is_dataclass": false,
