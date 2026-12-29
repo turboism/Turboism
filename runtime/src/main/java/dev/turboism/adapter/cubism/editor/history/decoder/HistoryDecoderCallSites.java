@@ -119,7 +119,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
     private final VerifiedMethodCallSite parameterControllableSourceLocked;
     private final VerifiedMethodCallSite parameterControllableSourceVisible;
     final VerifiedMethodCallSite keyformGrid;
-    final VerifiedMethodCallSite controllableSourceKeyforms;
     final VerifiedMethodCallSite morphTargetSet;
     private final VerifiedMethodCallSite parameterGroupId;
     private final VerifiedMethodCallSite parameterGroupLabelColor;
@@ -278,8 +277,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
                 bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible"));
         this.keyformGrid =
                 bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable.keyform-grid"));
-        this.controllableSourceKeyforms =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable.keyforms"));
         this.morphTargetSet =
                 bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable.morph-target-set"));
         this.parameterGroupId = bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-group.id"));
@@ -670,26 +667,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         return require(keyformBindingParameter, "cubism.editor-history.semantic.keyform-binding.parameter");
     }
 
-    VerifiedMethodCallSite keyformGridUndoAfter() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoAfterGrid() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after-grid");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoBefore() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoBeforeGrid() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before-grid");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoTarget() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.target");
-    }
-
     VerifiedMethodCallSite keyformGridFormsForGuid() {
         return require(keyformGridFormsForGuid, "cubism.editor-history.semantic.keyform-grid.forms-for-guid");
     }
@@ -993,10 +970,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite keyformGrid() {
         return require(keyformGrid, "cubism.editor-model.parameter-controllable.keyform-grid");
-    }
-
-    VerifiedMethodCallSite controllableSourceKeyforms() {
-        return require(controllableSourceKeyforms, "cubism.editor-model.parameter-controllable.keyforms");
     }
 
     VerifiedMethodCallSite morphTargetSet() {

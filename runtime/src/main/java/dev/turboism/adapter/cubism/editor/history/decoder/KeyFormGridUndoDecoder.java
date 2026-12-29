@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -39,27 +40,27 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object rawTarget = handles.keyformGridUndoTarget().invoke(entry);
+        final Object rawTarget = keyformGridUndoTarget(handles).invoke(entry);
         final Optional<HistoryTarget> target = ModelTargetProjection.resolve(resolver, rawTarget);
         if (target.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final Optional<String> beforeKeyforms =
-                listSize(handles.keyformGridUndoBefore().invoke(entry));
+                listSize(keyformGridUndoBefore(handles).invoke(entry));
         final Optional<String> beforeBindings =
-                bindingsSize(handles, handles.keyformGridUndoBeforeGrid().invoke(entry));
+                bindingsSize(handles, keyformGridUndoBeforeGrid(handles).invoke(entry));
 
         // KeyFormGridUndo initializes afterKeyformCopies as an empty list and afterKeyformGridCopy
         // as null until the first undo() calls endEdit(). Only a non-null afterKeyformGridCopy
         // proves that the post-state snapshot has been populated.
-        final Object rawAfterGrid = handles.keyformGridUndoAfterGrid().invoke(entry);
+        final Object rawAfterGrid = keyformGridUndoAfterGrid(handles).invoke(entry);
         final Optional<String> afterKeyforms;
         final Optional<String> afterBindings;
         if (rawAfterGrid != null) {
-            afterKeyforms = listSize(handles.keyformGridUndoAfter().invoke(entry));
+            afterKeyforms = listSize(keyformGridUndoAfter(handles).invoke(entry));
             afterBindings = bindingsSize(handles, rawAfterGrid);
         } else if (context.mayReadLiveTarget(entry)) {
-            afterKeyforms = listSize(handles.controllableSourceKeyforms().invoke(rawTarget));
+            afterKeyforms = listSize(controllableSourceKeyforms(handles).invoke(rawTarget));
             afterBindings = bindingsSize(handles, handles.keyformGrid().invoke(rawTarget));
         } else {
             afterKeyforms = Optional.empty();
@@ -109,5 +110,29 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         return listSize(handles.keyformGridBindings().invoke(rawGrid));
+    }
+
+    static VerifiedMethodCallSite keyformGridUndoTarget(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.target");
+    }
+
+    static VerifiedMethodCallSite controllableSourceKeyforms(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-model.parameter-controllable.keyforms");
+    }
+
+    private static VerifiedMethodCallSite keyformGridUndoBefore(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before");
+    }
+
+    private static VerifiedMethodCallSite keyformGridUndoAfter(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after");
+    }
+
+    private static VerifiedMethodCallSite keyformGridUndoBeforeGrid(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before-grid");
+    }
+
+    private static VerifiedMethodCallSite keyformGridUndoAfterGrid(final HistoryDecoderCallSites handles) {
+        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after-grid");
     }
 }

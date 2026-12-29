@@ -341,10 +341,12 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     final Object target;
                     final Object keyformsList;
                     try {
-                        target = handles.keyformGridUndoTarget().invoke(entry);
+                        target = KeyFormGridUndoDecoder.keyformGridUndoTarget(handles)
+                                .invoke(entry);
                         keyformsList = target == null
                                 ? null
-                                : handles.controllableSourceKeyforms().invoke(target);
+                                : KeyFormGridUndoDecoder.controllableSourceKeyforms(handles)
+                                        .invoke(target);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return false;
