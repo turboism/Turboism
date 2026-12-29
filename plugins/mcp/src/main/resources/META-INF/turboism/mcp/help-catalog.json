@@ -80197,6 +80197,21 @@
       "required": false,
       "description": ""
     }, {
+      "name": "options.applyPhysicsAndMotionSync",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.colorCount",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.dither",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "options.endFrame",
       "type": "integer",
       "required": false,
@@ -80214,6 +80229,11 @@
     }, {
       "name": "options.fps",
       "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.frameOptimization",
+      "type": "boolean",
       "required": false,
       "description": ""
     }, {
@@ -80249,6 +80269,11 @@
     }, {
       "name": "options.startFrame",
       "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.supersampling",
+      "type": "boolean",
       "required": false,
       "description": ""
     }, {
@@ -80297,6 +80322,17 @@
         "options": {
           "additionalProperties": false,
           "properties": {
+            "applyPhysicsAndMotionSync": {
+              "type": "boolean"
+            },
+            "colorCount": {
+              "maximum": 256,
+              "minimum": 2,
+              "type": "integer"
+            },
+            "dither": {
+              "type": "boolean"
+            },
             "endFrame": {
               "maximum": 2147483647,
               "minimum": 0,
@@ -80311,6 +80347,9 @@
             "fps": {
               "minimum": 0,
               "type": "number"
+            },
+            "frameOptimization": {
+              "type": "boolean"
             },
             "height": {
               "maximum": 2147483647,
@@ -80342,6 +80381,9 @@
               "maximum": 2147483647,
               "minimum": 0,
               "type": "integer"
+            },
+            "supersampling": {
+              "type": "boolean"
             },
             "transparentBackground": {
               "type": "boolean"
