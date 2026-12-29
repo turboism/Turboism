@@ -36,7 +36,9 @@ if TYPE_CHECKING:
 class SdkWritableStream(Protocol):
     """Minimal writable byte-stream protocol bridged to host ``java.io.OutputStream`` parameters."""
 
-    def write(self, data: bytes, /) -> Any: ...
+    def write(self, data: bytes, /) -> Any:
+        """Write a chunk of raw bytes to the underlying sink."""
+        ...
 
 
 class SdkInputStream:
