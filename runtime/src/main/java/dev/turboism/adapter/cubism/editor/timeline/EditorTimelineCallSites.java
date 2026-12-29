@@ -150,6 +150,8 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.mv-parameter-group.class" -> parameterGroup.mvParameterGroupClass();
             case "cubism.editor-model.effect-visual-default.class" -> parameterGroup.effectVisualDefaultClass();
             case "cubism.editor-model.attr-i.class" -> parameterGroup.attrIClass();
+            case "cubism.editor-model.xy-tns-sequence.class" -> pointCurve.xyTnsSequenceClass();
+            case "cubism.editor-model.pt-tns.class" -> pointCurve.ptTnsClass();
             default ->
                 throw new VerifiedAccessException(
                         alias,
