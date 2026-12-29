@@ -14,13 +14,7 @@
     },
     "bootstrap/build.gradle.kts": {
       "excludeTestsMatching": { },
-      "trackedCommentExclusions": {
-        "VerifiedPhysicsViewerInstallerTest.admitsAvailableReviewedCubismArtifacts": {
-          "category": "tracked-bootstrap-admission",
-          "dependency": "bootstrap 5.0.00 admission parity",
-          "rationale": "Pre-existing 5.0.00 bootstrap admission mismatch tracked separately from runtime 21-JAR static suite restoration."
-        }
-      },
+      "trackedCommentExclusions": { },
       "requiredWholeClassIncludes": [ ]
     }
   }

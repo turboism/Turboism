@@ -146,12 +146,15 @@ public final class VerifiedPhysicsViewerInstaller implements VerifiedHookInstall
                 context, CANDIDATES, PhysicsViewerTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<PhysicsViewerTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedPhysicsViewerInstaller::targets, VerifiedPhysicsViewerInstaller::sitesProven);
+
     private static WeaveSpec<PhysicsViewerTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedPhysicsViewerInstaller::resolve,
-                new WeavePlan<>(VerifiedPhysicsViewerInstaller::targets, VerifiedPhysicsViewerInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     final PhysicsViewerBridge bridge = new PhysicsViewerBridge();
                     return BridgeLayer.of(bridge::install, bridge);

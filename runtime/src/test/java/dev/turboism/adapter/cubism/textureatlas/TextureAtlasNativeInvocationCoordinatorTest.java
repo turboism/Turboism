@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class TextureAtlasNativeInvocationCoordinatorTest {
+public class TextureAtlasNativeInvocationCoordinatorTest {
 
     @Test
     void persistsScaleLocksOnlyWhenTheirModelSaves(@TempDir final Path home) {
@@ -756,6 +756,324 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         assertEquals(0, nestedCalls.get());
     }
 
+    @Test
+    void nativeRectangleAndPolygonApplyUseCoordinatorBrokerForVetoLifecycleAndRejection() {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.test.texture-atlas.native.lifecycle");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final var vetoApply = new java.util.concurrent.atomic.AtomicBoolean(false);
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                        phases.add("veto:" + event.operation());
+                        if (vetoApply.get()) {
+                            event.cancel("locked");
+                        }
+                    });
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            final var layoutCoordinator = new TextureAtlasLayoutCoordinator();
+            // Production path: attach broker only on coordinator, never on service.
+            layoutCoordinator.attachEventBroker(broker);
+            final var nativeInvocations = new TextureAtlasNativeInvocationCoordinator();
+            nativeInvocations.connect(resolver());
+            final var service = service(layoutCoordinator, nativeInvocations);
+
+            final var polygonPlan = new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan(
+                    32,
+                    16,
+                    1.0,
+                    List.of(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement(
+                            "native-item-0", 2, 2, 0, 1.0)),
+                    List.of("native-item-1"),
+                    dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                    Map.of("rotationMode", "NONE"));
+
+            // 1. Validation failures must not trigger BeforeVeto or lifecycle events.
+            final Fixture invalidFixture = new Fixture();
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var rectSnap = service.current().orElseThrow();
+                        final var badRect = new TextureAtlasLayoutPlan(
+                                16, 16, 1, List.of(new TextureAtlasPlacement("native-item-0", 0, 1, 1, 4, 3, false)));
+                        assertEquals(
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode
+                                                .PLAN_INVALID),
+                                service.apply(rectSnap.target(), badRect).failureCode());
+                        final var polySnap = service.currentPolygon().orElseThrow();
+                        final var badPoly = new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan(
+                                32,
+                                16,
+                                1.0,
+                                List.of(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement(
+                                        "native-item-0", 2, 2, 45, 1.0)),
+                                List.of("native-item-1"),
+                                dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                                Map.of());
+                        assertEquals(
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode
+                                                .PLAN_INVALID),
+                                service.apply(polySnap.target(), badPoly).failureCode());
+                        return true;
+                    })
+                    .test(invalidFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(List.of(), List.copyOf(phases));
+
+            // 2. Vetoed rectangle and polygon native applies leave state untouched and publish no Before/On/After.
+            vetoApply.set(true);
+            final Fixture vetoRectFixture = new Fixture();
+            final AffineTransform rectBefore = new AffineTransform(vetoRectFixture.first.f);
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.current().orElseThrow();
+                        final var result = service.apply(snap.target(), plan());
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode.VETOED),
+                                result.failureCode());
+                        return true;
+                    })
+                    .test(vetoRectFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(rectBefore, vetoRectFixture.first.f);
+            assertEquals(List.of("veto:APPLY_LAYOUT"), List.copyOf(phases));
+
+            phases.clear();
+            final Fixture vetoPolyFixture = new Fixture();
+            final AffineTransform polyBefore = new AffineTransform(vetoPolyFixture.first.f);
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.currentPolygon().orElseThrow();
+                        final var result = service.apply(snap.target(), polygonPlan);
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode.VETOED),
+                                result.failureCode());
+                        return true;
+                    })
+                    .test(vetoPolyFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(polyBefore, vetoPolyFixture.first.f);
+            assertEquals(List.of("veto:APPLY_LAYOUT"), List.copyOf(phases));
+
+            // 3. Successful rectangle and polygon native applies publish Before -> On -> After(true).
+            vetoApply.set(false);
+            phases.clear();
+            final Fixture okRectFixture = new Fixture();
+            assertTrue(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.current().orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyStatus.APPLIED),
+                                service.apply(snap.target(), plan()).status());
+                        return true;
+                    })
+                    .test(okRectFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+
+            phases.clear();
+            final Fixture okPolyFixture = new Fixture();
+            assertTrue(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.currentPolygon().orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyStatus.APPLIED),
+                                service.apply(snap.target(), polygonPlan).status());
+                        return true;
+                    })
+                    .test(okPolyFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+
+            // 4. Native rejection (readback mismatch) skips On and publishes After(false).
+            phases.clear();
+            final Fixture rejectedRectFixture = new Fixture();
+            rejectedRectFixture.firstRef.ignoreWrites = true;
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.current().orElseThrow();
+                        assertEquals(
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode
+                                                .PROVIDER_REJECTED),
+                                service.apply(snap.target(), plan()).failureCode());
+                        return true;
+                    })
+                    .test(rejectedRectFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "after:APPLY_LAYOUT:false"),
+                    List.copyOf(phases));
+
+            phases.clear();
+            final Fixture rejectedPolyFixture = new Fixture();
+            rejectedPolyFixture.firstRef.ignoreWrites = true;
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = service.currentPolygon().orElseThrow();
+                        assertEquals(
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode
+                                                .PROVIDER_REJECTED),
+                                service.apply(snap.target(), polygonPlan).failureCode());
+                        return true;
+                    })
+                    .test(rejectedPolyFixture.receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "after:APPLY_LAYOUT:false"),
+                    List.copyOf(phases));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void cubismFacadeAssembledServicePublishesNativeRectangleAndPolygonLifecycleViaCoordinatorBroker() {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.test.texture-atlas.facade.lifecycle");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final var vetoApply = new java.util.concurrent.atomic.AtomicBoolean(false);
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                        phases.add("veto:" + event.operation());
+                        if (vetoApply.get()) {
+                            event.cancel("facade-locked");
+                        }
+                    });
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            final var layoutCoordinator = new TextureAtlasLayoutCoordinator();
+            layoutCoordinator.attachEventBroker(broker);
+            final var nativeInvocations = new TextureAtlasNativeInvocationCoordinator();
+            nativeInvocations.connect(resolver());
+            final var gate = new CubismPermissionGate(
+                    "plugin.facade-atlas",
+                    List.of(
+                            permission(RuntimeTextureAtlasLayoutService.READ_PERMISSION),
+                            permission(RuntimeTextureAtlasLayoutService.WRITE_PERMISSION)),
+                    ignored -> {},
+                    Clock.systemUTC());
+            final var facade = dev.turboism.adapter.cubism.CubismFacadeImpl.builder(
+                            dev.turboism.testkit.RecordingHostSnapshotSource.empty(), gate)
+                    .textureAtlasLayouts(layoutCoordinator)
+                    .nativeInvocations(nativeInvocations)
+                    .build();
+
+            final var polygonPlan = new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan(
+                    32,
+                    16,
+                    1.0,
+                    List.of(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement(
+                            "native-item-0", 2, 2, 0, 1.0)),
+                    List.of("native-item-1"),
+                    dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                    Map.of("rotationMode", "NONE"));
+
+            // Vetoed rectangle and polygon applies through CubismFacadeImpl.
+            vetoApply.set(true);
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = facade.textureAtlasLayouts().current().orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode.VETOED),
+                                facade.textureAtlasLayouts()
+                                        .apply(snap.target(), plan())
+                                        .failureCode());
+                        return true;
+                    })
+                    .test(new Fixture().receiver));
+            assertFalse(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = facade.textureAtlasPolygonLayouts()
+                                .currentPolygon()
+                                .orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode.VETOED),
+                                facade.textureAtlasPolygonLayouts()
+                                        .apply(snap.target(), polygonPlan)
+                                        .failureCode());
+                        return true;
+                    })
+                    .test(new Fixture().receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(List.of("veto:APPLY_LAYOUT", "veto:APPLY_LAYOUT"), List.copyOf(phases));
+
+            // Allowed rectangle and polygon applies through CubismFacadeImpl.
+            vetoApply.set(false);
+            phases.clear();
+            assertTrue(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = facade.textureAtlasLayouts().current().orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyStatus.APPLIED),
+                                facade.textureAtlasLayouts()
+                                        .apply(snap.target(), plan())
+                                        .status());
+                        return true;
+                    })
+                    .test(new Fixture().receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+
+            phases.clear();
+            assertTrue(nativeInvocations
+                    .ingress(() -> {
+                        final var snap = facade.textureAtlasPolygonLayouts()
+                                .currentPolygon()
+                                .orElseThrow();
+                        assertEquals(
+                                Optional.of(dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyStatus.APPLIED),
+                                facade.textureAtlasPolygonLayouts()
+                                        .apply(snap.target(), polygonPlan)
+                                        .status());
+                        return true;
+                    })
+                    .test(new Fixture().receiver));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(
+                    List.of("veto:APPLY_LAYOUT", "before:APPLY_LAYOUT", "on:APPLY_LAYOUT", "after:APPLY_LAYOUT:true"),
+                    List.copyOf(phases));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static TextureAtlasLayoutPlan plan() {
         return new TextureAtlasLayoutPlan(
                 32,
@@ -781,6 +1099,14 @@ class TextureAtlasNativeInvocationCoordinatorTest {
 
     private static PluginPermission permission(final String id) {
         return Stubs.permission(id, "test", "test");
+    }
+
+    public static dev.turboism.mapping.verification.VerifiedMemberResolver nativeResolver() {
+        return resolver();
+    }
+
+    public static Fixture createFixture() {
+        return new Fixture();
     }
 
     private static dev.turboism.mapping.verification.VerifiedMemberResolver resolver() {
@@ -1176,7 +1502,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         }
     }
 
-    private static final class Fixture {
+    public static final class Fixture {
         final Item first = new Item(4, 3, 3);
         final Item second = new Item(2, 2, 9);
         final LayerRef firstRef = new LayerRef(first.layer, new EditorAffine(first.f));
@@ -1184,6 +1510,18 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         final Data data = new Data(
                 new ArrayList<>(List.of(first, second)), new Impl(new Container(new LayerRef[] {firstRef, secondRef})));
         final Receiver receiver = new Receiver(new Settings(), data);
+
+        public Receiver receiver() {
+            return receiver;
+        }
+
+        public AffineTransform firstTransform() {
+            return new AffineTransform(first.f);
+        }
+
+        public void setIgnoreWrites(final boolean ignore) {
+            firstRef.ignoreWrites = ignore;
+        }
     }
 
     @Test

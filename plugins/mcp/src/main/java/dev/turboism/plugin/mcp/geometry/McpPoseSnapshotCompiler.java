@@ -10,10 +10,13 @@ import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Precompiled keyform grid and snapshot compiler for {@link McpSoftwarePoseEvaluator}. */
 final class McpPoseSnapshotCompiler {
@@ -76,48 +79,16 @@ final class McpPoseSnapshotCompiler {
         final List<CompiledDeformer> compiledDeformers =
                 new ArrayList<>(snapshot.deformersById().size());
         for (DeformerNode node : snapshot.deformersById().values()) {
-            McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> warpGrid = null;
-            McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> rotationGrid = null;
-            if (node.warpSnapshot() != null) {
-                final WarpAuthoringSnapshot snap = node.warpSnapshot();
-                if (!snap.forms().isEmpty()
-                        && !snap.axes().isEmpty()
-                        && !snap.cells().isEmpty()) {
-                    warpGrid = compileWarpGrid(snap, node.axisInterpolations(), paramsById, guidToId);
-                }
-            } else if (node.rotationSnapshot() != null) {
-                final RotationAuthoringSnapshot snap = node.rotationSnapshot();
-                if (!snap.forms().isEmpty()
-                        && !snap.axes().isEmpty()
-                        && !snap.cells().isEmpty()) {
-                    rotationGrid = compileRotationGrid(snap, node.axisInterpolations(), paramsById, guidToId);
-                }
-            }
-            compiledDeformers.add(new CompiledDeformer(node, warpGrid, rotationGrid));
+            compiledDeformers.add(compileDeformer(node, paramsById, guidToId));
         }
 
         final List<CompiledDrawable> activeDrawables =
                 new ArrayList<>(snapshot.drawables().size());
         for (DrawableNode drawable : snapshot.drawables()) {
-            final boolean isMaskSource = snapshot.referencedMaskIds().contains(drawable.id());
-            final boolean hasCapturedGeometry =
-                    drawable.baselinePositions() != null && drawable.baselinePositions().length > 0;
-            if (!drawable.visibleInHierarchy() && !isMaskSource && !hasCapturedGeometry) {
+            if (!isActiveDrawable(snapshot, drawable)) {
                 continue;
             }
-            McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid = null;
-            Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid = Map.of();
-            final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
-            if (snap != null && !snap.forms().isEmpty()) {
-                if (!snap.morphKeys().isEmpty()
-                        || (!snap.axes().isEmpty() && !snap.cells().isEmpty())) {
-                    formByGuid = indexDrawableForms(snap);
-                }
-                if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
-                    grid = compileDrawableGrid(snap, drawable.axisInterpolations(), formByGuid, paramsById, guidToId);
-                }
-            }
-            activeDrawables.add(new CompiledDrawable(drawable, grid, formByGuid));
+            activeDrawables.add(compileDrawable(drawable, paramsById, guidToId));
         }
 
         final List<CompiledArtPath> activeArtPaths =
@@ -143,15 +114,7 @@ final class McpPoseSnapshotCompiler {
         final List<CompiledGlue> compiledGlues =
                 new ArrayList<>(snapshot.glues().size());
         for (GlueNode glue : snapshot.glues()) {
-            McpSoftwareInterpolation.CompiledKeyformGrid<GlueAuthoringSnapshot.Form> grid = null;
-            final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
-            if (snap != null
-                    && !snap.forms().isEmpty()
-                    && !snap.axes().isEmpty()
-                    && !snap.cells().isEmpty()) {
-                grid = compileGlueGrid(snap, glue.axisInterpolations(), paramsById, guidToId);
-            }
-            compiledGlues.add(new CompiledGlue(glue, grid));
+            compiledGlues.add(compileGlue(glue, paramsById, guidToId));
         }
 
         final List<CompiledAlias> compiledAliases =
@@ -178,6 +141,221 @@ final class McpPoseSnapshotCompiler {
                 List.copyOf(activeArtPaths),
                 List.copyOf(compiledGlues),
                 List.copyOf(compiledAliases));
+    }
+
+    /**
+     * Precompiles a geometry-only evaluation index pruned to the minimal dependency subgraph
+     * required for {@code targetDrawableIds}: the requested active drawables, their undirected
+     * transitive closure over non-empty Glue bindings (preserving original snapshot Glue order),
+     * and all ancestor deformers up to {@code MAX_DEFORMER_DEPTH}. Parts, ArtPaths, and Aliases
+     * are omitted completely.
+     *
+     * @param snapshot immutable model pose snapshot
+     * @param targetDrawableIds root drawable IDs (e.g. target ArtMeshes union tracked vertex meshes)
+     * @return immutable pruned geometry snapshot
+     */
+    public static CompiledGeometrySnapshot compileGeometry(
+            final ModelPoseSnapshot snapshot, final Set<String> targetDrawableIds) {
+        final Map<String, ParameterSpec> paramsById = snapshot.parametersById();
+        final Map<String, String> guidToId = snapshot.parameterGuidToId();
+        final List<ParameterSpec> parameters = List.copyOf(paramsById.values());
+
+        if (targetDrawableIds.isEmpty() || snapshot.drawables().isEmpty()) {
+            return new CompiledGeometrySnapshot(snapshot, parameters, List.of(), List.of(), List.of());
+        }
+
+        // 1. Collect active drawables using the exact same eligibility predicate as full compile().
+        final List<DrawableNode> allDrawables = snapshot.drawables();
+        final Map<String, DrawableNode> activeDrawablesById =
+                new HashMap<>(Math.max(16, (int) (allDrawables.size() / 0.75f) + 1));
+        for (DrawableNode drawable : allDrawables) {
+            if (isActiveDrawable(snapshot, drawable)) {
+                activeDrawablesById.put(drawable.id(), drawable);
+            }
+        }
+
+        final Set<String> requiredDrawableIds =
+                new HashSet<>(Math.max(16, (int) (targetDrawableIds.size() / 0.75f) + 1));
+        for (String id : targetDrawableIds) {
+            if (activeDrawablesById.containsKey(id)) {
+                requiredDrawableIds.add(id);
+            }
+        }
+        if (requiredDrawableIds.isEmpty()) {
+            return new CompiledGeometrySnapshot(snapshot, parameters, List.of(), List.of(), List.of());
+        }
+
+        // 2. Compute undirected transitive closure across non-empty Glue bindings whose both
+        // endpoints are active drawables, and retain matching Glues in original snapshot order.
+        final List<CompiledGlue> compiledGlues;
+        if (snapshot.glues().isEmpty()) {
+            compiledGlues = List.of();
+        } else {
+            final Map<String, List<String>> adjacency = new HashMap<>();
+            for (GlueNode glue : snapshot.glues()) {
+                if (isEffectiveGlue(glue, activeDrawablesById)) {
+                    adjacency
+                            .computeIfAbsent(glue.drawableAId(), k -> new ArrayList<>())
+                            .add(glue.drawableBId());
+                    adjacency
+                            .computeIfAbsent(glue.drawableBId(), k -> new ArrayList<>())
+                            .add(glue.drawableAId());
+                }
+            }
+            if (!adjacency.isEmpty()) {
+                final ArrayDeque<String> queue = new ArrayDeque<>(requiredDrawableIds);
+                while (!queue.isEmpty()) {
+                    final String current = queue.poll();
+                    final List<String> neighbors = adjacency.get(current);
+                    if (neighbors == null) {
+                        continue;
+                    }
+                    for (String neighbor : neighbors) {
+                        if (requiredDrawableIds.add(neighbor)) {
+                            queue.add(neighbor);
+                        }
+                    }
+                }
+                final List<CompiledGlue> filteredGlues = new ArrayList<>();
+                for (GlueNode glue : snapshot.glues()) {
+                    if (isEffectiveGlue(glue, activeDrawablesById)
+                            && requiredDrawableIds.contains(glue.drawableAId())
+                            && requiredDrawableIds.contains(glue.drawableBId())) {
+                        filteredGlues.add(compileGlue(glue, paramsById, guidToId));
+                    }
+                }
+                compiledGlues = filteredGlues.isEmpty() ? List.of() : List.copyOf(filteredGlues);
+            } else {
+                compiledGlues = List.of();
+            }
+        }
+
+        // 3. Compile required drawables in snapshot order and collect their ancestor deformers.
+        final Map<String, DeformerNode> deformersById = snapshot.deformersById();
+        final Set<String> requiredDeformerIds = new HashSet<>();
+        final Set<String> walkedDirectParents = new HashSet<>();
+        final List<CompiledDrawable> compiledDrawables = new ArrayList<>(requiredDrawableIds.size());
+        for (DrawableNode drawable : allDrawables) {
+            if (!requiredDrawableIds.contains(drawable.id())) {
+                continue;
+            }
+            compiledDrawables.add(compileDrawable(drawable, paramsById, guidToId));
+            final String directParent = drawable.parentDeformerId();
+            if (directParent != null && walkedDirectParents.add(directParent)) {
+                collectAncestorDeformers(directParent, deformersById, requiredDeformerIds);
+            }
+        }
+
+        // 4. Compile only required ancestor deformers in snapshot order.
+        final List<CompiledDeformer> compiledDeformers;
+        if (requiredDeformerIds.isEmpty()) {
+            compiledDeformers = List.of();
+        } else {
+            final List<CompiledDeformer> deformerList = new ArrayList<>(requiredDeformerIds.size());
+            for (DeformerNode node : deformersById.values()) {
+                if (requiredDeformerIds.contains(node.id())) {
+                    deformerList.add(compileDeformer(node, paramsById, guidToId));
+                }
+            }
+            compiledDeformers = List.copyOf(deformerList);
+        }
+
+        return new CompiledGeometrySnapshot(
+                snapshot, parameters, compiledDeformers, List.copyOf(compiledDrawables), compiledGlues);
+    }
+
+    private static boolean isActiveDrawable(final ModelPoseSnapshot snapshot, final DrawableNode drawable) {
+        final boolean isMaskSource = snapshot.referencedMaskIds().contains(drawable.id());
+        final boolean hasCapturedGeometry =
+                drawable.baselinePositions() != null && drawable.baselinePositions().length > 0;
+        return drawable.visibleInHierarchy() || isMaskSource || hasCapturedGeometry;
+    }
+
+    private static boolean isEffectiveGlue(final GlueNode glue, final Map<String, DrawableNode> activeDrawablesById) {
+        return glue.vertexBindings() != null
+                && !glue.vertexBindings().isEmpty()
+                && glue.drawableAId() != null
+                && glue.drawableBId() != null
+                && activeDrawablesById.containsKey(glue.drawableAId())
+                && activeDrawablesById.containsKey(glue.drawableBId());
+    }
+
+    private static void collectAncestorDeformers(
+            final String directParentId,
+            final Map<String, DeformerNode> deformersById,
+            final Set<String> requiredDeformerIds) {
+        String parentId = directParentId;
+        int depth = 0;
+        Set<String> visitedInChain = null;
+        while (parentId != null && depth < MAX_DEFORMER_DEPTH) {
+            final DeformerNode deformer = deformersById.get(parentId);
+            if (deformer == null) {
+                break;
+            }
+            if (visitedInChain == null) {
+                visitedInChain = new HashSet<>();
+            }
+            if (!visitedInChain.add(parentId)) {
+                break;
+            }
+            requiredDeformerIds.add(parentId);
+            parentId = deformer.parentDeformerId();
+            depth++;
+        }
+    }
+
+    private static CompiledDeformer compileDeformer(
+            final DeformerNode node, final Map<String, ParameterSpec> paramsById, final Map<String, String> guidToId) {
+        McpSoftwareInterpolation.CompiledKeyformGrid<WarpAuthoringSnapshot.Form> warpGrid = null;
+        McpSoftwareInterpolation.CompiledKeyformGrid<RotationAuthoringSnapshot.Form> rotationGrid = null;
+        if (node.warpSnapshot() != null) {
+            final WarpAuthoringSnapshot snap = node.warpSnapshot();
+            if (!snap.forms().isEmpty()
+                    && !snap.axes().isEmpty()
+                    && !snap.cells().isEmpty()) {
+                warpGrid = compileWarpGrid(snap, node.axisInterpolations(), paramsById, guidToId);
+            }
+        } else if (node.rotationSnapshot() != null) {
+            final RotationAuthoringSnapshot snap = node.rotationSnapshot();
+            if (!snap.forms().isEmpty()
+                    && !snap.axes().isEmpty()
+                    && !snap.cells().isEmpty()) {
+                rotationGrid = compileRotationGrid(snap, node.axisInterpolations(), paramsById, guidToId);
+            }
+        }
+        return new CompiledDeformer(node, warpGrid, rotationGrid);
+    }
+
+    private static CompiledDrawable compileDrawable(
+            final DrawableNode drawable,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        McpSoftwareInterpolation.CompiledKeyformGrid<ArtMeshAuthoringSnapshot.Form> grid = null;
+        Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid = Map.of();
+        final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
+        if (snap != null && !snap.forms().isEmpty()) {
+            if (!snap.morphKeys().isEmpty()
+                    || (!snap.axes().isEmpty() && !snap.cells().isEmpty())) {
+                formByGuid = indexDrawableForms(snap);
+            }
+            if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                grid = compileDrawableGrid(snap, drawable.axisInterpolations(), formByGuid, paramsById, guidToId);
+            }
+        }
+        return new CompiledDrawable(drawable, grid, formByGuid);
+    }
+
+    private static CompiledGlue compileGlue(
+            final GlueNode glue, final Map<String, ParameterSpec> paramsById, final Map<String, String> guidToId) {
+        McpSoftwareInterpolation.CompiledKeyformGrid<GlueAuthoringSnapshot.Form> grid = null;
+        final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
+        if (snap != null
+                && !snap.forms().isEmpty()
+                && !snap.axes().isEmpty()
+                && !snap.cells().isEmpty()) {
+            grid = compileGlueGrid(snap, glue.axisInterpolations(), paramsById, guidToId);
+        }
+        return new CompiledGlue(glue, grid);
     }
 
     // ---- Keyform grid compilation helpers ----
