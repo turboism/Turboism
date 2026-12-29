@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.io.File;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -26,7 +27,7 @@ public final class NativeProjectLifecycleBridge {
             new java.util.concurrent.atomic.AtomicBoolean();
     // Pre-initialize inner frame records with the outer bridge class so a later in-place JAR
     // replacement on disk never triggers a deferred NoClassDefFoundError during open or exit.
-    private static final FileInvocation SKIPPED_FILE = new FileInvocation(null, null, null);
+    private static final FileInvocation SKIPPED_FILE = new FileInvocation(null, null, null, null);
     private static final ExitFrame EMPTY_EXIT = new ExitFrame(null);
 
     private final ProjectFileLifecycleCoordinator projectFiles;
@@ -269,7 +270,7 @@ public final class NativeProjectLifecycleBridge {
             // and no file frame is pushed for a completion that never runs.
             return false;
         }
-        files.get().push(new FileInvocation(invocation, subject, null));
+        files.get().push(new FileInvocation(invocation, subject, null, file == null ? null : file.toPath()));
         return true;
     }
 
@@ -303,7 +304,8 @@ public final class NativeProjectLifecycleBridge {
             // Same short-circuit as the open ingress: a vetoed save or close publishes nothing else.
             return false;
         }
-        files.get().push(new FileInvocation(invocation, content, beforeSnapshot));
+        files.get().push(new FileInvocation(
+                invocation, content, beforeSnapshot, fileProperty(content).map(File::toPath).orElse(null)));
         return true;
     }
 
@@ -338,7 +340,11 @@ public final class NativeProjectLifecycleBridge {
         if (completionSnapshot == null) {
             completionSnapshot = placeholder(invocation.lifecycle().operation());
         }
-        projectFiles.complete(invocation.lifecycle(), completionSnapshot, succeeded, failure);
+        final Path archivePath = content != null
+                ? fileProperty(content).map(File::toPath).orElse(invocation.archivePath())
+                : invocation.archivePath();
+        final ClassLoader hostLoader = content != null ? content.getClass().getClassLoader() : null;
+        projectFiles.complete(invocation.lifecycle(), completionSnapshot, succeeded, failure, archivePath, hostLoader);
     }
 
     private void safeCompleteExit(final boolean accepted, final Throwable failure) {
@@ -469,7 +475,8 @@ public final class NativeProjectLifecycleBridge {
     private record FileInvocation(
             ProjectFileLifecycleCoordinator.Invocation lifecycle,
             Object subject,
-            ProjectContentSnapshot beforeSnapshot) {}
+            ProjectContentSnapshot beforeSnapshot,
+            Path archivePath) {}
 
     private record ExitFrame(EditorLifecycleCoordinator.ExitInvocation invocation) {}
 }

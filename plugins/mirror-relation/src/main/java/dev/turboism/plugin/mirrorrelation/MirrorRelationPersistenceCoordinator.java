@@ -66,9 +66,6 @@ final class MirrorRelationPersistenceCoordinator {
                 : DocumentArchiveExtensionService.unavailable();
         if (this.archiveExtensions.isAvailable()) {
             this.archiveSettings.set(this.archiveExtensions.settings());
-            context.disposableScope()
-                    .register(this.archiveExtensions.onSettingsChanged(
-                            next -> applyArchiveSettings(next, openModelGuidsSupplier, definitionSnapshotter)));
         }
     }
 

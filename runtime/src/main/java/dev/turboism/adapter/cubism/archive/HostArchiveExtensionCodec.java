@@ -54,13 +54,14 @@ public final class HostArchiveExtensionCodec {
     public static final String TMOC3_MANIFEST_FORMAT = "turboism.tmoc3";
 
     private static final int TMOC3_SCHEMA_VERSION = 1;
-    private static final String ARCHIVE_READER_BINARY = "com.live2d.serialize.archiver.ArchiveReader";
-    private static final String COMPRESS_OPTION_BINARY = "com.live2d.serialize.CompressOption";
     private static final String FUNCTION2_BINARY = "kotlin.jvm.functions.Function2";
-    private static final String ADD_FILE_ENTRY_METHOD_KEY = "archiveWriterAddFileEntryMethod";
-    private static final String PATH_TO_FILE_INFO_MAP_FIELD_KEY = "archiveReaderPathToFileInfoMapField";
-    private static final String GET_FILE_BY_FILE_PATH_METHOD_KEY = "archiveReaderGetFileByFilePathMethod";
-    private static final String ARCHIVE_READER_CLOSE_METHOD_KEY = "archiveReaderCloseMethod";
+    private static final String ADD_FILE_ENTRY_METHOD_KEY = DocumentArchiveHostProfile.ARCHIVE_WRITER_ADD_FILE_ENTRY_METHOD_KEY;
+    private static final String PATH_TO_FILE_INFO_MAP_FIELD_KEY =
+            DocumentArchiveHostProfile.ARCHIVE_READER_PATH_TO_FILE_INFO_MAP_FIELD_KEY;
+    private static final String GET_FILE_BY_FILE_PATH_METHOD_KEY =
+            DocumentArchiveHostProfile.ARCHIVE_READER_GET_FILE_BY_FILE_PATH_METHOD_KEY;
+    private static final String ARCHIVE_READER_CLOSE_METHOD_KEY =
+            DocumentArchiveHostProfile.ARCHIVE_READER_CLOSE_METHOD_KEY;
     private static final StrictZipArchive.Limits DOCUMENT_ARCHIVE_LIMITS =
             new StrictZipArchive.Limits(512L * 1024L * 1024L, 256L * 1024L * 1024L, 1024L * 1024L * 1024L, 8192, 500.0);
     private static final ArchivePathPolicy DOCUMENT_ARCHIVE_POLICY = new ArchivePathPolicy() {
@@ -371,7 +372,10 @@ public final class HostArchiveExtensionCodec {
         try {
             final Class<?> writerClass = archiveWriter.getClass();
             final ClassLoader loader = writerClass.getClassLoader();
-            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_BINARY);
+            final String compressOptionBinary = TargetClassTable.uniqueValue(
+                            DocumentArchiveHostProfile.TABLE, DocumentArchiveHostProfile.COMPRESS_OPTION_CLASS_KEY)
+                    .replace('/', '.');
+            final Class<?> compressOptionClass = HostClassCache.load(loader, compressOptionBinary);
             final Object compressOption = resolveCompressOption(compressOptionClass);
             final Class<?> function2Class = HostClassCache.load(loader, FUNCTION2_BINARY);
             final String addFileEntryMethodName =
@@ -410,7 +414,10 @@ public final class HostArchiveExtensionCodec {
             final Path archiveFile, final ClassLoader hostLoader) throws IOException {
         final Class<?> readerClass;
         try {
-            readerClass = HostClassCache.load(hostLoader, ARCHIVE_READER_BINARY);
+            final String archiveReaderBinary = TargetClassTable.uniqueValue(
+                            DocumentArchiveHostProfile.TABLE, DocumentArchiveHostProfile.ARCHIVE_READER_CLASS_KEY)
+                    .replace('/', '.');
+            readerClass = HostClassCache.load(hostLoader, archiveReaderBinary);
         } catch (ClassNotFoundException ignored) {
             return null;
         }

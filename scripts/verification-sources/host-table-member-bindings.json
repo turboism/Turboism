@@ -12539,6 +12539,27 @@
     },
     "clip-mask-probe.json": { },
     "document-archive-extension.json": {
+      "archiveReaderClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "<init>",
+          "descriptor": "(Ljava/io/File;)V"
+        }, {
+          "memberKind": "method",
+          "name": "getFileByFilePath",
+          "descriptor": "(Ljava/lang/String;)[B"
+        }, {
+          "memberKind": "method",
+          "name": "close",
+          "descriptor": "()V"
+        }, {
+          "memberKind": "field",
+          "name": "pathToFileInfoMap",
+          "descriptor": "Ljava/util/HashMap;"
+        } ]
+      },
       "archiveReaderCloseMethod": {
         "owner": "@serialize.archiver.ArchiveReader",
         "memberKind": "method",
@@ -12558,6 +12579,28 @@
         "owner": "@serialize.archiver.ArchiveWriter",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+      },
+      "archiveWriterClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "addFileEntry",
+          "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;"
+        } ]
+      },
+      "compressOptionClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Enum",
+        "requiredMembers": [ {
+          "memberKind": "field",
+          "name": "RAW",
+          "descriptor": "Lcom/live2d/serialize/CompressOption;"
+        }, {
+          "memberKind": "method",
+          "name": "getZipLevel",
+          "descriptor": "()I"
+        } ]
       },
       "formatCheckAnimationMethod": {
         "owner": "@cubism.partPackageConstants",
@@ -12590,6 +12633,15 @@
         "owner": "@cubism.partPackageConstants",
         "memberKind": "method",
         "descriptor": "(Ljava/io/File;Z)Z"
+      },
+      "uuSerializeClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "field",
+          "name": "INSTANCE",
+          "descriptor": "Lcom/live2d/serialize/UUSerialize;"
+        } ]
       }
     },
     "deformer-color.json": {

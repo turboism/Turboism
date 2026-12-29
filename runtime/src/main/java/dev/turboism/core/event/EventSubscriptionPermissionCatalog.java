@@ -5,6 +5,7 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
@@ -256,6 +257,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == MirrorRelationLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT);
         }
+        if (subscriptionType == DocumentArchiveLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -297,7 +301,8 @@ public final class EventSubscriptionPermissionCatalog {
         if (covers(subscriptionType, ProjectDocumentLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
         }
-        if (covers(subscriptionType, DocumentArchiveSettingsChangedEvent.class)) {
+        if (covers(subscriptionType, DocumentArchiveSettingsChangedEvent.class)
+                || covers(subscriptionType, DocumentArchiveLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ);
         }
         if (covers(subscriptionType, HistoryLifecycleEvent.class)

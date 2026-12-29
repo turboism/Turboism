@@ -186,3 +186,5 @@ dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor
 dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor
 # Preserves Turboism's shared OWPreviewWidget camera-scale callback proxy across host setOnCameraScaleChanged rebinds (5.2.03+).
 dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor
+# Extends Cubism's project file format checks to recognize .tcmo3/.tcan3 standalone archives.
+dev.turboism.bootstrap.contributor.DocumentFormatCheckHookContributor

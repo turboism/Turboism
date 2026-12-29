@@ -3,6 +3,7 @@ package dev.turboism.plugin.mirrorrelation;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -157,6 +158,28 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             return;
         }
         persistence.applyArchiveSettings(event.current(), this::openModelGuidsSnapshot, this::snapshotDefinitions);
+    }
+
+    /**
+     * Observes settled document archive extension lifecycle events to surface persistence or load
+     * failures for mirror-relation data.
+     *
+     * @param event settled archive lifecycle event
+     */
+    @SubscribeEvent
+    public void onDocumentArchiveLifecycleAfter(final DocumentArchiveLifecycleEvent.After event) {
+        if (closed.get() || event == null || event.succeeded()) {
+            return;
+        }
+        final DocumentArchiveLifecycleEvent.Descriptor descriptor = event.descriptor();
+        final DocumentArchiveLifecycleEvent.Operation op = descriptor.operation();
+        if (op == DocumentArchiveLifecycleEvent.Operation.LOAD
+                || op == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+            context.logger()
+                    .warn("Document archive operation " + op + " failed for "
+                            + descriptor.targetName().orElse("<unknown>") + ": "
+                            + event.failureSummary().orElse("unknown error"));
+        }
     }
 
     private Set<String> openModelGuidsSnapshot() {
