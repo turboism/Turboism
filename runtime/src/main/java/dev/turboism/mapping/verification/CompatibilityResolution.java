@@ -27,6 +27,9 @@ public final class CompatibilityResolution {
     /** Slice identifier for headless shape copy/paste verification records. */
     public static final String SHAPE_COPY_PASTE_SLICE = "shape-copy-paste";
 
+    /** Slice identifier for host canvas overlay rendering and pointer/cancel verification records. */
+    public static final String CANVAS_OVERLAY_SLICE = "ui-canvas-overlay";
+
     /** Host admission mode decided from identity plus reviewed artifacts. */
     public enum Mode {
         /** The artifact is byte-identical to a reviewed Cubism build. */

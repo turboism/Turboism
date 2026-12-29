@@ -13943,16 +13943,40 @@
             "slots": false
           },
           "fields": {
+            "add_missing_keys": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "blend_shape_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
             "draw_order": {
               "annotation": "int | None",
               "has_default": true,
               "order": 1,
               "value": null
             },
+            "normal_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "project_selected_control_points_only": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -13990,16 +14014,70 @@
             "slots": false
           },
           "fields": {
+            "blend_shape_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
             "draw_order": {
               "annotation": "int | None",
               "has_default": true,
               "order": 1,
               "value": null
             },
+            "draw_order_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColor | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "multiply_color_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "normal_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "opacity_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColor | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "screen_color_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "unfiltered_key_scope": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": true,
+              "order": 10,
               "value": null
             }
           },
@@ -14022,6 +14100,160 @@
               }
             ]
           }
+        },
+        "EditorEditMultiKeyRequest.MultiKeyColor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blue": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "green": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "red": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.MultiKeyColorBlendMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MULTIPLY": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "MULTIPLY"
+              ]
+            },
+            "REPLACE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "REPLACE"
+              ]
+            },
+            "SCREEN": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "SCREEN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.MultiKeyValueMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ABSOLUTE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyValueMode",
+                "ABSOLUTE"
+              ]
+            },
+            "RELATIVE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyValueMode",
+                "RELATIVE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.ParameterKeySelection": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "key_values": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.UnfilteredKeyScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_KEYFORMS": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$UnfilteredKeyScope",
+                "ALL_KEYFORMS"
+              ]
+            },
+            "CURRENT_KEYFORM": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$UnfilteredKeyScope",
+                "CURRENT_KEYFORM"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorEditReverseAllKeysRequest": {
           "bases": [
@@ -18145,10 +18377,22 @@
         "Mode": {
           "annotation": null
         },
+        "MultiKeyColor": {
+          "annotation": null
+        },
+        "MultiKeyColorBlendMode": {
+          "annotation": null
+        },
+        "MultiKeyValueMode": {
+          "annotation": null
+        },
         "NormalizedMotion": {
           "annotation": null
         },
         "ParameterExportMode": {
+          "annotation": null
+        },
+        "ParameterKeySelection": {
           "annotation": null
         },
         "PartOpacityExportMode": {
@@ -18170,6 +18414,9 @@
           "annotation": null
         },
         "TargetType": {
+          "annotation": null
+        },
+        "UnfilteredKeyScope": {
           "annotation": null
         },
         "VersionMismatchPolicy": {
@@ -18263,8 +18510,12 @@
         "InterpolationType",
         "Mode",
         "MtnMotionNormalizer",
+        "MultiKeyColor",
+        "MultiKeyColorBlendMode",
+        "MultiKeyValueMode",
         "NormalizedMotion",
         "ParameterExportMode",
+        "ParameterKeySelection",
         "PartOpacityExportMode",
         "Property",
         "PsdBlendModePolicy",
@@ -18277,6 +18528,7 @@
         "StepMode",
         "TargetScope",
         "TargetType",
+        "UnfilteredKeyScope",
         "VersionMismatchPolicy",
         "VideoFormat"
       ],
@@ -118692,6 +118944,488 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "CanvasOverlayCapabilityStatus": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "UNAVAILABLE": {
+              "annotation": "ClassVar[CanvasOverlayCapabilityStatus]",
+              "has_default": false,
+              "order": 2
+            },
+            "pointer_dispatch_ready": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "render_ready": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "CanvasOverlayPointerListener": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "on_drag_cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "on_pointer_move": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CanvasPointerEvent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event"
+                  }
+                ],
+                "return_annotation": "CanvasPointerDisposition"
+              }
+            ],
+            "on_pointer_press": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CanvasPointerEvent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event"
+                  }
+                ],
+                "return_annotation": "CanvasPointerDisposition"
+              }
+            ],
+            "on_pointer_release": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CanvasPointerEvent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event"
+                  }
+                ],
+                "return_annotation": "CanvasPointerDisposition"
+              }
+            ]
+          }
+        },
+        "CanvasOverlayScene": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "EMPTY": {
+              "annotation": "ClassVar[CanvasOverlayScene]",
+              "has_default": false,
+              "order": 3
+            },
+            "circle_layers": {
+              "annotation": "list[CanvasOverlayScene.CircleLayer]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "line_layers": {
+              "annotation": "list[CanvasOverlayScene.LineLayer]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "point_layers": {
+              "annotation": "list[CanvasOverlayScene.PointLayer]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_empty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "CanvasOverlayScene.CircleLayer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_SEGMENTS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 48
+            },
+            "center": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "color": {
+              "annotation": "_sdk_ui_appearance.UiColor",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "radius": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "segments": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "to_closed_polyline": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[_sdk_cubism_model.Point2]"
+              }
+            ]
+          }
+        },
+        "CanvasOverlayScene.LineLayer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "color": {
+              "annotation": "_sdk_ui_appearance.UiColor",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "polylines": {
+              "annotation": "list[list[_sdk_cubism_model.Point2]]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "CanvasOverlayScene.PointLayer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "border_color": {
+              "annotation": "_sdk_ui_appearance.UiColor",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "fill_color": {
+              "annotation": "_sdk_ui_appearance.UiColor",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "pixel_size": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "points": {
+              "annotation": "list[_sdk_cubism_model.Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "CanvasOverlaySurface": {
+          "bases": [
+            "Registration"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "clear_scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "contribution": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OverlayContribution"
+              }
+            ],
+            "is_pointer_dispatch_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_render_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_pointer_listener": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CanvasOverlayPointerListener",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "set_scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "CanvasOverlayScene",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "CanvasPointerButton": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MIDDLE": {
+              "annotation": "CanvasPointerButton",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerButton",
+                "MIDDLE"
+              ]
+            },
+            "PRIMARY": {
+              "annotation": "CanvasPointerButton",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerButton",
+                "PRIMARY"
+              ]
+            },
+            "SECONDARY": {
+              "annotation": "CanvasPointerButton",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerButton",
+                "SECONDARY"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "CanvasPointerDisposition": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CONSUMED": {
+              "annotation": "CanvasPointerDisposition",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerDisposition",
+                "CONSUMED"
+              ]
+            },
+            "IGNORED": {
+              "annotation": "CanvasPointerDisposition",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerDisposition",
+                "IGNORED"
+              ]
+            },
+            "YIELDED": {
+              "annotation": "CanvasPointerDisposition",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.ui.CanvasPointerDisposition",
+                "YIELDED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "CanvasPointerEvent": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "alt_down": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "button": {
+              "annotation": "CanvasPointerButton",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "canvas_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "control_down": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "shift_down": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "CardWindowRequest": {
           "bases": [
             "SdkRecord"
@@ -122952,6 +123686,14 @@
                 "return_annotation": "None"
               }
             ],
+            "canvas_overlay_capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "CanvasOverlayCapabilityStatus"
+              }
+            ],
             "choose": [
               {
                 "is_async": false,
@@ -123268,6 +124010,21 @@
                   }
                 ],
                 "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "open_canvas_overlay": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OverlayContribution",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "contribution"
+                  }
+                ],
+                "return_annotation": "CanvasOverlaySurface"
               }
             ],
             "open_card_window": [
@@ -125425,6 +126182,9 @@
         "Choice": {
           "annotation": null
         },
+        "CircleLayer": {
+          "annotation": null
+        },
         "ClosingSection": {
           "annotation": null
         },
@@ -125470,6 +126230,9 @@
         "LeftRow": {
           "annotation": null
         },
+        "LineLayer": {
+          "annotation": null
+        },
         "Link": {
           "annotation": null
         },
@@ -125483,6 +126246,9 @@
           "annotation": null
         },
         "Page": {
+          "annotation": null
+        },
+        "PointLayer": {
           "annotation": null
         },
         "Presentation": {
@@ -125541,6 +126307,13 @@
         "CanvasHintHandle",
         "CanvasHintNotification",
         "CanvasHintPosition",
+        "CanvasOverlayCapabilityStatus",
+        "CanvasOverlayPointerListener",
+        "CanvasOverlayScene",
+        "CanvasOverlaySurface",
+        "CanvasPointerButton",
+        "CanvasPointerDisposition",
+        "CanvasPointerEvent",
         "Card",
         "CardLink",
         "CardWindowRequest",
@@ -125553,6 +126326,7 @@
         "ChoiceDialogRefresher",
         "ChoiceDialogRequest",
         "ChoiceDialogResultListener",
+        "CircleLayer",
         "ClosableSdkObject",
         "ClosingSection",
         "CollapsibleSection",
@@ -125584,6 +126358,7 @@
         "Image",
         "Kind",
         "LeftRow",
+        "LineLayer",
         "Link",
         "NavigationLabels",
         "Option",
@@ -125593,6 +126368,7 @@
         "PaletteFlyoutRequest",
         "PaletteTabInfo",
         "PanelView",
+        "PointLayer",
         "Presentation",
         "ProgressDialogHandle",
         "ProgressDialogRequest",

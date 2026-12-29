@@ -28,6 +28,7 @@ final class HostConnectionKey {
     private final Optional<SliceKey> embeddedPanel;
     private final Optional<SliceKey> topMenu;
     private final Optional<SliceKey> boundingBoxOverlayButton;
+    private final Optional<SliceKey> canvasOverlay;
     private final Optional<SliceKey> workspaceControl;
     private final Optional<SliceKey> statusBar;
     private final Optional<SliceKey> autoBackup;
@@ -42,6 +43,7 @@ final class HostConnectionKey {
             final Optional<SliceKey> embeddedPanel,
             final Optional<SliceKey> topMenu,
             final Optional<SliceKey> boundingBoxOverlayButton,
+            final Optional<SliceKey> canvasOverlay,
             final Optional<SliceKey> workspaceControl,
             final Optional<SliceKey> statusBar,
             final Optional<SliceKey> autoBackup) {
@@ -54,6 +56,7 @@ final class HostConnectionKey {
         this.embeddedPanel = Objects.requireNonNull(embeddedPanel, "embeddedPanel");
         this.topMenu = Objects.requireNonNull(topMenu, "topMenu");
         this.boundingBoxOverlayButton = Objects.requireNonNull(boundingBoxOverlayButton, "boundingBoxOverlayButton");
+        this.canvasOverlay = Objects.requireNonNull(canvasOverlay, "canvasOverlay");
         this.workspaceControl = Objects.requireNonNull(workspaceControl, "workspaceControl");
         this.statusBar = Objects.requireNonNull(statusBar, "statusBar");
         this.autoBackup = Objects.requireNonNull(autoBackup, "autoBackup");
@@ -77,6 +80,7 @@ final class HostConnectionKey {
                 evidence.embeddedPanel().map(SliceKey::from),
                 evidence.topMenu().map(SliceKey::from),
                 evidence.boundingBoxOverlayButton().map(SliceKey::from),
+                evidence.canvasOverlay().map(SliceKey::from),
                 evidence.workspaceControl().map(SliceKey::from),
                 evidence.statusBar().map(SliceKey::from),
                 evidence.autoBackup().map(SliceKey::from));
@@ -97,6 +101,7 @@ final class HostConnectionKey {
                 && optionalSliceMatches(embeddedPanel, other.embeddedPanel)
                 && optionalSliceMatches(topMenu, other.topMenu)
                 && optionalSliceMatches(boundingBoxOverlayButton, other.boundingBoxOverlayButton)
+                && optionalSliceMatches(canvasOverlay, other.canvasOverlay)
                 && optionalSliceMatches(workspaceControl, other.workspaceControl)
                 && optionalSliceMatches(statusBar, other.statusBar)
                 && optionalSliceMatches(autoBackup, other.autoBackup);

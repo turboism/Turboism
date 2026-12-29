@@ -114,7 +114,7 @@ final class GatewayHostUiDomainPolicy {
             UiResourceService.class);
 
     private static final Set<String> UI_HOST_UNPRIVILEGED_METHODS =
-            Set.of("currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
+            Set.of("canvasOverlayCapabilities", "currentColorMode", "hostLocale", "onUiHostReady", "themeTokens");
 
     private static final Map<String, String> UI_HOST_METHOD_PERMISSIONS = Map.ofEntries(
             Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
@@ -127,6 +127,7 @@ final class GatewayHostUiDomainPolicy {
             Map.entry("notifyDismissibleCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
             Map.entry("showCanvasHintWhile", PermissionIds.TURBOISM_UI_CANVAS_HINT),
             Map.entry("contributeOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+            Map.entry("openCanvasOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
             Map.entry("contributeBoundingBoxOverlayButton", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
             Map.entry("openDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
             Map.entry("confirmDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),

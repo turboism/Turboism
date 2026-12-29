@@ -32,6 +32,33 @@ public interface UiHostCapabilityService {
     Registration contributeOverlay(OverlayContribution contribution);
 
     /**
+     * Reports whether the host's native canvas overlay rendering and pointer-dispatch bridges are
+     * verified and ready. Hosts without a verified bridge report
+     * {@link CanvasOverlayCapabilityStatus#UNAVAILABLE}.
+     *
+     * @return current canvas overlay capability readiness
+     */
+    default CanvasOverlayCapabilityStatus canvasOverlayCapabilities() {
+        return CanvasOverlayCapabilityStatus.UNAVAILABLE;
+    }
+
+    /**
+     * Opens a live, event-driven canvas overlay surface for publishing declarative geometry scenes
+     * and receiving canvas-space pointer and drag-cancellation events.
+     *
+     * <p>Requires {@code turboism.ui.overlay.contribute}. Hosts without a verified canvas overlay
+     * bridge fail closed with {@link UnsupportedOperationException}.</p>
+     *
+     * @param contribution overlay identity, anchor, and priority metadata
+     * @return a live surface handle whose {@code close()} removes the overlay and detaches its geometry
+     * @throws UnsupportedOperationException when the host has no verified canvas overlay surface
+     */
+    default CanvasOverlaySurface openCanvasOverlay(final OverlayContribution contribution) {
+        Objects.requireNonNull(contribution, "contribution");
+        throw new UnsupportedOperationException("canvas overlay surface is unavailable");
+    }
+
+    /**
      * Registers a bounding-box overlay button contribution. Closing the returned
      * {@link Registration} removes the button.
      *

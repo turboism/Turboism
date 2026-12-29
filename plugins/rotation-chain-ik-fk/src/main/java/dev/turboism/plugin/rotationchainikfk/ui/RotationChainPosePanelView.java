@@ -119,6 +119,31 @@ public final class RotationChainPosePanelView {
             final Map<String, Float> stagedFkAngles,
             final Optional<PoseSolveResult> lastSolveResult,
             final boolean archiveExtensionAvailable) {
+        return build(i18n, chainState, preferences, stagedFkAngles, lastSolveResult, archiveExtensionAvailable, true);
+    }
+
+    /**
+     * Builds the declarative {@link PanelView} tree for the current plugin state, optionally
+     * displaying a fail-closed numeric-mode notice when the host canvas overlay bridge is
+     * unavailable.
+     *
+     * @param i18n plugin localization catalog
+     * @param chainState current discovered chain state
+     * @param preferences active per-model preferences
+     * @param stagedFkAngles staged per-deformer-ID FK angles in the active {@code fkSpace}
+     * @param lastSolveResult optional latest IK/FK solve result for telemetry
+     * @param archiveExtensionAvailable whether PR #1668 archive extension storage is available
+     * @param canvasOverlayAvailable whether the host canvas overlay rendering and pointer bridge is ready
+     * @return immutable panel view tree
+     */
+    public static PanelView build(
+            final PluginLocalization i18n,
+            final DiscoveredChainState chainState,
+            final RotationChainPreferences preferences,
+            final Map<String, Float> stagedFkAngles,
+            final Optional<PoseSolveResult> lastSolveResult,
+            final boolean archiveExtensionAvailable,
+            final boolean canvasOverlayAvailable) {
         Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(chainState, "chainState");
         Objects.requireNonNull(preferences, "preferences");
@@ -126,7 +151,7 @@ public final class RotationChainPosePanelView {
         Objects.requireNonNull(lastSolveResult, "lastSolveResult");
 
         final List<PanelView> sections = new ArrayList<>();
-        sections.add(buildSummarySection(i18n, chainState));
+        sections.add(buildSummarySection(i18n, chainState, canvasOverlayAvailable));
 
         final List<ValidationIssue> issues = chainState.allIssues();
         if (!issues.isEmpty()) {
@@ -150,8 +175,19 @@ public final class RotationChainPosePanelView {
         return PanelView.scroll(new PanelView.Column(sections));
     }
 
-    private static PanelView buildSummarySection(final PluginLocalization i18n, final DiscoveredChainState chainState) {
+    private static PanelView buildSummarySection(
+            final PluginLocalization i18n,
+            final DiscoveredChainState chainState,
+            final boolean canvasOverlayAvailable) {
         final List<PanelView> items = new ArrayList<>();
+        if (!canvasOverlayAvailable) {
+            items.add(PanelView.text(
+                    txt(
+                            i18n,
+                            "banner.canvas_overlay_unavailable",
+                            "Canvas overlay bridge unavailable on this host session — numeric FK/IK panel controls remain active."),
+                    true));
+        }
         switch (chainState.mode()) {
             case YIELDED_TO_VIRTUAL_BONE -> {
                 final String boneId =

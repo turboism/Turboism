@@ -11,6 +11,7 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
+import dev.turboism.plugin.virtualbonedeformer.overlay.VirtualBoneCanvasOverlayCoordinator;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneSessionState;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneTreeCoordinator;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneUiRegistrations;
@@ -34,6 +35,7 @@ import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -97,6 +99,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private final List<Registration> registrations = new ArrayList<>();
     private final AtomicBoolean enabled = new AtomicBoolean();
     private volatile VirtualBoneExportOrchestrator.ExportBakeReport lastExportReport;
+    private final VirtualBoneCanvasOverlayCoordinator canvasOverlay =
+            new VirtualBoneCanvasOverlayCoordinator(new CanvasOverlayHostAdapter());
 
     /** Creates a new {@code VirtualBoneDeformerPlugin} instance. */
     public VirtualBoneDeformerPlugin() {}
@@ -133,7 +137,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         treeCoordinator.registerPartsTreeType().ifPresent(registrations::add);
         treeCoordinator.registerDeformerTreeType().ifPresent(registrations::add);
         registrations.addAll(VirtualBoneUiRegistrations.registerAll(
-                context, logger, i18n, uiHost, OVERLAY_ID, ACTION_CREATE_RIG, ignored -> {
+                context, logger, i18n, uiHost, canvasOverlay, OVERLAY_ID, ACTION_CREATE_RIG, ignored -> {
                     if (treeCoordinator != null) {
                         treeCoordinator.createNewRig(activeModelGuid().orElse("default-model"));
                     }
@@ -158,6 +162,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         registrations.clear();
         state.clearAll();
         exportOrchestrator = null;
+        canvasOverlay.reset();
         treeCoordinator = null;
         if (compilerFacade != null) {
             compilerFacade.reset();
@@ -214,6 +219,16 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
+     * Returns whether the native host canvas overlay rendering and pointer bridge is currently
+     * admitted and active for this plugin.
+     *
+     * @return {@code true} when a live {@link dev.turboism.sdk.ui.CanvasOverlaySurface} is attached
+     */
+    public boolean isCanvasOverlayReady() {
+        return canvasOverlay.isReady();
+    }
+
+    /**
      * Returns whether {@code deformerId} is recognized as a Virtual Bone Deformer using the
      * shared {@value BoneDeformerIdentity#DEFORMER_ID_PREFIX} prefix convention.
      *
@@ -246,8 +261,11 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (!enabled.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
         }
-        if (state.loadModelRigs(context, logger, modelGuid) && treeCoordinator != null) {
-            treeCoordinator.syncTrees(modelGuid);
+        if (state.loadModelRigs(context, logger, modelGuid)) {
+            if (treeCoordinator != null) {
+                treeCoordinator.syncTrees(modelGuid);
+            }
+            publishActiveOverlayScene(modelGuid);
         }
     }
 
@@ -271,6 +289,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         final List<VirtualBoneRig> removed = state.removeModel(modelGuid);
+        canvasOverlay.onModelUnloaded(modelGuid, logger);
         if (treeCoordinator != null && !removed.isEmpty()) {
             treeCoordinator.removeTreeNodes(modelGuid, removed);
         }
@@ -291,6 +310,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (treeCoordinator != null) {
             treeCoordinator.syncTrees(rig.modelGuid());
         }
+        publishActiveOverlayScene(rig.modelGuid());
         persistModelRigs(rig.modelGuid());
     }
 
@@ -387,6 +407,9 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         state.onParameterValueChanged(modelGuid, paramId, event.finalValue());
+        if (canvasOverlay.hasSurface() && !state.dirtyRigIdsForModel(modelGuid).isEmpty()) {
+            publishActiveOverlayScene(modelGuid);
+        }
     }
 
     /**
@@ -415,6 +438,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 }
             }
             state.updateSelectedBoneNode(modelGuid, nextSelected);
+            publishActiveOverlayScene(modelGuid);
         });
     }
 
@@ -569,6 +593,64 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             uiHost.notifyStatus(new StatusNotification(STATUS_ID, severity, message));
         } catch (final UnsupportedOperationException ignored) {
             // Headless or test host without status bar surface.
+        }
+    }
+
+    private void publishActiveOverlayScene(final String modelGuid) {
+        canvasOverlay.publishScene(modelGuid, logger);
+    }
+
+    private final class CanvasOverlayHostAdapter implements VirtualBoneCanvasOverlayCoordinator.Host {
+        @Override
+        public boolean isEnabled() {
+            return enabled.get();
+        }
+
+        @Override
+        public Optional<String> resolveTargetModelGuid() {
+            final Optional<String> active = activeModelGuid();
+            if (active.isPresent() && state.hasModel(active.get())) {
+                return active;
+            }
+            final List<String> loaded = state.loadedModelGuids();
+            return loaded.size() == 1 ? Optional.of(loaded.get(0)) : active;
+        }
+
+        @Override
+        public BoneOverlayScene ensureOverlayUpToDate(final String modelGuid) {
+            return state.overlaySceneForModel(modelGuid).orElse(null);
+        }
+
+        @Override
+        public Map<String, VirtualBoneRig> rigsForModel(final String modelGuid) {
+            return state.mutableRigMapForModel(modelGuid);
+        }
+
+        @Override
+        public Map<String, Double> liveParameterValues(final String modelGuid) {
+            return state.liveParamValues(modelGuid);
+        }
+
+        @Override
+        public void markRigDirty(final VirtualBoneRig rig) {
+            state.markRigDirty(rig);
+        }
+
+        @Override
+        public void commitRig(final VirtualBoneRig rig) {
+            upsertRig(rig);
+        }
+
+        @Override
+        public void syncTrees(final String modelGuid) {
+            if (treeCoordinator != null) {
+                treeCoordinator.syncTrees(modelGuid);
+            }
+        }
+
+        @Override
+        public void notifyStatus(final String level, final String message) {
+            VirtualBoneDeformerPlugin.this.notifyStatus(level, message);
         }
     }
 }

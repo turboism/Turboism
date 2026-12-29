@@ -15,8 +15,6 @@ import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateYureRequest;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest;
-import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
-import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
 import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
@@ -70,7 +68,7 @@ import java.util.stream.Collectors;
  */
 final class McpParameterizedCommandRegistry {
 
-    private static final int MAX_ARGUMENT_STRING_LENGTH = 256;
+    static final int MAX_ARGUMENT_STRING_LENGTH = 256;
 
     /**
      * Parameterized request types requiring a {@code UserFileHandle} grant and therefore
@@ -550,32 +548,8 @@ final class McpParameterizedCommandRegistry {
                             List.of("kind", "parameterId")),
                     arguments -> new EditorEditReverseAllKeysRequest(
                             McpHistoryCommandDomain.requiredString(arguments, "parameterId"))),
-            new Contract(
-                    "edit_multikey",
-                    EditorParameterizedCommand.EDIT_MULTIKEY,
-                    EditorEditMultiKeyRequest.class,
-                    List.of("opacity", "drawOrder"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("edit_multikey")),
-                                    entry("opacity", numberSchema()),
-                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
-                            List.of("kind")),
-                    arguments -> new EditorEditMultiKeyRequest(
-                            optionalFloat(arguments, "opacity"), optionalInteger(arguments, "drawOrder"))),
-            new Contract(
-                    "edit_multikey_for_artpath",
-                    EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
-                    EditorEditMultiKeyForArtPathRequest.class,
-                    List.of("opacity", "drawOrder"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("edit_multikey_for_artpath")),
-                                    entry("opacity", numberSchema()),
-                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
-                            List.of("kind")),
-                    arguments -> new EditorEditMultiKeyForArtPathRequest(
-                            optionalFloat(arguments, "opacity"), optionalInteger(arguments, "drawOrder"))),
+            McpMultiKeyCommandContracts.editMultiKeyContract(),
+            McpMultiKeyCommandContracts.editMultiKeyForArtPathContract(),
             new Contract(
                     "auto_create_deformers",
                     EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
@@ -1065,8 +1039,7 @@ final class McpParameterizedCommandRegistry {
         return McpHistoryCommandDomain.requiredString(arguments, key);
     }
 
-    private static boolean optionalBoolean(
-            final Map<String, Object> arguments, final String key, final boolean defaultValue) {
+    static boolean optionalBoolean(final Map<String, Object> arguments, final String key, final boolean defaultValue) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return defaultValue;
         }
@@ -1097,7 +1070,7 @@ final class McpParameterizedCommandRegistry {
         }
     }
 
-    private static String optionalEmptyString(final Map<String, Object> arguments, final String key) {
+    static String optionalEmptyString(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return "";
@@ -1140,7 +1113,7 @@ final class McpParameterizedCommandRegistry {
         return Optional.of(McpHistoryCommandDomain.requiredBoolean(arguments, key));
     }
 
-    private static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
+    static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return Optional.empty();
@@ -1193,7 +1166,7 @@ final class McpParameterizedCommandRegistry {
                 entry("maximum", maximum));
     }
 
-    private static Map<String, Object> booleanSchema() {
+    static Map<String, Object> booleanSchema() {
         return immutableMap(entry("type", "boolean"));
     }
 
@@ -1222,7 +1195,7 @@ final class McpParameterizedCommandRegistry {
                 entry("items", stringSchema("Non-blank identifier.", 1, MAX_ARGUMENT_STRING_LENGTH)));
     }
 
-    private static Map<String, Object> numberSchema() {
+    static Map<String, Object> numberSchema() {
         return immutableMap(entry("type", "number"));
     }
 }

@@ -1,11 +1,11 @@
 package dev.turboism.plugin.virtualbonedeformer.ui;
 
+import dev.turboism.plugin.virtualbonedeformer.overlay.VirtualBoneCanvasOverlayCoordinator;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuContribution;
@@ -36,6 +36,7 @@ public final class VirtualBoneUiRegistrations {
      * @param logger plugin logger
      * @param i18n plugin localization
      * @param uiHost optional UI host capability service
+     * @param canvasOverlay canvas overlay coordinator
      * @param overlayId canvas overlay identifier
      * @param createRigActionId create-rig action identifier
      * @param createHandler handler invoked when creating a new rig
@@ -46,18 +47,20 @@ public final class VirtualBoneUiRegistrations {
             final PluginLogger logger,
             final PluginLocalization i18n,
             final UiHostCapabilityService uiHost,
+            final VirtualBoneCanvasOverlayCoordinator canvasOverlay,
             final String overlayId,
             final String createRigActionId,
             final Consumer<ActionRegistry.ActionContext> createHandler) {
         final List<Registration> registrations = new ArrayList<>();
-        if (uiHost != null && uiHost.isAvailable()) {
-            try {
-                registrations.add(
-                        uiHost.contributeOverlay(new OverlayContribution(overlayId, "canvas", OVERLAY_PRIORITY)));
-            } catch (final UnsupportedOperationException ignored) {
-                logger.info("Canvas overlay host surface is unavailable in this environment");
-            }
-        }
+        canvasOverlay.register(
+                uiHost,
+                overlayId,
+                OVERLAY_PRIORITY,
+                registrations,
+                i18n.text(
+                        "status.canvas_overlay_unavailable",
+                        "Canvas overlay bridge is unavailable; tree and Inspector controls remain active."),
+                logger);
         registrations.add(context.actions().register(createRigActionId, new ActionRegistry.Action() {
             @Override
             public String id() {

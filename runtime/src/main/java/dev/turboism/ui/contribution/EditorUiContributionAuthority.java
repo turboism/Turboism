@@ -193,6 +193,25 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
     }
 
     /**
+     * Returns whether an admitted native provider is currently installed for {@code family} on the
+     * active host generation.
+     *
+     * @param family UI contribution family to query
+     * @return {@code true} when a provider is installed and admitted for the current host generation
+     */
+    public boolean isProviderAdmitted(final EditorUiFamily family) {
+        Objects.requireNonNull(family, "family");
+        final long generation = hostLifecycle.snapshot().generation();
+        synchronized (monitor) {
+            if (closed) {
+                return false;
+            }
+            final EditorUiContributionProvider provider = providers.get(family);
+            return provider != null && provider.admission().isAdmittedTo(generation);
+        }
+    }
+
+    /**
      * Subscribes to the underlying {@link EditorUiHostLifecycle} so UI capability services can
      * notify plugins when required host UI families (such as {@link EditorUiFamily#PANEL} and
      * {@link EditorUiFamily#MENU}) become ready. When backed by

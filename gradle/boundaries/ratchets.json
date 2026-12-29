@@ -182,14 +182,13 @@
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
-        "HostVerificationEvidence.java": 1091,
+        "HostVerificationEvidence.java": 1082,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedCommandBaseCallSites.java": 1852,
         "cubism/command/VerifiedCommandCallSites.java": 1795,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1090,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1092,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1189,
-        "cubism/command/VerifiedModelingKeyformCommandExecutor.java": 1069,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1391,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1873,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
@@ -307,7 +306,7 @@
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1307,
-        "host/VerifiedHostAdapterConnector.java": 1898
+        "host/VerifiedHostAdapterConnector.java": 1865
       }
     },
     "automesh": {
@@ -405,7 +404,7 @@
     "task": { },
     "ui": {
       "legacyFileLimits": {
-        "RuntimeUiHostCapabilityService.java": 1580,
+        "RuntimeUiHostCapabilityService.java": 1568,
         "panel/SharedComponentPortal.java": 1634,
         "panel/SwingPanelViewRenderer.java": 1618,
         "panel/VerifiedEmbeddedPanelHostOperations.java": 1849,
@@ -506,7 +505,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 1539,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1228,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1201,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,

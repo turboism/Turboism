@@ -8,6 +8,7 @@ import dev.turboism.plugin.rotationchainikfk.overlay.IkCanvasDragController.Drag
 import dev.turboism.plugin.rotationchainikfk.overlay.IkCanvasDragController.OutcomeKind;
 import dev.turboism.plugin.rotationchainikfk.overlay.IkOverlayScene;
 import dev.turboism.plugin.rotationchainikfk.overlay.IkOverlaySceneBuilder;
+import dev.turboism.plugin.rotationchainikfk.overlay.RotationChainCanvasOverlayCoordinator;
 import dev.turboism.plugin.rotationchainikfk.storage.ArchiveExtensionPreferenceAdapter;
 import dev.turboism.plugin.rotationchainikfk.storage.ExternalDataPreferenceAdapter;
 import dev.turboism.plugin.rotationchainikfk.storage.PreferenceStorageAdapter;
@@ -15,6 +16,7 @@ import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferenceStor
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences;
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences.ChainBookmark;
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences.StorageBackend;
+import dev.turboism.plugin.rotationchainikfk.ui.RotationChainActionValues;
 import dev.turboism.plugin.rotationchainikfk.ui.RotationChainPosePanelView;
 import dev.turboism.sdk.action.ActionRegistry.Action;
 import dev.turboism.sdk.action.ActionRegistry.ActionContext;
@@ -45,8 +47,8 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.CanvasOverlaySurface;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
-import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
@@ -106,7 +108,8 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     private volatile PoseSolveResult lastSolveResult;
     private volatile PanelView currentPanelView = PanelView.text("");
 
-    private Registration overlayRegistration;
+    private final RotationChainCanvasOverlayCoordinator overlayCoordinator =
+            new RotationChainCanvasOverlayCoordinator();
     private Registration panelRegistration;
 
     @Override
@@ -142,8 +145,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         closeQuietly(panelRegistration);
         panelRegistration = null;
         this.currentPanelView = PanelView.text("");
-        closeQuietly(overlayRegistration);
-        overlayRegistration = null;
+        overlayCoordinator.close();
         if (logger != null) {
             logger.info("RotationChainIkFkPlugin disabled");
         }
@@ -244,6 +246,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      */
     public DragOutcome handleCanvasPointerPress(final Point2 pointerCanvas) {
         final DragOutcome outcome = dragController.onPointerPress(pointerCanvas, chainState);
+        publishOverlayScene(outcome.scene());
         if (outcome.kind() == OutcomeKind.YIELDED) {
             rebuildPanel();
         }
@@ -269,6 +272,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 chainState,
                 preferences,
                 keyformCoords);
+        publishOverlayScene(outcome.scene());
         if (outcome.solveResult().isPresent()) {
             this.lastSolveResult = outcome.solveResult().get();
             rebuildPanel();
@@ -296,6 +300,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 chainState,
                 preferences,
                 keyformCoords);
+        publishOverlayScene(outcome.scene());
         if (outcome.solveResult().isPresent()) {
             final PoseSolveResult res = outcome.solveResult().get();
             this.lastSolveResult = res;
@@ -321,6 +326,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      */
     public DragOutcome handleCanvasDragCancel() {
         final DragOutcome outcome = dragController.onCancelDrag(activeModel().orElse(null), chainState);
+        publishOverlayScene(outcome.scene());
         if (outcome.kind() == OutcomeKind.CANCELLED) {
             notifyStatus(
                     "INFO", txt("status.drag_cancelled", "IK drag cancelled; pose restored with zero Undo changes."));
@@ -413,6 +419,16 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     /**
+     * Returns whether the native host canvas overlay rendering and pointer bridge is currently
+     * admitted and active for this plugin.
+     *
+     * @return {@code true} when a live {@link CanvasOverlaySurface} is attached
+     */
+    public boolean isCanvasOverlayReady() {
+        return overlayCoordinator.isReady();
+    }
+
+    /**
      * Returns the active per-model IK/FK preferences.
      *
      * @return active preferences
@@ -498,16 +514,22 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void contributeOverlayIfAvailable() {
-        if (!uiHost.isAvailable()) {
-            return;
-        }
-        try {
-            overlayRegistration =
-                    uiHost.contributeOverlay(new OverlayContribution(OVERLAY_ID, OVERLAY_ANCHOR, OVERLAY_PRIORITY));
-            context.disposableScope().register(overlayRegistration);
-        } catch (final UnsupportedOperationException ex) {
-            logger.debug("Canvas overlay contribution unavailable: " + ex.getMessage());
-        }
+        overlayCoordinator.register(
+                context,
+                uiHost,
+                logger,
+                OVERLAY_ID,
+                OVERLAY_ANCHOR,
+                OVERLAY_PRIORITY,
+                disabled::get,
+                this::handleCanvasPointerPress,
+                this::handleCanvasPointerMove,
+                this::handleCanvasPointerRelease,
+                this::handleCanvasDragCancel);
+    }
+
+    private void publishOverlayScene(final IkOverlayScene scene) {
+        overlayCoordinator.publish(scene, logger);
     }
 
     private void refreshFromActiveModel() {
@@ -527,6 +549,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
             this.chainState = DiscoveredChainState.none();
             stagedFkAngles.clear();
             dragController.updateScene(IkOverlayScene.empty());
+            publishOverlayScene(IkOverlayScene.empty());
             rebuildPanel();
             return;
         }
@@ -544,6 +567,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
 
         final IkOverlayScene scene = IkOverlaySceneBuilder.build(model.get(), discovered);
         dragController.updateScene(scene);
+        publishOverlayScene(scene);
         rebuildPanel();
     }
 
@@ -589,7 +613,13 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     private void rebuildPanel() {
         final boolean archiveAvailable = preferenceStore != null && preferenceStore.isArchiveExtensionAvailable();
         final PanelView view = RotationChainPosePanelView.build(
-                i18n, chainState, preferences, stagedFkAngles, Optional.ofNullable(lastSolveResult), archiveAvailable);
+                i18n,
+                chainState,
+                preferences,
+                stagedFkAngles,
+                Optional.ofNullable(lastSolveResult),
+                archiveAvailable,
+                overlayCoordinator.isReady());
         final boolean unchanged = Objects.equals(this.currentPanelView, view);
         this.currentPanelView = view;
         if (!uiHost.isAvailable()) {
@@ -617,41 +647,48 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleBendAuto(final ActionContext ctx) {
-        extractToggle(ctx).ifPresent(value -> updatePreferences(preferences.withBendAuto(value)));
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
+                .ifPresent(value -> updatePreferences(preferences.withBendAuto(value)));
     }
 
     private void handleBendDirection(final ActionContext ctx) {
-        extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             final boolean positive = RotationChainPosePanelView.BEND_OPTION_POSITIVE.equalsIgnoreCase(value);
             updatePreferences(preferences.withBendPositive(positive));
         });
     }
 
     private void handleSoftness(final ActionContext ctx) {
-        extractText(ctx).flatMap(RotationChainIkFkPlugin::parseFloat).ifPresent(value -> {
-            if (value >= 0.0f) {
-                updatePreferences(preferences.withSoftness(value));
-            }
-        });
+        RotationChainActionValues.extractText(ctx.uiEvent())
+                .flatMap(RotationChainActionValues::parseFloat)
+                .ifPresent(value -> {
+                    if (value >= 0.0f) {
+                        updatePreferences(preferences.withSoftness(value));
+                    }
+                });
     }
 
     private void handleStretch(final ActionContext ctx) {
-        extractToggle(ctx).ifPresent(value -> updatePreferences(preferences.withStretch(value)));
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
+                .ifPresent(value -> updatePreferences(preferences.withStretch(value)));
     }
 
     private void handleCompress(final ActionContext ctx) {
-        extractToggle(ctx).ifPresent(value -> updatePreferences(preferences.withCompress(value)));
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
+                .ifPresent(value -> updatePreferences(preferences.withCompress(value)));
     }
 
     private void handleMix(final ActionContext ctx) {
-        extractText(ctx).flatMap(RotationChainIkFkPlugin::parseFloat).ifPresent(value -> {
-            final float clamped = Math.max(0.0f, Math.min(1.0f, value));
-            updatePreferences(preferences.withMix(clamped));
-        });
+        RotationChainActionValues.extractText(ctx.uiEvent())
+                .flatMap(RotationChainActionValues::parseFloat)
+                .ifPresent(value -> {
+                    final float clamped = Math.max(0.0f, Math.min(1.0f, value));
+                    updatePreferences(preferences.withMix(clamped));
+                });
     }
 
     private void handleWriteTarget(final ActionContext ctx) {
-        extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 updatePreferences(preferences.withWriteTargetKind(WriteTargetKind.valueOf(value)));
             } catch (final IllegalArgumentException ignored) {
@@ -661,7 +698,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleFkSpace(final ActionContext ctx) {
-        extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 final CoordinateSpace nextSpace = CoordinateSpace.valueOf(value);
                 updatePreferences(preferences.withFkSpace(nextSpace));
@@ -687,7 +724,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
             return;
         }
         if (event.get().value() instanceof UiActionEvent.TextValue textValue) {
-            parseFloat(textValue.value()).ifPresent(angle -> {
+            RotationChainActionValues.parseFloat(textValue.value()).ifPresent(angle -> {
                 stagedFkAngles.put(deformerId, angle);
                 rebuildPanel();
             });
@@ -741,7 +778,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleStorageBackend(final ActionContext ctx) {
-        extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 final StorageBackend target = StorageBackend.valueOf(value);
                 if (preferenceStore != null) {
@@ -932,39 +969,6 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
             return fallback;
         }
         return i18n.format(key, args);
-    }
-
-    private static Optional<Boolean> extractToggle(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
-                .filter(UiActionEvent.ToggleValue.class::isInstance)
-                .map(v -> ((UiActionEvent.ToggleValue) v).value());
-    }
-
-    private static Optional<String> extractSelection(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
-                .filter(UiActionEvent.SelectionValue.class::isInstance)
-                .map(v -> ((UiActionEvent.SelectionValue) v).value());
-    }
-
-    private static Optional<String> extractText(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
-                .filter(UiActionEvent.TextValue.class::isInstance)
-                .map(v -> ((UiActionEvent.TextValue) v).value());
-    }
-
-    private static Optional<Float> parseFloat(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            final float parsed = Float.parseFloat(raw.trim());
-            return Float.isFinite(parsed) ? Optional.of(parsed) : Optional.empty();
-        } catch (final NumberFormatException ex) {
-            return Optional.empty();
-        }
     }
 
     private static void closeQuietly(final Registration reg) {

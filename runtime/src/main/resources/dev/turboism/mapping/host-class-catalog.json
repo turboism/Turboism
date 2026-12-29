@@ -3669,8 +3669,14 @@
     "ui.event.h": {
       "default": "com/live2d/ui/event/h"
     },
+    "ui.event.j": {
+      "default": "com/live2d/ui/event/j"
+    },
     "ui.event.l": {
       "default": "com/live2d/ui/event/l"
+    },
+    "ui.event.m": {
+      "default": "com/live2d/ui/event/m"
     },
     "ui.event.z": {
       "default": "com/live2d/ui/event/z"

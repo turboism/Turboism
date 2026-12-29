@@ -94,6 +94,25 @@ public final class VirtualBoneSessionState {
     }
 
     /**
+     * Returns the live mutable rig map for {@code modelGuid}, or {@code null} when unloaded.
+     *
+     * @param modelGuid owning model GUID
+     * @return mutable rig map keyed by rig id, or {@code null}
+     */
+    public Map<String, VirtualBoneRig> mutableRigMapForModel(final String modelGuid) {
+        return rigsByModel.get(modelGuid);
+    }
+
+    /**
+     * Marks {@code rig} dirty in the lazy overlay cache without mutating tree or sidecar state.
+     *
+     * @param rig rig to re-index and mark dirty
+     */
+    public void markRigDirty(final VirtualBoneRig rig) {
+        overlayCache.indexAndMarkRigDirty(rig);
+    }
+
+    /**
      * Returns the latest evaluated overlay scene for {@code modelGuid}, lazily rebuilding only
      * dirty rig slices on demand.
      *

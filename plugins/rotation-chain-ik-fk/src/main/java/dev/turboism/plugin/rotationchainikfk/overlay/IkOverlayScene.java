@@ -3,6 +3,9 @@ package dev.turboism.plugin.rotationchainikfk.overlay;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationChainPoseService.PoseSolveResult;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.appearance.UiColor;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -229,5 +232,80 @@ public record IkOverlayScene(
      */
     public boolean isVisible() {
         return !suppressed && !joints.isEmpty();
+    }
+
+    /**
+     * Converts this IK overlay scene into a toolkit-neutral SDK {@link CanvasOverlayScene} for
+     * event-driven rendering through {@link dev.turboism.sdk.ui.CanvasOverlaySurface}.
+     *
+     * <p>When suppressed (for example when yielded to Virtual Bone Deformer) or when no chain is
+     * visible, returns {@link CanvasOverlayScene#EMPTY}.</p>
+     *
+     * @return immutable canvas overlay scene
+     */
+    public CanvasOverlayScene toCanvasOverlayScene() {
+        if (!isVisible()) {
+            return CanvasOverlayScene.EMPTY;
+        }
+        final List<CanvasOverlayScene.LineLayer> lineLayers = new ArrayList<>();
+        if (!segments.isEmpty()) {
+            final List<List<Point2>> bonePolylines = new ArrayList<>(segments.size());
+            for (final BoneSegment segment : segments) {
+                bonePolylines.add(List.of(segment.startCanvas(), segment.endCanvas()));
+            }
+            lineLayers.add(
+                    new CanvasOverlayScene.LineLayer(bonePolylines, new UiColor(0.24f, 0.78f, 0.96f, 0.95f), 2.2f));
+        }
+        if (dragging && activeDragTargetCanvas.isPresent() && ikHandle.isPresent()) {
+            lineLayers.add(new CanvasOverlayScene.LineLayer(
+                    List.of(List.of(ikHandle.get().canvasPosition(), activeDragTargetCanvas.get())),
+                    new UiColor(1.0f, 0.76f, 0.03f, 0.90f),
+                    1.5f));
+        }
+
+        final List<CanvasOverlayScene.CircleLayer> circleLayers = new ArrayList<>();
+        if (reachEnvelope.isPresent()) {
+            final ReachEnvelope env = reachEnvelope.get();
+            if (env.maxRadiusCanvas() > 1e-3) {
+                circleLayers.add(new CanvasOverlayScene.CircleLayer(
+                        env.rootCanvas(),
+                        (float) env.maxRadiusCanvas(),
+                        new UiColor(0.45f, 0.85f, 1.0f, 0.45f),
+                        1.25f));
+            }
+            if (env.minRadiusCanvas() > 1e-3 && Math.abs(env.maxRadiusCanvas() - env.minRadiusCanvas()) > 1e-3) {
+                circleLayers.add(new CanvasOverlayScene.CircleLayer(
+                        env.rootCanvas(), (float) env.minRadiusCanvas(), new UiColor(0.45f, 0.85f, 1.0f, 0.30f), 1.0f));
+            }
+        }
+
+        final List<CanvasOverlayScene.PointLayer> pointLayers = new ArrayList<>();
+        final List<Point2> activeJoints = new ArrayList<>();
+        final List<Point2> lockedJoints = new ArrayList<>();
+        for (final JointMarker joint : joints) {
+            if (joint.locked()) {
+                lockedJoints.add(joint.canvasPosition());
+            } else {
+                activeJoints.add(joint.canvasPosition());
+            }
+        }
+        if (!activeJoints.isEmpty()) {
+            pointLayers.add(new CanvasOverlayScene.PointLayer(
+                    activeJoints, 7, new UiColor(1.0f, 1.0f, 1.0f, 1.0f), new UiColor(0.05f, 0.54f, 0.85f, 1.0f)));
+        }
+        if (!lockedJoints.isEmpty()) {
+            pointLayers.add(new CanvasOverlayScene.PointLayer(
+                    lockedJoints, 7, new UiColor(0.65f, 0.65f, 0.65f, 0.9f), new UiColor(0.35f, 0.35f, 0.35f, 1.0f)));
+        }
+        if (ikHandle.isPresent()) {
+            final IkHandle handle = ikHandle.get();
+            final Point2 handlePos = activeDragTargetCanvas.orElse(handle.canvasPosition());
+            final UiColor fill =
+                    handle.dragging() ? new UiColor(1.0f, 0.84f, 0.0f, 1.0f) : new UiColor(1.0f, 0.44f, 0.13f, 1.0f);
+            pointLayers.add(new CanvasOverlayScene.PointLayer(
+                    List.of(handlePos), 10, fill, new UiColor(1.0f, 1.0f, 1.0f, 1.0f)));
+        }
+
+        return new CanvasOverlayScene(lineLayers, pointLayers, circleLayers);
     }
 }

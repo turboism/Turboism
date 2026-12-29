@@ -352,7 +352,68 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.part-source.class",
             "cubism.editor-command.modeling.part-source.children",
             "cubism.editor-command.modeling.part-source.is-sketch",
-            "cubism.editor-command.modeling.part-source.enable-draw-order-group");
+            "cubism.editor-command.modeling.part-source.enable-draw-order-group",
+            "cubism.editor-command.modeling.warp-deformer-source.class",
+            "cubism.editor-command.modeling.drawable-form.class",
+            "cubism.editor-command.modeling.drawable-form.get-multiply-color",
+            "cubism.editor-command.modeling.drawable-form.get-screen-color",
+            "cubism.editor-command.modeling.deformer-form.class",
+            "cubism.editor-command.modeling.deformer-form.get-opacity",
+            "cubism.editor-command.modeling.deformer-form.set-opacity",
+            "cubism.editor-command.modeling.deformer-form.get-multiply-color",
+            "cubism.editor-command.modeling.deformer-form.get-screen-color",
+            "cubism.editor-command.modeling.part-form.class",
+            "cubism.editor-command.modeling.float-color.get-r",
+            "cubism.editor-command.modeling.float-color.get-g",
+            "cubism.editor-command.modeling.float-color.get-b",
+            "cubism.editor-command.modeling.float-color.set-r",
+            "cubism.editor-command.modeling.float-color.set-g",
+            "cubism.editor-command.modeling.float-color.set-b",
+            "cubism.editor-command.modeling.float-color.set-a",
+            "cubism.editor-command.modeling.float-color.clamp",
+            "cubism.editor-command.modeling.parameter.is-normal",
+            "cubism.editor-command.modeling.parameter.is-morph-target",
+            "cubism.editor-command.modeling.controllable.morph-target-set",
+            "cubism.editor-command.modeling.morph-target-set.list-for-parameter",
+            "cubism.editor-command.modeling.morph-target.key-value",
+            "cubism.editor-command.modeling.morph-target.keyform-guid",
+            "cubism.editor-command.modeling.keyform-grid.find-keyform",
+            "cubism.editor-command.modeling.keyform-grid.add-key",
+            "cubism.editor-command.modeling.morph-target-utils.instance",
+            "cubism.editor-command.modeling.morph-target-utils.add-key",
+            "cubism.editor-command.modeling.morph-target-utils.active-list",
+            "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit",
+            "cubism.editor-command.modeling.controllable-handler.create-undo-morph-edit",
+            "cubism.editor-command.modeling.controllable-handler.change-target-deformer",
+            "cubism.editor-command.modeling.deformer-guid.companion",
+            "cubism.editor-command.modeling.deformer-guid.root",
+            "cubism.editor-command.modeling.art-mesh-source.indices",
+            "cubism.editor-command.modeling.model.get-art-mesh",
+            "cubism.editor-command.modeling.model.get-art-path",
+            "cubism.editor-command.modeling.model.parameter-set",
+            "cubism.editor-command.modeling.parameter-set.deep-copy",
+            "cubism.editor-command.modeling.parameter-set.set-default-values",
+            "cubism.editor-command.modeling.parameter-set.set-value",
+            "cubism.editor-command.modeling.parameter-set.set-values-by-id",
+            "cubism.editor-command.modeling.art-mesh.all-point-ref-ex",
+            "cubism.editor-command.modeling.mesh-point-ref-ex.pos",
+            "cubism.editor-command.modeling.art-path.all-point-ref-ex",
+            "cubism.editor-command.modeling.art-path-point-ref-ex.pos",
+            "cubism.editor-command.modeling.art-path-source.selection",
+            "cubism.editor-command.modeling.controllable-selection.point-selector",
+            "cubism.editor-command.modeling.point-selector.selected-points",
+            "cubism.editor-command.modeling.art-path-form.all-point-ref",
+            "cubism.editor-command.modeling.art-path-point-ref.source-point",
+            "cubism.editor-command.modeling.art-path-point.curve-position",
+            "cubism.editor-command.modeling.spline-curve-point.set-point",
+            "cubism.editor-command.modeling.gvector2.get-x",
+            "cubism.editor-command.modeling.gvector2.get-y",
+            "cubism.editor-command.modeling.mesh-projector.ctor",
+            "cubism.editor-command.modeling.mesh-projector.transform-points",
+            "cubism.editor-command.modeling.view-updater.instance",
+            "cubism.editor-command.modeling.view-updater.update-model",
+            "cubism.editor-command.modeling.model-update-context.ctor",
+            "cubism.editor-command.modeling.drawable-source.target-deformer-guid");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",
@@ -366,6 +427,15 @@ public final class EditorCommandModelingVerificationManifest {
     /** Version-gated selector aliases for rotation deformer pivot reflection option (Cubism 5.3.00+). */
     public static final Set<String> REFLECTION_ROT_DEFORMER_POSITION_ALIASES =
             Set.of("cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position");
+    /** Version-gated selector aliases for offscreen CPartSource/CPartForm multi-key edits (Cubism 5.3.00+). */
+    public static final Set<String> OFFSCREEN_PART_MULTIKEY_ALIASES = Set.of(
+            "cubism.editor-command.modeling.part-source.use-offscreen",
+            "cubism.editor-command.modeling.part-form.get-opacity",
+            "cubism.editor-command.modeling.part-form.set-opacity",
+            "cubism.editor-command.modeling.part-form.get-draw-order",
+            "cubism.editor-command.modeling.part-form.set-draw-order",
+            "cubism.editor-command.modeling.part-form.get-multiply-color",
+            "cubism.editor-command.modeling.part-form.get-screen-color");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -376,6 +446,7 @@ public final class EditorCommandModelingVerificationManifest {
         }
         if (record.cubismVersion().compareTo("5.3.00") >= 0) {
             aliases.addAll(REFLECTION_ROT_DEFORMER_POSITION_ALIASES);
+            aliases.addAll(OFFSCREEN_PART_MULTIKEY_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

@@ -1,0 +1,349 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "ui-canvas-overlay",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.editor-ui.canvas-overlay",
+    "capabilityIds": [
+      "cubism.editor-ui.canvas-overlay"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-editor-ui-canvas-overlay-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-editor-ui-canvas-overlay-static-verifier",
+    "safeMode": "Fail closed and keep canvas overlay rendering and pointer dispatch unavailable when the exact artifact, classloader, provider generation, modeling-view scene update hook, action-manager mouseAction hook, or keyPressed hook do not match.",
+    "capabilityConditions": {
+      "cubism.editor-ui.canvas-overlay": [
+        "hook:editor-ui"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.modeling-view.update-scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+        "memberName": "updateScene",
+        "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.modeling_view_update_scene"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.modeling-view.key-pressed",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+        "memberName": "keyPressed",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.modeling_view_key_pressed"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.modeling-view.get-model",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+        "memberName": "getModel",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.modeling_view_get_model"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.view-context.repaint-canvas",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext",
+        "memberName": "repaintCanvas",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.view_context_repaint_canvas"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.view-context.get-scene-graph",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext",
+        "memberName": "getSceneGraph",
+        "descriptor": "()Lcom/live2d/cubism/view/context/CESceneGraphEx;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.view_context_get_scene_graph"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.action-manager.mouse-action",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/actionManager/CEActionManager",
+        "memberName": "mouseAction",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.action_manager_mouse_action"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.ui-canvas-overlay.action-manager.get-view-context",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/actionManager/CEActionManager",
+        "memberName": "getViewContext",
+        "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.ui_canvas_overlay.action_manager_get_view_context"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-28T00:00:00Z"
+    }
+  }
+}
