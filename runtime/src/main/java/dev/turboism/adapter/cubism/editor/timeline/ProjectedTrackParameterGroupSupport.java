@@ -30,18 +30,17 @@ final class ProjectedTrackParameterGroupSupport {
                     "cubism.editor-model.effect-manager.class",
                     effectManager,
                     "Editor animation effect manager is invalid.");
-            final List<Object> effects = core.objectArray(
-                    core.handles().invoke("cubism.editor-model.effect-manager.effects", effectManager),
-                    "Editor animation effects");
+            final List<Object> effects =
+                    core.objectArray(tc.effectManagerEffects().invoke(effectManager), "Editor animation effects");
             for (final Object effect : effects) {
                 if (effect == null || !tc.effectParameterClass().isInstance(effect)) {
                     continue;
                 }
                 final String effectId = core.text(
                         core.handles()
-                                .invoke(
-                                        "cubism.editor-model.id.value",
-                                        tc.effectId().invoke(effect)),
+                                .sceneMovie()
+                                .idValue()
+                                .invoke(tc.effectId().invoke(effect)),
                         "Editor animation parameter effect id");
                 final Object rawList = tc.effectParameterGroupList().invoke(effect);
                 if (rawList == null) {
@@ -59,9 +58,9 @@ final class ProjectedTrackParameterGroupSupport {
                             "Editor animation parameter group is invalid.");
                     final String id = core.text(
                             core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.id.value",
-                                            tc.mvParameterGroupId().invoke(group)),
+                                    .sceneMovie()
+                                    .idValue()
+                                    .invoke(tc.mvParameterGroupId().invoke(group)),
                             "Editor animation parameter group id");
                     final Object rawGuid = tc.mvParameterGroupGuid().invoke(group);
                     final Optional<String> guid = rawGuid == null
@@ -89,10 +88,7 @@ final class ProjectedTrackParameterGroupSupport {
                 return Optional.empty();
             }
             final String effectId = core.text(
-                    core.handles()
-                            .invoke(
-                                    "cubism.editor-model.id.value",
-                                    tc.effectId().invoke(visualEffect)),
+                    core.handles().sceneMovie().idValue().invoke(tc.effectId().invoke(visualEffect)),
                     "Editor animation visual-default effect id");
             return Optional.of(projectFrameStepAttribute(core, rawAttr, effectId, track));
         });

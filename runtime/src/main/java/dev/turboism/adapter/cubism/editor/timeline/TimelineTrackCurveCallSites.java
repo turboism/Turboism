@@ -146,6 +146,7 @@ final class TimelineTrackCurveCallSites {
     final VerifiedMethodCallSite trackGuideImageSetGuideImageEffect;
     final VerifiedMethodCallSite trackSourceEffectManager;
     final VerifiedMethodCallSite effectManagerAddEffect;
+    final VerifiedMethodCallSite effectManagerEffects;
     final VerifiedMethodCallSite trackSourceSetupSoundHandler;
     final VerifiedMethodCallSite trackSourceSetGuid;
     final VerifiedMethodCallSite trackSourceSetup;
@@ -488,6 +489,7 @@ final class TimelineTrackCurveCallSites {
         this.effectAttrs = bundle.bindOptional("cubism.editor-model.effect.attrs");
         this.attrId = bundle.bindOptional("cubism.editor-model.attr.id");
         this.effectParameterClass = bundle.bindClassOptional("cubism.editor-model.effect-parameter.class");
+        this.effectManagerEffects = bundle.bindOptional("cubism.editor-model.effect-manager.effects");
         this.effectParameterGroupList =
                 bundle.bindOptional("cubism.editor-model.effect-parameter.parameter-group-list");
         this.mvParameterGroupClass = bundle.bindClassOptional("cubism.editor-model.mv-parameter-group.class");
@@ -1535,5 +1537,9 @@ final class TimelineTrackCurveCallSites {
     VerifiedConstructorCallSite undoAddOrRemoveStepFrameCreate() {
         return EditorTimelineCallSites.require(
                 undoAddOrRemoveStepFrameCreate, "cubism.editor-model.undo-add-or-remove-step-frame.create");
+    }
+
+    VerifiedMethodCallSite effectManagerEffects() {
+        return EditorTimelineCallSites.require(effectManagerEffects, "cubism.editor-model.effect-manager.effects");
     }
 }
