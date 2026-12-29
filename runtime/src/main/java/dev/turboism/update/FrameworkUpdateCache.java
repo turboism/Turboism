@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.Sha256;
 import java.io.IOException;
@@ -9,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -396,7 +396,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
         present(to);
         faults.hit("before-rename:" + to.getFileName());
         // No cross-filesystem or non-atomic fallback.
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        AtomicMoves.move(from, to, AtomicMoves.Atomicity.REQUIRE_ATOMIC, AtomicMoves.ExistingTarget.REPLACE_EXISTING);
         published.run();
         faults.hit("after-rename:" + to.getFileName());
     }

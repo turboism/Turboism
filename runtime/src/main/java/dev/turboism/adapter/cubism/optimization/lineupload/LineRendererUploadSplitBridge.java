@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.lineupload;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -78,7 +78,7 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public LineRendererUploadSplitBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("line-renderer-upload-split", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("line-renderer-upload-split", loader);
         positionsBuffer = binder.virtual("getPositionsBuffer", MethodType.methodType(Object.class, Object.class));
         colorsBuffer = binder.virtual("getColorsBuffer", MethodType.methodType(Object.class, Object.class));
         indicesBuffer = binder.virtual("getIndicesBuffer", MethodType.methodType(Object.class, Object.class));

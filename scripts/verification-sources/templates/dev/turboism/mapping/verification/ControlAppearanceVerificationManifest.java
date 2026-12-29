@@ -4,7 +4,9 @@ import java.util.Set;
 
 /** Static trust roots for exact-version Cubism control-appearance selectors. */
 public final class ControlAppearanceVerificationManifest {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-ui-control-appearance.json:adapterSliceId}";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(
             "cubism.editor-ui.control-appearance.parameter-label",
             "cubism.editor-ui.control-appearance.parameter-folder",
@@ -12,6 +14,7 @@ public final class ControlAppearanceVerificationManifest {
             "cubism.editor-ui.control-appearance.deformer-control-row",
             "cubism.editor-ui.control-appearance.part-label",
             "cubism.editor-ui.control-appearance.part-folder");
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-control-appearance.deformer-label.renderer",
             "cubism.ui-control-appearance.deformer-row.source",
