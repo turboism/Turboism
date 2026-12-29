@@ -993,8 +993,7 @@ public final class NativePhysicsSimulatorBridge {
                 for (int index = 0; index < args.length; index++) {
                     types[index] = args[index].getClass();
                 }
-                return HostHandleBinder.invokeMethod(
-                        MethodHandleCache.method(owner, methodName, types), receiver, args);
+                return HostHandleBinder.invokeMethod(findExactMethod(owner, methodName, types), receiver, args);
             } catch (NoSuchMethodException | IllegalAccessException failure) {
                 exactMiss = failure;
             } catch (InvocationTargetException failure) {
@@ -1009,6 +1008,24 @@ public final class NativePhysicsSimulatorBridge {
                 "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
     }
 
+    private static Method findExactMethod(final Class<?> owner, final String methodName, final Class<?>... types)
+            throws NoSuchMethodException {
+        return MethodHandleCache.method(owner, methodName, types);
+    }
+
+    static Method resolveZeroArgMethod(final Object receiver, final String methodName) {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Class<?> owner = receiver.getClass();
+        try {
+            return HostHandleBinder.open(findExactMethod(owner, methodName));
+        } catch (NoSuchMethodException missing) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, missing);
+        }
+    }
+
     private static boolean hasNoNullArgument(final Object[] args) {
         for (final Object argument : args) {
             if (argument == null) {
@@ -1018,33 +1035,38 @@ public final class NativePhysicsSimulatorBridge {
         return true;
     }
 
+    static Method resolveFloatSetter(final Object receiver, final String methodName) {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Class<?> owner = receiver.getClass();
+        try {
+            return HostHandleBinder.open(MethodHandleCache.method(owner, methodName, float.class));
+        } catch (NoSuchMethodException exactMiss) {
+            final Method candidate = findByArity(owner, methodName, Float.valueOf(0.0F));
+            if (candidate != null) {
+                return HostHandleBinder.open(candidate);
+            }
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
+        }
+    }
+
     /**
      * Invokes a single-argument {@code float} setter/mutator by exact primitive signature first,
      * falling back to arity matching if a host revision declares a boxed {@link Float} parameter.
      */
     static Object invokeFloat(final Object receiver, final String methodName, final float value) {
-        if (receiver == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Class<?> owner = receiver.getClass();
-        Throwable exactMiss = null;
+        final Method method = resolveFloatSetter(receiver, methodName);
         try {
-            final Method method = MethodHandleCache.method(owner, methodName, float.class);
-            if (!method.canAccess(receiver)) {
-                HostHandleBinder.open(method);
-            }
             return HostHandleBinder.invokeMethod(method, receiver, Float.valueOf(value));
-        } catch (NoSuchMethodException | IllegalAccessException failure) {
-            exactMiss = failure;
+        } catch (IllegalAccessException failure) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + receiver.getClass().getSimpleName() + "." + methodName,
+                    failure);
         } catch (InvocationTargetException failure) {
             throw unwrap(methodName, failure);
         }
-        final Object fallback = invokeByArity(receiver, methodName, Float.valueOf(value));
-        if (fallback != MISSING) {
-            return fallback;
-        }
-        throw new UnsupportedOperationException(
-                "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
     }
 
     static RuntimeException unwrap(final String methodName, final InvocationTargetException failure) {
@@ -1061,16 +1083,23 @@ public final class NativePhysicsSimulatorBridge {
         invokeFloat(receiver, methodName, value);
     }
 
-    private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
-        try {
-            for (final Method candidate : MethodHandleCache.overloads(receiver.getClass(), methodName, args.length)) {
-                if (!isAssignable(candidate.getParameterTypes(), args)) {
-                    continue;
-                }
-                HostHandleBinder.open(candidate);
-                return HostHandleBinder.invokeMethod(candidate, receiver, args);
+    private static Method findByArity(final Class<?> owner, final String methodName, final Object... args) {
+        for (final Method candidate : MethodHandleCache.overloads(owner, methodName, args.length)) {
+            if (isAssignable(candidate.getParameterTypes(), args)) {
+                return candidate;
             }
+        }
+        return null;
+    }
+
+    private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
+        final Method candidate = findByArity(receiver.getClass(), methodName, args);
+        if (candidate == null) {
             return MISSING;
+        }
+        try {
+            HostHandleBinder.open(candidate);
+            return HostHandleBinder.invokeMethod(candidate, receiver, args);
         } catch (IllegalAccessException failure) {
             return MISSING;
         } catch (InvocationTargetException failure) {

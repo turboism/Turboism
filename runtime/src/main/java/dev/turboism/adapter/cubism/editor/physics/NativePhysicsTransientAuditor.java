@@ -47,7 +47,6 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.typeNameOf;
 
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.lang.reflect.InvocationTargetException;
@@ -1436,14 +1435,7 @@ final class NativePhysicsTransientAuditor {
     }
 
     private static Method resolveZeroArgMethod(final Object receiver, final String methodName) {
-        final Class<?> owner = receiver.getClass();
-        try {
-            final Method method = MethodHandleCache.method(owner, methodName);
-            return HostHandleBinder.open(method);
-        } catch (NoSuchMethodException missing) {
-            throw new UnsupportedOperationException(
-                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, missing);
-        }
+        return NativePhysicsSimulatorBridge.resolveZeroArgMethod(receiver, methodName);
     }
 
     private static Object invokeZeroArg(final Method method, final Object receiver, final String methodName) {
@@ -1459,20 +1451,7 @@ final class NativePhysicsTransientAuditor {
     }
 
     private static Method resolveFloatSetter(final Object receiver, final String methodName) {
-        final Class<?> owner = receiver.getClass();
-        try {
-            final Method method = MethodHandleCache.method(owner, methodName, float.class);
-            return HostHandleBinder.open(method);
-        } catch (NoSuchMethodException ignored) {
-            final Object[] probe = {Float.valueOf(0.0F)};
-            for (final Method candidate : MethodHandleCache.overloads(owner, methodName, 1)) {
-                if (NativePhysicsSimulatorBridge.isAssignable(candidate.getParameterTypes(), probe)) {
-                    return HostHandleBinder.open(candidate);
-                }
-            }
-            throw new UnsupportedOperationException(
-                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName);
-        }
+        return NativePhysicsSimulatorBridge.resolveFloatSetter(receiver, methodName);
     }
 
     private static void invokeFloatSetter(
