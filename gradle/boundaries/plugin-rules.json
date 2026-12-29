@@ -174,7 +174,7 @@
     },
     ":plugins:virtual-bone-deformer": {
       "rootPackage": "dev.turboism.plugin.virtualbonedeformer",
-      "allowedRootFiles": [ "VirtualBoneDeformerPlugin.java", "VirtualBoneIcons.java", "VirtualBoneInspectorActions.java", "VirtualBoneInspectorView.java" ],
+      "allowedRootFiles": [ "LazyOverlayCache.java", "VirtualBoneDeformerPlugin.java", "VirtualBoneIcons.java", "VirtualBoneInspectorActions.java", "VirtualBoneInspectorView.java" ],
       "classifiedSubPackages": [ "baking", "export", "model", "overlay", "solver", "storage" ],
       "rules": [ {
         "sourcePrefix": "model/",
