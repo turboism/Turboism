@@ -170,7 +170,7 @@ both plugin entrypoints and standalone automation scripts:
 - Atomic authoring batches: ``authoring_transaction()``, ``DeferredAuthoringTransaction``
 - Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
 - Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
-  ``SdkInputStream``, ``SharedArrayView``
+  ``SdkInputStream``, ``SdkWritableStream``, ``SharedArrayView``
 - SDK proxy and value base types: ``SdkObject``, ``ClosableSdkObject``, ``SdkRecord``,
   ``SdkEnum``, ``SdkEnumValue``, ``SdkException``"""
 
@@ -187,6 +187,7 @@ _ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
     "DeferredAuthoringTransaction",
     "SdkFuture",
     "SdkInputStream",
+    "SdkWritableStream",
     "SharedArrayView",
     "active_context",
     "authoring_transaction",
