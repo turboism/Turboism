@@ -54,8 +54,9 @@ public final class RenderPassRuntimeCache {
     private static final long GLOBAL_EPOCH_MASK = 0x7FFF_FFFFL;
     private static final long ROOT_EPOCH_MASK = 0xFFFF_FFFFL;
 
-    private static final Object[] EMPTY_RENDERERS = new Object[0];
-    private static final WeakReference<Object[]> EMPTY_RENDERERS_REF = new WeakReference<>(EMPTY_RENDERERS);
+    @SuppressWarnings("unchecked")
+    private static final WeakReference<Object>[] EMPTY_RENDERER_REFS =
+            (WeakReference<Object>[]) new WeakReference<?>[0];
 
     private static final String ENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
     private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
@@ -367,6 +368,15 @@ public final class RenderPassRuntimeCache {
         return flatCache.size();
     }
 
+    /** Returns whether the given root and flags slot currently holds a non-null snapshot (for tests). */
+    boolean hasSnapshotInSlot(final Object rootEntity, final int flags) {
+        if (rootEntity == null) {
+            return false;
+        }
+        final RootCacheEntry entry = flatCache.get(rootEntity);
+        return entry != null && entry.slots.get(flags & FLAG_MASK) != null;
+    }
+
     /**
      * Attempts to populate {@code outList} from the flat active renderer cache.
      *
@@ -387,17 +397,29 @@ public final class RenderPassRuntimeCache {
         final Snapshot snap = entry.slots.get(slot);
         if (snap != null) {
             if (snap.globalTopologyEpoch() == currentGlobal && snap.rootTopologyEpoch() == currentRoot) {
-                final Object[] renderers = snap.renderersRef().get();
-                if (renderers != null) {
-                    final int len = renderers.length;
-                    if (len > 0) {
-                        outList.ensureCapacity(outList.size() + len);
-                        for (int i = 0; i < len; i++) {
-                            outList.add(renderers[i]);
-                        }
-                    }
+                final WeakReference<Object>[] rendererRefs = snap.rendererRefs();
+                final int len = rendererRefs.length;
+                if (len == 0) {
                     cacheHits.incrementAndGet();
                     return snap.snapshotVersion();
+                }
+                final int initialSize = outList.size();
+                outList.ensureCapacity(initialSize + len);
+                boolean allAlive = true;
+                for (int i = 0; i < len; i++) {
+                    final Object renderer = rendererRefs[i].get();
+                    if (renderer == null) {
+                        allAlive = false;
+                        break;
+                    }
+                    outList.add(renderer);
+                }
+                if (allAlive) {
+                    cacheHits.incrementAndGet();
+                    return snap.snapshotVersion();
+                }
+                for (int j = outList.size() - 1; j >= initialSize; j--) {
+                    outList.remove(j);
                 }
                 entry.slots.compareAndSet(slot, snap, null);
             } else {
@@ -433,22 +455,27 @@ public final class RenderPassRuntimeCache {
             return 0L;
         }
         final int len = list.size();
-        final WeakReference<Object[]> renderersRef;
+        final WeakReference<Object>[] rendererRefs;
         if (len == 0) {
-            renderersRef = EMPTY_RENDERERS_REF;
+            rendererRefs = EMPTY_RENDERER_REFS;
         } else {
-            final Object[] renderers = new Object[len];
+            @SuppressWarnings("unchecked")
+            final WeakReference<Object>[] refs = (WeakReference<Object>[]) new WeakReference<?>[len];
             for (int i = 0; i < len; i++) {
-                renderers[i] = list.get(i);
+                final Object renderer = list.get(i);
+                if (renderer == null) {
+                    return 0L;
+                }
+                refs[i] = new WeakReference<>(renderer);
             }
-            renderersRef = new WeakReference<>(renderers);
+            rendererRefs = refs;
         }
         if (packEpochs(topologyEpoch.get(), entry.rootTopologyEpoch.get()) != capturedEpoch
                 || flatCache.get(rootEntity) != entry) {
             return 0L;
         }
         final long version = snapshotVersionSequence.incrementAndGet();
-        entry.slots.set(flags & FLAG_MASK, new Snapshot(currentGlobal, currentRoot, version, renderersRef));
+        entry.slots.set(flags & FLAG_MASK, new Snapshot(currentGlobal, currentRoot, version, rendererRefs));
         return version;
     }
 
@@ -808,7 +835,7 @@ public final class RenderPassRuntimeCache {
             long globalTopologyEpoch,
             long rootTopologyEpoch,
             long snapshotVersion,
-            WeakReference<Object[]> renderersRef) {}
+            WeakReference<Object>[] rendererRefs) {}
 
     private static final class RootCacheEntry {
         final AtomicLong rootTopologyEpoch = new AtomicLong(1L);

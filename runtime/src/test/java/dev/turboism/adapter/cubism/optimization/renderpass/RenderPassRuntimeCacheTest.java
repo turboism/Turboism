@@ -270,7 +270,7 @@ final class RenderPassRuntimeCacheTest {
         assertEquals(0, cache.flatCacheSize());
 
         // 2. Cyclic reference: renderer strongly references its GEntity -> model root.
-        // Because Snapshot stores a single WeakReference<Object[]> instead of strong Object[],
+        // Because Snapshot stores a WeakReference<Object>[] instead of strong Object[],
         // dropping external strong references allows GC to collect the entire model graph and
         // expunge the WeakIdentityMap entry.
         Object cyclicRoot = new Object();
@@ -417,6 +417,138 @@ final class RenderPassRuntimeCacheTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void strongReachableRenderersSurviveRepeatedGcWithStableSnapshotVersion() {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object root = new Object();
+        final Object r1 = new Object();
+        final Object r2 = new Object();
+        final Object r3 = new Object();
+
+        final ArrayList<Object> out = new ArrayList<>();
+        final long missToken = cache.tryFillFromCache(root, 0, out);
+        assertTrue(missToken < 0L);
+        out.add(r1);
+        out.add(r2);
+        out.add(r3);
+        final long storedVersion = cache.storeSnapshot(root, 0, -missToken, out);
+        assertTrue(storedVersion > 0L);
+        assertTrue(cache.hasSnapshotInSlot(root, 0));
+
+        final long missesBeforeGc = cache.statsSnapshot().get("cacheMisses");
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+            out.clear();
+            final long hitVersion = cache.tryFillFromCache(root, 0, out);
+            assertEquals(storedVersion, hitVersion, "snapshotVersion must remain stable after GC iteration " + i);
+            assertEquals(List.of(r1, r2, r3), out);
+        }
+
+        final Map<String, Long> stats = cache.statsSnapshot();
+        assertEquals(5L, stats.get("cacheHits"));
+        assertEquals(missesBeforeGc, stats.get("cacheMisses"));
+        // Keep strong references alive past GC assertions.
+        assertSame(r1, out.get(0));
+        assertSame(r2, out.get(1));
+        assertSame(r3, out.get(2));
+    }
+
+    @Test
+    void clearedElementWeakRefRollsBackOutListEvictsSlotAndAllowsRebuild() throws InterruptedException {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object root = new Object();
+        final Object strongFirst = new Object();
+        Object ephemeralMiddle = new Object();
+        final Object strongLast = new Object();
+        final WeakReference<Object> ephemeralRef = new WeakReference<>(ephemeralMiddle);
+
+        final ArrayList<Object> out = new ArrayList<>();
+        final long missToken = cache.tryFillFromCache(root, 0, out);
+        assertTrue(missToken < 0L);
+        out.add(strongFirst);
+        out.add(ephemeralMiddle);
+        out.add(strongLast);
+        final long initialVersion = cache.storeSnapshot(root, 0, -missToken, out);
+        assertTrue(initialVersion > 0L);
+        assertTrue(cache.hasSnapshotInSlot(root, 0));
+
+        // Drop strong reference to the middle renderer only.
+        out.clear();
+        ephemeralMiddle = null;
+
+        for (int i = 0; i < 50 && ephemeralRef.get() != null; i++) {
+            System.gc();
+            Thread.sleep(20L);
+        }
+        assertNull(ephemeralRef.get(), "ephemeral renderer should be collected by GC");
+
+        // Pre-populate outList with a sentinel to verify rollback restores exact pre-call state
+        // without leaving strongFirst behind.
+        final Object preExistingSentinel = new Object();
+        out.add(preExistingSentinel);
+        final long hitsBefore = cache.statsSnapshot().get("cacheHits");
+        final long missesBefore = cache.statsSnapshot().get("cacheMisses");
+
+        final long expiredToken = cache.tryFillFromCache(root, 0, out);
+        assertTrue(expiredToken < 0L, "expired snapshot must return negative epoch token");
+        assertEquals(
+                List.of(preExistingSentinel),
+                out,
+                "outList must be cleanly rolled back to pre-call state on dead element");
+        assertFalse(cache.hasSnapshotInSlot(root, 0), "expired slot must be atomically evicted via CAS");
+        assertEquals(hitsBefore, cache.statsSnapshot().get("cacheHits"));
+        assertEquals(missesBefore + 1L, cache.statsSnapshot().get("cacheMisses"));
+
+        // Rebuilding the snapshot after eviction must succeed and hit on subsequent lookups.
+        out.clear();
+        out.add(strongFirst);
+        out.add(strongLast);
+        final long rebuiltVersion = cache.storeSnapshot(root, 0, -expiredToken, out);
+        assertTrue(rebuiltVersion > initialVersion);
+        assertTrue(cache.hasSnapshotInSlot(root, 0));
+
+        out.clear();
+        assertEquals(rebuiltVersion, cache.tryFillFromCache(root, 0, out));
+        assertEquals(List.of(strongFirst, strongLast), out);
+    }
+
+    @Test
+    void emptyRendererSnapshotSurvivesGcAndHitsCleanly() {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object root = new Object();
+        final ArrayList<Object> out = new ArrayList<>();
+
+        final long missToken = cache.tryFillFromCache(root, 0, out);
+        assertTrue(missToken < 0L);
+        final long emptyVersion = cache.storeSnapshot(root, 0, -missToken, out);
+        assertTrue(emptyVersion > 0L);
+        assertTrue(cache.hasSnapshotInSlot(root, 0));
+
+        final long missesBefore = cache.statsSnapshot().get("cacheMisses");
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            out.clear();
+            assertEquals(emptyVersion, cache.tryFillFromCache(root, 0, out));
+            assertTrue(out.isEmpty());
+        }
+        assertEquals(3L, cache.statsSnapshot().get("cacheHits"));
+        assertEquals(missesBefore, cache.statsSnapshot().get("cacheMisses"));
+    }
+
+    @Test
+    void storeSnapshotFailsClosedWhenListContainsNullElement() {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object root = new Object();
+        final ArrayList<Object> out = new ArrayList<>();
+
+        final long missToken = cache.tryFillFromCache(root, 0, out);
+        assertTrue(missToken < 0L);
+        out.add(new Object());
+        out.add(null);
+        assertEquals(0L, cache.storeSnapshot(root, 0, -missToken, out));
+        assertFalse(cache.hasSnapshotInSlot(root, 0));
     }
 
     private static void awaitQuietly(final CountDownLatch latch) {
