@@ -250,6 +250,29 @@ final class EditorModelingContractRequestsTest {
     }
 
     @Test
+    void editReverseAllKeysSupportsLegacySingleAndMultiParamDeduplication() {
+        var legacy = new EditorEditReverseAllKeysRequest("  ParamAngleX  ");
+        assertEquals("ParamAngleX", legacy.parameterId());
+        assertEquals(List.of("ParamAngleX"), legacy.parameterIds());
+        assertEquals(EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS, legacy.command());
+
+        var multi = new EditorEditReverseAllKeysRequest(
+                List.of(" ParamAngleX ", "ParamAngleY", "ParamAngleX", " ParamBlendA "));
+        assertEquals("ParamAngleX", multi.parameterId());
+        assertEquals(List.of("ParamAngleX", "ParamAngleY", "ParamBlendA"), multi.parameterIds());
+
+        assertThrows(NullPointerException.class, () -> new EditorEditReverseAllKeysRequest((String) null));
+        assertThrows(NullPointerException.class, () -> new EditorEditReverseAllKeysRequest((List<String>) null));
+        assertThrows(IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest("   "));
+        assertThrows(IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest(List.of()));
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest(List.of("ParamAngleX", " ")));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorEditReverseAllKeysRequest(Arrays.asList("ParamAngleX", null)));
+    }
+
+    @Test
     void editMultiKeySupportsLegacyExpandedModesColorsKeyFiltersAndValidation() {
         var legacy = new EditorEditMultiKeyRequest(Optional.of(0.75f), Optional.of(420));
         assertEquals(Optional.of(0.75f), legacy.opacity());
