@@ -2,6 +2,11 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpImportCandidate;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpChartPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpLayerPlan;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -10,7 +15,7 @@ class SurfaceWarpLayerPlanTest {
     @Test
     void partitionsEverySourceCornerAndProducesBoundedJointOrders() throws Exception {
         var source = SurfaceQuadChartDiscoveryTest.cube(2, 0);
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Layers",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

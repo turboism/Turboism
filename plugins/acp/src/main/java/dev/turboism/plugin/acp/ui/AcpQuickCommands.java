@@ -137,7 +137,7 @@ public final class AcpQuickCommands {
             final int position = index;
             final AcpQuickCommand command = commands.get(position);
             if (position > FIRST_COMMAND) rows.add(javax.swing.Box.createVerticalStrut(GAP));
-            final JPanel card = AcpChatWindow.paperPanel(new BorderLayout(GAP, GAP));
+            final JPanel card = new AcpChatLayoutBuilder.PaperPanel(new BorderLayout(GAP, GAP));
             card.setBorder(BorderFactory.createEmptyBorder(GAP, PADDING, GAP, PADDING));
             final JLabel title = new JLabel();
             title.putClientProperty(DISABLE_HTML, true);
@@ -186,7 +186,7 @@ public final class AcpQuickCommands {
         final JTextField name = new JTextField(originalTitle);
         AcpThemeControls.styleTextField(name);
         final JTextArea body = area(originalBody);
-        final JPanel form = AcpChatWindow.paperPanel(new BorderLayout(GAP, PADDING));
+        final JPanel form = new AcpChatLayoutBuilder.PaperPanel(new BorderLayout(GAP, PADDING));
         form.setBorder(BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING));
         final JPanel fields = new JPanel(new BorderLayout(GAP, GAP));
         fields.setOpaque(false);
@@ -252,7 +252,7 @@ public final class AcpQuickCommands {
 
     private void refreshTheme() {
         AcpThemeControls.applyThemeTree(shell);
-        AcpChatWindow.tintPanels(shell, AcpChatTheme.workspace());
+        AcpWindowThemeSupport.tintPanels(shell, AcpChatTheme.workspace());
         dialog.revalidate();
         dialog.repaint();
     }

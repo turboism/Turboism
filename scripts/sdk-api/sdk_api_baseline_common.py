@@ -72,33 +72,39 @@ EXCEPTED_API_TOKENS = ("java/awt/", "javax/swing/")
 
 
 class BaselineError(RuntimeError):
-    pass
+    """Raised when SDK API baseline parsing, canonicalization, or verification fails."""
 
 
 def utf16_units(value: str) -> list[int]:
+    """Encode *value* into big-endian UTF-16 code units."""
     encoded = value.encode("utf-16-be", "surrogatepass")
     return [struct.unpack_from(">H", encoded, offset)[0] for offset in range(0, len(encoded), 2)]
 
 
 def encode_string(value: str) -> str:
+    """Encode a string as a deterministic UTF-16 hex-unit token."""
     units = utf16_units(value)
     return f"string:{len(units)}:" + "-".join(f"{unit:04X}" for unit in units)
 
 
 def encode_name(value: str) -> str:
+    """Encode a member or annotation element name using ``encode_string``."""
     return encode_string(value)
 
 
 def encode_list(values: Iterable[str]) -> str:
+    """Encode a sequence of pre-formatted items as a length-prefixed canonical list."""
     items = list(values)
     return f"list:{len(items)}:[" + ",".join(f"{len(item)}:{item}" for item in items) + "]"
 
 
 def encode_float32_bits(bits: int) -> str:
+    """Format raw IEEE-754 32-bit float bits as a canonical hex token."""
     return f"float:0x{bits & 0xFFFFFFFF:08X}"
 
 
 def encode_float64_bits(bits: int) -> str:
+    """Format raw IEEE-754 64-bit double bits as a canonical hex token."""
     return f"double:0x{bits & 0xFFFFFFFFFFFFFFFF:016X}"
 
 

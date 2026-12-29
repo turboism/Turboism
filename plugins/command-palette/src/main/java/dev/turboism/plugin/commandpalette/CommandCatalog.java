@@ -89,6 +89,29 @@ final class CommandCatalog {
         return List.copyOf(entries);
     }
 
+    /** Availability of model entity data for the active modeling document. */
+    enum ModelEntityStatus {
+        /** An active modeling document is open and model entity queries succeeded. */
+        AVAILABLE,
+        /** No active modeling document is open or model query services are unavailable. */
+        NO_ACTIVE_MODEL
+    }
+
+    /** Immutable snapshot of indexed model entities paired with active-model availability. */
+    record ModelEntitySnapshot(List<CommandMatcher.Entry> entries, ModelEntityStatus status) {
+        static final ModelEntitySnapshot NO_MODEL =
+                new ModelEntitySnapshot(List.of(), ModelEntityStatus.NO_ACTIVE_MODEL);
+
+        ModelEntitySnapshot {
+            entries = entries == null ? List.of() : List.copyOf(entries);
+            status = Objects.requireNonNull(status, "status");
+        }
+
+        boolean hasActiveModel() {
+            return status == ModelEntityStatus.AVAILABLE;
+        }
+    }
+
     /**
      * Reads a detached point-in-time shortcut snapshot from {@link ActionCatalogService}. Never
      * throws: absent, unavailable, or failing services yield {@link ActionCatalogService.ShortcutSnapshot#EMPTY}.
@@ -138,6 +161,14 @@ final class CommandCatalog {
      * empty list without affecting other entries.
      */
     static List<CommandMatcher.Entry> modelEntities(final PluginContext context) {
+        return modelEntitySnapshot(context).entries();
+    }
+
+    /**
+     * Returns searchable entities from the active modeling document together with whether an
+     * active modeling document was available during the query.
+     */
+    static ModelEntitySnapshot modelEntitySnapshot(final PluginContext context) {
         Objects.requireNonNull(context, "context");
         final PluginLocalization localization = context.localization();
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
@@ -150,20 +181,23 @@ final class CommandCatalog {
                 if (hierarchy != null) {
                     if (hierarchy.isPresent()) {
                         collectFromHierarchy(hierarchy.get(), localization, seenIds, entries);
+                        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+                        return new ModelEntitySnapshot(entries, ModelEntityStatus.AVAILABLE);
                     }
-                    entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
-                    return List.copyOf(entries);
+                    return ModelEntitySnapshot.NO_MODEL;
                 }
             } catch (CubismServiceException | RuntimeException ignored) {
                 // Fall back to ModelObjectService when hierarchy query is unavailable or fails.
             }
         }
 
+        boolean objectQuerySucceeded = false;
         final ModelObjectService objectService = modelObjectService(context);
         if (objectService != null) {
             try {
                 final List<ModelObjectDescriptor> descriptors = objectService.list();
                 if (descriptors != null) {
+                    objectQuerySucceeded = true;
                     final String artMeshBadge = entityBadge(ModelObjectKind.ART_MESH, localization);
                     final String warpBadge = entityBadge(ModelObjectKind.WARP_DEFORMER, localization);
                     final String rotationBadge = entityBadge(ModelObjectKind.ROTATION_DEFORMER, localization);
@@ -197,7 +231,10 @@ final class CommandCatalog {
         }
 
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
-        return List.copyOf(entries);
+        final ModelEntityStatus status = objectQuerySucceeded || !entries.isEmpty()
+                ? ModelEntityStatus.AVAILABLE
+                : ModelEntityStatus.NO_ACTIVE_MODEL;
+        return new ModelEntitySnapshot(entries, status);
     }
 
     private static void collectFromHierarchy(

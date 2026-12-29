@@ -187,3 +187,5 @@ dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor
 dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor
 # Preserves Turboism's shared OWPreviewWidget camera-scale callback proxy across host setOnCameraScaleChanged rebinds (5.2.03+).
 dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor
+# Extends project format checks for .tcmo3/.tcan3 and injects native CAFF ArchiveWriter extension persistence in UUSerialize.serializeToFile.
+dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor

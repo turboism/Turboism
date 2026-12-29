@@ -2,6 +2,7 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
@@ -22,11 +23,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 
 /**
  * Runtime {@link HostViewPanel}: attaches plugin-owned {@link PanelView} content to a named host
@@ -52,6 +56,7 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
             Comparator.comparingInt(Handle::order).thenComparingLong(Handle::sequence);
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.host-view-panel-registry";
+    private static final BiConsumer<String, Optional<UiActionEvent>> NOOP_ACTION = (actionId, event) -> {};
 
     private record HostViewBoundEvent(RuntimeHostViewPanelRegistry source, String anchor, Object view)
             implements EventBus.TurboismEvent {}
@@ -94,8 +99,26 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
 
     @Override
     public HostViewPanelHandle attach(final String anchor, final PanelView content, final int order) {
+        return attach(anchor, content, order, NOOP_ACTION);
+    }
+
+    /**
+     * Attaches plugin-owned content to one host view anchor with an action dispatch sink.
+     *
+     * @param anchor host view anchor identifier
+     * @param content toolkit-neutral panel value to render
+     * @param order ascending position among panels attached to the same anchor
+     * @param actionHandler callback invoked when rendered controls fire an action
+     * @return handle that updates content, reports visibility, and detaches the panel
+     */
+    public HostViewPanelHandle attach(
+            final String anchor,
+            final PanelView content,
+            final int order,
+            final BiConsumer<String, Optional<UiActionEvent>> actionHandler) {
         Objects.requireNonNull(content, "content");
-        return surface(anchor).attach(content, order);
+        Objects.requireNonNull(actionHandler, "actionHandler");
+        return surface(anchor).attach(content, order, actionHandler);
     }
 
     /**
@@ -213,14 +236,17 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
             this.anchor = anchor;
         }
 
-        private HostViewPanelHandle attach(final PanelView content, final int order) {
+        private HostViewPanelHandle attach(
+                final PanelView content,
+                final int order,
+                final BiConsumer<String, Optional<UiActionEvent>> actionHandler) {
             final Handle handle;
             final Object current;
             synchronized (this) {
                 if (closed) {
                     throw new IllegalStateException("host view panel anchor is closed: " + anchor);
                 }
-                handle = new Handle(this, content, order, ++sequence);
+                handle = new Handle(this, content, order, ++sequence, actionHandler);
                 handles.add(handle);
                 handles.sort(ORDER);
                 current = view.get();
@@ -391,38 +417,80 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
             // A queued update may reach the EDT after the host moved on; a retired view is never
             // repopulated, so a fenced panel cannot reappear on a stale host window.
             if (view() != hostView) return;
+            final Container mountContainer = resolveMountContainer(container);
             final List<JComponent> rendered = new ArrayList<>();
             for (Handle handle : snapshot()) {
                 final JComponent component = handle.rendered();
                 if (component != null) rendered.add(component);
             }
-            final JPanel existing = pluginPanels(container);
+            final JPanel existing = pluginPanels(mountContainer);
             if (rendered.isEmpty()) {
                 if (existing != null) {
-                    container.remove(existing);
+                    mountContainer.remove(existing);
                     existing.removeAll();
-                    refresh(container);
+                    refresh(mountContainer);
                 }
                 return;
             }
-            final JPanel target = existing != null ? existing : createPluginPanels(container);
+            final JPanel target = existing != null ? existing : createPluginPanels(mountContainer);
             if (!Arrays.asList(target.getComponents()).equals(rendered)) {
                 target.removeAll();
                 for (JComponent component : rendered) {
                     target.add(component);
                 }
-                refresh(container);
+                refresh(mountContainer);
             }
         }
 
         /** Removes this anchor's plugin container, and the content it held, from a retired host view. */
         private void detach(final Object hostView) {
             if (!(hostView instanceof Container container)) return;
-            final JPanel existing = pluginPanels(container);
+            final Container mountContainer = resolveMountContainer(container);
+            final JPanel existing = pluginPanels(mountContainer);
             if (existing == null) return;
-            container.remove(existing);
+            mountContainer.remove(existing);
             existing.removeAll();
-            refresh(container);
+            refresh(mountContainer);
+        }
+
+        /**
+         * Places texture-atlas editor panels in the right split pane's south slot so both sides
+         * share the same bottom alignment; falls back to the root container otherwise.
+         */
+        private Container resolveMountContainer(final Container hostContainer) {
+            if (!HostViewAnchors.TEXTURE_ATLAS_EDITOR.equals(anchor)) {
+                return hostContainer;
+            }
+            final JSplitPane splitPane = findSplitPane(hostContainer);
+            if (splitPane == null) {
+                return hostContainer;
+            }
+            final Component right = splitPane.getRightComponent();
+            if (!(right instanceof Container rightContainer)
+                    || !(rightContainer.getLayout() instanceof BorderLayout borderLayout)) {
+                return hostContainer;
+            }
+            final Component south = borderLayout.getLayoutComponent(BorderLayout.SOUTH);
+            if (south == null
+                    || (south instanceof JPanel panel && Boolean.TRUE.equals(panel.getClientProperty(this)))) {
+                return rightContainer;
+            }
+            return hostContainer;
+        }
+
+        private static JSplitPane findSplitPane(final Container root) {
+            for (final Component child : root.getComponents()) {
+                if (child instanceof JSplitPane splitPane) {
+                    return splitPane;
+                }
+                if (child instanceof Container nested) {
+                    final JSplitPane found = findSplitPane(nested);
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+            return null;
         }
 
         private JPanel pluginPanels(final Container container) {
@@ -449,16 +517,23 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
         private final AnchorSurface surface;
         private final int order;
         private final long sequence;
+        private final BiConsumer<String, Optional<UiActionEvent>> actionHandler;
         private PanelView content;
         private volatile JComponent rendered;
         private volatile boolean visible;
         private volatile boolean closed;
 
-        private Handle(final AnchorSurface surface, final PanelView content, final int order, final long sequence) {
+        private Handle(
+                final AnchorSurface surface,
+                final PanelView content,
+                final int order,
+                final long sequence,
+                final BiConsumer<String, Optional<UiActionEvent>> actionHandler) {
             this.surface = surface;
             this.content = content;
             this.order = order;
             this.sequence = sequence;
+            this.actionHandler = actionHandler;
         }
 
         @Override
@@ -510,7 +585,7 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
                 if (closed) return;
                 value = content;
             }
-            final JComponent component = SwingPanelViewRenderer.render(value, (actionId, event) -> {});
+            final JComponent component = SwingPanelViewRenderer.render(value, actionHandler);
             // The renderer is Swing-owned, so show/hide transitions are observed on the host
             // thread and published as one volatile flag. A polling plugin then reads a plain
             // boolean instead of touching the host component from its own thread. Hierarchy

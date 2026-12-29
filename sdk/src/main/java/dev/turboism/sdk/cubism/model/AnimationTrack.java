@@ -861,4 +861,57 @@ public interface AnimationTrack {
     default Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
         return Optional.empty();
     }
+
+    /**
+     * Live2D parameter groups ({@code CMvEffect_Live2DParameter.getParameterGroupList()}) on this
+     * track, in host order.
+     *
+     * <p>Populated for {@link AnimationTrackKind#LIVE2D_MODEL} and
+     * {@link AnimationTrackKind#MOC3} tracks that carry a {@code CMvEffect_Live2DParameter} effect;
+     * empty for other track kinds or when no groups exist.</p>
+     *
+     * @return immutable list of projected animation parameter groups
+     */
+    @CubismEditor(from = "5.0.00")
+    default List<AnimationParameterGroup> parameterGroups() {
+        return List.of();
+    }
+
+    /**
+     * Native non-destructive visual-default frame-step attribute
+     * ({@code CMvEffect_VisualDefault.getAttrFrameStep()}), if present on this track.
+     *
+     * <p>When present, the returned {@link AnimationAttribute} has
+     * {@link AnimationAttributeKind#INTEGER} and stores per-keyframe integer step counts directly
+     * on the host {@code CMvAttrI} without destructively resampling any float Bezier curves.
+     * Compare with {@link AnimationKeyframeBatchOperation.ApplyFrameStep}, which destructively
+     * resamples existing keyframes on a curve.</p>
+     *
+     * @return optional native visual-default frame-step attribute
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<AnimationAttribute> visualFrameStepAttribute() {
+        return Optional.empty();
+    }
+
+    /**
+     * Replaces or clears the native non-destructive visual-default frame-step attribute
+     * ({@code CMvEffect_VisualDefault.setAttrFrameStep(CMvAttrI)}) on this track inside a host
+     * undo transaction.
+     *
+     * <p>Passing {@code null} clears the visual-default frame-step attribute. Passing a non-null
+     * attribute requires an {@link AnimationAttributeKind#INTEGER} attribute backed by a host
+     * {@code CMvAttrI} instance. Float Bezier curves on this track are left untouched.</p>
+     *
+     * @param attribute replacement integer frame-step attribute, or {@code null} to clear
+     * @throws IllegalArgumentException when {@code attribute} is non-null and not a host-backed
+     *     {@link AnimationAttributeKind#INTEGER} attribute
+     * @throws UnsupportedOperationException when this track has no
+     *     {@code CMvEffect_VisualDefault} effect or writes are unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
+        throw new UnsupportedOperationException(
+                "Animation track visual frame-step writes are unavailable without exact verified host evidence.");
+    }
 }

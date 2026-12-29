@@ -1465,14 +1465,13 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
             }
         };
         try {
-            disposableScope.register(registration);
+            return disposableScope.register(registration);
         } catch (RuntimeException failure) {
             // Enrollment is what hands the registration to the plugin lifecycle; if the scope
             // is already sealed, undo the authority and tracking writes so nothing leaks.
             registration.close();
             throw failure;
         }
-        return registration;
     }
 
     private <T> Registration scopedRegistration(final CopyOnWriteArrayList<T> target, final T value) {

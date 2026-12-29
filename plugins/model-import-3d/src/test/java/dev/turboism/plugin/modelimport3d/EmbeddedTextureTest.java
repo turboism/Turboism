@@ -2,6 +2,12 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.EmbeddedBaseColorTexture;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportGeometry;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;

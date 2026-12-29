@@ -155,7 +155,15 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.text-layer.set-cap",
             "cubism.editor-model.text-layer.set-join",
             "cubism.editor-model.text-layer.set-miter-limit",
-            "cubism.editor-model.text-layer.set-dirty");
+            "cubism.editor-model.text-layer.set-dirty",
+            "cubism.editor-model.mv-parameter-group.set-shy-mode",
+            "cubism.editor-model.mv-parameter-group.set-freeze-mode",
+            "cubism.editor-model.mv-parameter-group.set-expanded",
+            "cubism.editor-model.mv-parameter-group.get-or-create-frame-step-attr",
+            "cubism.editor-model.mv-parameter-group.set-frame-step-attr",
+            "cubism.editor-model.mv-parameter-group.delete-frame-step-attr",
+            "cubism.editor-model.effect-visual-default.set-attr-frame-step",
+            "cubism.editor-model.undo-add-or-remove-step-frame.create");
 
     /**
      * The alias subset every envelope-based animation write consumes:
