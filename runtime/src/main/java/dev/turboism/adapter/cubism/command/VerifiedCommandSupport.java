@@ -631,6 +631,15 @@ final class VerifiedCommandSupport implements AutoCloseable {
             }
         }
         callSitesByResolver.clear();
+        try {
+            sceneContext.close();
+        } catch (RuntimeException failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                first.addSuppressed(failure);
+            }
+        }
         if (first != null) {
             throw first;
         }

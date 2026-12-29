@@ -310,6 +310,12 @@ class EditorWritePostconditionAllowlistTest {
             while (bindMatcher.find()) {
                 map.put(bindMatcher.group(1), bindMatcher.group(2));
             }
+            final Matcher lazyMatcher = Pattern.compile(
+                            "VerifiedMethodCallSite\\s+(\\w+)\\s*\\(\\s*\\)\\s*\\{\\s*return\\s+table\\.require(?:Static)?Method\\(\"([^\"]+)\"\\);\\s*\\}")
+                    .matcher(csSource);
+            while (lazyMatcher.find()) {
+                map.put(lazyMatcher.group(1), lazyMatcher.group(2));
+            }
         }
         final Pattern preboundInvoke = Pattern.compile("\\.(\\w+)\\(\\)\\s*\\.invoke(?:Static)?\\s*\\(");
         for (final Path file : productionJavaFiles()) {

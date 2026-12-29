@@ -69,11 +69,32 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish,
             final EditorAuthoringTransactionCoordinator coordinator) {
+        this(resolver, currentGuard, evaluatedJoin, lazyPublish, coordinator, null);
+    }
+
+    /**
+     * Creates a new editor object read core instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param evaluatedJoin evaluated join
+     * @param lazyPublish lazy publish
+     * @param coordinator coordinator
+     * @param sharedObjectCallSites optional shared object call sites owned by the caller
+     */
+    public EditorObjectReadCore(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final java.util.function.Function<String, Boolean> lazyPublish,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final EditorObjectCallSites sharedObjectCallSites) {
         this.coordinator = coordinator;
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.evaluatedJoin = evaluatedJoin;
         this.lazyPublish = lazyPublish;
+        this.sharedObjectCallSites = sharedObjectCallSites;
     }
 
     /** Releases any prebound native call-site handles held by this read core. */

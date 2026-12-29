@@ -340,10 +340,18 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     static EditorObjectHierarchyEditCallSites bind(final VerifiedMemberResolver resolver) {
+        return bind(resolver, null);
+    }
+
+    static EditorObjectHierarchyEditCallSites bind(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedObjectCallSites) {
         return VerifiedCallSiteBundle.build(
                 resolver,
                 bundle -> new EditorObjectHierarchyEditCallSites(
-                        bundle, bundle.register(EditorObjectCallSites.open(resolver))));
+                        bundle,
+                        sharedObjectCallSites != null
+                                ? sharedObjectCallSites
+                                : bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite modelSourceRootPart() {

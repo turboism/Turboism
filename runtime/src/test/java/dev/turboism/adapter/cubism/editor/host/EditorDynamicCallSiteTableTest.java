@@ -158,6 +158,51 @@ class EditorDynamicCallSiteTableTest {
     }
 
     @Test
+    void supportsWritableFieldsPolymorphicLookupsAndBoundHandleCount() {
+        final VerifiedMemberResolver resolver = createResolver();
+        try (EditorDynamicCallSiteTable table = new EditorDynamicCallSiteTable(resolver, "LazyCountCallSites")) {
+            assertEquals(0, table.boundHandleCount());
+
+            final HostFixture fixture = new HostFixture();
+            final VerifiedMethodCallSite instanceMethod = table.requireMethodOrStaticMethod("method.0");
+            assertSame(instanceMethod, table.requireMethod("method.0"));
+            assertEquals("m0", instanceMethod.invoke(fixture));
+            assertEquals(1, table.boundHandleCount());
+
+            final VerifiedMethodCallSite staticMethod = table.requireMethodOrStaticMethod("static.0");
+            assertSame(staticMethod, table.requireStaticMethod("static.0"));
+            assertEquals("s0", staticMethod.invokeStatic());
+            assertEquals(2, table.boundHandleCount());
+
+            final var instanceField = table.requireFieldOrStaticField("field.label");
+            assertSame(instanceField, table.requireField("field.label"));
+            assertEquals("c0", instanceField.read(fixture));
+            assertEquals(3, table.boundHandleCount());
+
+            final var staticField = table.requireFieldOrStaticField("field.static");
+            assertSame(staticField, table.requireStaticField("field.static"));
+            assertEquals("static-value", staticField.readStatic());
+            assertEquals(4, table.boundHandleCount());
+
+            final var writableField = table.requireWritableField("field.label");
+            assertSame(writableField, table.requireWritableField("field.label"));
+            writableField.write(fixture, "mutated");
+            assertEquals("mutated", instanceField.read(fixture));
+            assertEquals(5, table.boundHandleCount());
+
+            assertSame(table.requireConstructor("ctor.0"), table.requireConstructor("ctor.0"));
+            assertSame(table.requireClassCheck("class.host"), table.requireClassCheck("class.host"));
+            assertEquals(7, table.boundHandleCount());
+
+            table.close();
+            assertEquals(0, table.boundHandleCount());
+            assertThrows(VerifiedAccessException.class, () -> table.requireWritableField("field.label"));
+            assertThrows(VerifiedAccessException.class, () -> table.requireMethodOrStaticMethod("method.0"));
+            assertThrows(VerifiedAccessException.class, () -> table.requireFieldOrStaticField("field.static"));
+        }
+    }
+
+    @Test
     void doesNotPinResolverStronglyAndReportsUnavailableAfterCollection() {
         VerifiedMemberResolver resolver = createResolver();
         final WeakReference<VerifiedMemberResolver> probe = new WeakReference<>(resolver);
@@ -271,7 +316,7 @@ class EditorDynamicCallSiteTableTest {
                 name,
                 descriptor,
                 StaticSelector.ACCESS_PUBLIC,
-                StaticSelector.ACCESS_STATIC);
+                StaticSelector.ACCESS_STATIC | java.lang.reflect.Modifier.FINAL);
     }
 
     private static StaticSelector staticField(final String alias, final String name, final String descriptor) {

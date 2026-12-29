@@ -217,10 +217,18 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
     }
 
     static EditorObjectWriteCallSites bind(final VerifiedMemberResolver resolver) {
+        return bind(resolver, null);
+    }
+
+    static EditorObjectWriteCallSites bind(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedObjectCallSites) {
         return VerifiedCallSiteBundle.build(
                 resolver,
-                bundle ->
-                        new EditorObjectWriteCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
+                bundle -> new EditorObjectWriteCallSites(
+                        bundle,
+                        sharedObjectCallSites != null
+                                ? sharedObjectCallSites
+                                : bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite artMeshSourcePositions() {

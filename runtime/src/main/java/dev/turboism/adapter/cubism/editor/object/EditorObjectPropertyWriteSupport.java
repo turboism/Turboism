@@ -48,6 +48,8 @@ abstract class EditorObjectPropertyWriteSupport {
 
     EditorAuthoringWriter authoringWriter;
 
+    EditorObjectCallSites sharedObjectCallSites;
+
     volatile EditorObjectWriteCallSites callSites;
 
     volatile boolean closed;
@@ -66,7 +68,7 @@ abstract class EditorObjectPropertyWriteSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectWriteCallSites.bind(resolver);
+                current = EditorObjectWriteCallSites.bind(resolver, sharedObjectCallSites);
                 callSites = current;
             }
             return current;

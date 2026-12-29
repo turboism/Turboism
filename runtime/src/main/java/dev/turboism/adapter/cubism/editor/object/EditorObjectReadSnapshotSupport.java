@@ -66,6 +66,8 @@ abstract class EditorObjectReadSnapshotSupport {
 
     EditorAuthoringTransactionCoordinator coordinator;
 
+    EditorObjectCallSites sharedObjectCallSites;
+
     final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
     volatile EditorObjectReadCallSites callSites;
@@ -86,7 +88,7 @@ abstract class EditorObjectReadSnapshotSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectReadCallSites.bind(resolver);
+                current = EditorObjectReadCallSites.bind(resolver, sharedObjectCallSites);
                 callSites = current;
             }
             return current;

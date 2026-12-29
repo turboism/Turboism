@@ -415,9 +415,18 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     static EditorObjectReadCallSites bind(final VerifiedMemberResolver resolver) {
+        return bind(resolver, null);
+    }
+
+    static EditorObjectReadCallSites bind(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedObjectCallSites) {
         return VerifiedCallSiteBundle.build(
                 resolver,
-                bundle -> new EditorObjectReadCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
+                bundle -> new EditorObjectReadCallSites(
+                        bundle,
+                        sharedObjectCallSites != null
+                                ? sharedObjectCallSites
+                                : bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite appControllerCompletePack() {

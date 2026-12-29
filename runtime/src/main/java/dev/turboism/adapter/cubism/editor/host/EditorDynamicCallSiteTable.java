@@ -30,6 +30,7 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
     private final ConcurrentHashMap<String, VerifiedConstructorCallSite> constructors = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedFieldHandle> fields = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedFieldHandle> staticFields = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, VerifiedFieldHandle> writableFields = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedClassCheck> classes = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> exactOwnerBinaryNames = new ConcurrentHashMap<>();
 
@@ -57,6 +58,21 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return bundle.isClosed();
     }
 
+    /**
+     * Returns the number of lazily bound handles currently cached by this table.
+     *
+     * @return cached bound handle count
+     */
+    public int boundHandleCount() {
+        return methods.size()
+                + staticMethods.size()
+                + constructors.size()
+                + fields.size()
+                + staticFields.size()
+                + writableFields.size()
+                + classes.size();
+    }
+
     @Override
     public void close() {
         bundle.close();
@@ -66,6 +82,7 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         constructors.clear();
         fields.clear();
         staticFields.clear();
+        writableFields.clear();
         classes.clear();
         exactOwnerBinaryNames.clear();
     }
@@ -375,7 +392,13 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return methods.computeIfAbsent(alias, key -> bundle.register(resolver.bind(key)));
     }
 
-    private VerifiedMethodCallSite requireStaticMethod(final String alias) {
+    /**
+     * Returns the lazily bound static method call site for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound static method call site
+     */
+    public VerifiedMethodCallSite requireStaticMethod(final String alias) {
         final VerifiedMethodCallSite existing = staticMethods.get(alias);
         if (existing != null) {
             return existing;
@@ -384,7 +407,37 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return staticMethods.computeIfAbsent(alias, key -> bundle.register(resolver.bindStatic(key)));
     }
 
-    private VerifiedConstructorCallSite requireConstructor(final String alias) {
+    /**
+     * Returns the lazily bound instance or static method call site for {@code alias}, selecting
+     * based on the verified selector's static access flag.
+     *
+     * @param alias verified selector alias
+     * @return bound method call site
+     */
+    public VerifiedMethodCallSite requireMethodOrStaticMethod(final String alias) {
+        final VerifiedMethodCallSite existingMethod = methods.get(alias);
+        if (existingMethod != null) {
+            return existingMethod;
+        }
+        final VerifiedMethodCallSite existingStaticMethod = staticMethods.get(alias);
+        if (existingStaticMethod != null) {
+            return existingStaticMethod;
+        }
+        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
+        final StaticSelector selector = resolver.verifiedSelector(alias);
+        if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
+            return staticMethods.computeIfAbsent(alias, key -> bundle.register(resolver.bindStatic(key)));
+        }
+        return methods.computeIfAbsent(alias, key -> bundle.register(resolver.bind(key)));
+    }
+
+    /**
+     * Returns the lazily bound constructor call site for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound constructor call site
+     */
+    public VerifiedConstructorCallSite requireConstructor(final String alias) {
         final VerifiedConstructorCallSite existing = constructors.get(alias);
         if (existing != null) {
             return existing;
@@ -393,7 +446,13 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return constructors.computeIfAbsent(alias, key -> bundle.register(resolver.bindConstructor(key)));
     }
 
-    private VerifiedFieldHandle requireField(final String alias) {
+    /**
+     * Returns the lazily bound instance field handle for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound instance field handle
+     */
+    public VerifiedFieldHandle requireField(final String alias) {
         final VerifiedFieldHandle existing = fields.get(alias);
         if (existing != null) {
             return existing;
@@ -402,7 +461,13 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return fields.computeIfAbsent(alias, key -> bundle.register(resolver.bindField(key)));
     }
 
-    private VerifiedFieldHandle requireStaticField(final String alias) {
+    /**
+     * Returns the lazily bound static field handle for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound static field handle
+     */
+    public VerifiedFieldHandle requireStaticField(final String alias) {
         final VerifiedFieldHandle existing = staticFields.get(alias);
         if (existing != null) {
             return existing;
@@ -411,7 +476,52 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
         return staticFields.computeIfAbsent(alias, key -> bundle.register(resolver.bindStaticField(key)));
     }
 
-    private VerifiedClassCheck requireClassCheck(final String alias) {
+    /**
+     * Returns the lazily bound instance or static field handle for {@code alias}, selecting
+     * based on the verified selector's static access flag.
+     *
+     * @param alias verified selector alias
+     * @return bound field handle
+     */
+    public VerifiedFieldHandle requireFieldOrStaticField(final String alias) {
+        final VerifiedFieldHandle existingField = fields.get(alias);
+        if (existingField != null) {
+            return existingField;
+        }
+        final VerifiedFieldHandle existingStaticField = staticFields.get(alias);
+        if (existingStaticField != null) {
+            return existingStaticField;
+        }
+        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
+        final StaticSelector selector = resolver.verifiedSelector(alias);
+        if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
+            return staticFields.computeIfAbsent(alias, key -> bundle.register(resolver.bindStaticField(key)));
+        }
+        return fields.computeIfAbsent(alias, key -> bundle.register(resolver.bindField(key)));
+    }
+
+    /**
+     * Returns the lazily bound writable instance field handle for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound writable field handle
+     */
+    public VerifiedFieldHandle requireWritableField(final String alias) {
+        final VerifiedFieldHandle existing = writableFields.get(alias);
+        if (existing != null) {
+            return existing;
+        }
+        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
+        return writableFields.computeIfAbsent(alias, key -> bundle.register(resolver.bindWritableField(key)));
+    }
+
+    /**
+     * Returns the lazily bound class check handle for {@code alias}.
+     *
+     * @param alias verified selector alias
+     * @return bound class check handle
+     */
+    public VerifiedClassCheck requireClassCheck(final String alias) {
         final VerifiedClassCheck existing = classes.get(alias);
         if (existing != null) {
             return existing;

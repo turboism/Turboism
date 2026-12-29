@@ -116,6 +116,24 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             final EditorModelGuard currentGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding) {
+        this(resolver, currentGuard, authoringCoordinator, authoringBinding, null);
+    }
+
+    /**
+     * Creates a new editor object hierarchy edit access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param sharedObjectCallSites optional shared object call sites owned by the caller
+     */
+    public EditorObjectHierarchyEditAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorObjectCallSites sharedObjectCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         if ((authoringCoordinator == null) != (authoringBinding == null)) {
@@ -126,6 +144,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         this.authoringWriter = authoringCoordinator == null
                 ? null
                 : new CoordinatorAuthoringWriter(authoringCoordinator, resolver, authoringBinding);
+        this.sharedObjectCallSites = sharedObjectCallSites;
     }
 
     @Override
