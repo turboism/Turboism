@@ -598,7 +598,7 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
         return None
     for diff_spec in (f"{base}...{head}", f"{base}..{head}"):
         result = subprocess.run(
-            ["git", "diff", "--name-only", diff_spec],
+            ["git", "diff", "--no-renames", "--name-only", diff_spec],
             cwd=root,
             capture_output=True,
             text=True,
@@ -606,6 +606,90 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
         if result.returncode == 0:
             return [line.strip() for line in result.stdout.splitlines() if line.strip()]
     return None
+
+
+PR_FULL_GATES = (":buildSrc:test", ":buildSrc:spotlessCheck", "devCheck")
+PR_BASE_GATES = frozenset({"checkRepositoryHygiene", "checkMarkdownLinks"})
+PR_PLUGIN_GATES = frozenset(
+    {
+        "checkPluginBoundaries",
+        "checkPluginPermissionAudit",
+        "checkPluginApiFloors",
+        "checkPluginApiRanges",
+        "checkGeneratedSubscriberCatalogs",
+        "checkArchitectureRules",
+        "checkOfficialPluginI18nCompleteness",
+        "validatePluginMeta",
+        "checkOfficialPluginReadmes",
+        "checkCodeQuality",
+        "checkDuplicateJavaImports",
+        "checkPackageLayout",
+        "checkThrowableContainment",
+        "checkSuppressWarnings",
+    }
+)
+PR_CHANGELOG_GATES = frozenset({"checkLocalizedChangelogs", "checkStructuredChangelog"})
+PR_DOCUMENT = RootGateRule(prefixes=("docs/",), globs=("README*.md", "plugins/*/README*.md"))
+PR_CHANGELOG = RootGateRule(
+    exact=frozenset({"distribution/changelog.json"}), globs=("docs/*/CHANGELOG.md",)
+)
+PR_PLUGIN_README = RootGateRule(globs=("plugins/*/README*.md",))
+PR_README_GATES = frozenset({"checkOfficialPluginReadmes", "checkPluginApiRanges"})
+MARKDOWN_SUFFIX = ".md"
+PLUGIN_PROJECT_PREFIX = ":plugins:"
+PLUGIN_PRODUCTION = "/src/main/"
+PLUGIN_TEST = "/src/test/"
+MODULE_TEST_SUFFIX = ":test"
+MODULE_FORMAT_SUFFIX = ":spotlessCheck"
+RUNTIME_SOURCE_PREFIX = "runtime/src/"
+
+
+def select_pr_tasks(
+    changed_paths: list[str] | None, dir_to_project: dict[str, str], *, root: Path = ROOT
+) -> list[str]:
+    """Allow narrow checks only when every path has a known verification route."""
+    paths = [_normalize_repo_path(path) for path in changed_paths or ()]
+    plugin_dirs = tuple(
+        directory
+        for directory, project in dir_to_project.items()
+        if project.startswith(PLUGIN_PROJECT_PREFIX)
+    )
+    production = tuple(directory + PLUGIN_PRODUCTION for directory in plugin_dirs)
+    tests = tuple(directory + PLUGIN_TEST for directory in plugin_dirs)
+    gates = set(PR_BASE_GATES)
+    sources = []
+    for path in paths:
+        if _rule_matches_path(PR_CHANGELOG, path):
+            gates.update(PR_CHANGELOG_GATES)
+        elif path.endswith(MARKDOWN_SUFFIX) and _rule_matches_path(PR_DOCUMENT, path):
+            if _rule_matches_path(PR_PLUGIN_README, path):
+                gates.update(PR_README_GATES)
+        elif path.startswith(production):
+            gates.update(PR_PLUGIN_GATES)
+            sources.append(path)
+        elif path.startswith(tests):
+            sources.append(path)
+        elif path.startswith(RUNTIME_SOURCE_PREFIX):
+            gates.update(PR_FULL_GATES)
+            sources.append(path)
+        else:
+            return [*PR_FULL_GATES, *all_fallback_tasks(dir_to_project)]
+
+    if not paths:
+        return [*PR_FULL_GATES, *all_fallback_tasks(dir_to_project)]
+    if gates.issuperset(PR_FULL_GATES):
+        return [*PR_FULL_GATES, *select_test_tasks(paths, dir_to_project, root=root)]
+    if sources:
+        affected = select_test_tasks(sources, dir_to_project, root=root)
+        gates.update(affected)
+        gates.update(
+            task.removesuffix(MODULE_TEST_SUFFIX) + MODULE_FORMAT_SUFFIX
+            for task in affected
+            if task.endswith(MODULE_TEST_SUFFIX)
+        )
+    gates.update(select_root_gate_tasks(paths))
+    gates.update(select_integration_gate_tasks(paths))
+    return sorted(gates)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -619,24 +703,29 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Explicit repo-relative changed paths (skips git diff; for testing)",
     )
+    parser.add_argument(
+        "--pr", action="store_true", help="Include the required PR development gates"
+    )
     args = parser.parse_args(argv)
 
     settings_text = (args.root / "settings.gradle.kts").read_text(encoding="utf-8")
     dir_to_project = parse_subprojects(settings_text)
 
-    if args.paths is not None:
-        tasks = select_test_tasks(args.paths, dir_to_project, root=args.root)
+    changed = (
+        args.paths if args.paths is not None else git_changed_paths(args.root, args.base, args.head)
+    )
+    if changed is None:
+        print(
+            f"select_affected_tests: unable to diff against base {args.base!r}; "
+            "falling back to all module tests and managed root gates",
+            file=sys.stderr,
+        )
+    if args.pr:
+        tasks = select_pr_tasks(changed, dir_to_project, root=args.root)
+    elif changed is None:
+        tasks = all_fallback_tasks(dir_to_project)
     else:
-        changed = git_changed_paths(args.root, args.base, args.head)
-        if changed is None:
-            print(
-                f"select_affected_tests: unable to diff against base {args.base!r}; "
-                "falling back to all module tests and managed root gates",
-                file=sys.stderr,
-            )
-            tasks = all_fallback_tasks(dir_to_project)
-        else:
-            tasks = select_test_tasks(changed, dir_to_project, root=args.root)
+        tasks = select_test_tasks(changed, dir_to_project, root=args.root)
 
     for task in tasks:
         print(task)
