@@ -400,8 +400,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         button.setName(controlId + RESET_BUTTON_SUFFIX);
         button.setToolTipText(text(RESET_CONTROL_TOOLTIP_KEY));
         button.setFocusable(false);
-        button.setMargin(new Insets(
-                RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H, RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H));
+        button.setMargin(
+                new Insets(RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H, RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H));
         button.putClientProperty(BUTTON_TYPE_PROPERTY, BUTTON_TYPE_BORDERLESS);
         button.addActionListener(ignored -> {
             if (resetAction.getAsBoolean()) {

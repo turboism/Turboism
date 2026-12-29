@@ -11,15 +11,13 @@ import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsContributionSource;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
+import dev.turboism.shell.settings.SettingsSearchBar;
+import dev.turboism.shell.settings.SettingsSearchSupport;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
-import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -31,8 +29,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import javax.swing.AbstractAction;
-import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -44,41 +40,20 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
-import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 
 /** Owns the framework settings dialog and keybindings window. */
 final class SettingsWindows {
 
     static final String NEW_USER_GUIDE_LABEL_KEY = "settings.new-user-guide";
-    static final String SEARCH_FIELD_NAME = "settings.search";
-    static final String SEARCH_COUNT_LABEL_NAME = "settings.search.count";
-    static final String SEARCH_PREV_BUTTON_NAME = "settings.search.prev";
-    static final String SEARCH_NEXT_BUTTON_NAME = "settings.search.next";
-    static final String SEARCH_CLEAR_BUTTON_NAME = "settings.search.clear";
+    static final String SEARCH_FIELD_NAME = SettingsSearchBar.SEARCH_FIELD_NAME;
+    static final String SEARCH_COUNT_LABEL_NAME = SettingsSearchBar.SEARCH_COUNT_LABEL_NAME;
+    static final String SEARCH_PREV_BUTTON_NAME = SettingsSearchBar.SEARCH_PREV_BUTTON_NAME;
+    static final String SEARCH_NEXT_BUTTON_NAME = SettingsSearchBar.SEARCH_NEXT_BUTTON_NAME;
+    static final String SEARCH_CLEAR_BUTTON_NAME = SettingsSearchBar.SEARCH_CLEAR_BUTTON_NAME;
 
     private static final int SETTINGS_DIALOG_WIDTH = 780;
     private static final int SETTINGS_DIALOG_HEIGHT = 560;
-    private static final int SEARCH_BAR_GAP = 6;
-    private static final int SEARCH_BAR_PADDING_TOP = 8;
-    private static final int SEARCH_BAR_PADDING_HORIZONTAL = 12;
-    private static final int SEARCH_BAR_PADDING_BOTTOM = 4;
-    private static final int SEARCH_NAV_MARGIN_V = 2;
-    private static final int SEARCH_NAV_MARGIN_H = 6;
-    private static final String PLACEHOLDER_TEXT_PROPERTY = "JTextField.placeholderText";
-    private static final String SEARCH_ESCAPE_ACTION_KEY = "turboism.settings.search.escape";
-    private static final String SEARCH_NEXT_ACTION_KEY = "turboism.settings.search.next";
-    private static final String SEARCH_PREV_ACTION_KEY = "turboism.settings.search.prev";
-    private static final String SETTINGS_SEARCH_PLACEHOLDER_KEY = "settings.search.placeholder";
-    private static final String SETTINGS_SEARCH_TOOLTIP_KEY = "settings.search.tooltip";
-    private static final String SETTINGS_SEARCH_COUNT_KEY = "settings.search.count";
-    private static final String SETTINGS_SEARCH_NO_MATCHES_KEY = "settings.search.no-matches";
-    private static final String SETTINGS_SEARCH_PREV_KEY = "settings.search.prev";
-    private static final String SETTINGS_SEARCH_NEXT_KEY = "settings.search.next";
-    private static final String SETTINGS_SEARCH_CLEAR_KEY = "settings.search.clear";
     private static final boolean DEFAULT_SAFE_MODE = false;
     private static final String DEFAULT_LOG_LEVEL = "INFO";
     private static final boolean DEFAULT_SKIP_STARTUP_UPDATE_CHECK = true;
@@ -352,205 +327,28 @@ final class SettingsWindows {
             dialog.dispose();
         };
         final Runnable guardedClose = SettingsCloseGuard.install(dialog, i18n, rendered.isDirty(), okSave, dismiss);
-        final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
-                rendered.activeTabTitle(),
-                rendered.canResetActiveTab(),
-                () -> {
+        final SettingsFooterPanel.ResetPageConfig resetPage =
+                new SettingsFooterPanel.ResetPageConfig(rendered.activeTabTitle(), rendered.canResetActiveTab(), () -> {
                     rendered.resetActiveTab().run();
                     refreshDirty[0].run();
                 });
-        final SettingsFooterPanel footer = new SettingsFooterPanel(
-                dialog, i18n, feedback, applySave, okSave, dismiss, guardedClose, resetPage);
+        final SettingsFooterPanel footer =
+                new SettingsFooterPanel(dialog, i18n, feedback, applySave, okSave, dismiss, guardedClose, resetPage);
         refreshDirty[0] = () -> footer.setDirty(rendered.isDirty().getAsBoolean());
         tabs.addChangeListener(ignored -> footer.refreshResetState());
         refreshDirty[0].run();
-        final JPanel searchBar = createSearchBar(tabs, rendered.searchEntries(), guardedClose);
+        final JPanel searchBar = SettingsSearchBar.create(
+                i18n, tabs, rendered.searchEntries(), guardedClose, SettingsWindows::searchHighlightColors);
         dialog.add(searchBar, BorderLayout.NORTH);
         dialog.add(tabs, BorderLayout.CENTER);
         dialog.add(footer, BorderLayout.SOUTH);
         return dialog;
     }
 
-    private JPanel createSearchBar(
-            final JTabbedPane tabs, final List<SearchEntry> entries, final Runnable guardedClose) {
-        final JTextField searchField = new JTextField();
-        searchField.setName(SEARCH_FIELD_NAME);
-        searchField.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, text(SETTINGS_SEARCH_PLACEHOLDER_KEY));
-        searchField.setToolTipText(text(SETTINGS_SEARCH_TOOLTIP_KEY));
-        searchField.getAccessibleContext().setAccessibleName(text(SETTINGS_SEARCH_PLACEHOLDER_KEY));
-
-        final JLabel countLabel = new JLabel("");
-        countLabel.setName(SEARCH_COUNT_LABEL_NAME);
-        countLabel.setForeground(ShellThemeTokens.mutedForeground(ShellThemeTokens.isDark(countLabel)));
-
-        final JButton prevButton = createSearchNavButton(SEARCH_PREV_BUTTON_NAME, "↑", text(SETTINGS_SEARCH_PREV_KEY));
-        final JButton nextButton = createSearchNavButton(SEARCH_NEXT_BUTTON_NAME, "↓", text(SETTINGS_SEARCH_NEXT_KEY));
-        final JButton clearButton =
-                createSearchNavButton(SEARCH_CLEAR_BUTTON_NAME, "×", text(SETTINGS_SEARCH_CLEAR_KEY));
-        prevButton.setEnabled(false);
-        nextButton.setEnabled(false);
-        clearButton.setEnabled(false);
-
-        final SettingsSearchSupport.SearchHighlightState highlightState =
-                new SettingsSearchSupport.SearchHighlightState();
-        final List<SearchEntry> matches = new ArrayList<>();
-        final int[] currentIndex = {-1};
-
-        final Consumer<Integer> focusMatch = targetIndex -> {
-            if (matches.isEmpty() || targetIndex < 0 || targetIndex >= matches.size()) {
-                return;
-            }
-            currentIndex[0] = targetIndex;
-            final SearchEntry active = matches.get(targetIndex);
-            if (active.tabIndex() >= 0 && active.tabIndex() < tabs.getTabCount()) {
-                tabs.setSelectedIndex(active.tabIndex());
-            }
-            if (active.sectionPanel() != null) {
-                CollapsibleSection.setExpanded(active.sectionPanel(), true);
-            }
-            final JComponent scrollTarget = SettingsSearchSupport.firstScrollTarget(active.components());
-            if (scrollTarget != null) {
-                SettingsSearchSupport.scrollSettingIntoView(scrollTarget);
-            }
-            countLabel.setText(i18n.format(SETTINGS_SEARCH_COUNT_KEY, targetIndex + 1, matches.size()));
-        };
-
-        final Runnable updateSearch = () -> {
-            highlightState.clear();
-            matches.clear();
-            currentIndex[0] = -1;
-            final String query = SettingsSearchSupport.normalizeQuery(searchField.getText());
-            if (query.isEmpty()) {
-                countLabel.setText("");
-                prevButton.setEnabled(false);
-                nextButton.setEnabled(false);
-                clearButton.setEnabled(false);
-                return;
-            }
-            clearButton.setEnabled(true);
-            for (SearchEntry entry : entries) {
-                if (entry.matches(query)) {
-                    matches.add(entry);
-                }
-            }
-            if (matches.isEmpty()) {
-                countLabel.setText(text(SETTINGS_SEARCH_NO_MATCHES_KEY));
-                prevButton.setEnabled(false);
-                nextButton.setEnabled(false);
-                return;
-            }
-            for (SearchEntry match : matches) {
-                if (match.sectionPanel() != null) {
-                    CollapsibleSection.setExpanded(match.sectionPanel(), true);
-                }
-                highlightState.highlight(match.components());
-            }
-            final boolean navigable = matches.size() > 1;
-            prevButton.setEnabled(navigable);
-            nextButton.setEnabled(navigable);
-            focusMatch.accept(0);
-        };
-
-        final Runnable navigateNext = () -> {
-            if (!matches.isEmpty()) {
-                focusMatch.accept((currentIndex[0] + 1) % matches.size());
-            }
-        };
-        final Runnable navigatePrev = () -> {
-            if (!matches.isEmpty()) {
-                focusMatch.accept((currentIndex[0] - 1 + matches.size()) % matches.size());
-            }
-        };
-
-        prevButton.addActionListener(ignored -> navigatePrev.run());
-        nextButton.addActionListener(ignored -> navigateNext.run());
-        clearButton.addActionListener(ignored -> {
-            searchField.setText("");
-            searchField.requestFocusInWindow();
-        });
-
-        searchField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(final DocumentEvent event) {
-                updateSearch.run();
-            }
-
-            @Override
-            public void removeUpdate(final DocumentEvent event) {
-                updateSearch.run();
-            }
-
-            @Override
-            public void changedUpdate(final DocumentEvent event) {
-                updateSearch.run();
-            }
-        });
-
-        searchField
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), SEARCH_ESCAPE_ACTION_KEY);
-        searchField.getActionMap().put(SEARCH_ESCAPE_ACTION_KEY, new AbstractAction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                if (!searchField.getText().isEmpty()) {
-                    searchField.setText("");
-                } else {
-                    guardedClose.run();
-                }
-            }
-        });
-        searchField
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), SEARCH_NEXT_ACTION_KEY);
-        searchField.getActionMap().put(SEARCH_NEXT_ACTION_KEY, new AbstractAction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                navigateNext.run();
-            }
-        });
-        searchField
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), SEARCH_PREV_ACTION_KEY);
-        searchField.getActionMap().put(SEARCH_PREV_ACTION_KEY, new AbstractAction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                navigatePrev.run();
-            }
-        });
-
-        final JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, SEARCH_BAR_GAP, 0));
-        controls.setOpaque(false);
-        controls.add(countLabel);
-        controls.add(prevButton);
-        controls.add(nextButton);
-        controls.add(clearButton);
-
-        final JPanel bar = new JPanel(new BorderLayout(SEARCH_BAR_GAP, 0));
-        bar.setBorder(BorderFactory.createEmptyBorder(
-                SEARCH_BAR_PADDING_TOP,
-                SEARCH_BAR_PADDING_HORIZONTAL,
-                SEARCH_BAR_PADDING_BOTTOM,
-                SEARCH_BAR_PADDING_HORIZONTAL));
-        bar.add(searchField, BorderLayout.CENTER);
-        bar.add(controls, BorderLayout.EAST);
-        return bar;
-    }
-
-    private static JButton createSearchNavButton(final String name, final String symbol, final String tooltip) {
-        final JButton button = new JButton(symbol);
-        button.setName(name);
-        button.setToolTipText(tooltip);
-        button.getAccessibleContext().setAccessibleName(tooltip);
-        button.setFocusable(false);
-        button.setMargin(new Insets(
-                SEARCH_NAV_MARGIN_V, SEARCH_NAV_MARGIN_H, SEARCH_NAV_MARGIN_V, SEARCH_NAV_MARGIN_H));
-        return button;
+    private static SettingsSearchSupport.HighlightColors searchHighlightColors(final JComponent component) {
+        final ShellThemeTokens.BadgeColors badge =
+                ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(component));
+        return new SettingsSearchSupport.HighlightColors(badge.background(), badge.border());
     }
 
     private boolean commitSettings(
@@ -658,7 +456,7 @@ final class SettingsWindows {
 
         final Map<String, BuiltinTab> builtins = new LinkedHashMap<>();
         final List<ResetHandle> runtimeResets = new ArrayList<>();
-        final List<PendingSearchEntry> runtimeSearch = new ArrayList<>();
+        final List<SettingsSearchBar.PendingSearchEntry> runtimeSearch = new ArrayList<>();
         final JPanel runtime = ShellWindowHost.createFormPanel();
         addBuiltinComboRow(
                 runtime,
@@ -751,7 +549,7 @@ final class SettingsWindows {
                         text(SETTINGS_TAB_PERFORMANCE_KEY), PERFORMANCE_TAB_INDEX, ShellWindowHost.createFormPanel()));
 
         final List<ResetHandle> startupResets = new ArrayList<>();
-        final List<PendingSearchEntry> startupSearch = new ArrayList<>();
+        final List<SettingsSearchBar.PendingSearchEntry> startupSearch = new ArrayList<>();
         final JPanel startup = ShellWindowHost.createFormPanel();
         int startupRow = STARTUP_CHANNEL_ROW + 1;
         addBuiltinCheckBoxRow(
@@ -786,7 +584,7 @@ final class SettingsWindows {
                 new BuiltinTab(
                         text(SETTINGS_TAB_STARTUP_KEY), STARTUP_TAB_INDEX, startup, startupResets, startupSearch));
 
-        final List<PendingSearchEntry> maintenanceSearch = new ArrayList<>();
+        final List<SettingsSearchBar.PendingSearchEntry> maintenanceSearch = new ArrayList<>();
         final JPanel maintenance =
                 new JPanel(new FlowLayout(FlowLayout.LEFT, MAINTENANCE_FLOW_GAP, MAINTENANCE_FLOW_GAP));
         final JButton clean = new JButton(text(SETTINGS_CLEAN_EMPTY_DOCKS_KEY));
@@ -794,32 +592,31 @@ final class SettingsWindows {
         clean.addActionListener(ignored -> CoreDialogs.message(
                 owner, text(COMMON_TURBOISM_KEY), settings.cleanEmptyDocks().message()));
         maintenance.add(clean);
-        maintenanceSearch.add(
-                searchEntryForButton(SETTINGS_CLEAN_EMPTY_DOCKS_KEY, clean));
+        maintenanceSearch.add(SettingsSearchBar.forButton(SETTINGS_CLEAN_EMPTY_DOCKS_KEY, clean));
         final JButton guide = new JButton(text(NEW_USER_GUIDE_LABEL_KEY));
         controlRenderer.setControlTooltip(NEW_USER_GUIDE_LABEL_KEY + TOOLTIP_SUFFIX, guide);
         guide.addActionListener(ignored -> openGuide.run());
         maintenance.add(guide);
-        maintenanceSearch.add(searchEntryForButton(NEW_USER_GUIDE_LABEL_KEY, guide));
+        maintenanceSearch.add(SettingsSearchBar.forButton(NEW_USER_GUIDE_LABEL_KEY, guide));
         final JButton openHome = new JButton(text(OPEN_HOME_LABEL_KEY));
         controlRenderer.setControlTooltip(OPEN_HOME_LABEL_KEY + TOOLTIP_SUFFIX, openHome);
         openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
                 owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
         maintenance.add(openHome);
-        maintenanceSearch.add(searchEntryForButton(OPEN_HOME_LABEL_KEY, openHome));
+        maintenanceSearch.add(SettingsSearchBar.forButton(OPEN_HOME_LABEL_KEY, openHome));
         final boolean transferBusy = profileTransfer.isTransferInProgress();
         final JButton exportProfile = new JButton(text(EXPORT_PROFILE_LABEL_KEY));
         exportProfile.setEnabled(!transferBusy);
         controlRenderer.setControlTooltip(EXPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, exportProfile);
         exportProfile.addActionListener(ignored -> profileTransfer.exportProfileInteractive(owner));
         maintenance.add(exportProfile);
-        maintenanceSearch.add(searchEntryForButton(EXPORT_PROFILE_LABEL_KEY, exportProfile));
+        maintenanceSearch.add(SettingsSearchBar.forButton(EXPORT_PROFILE_LABEL_KEY, exportProfile));
         final JButton importProfile = new JButton(text(IMPORT_PROFILE_LABEL_KEY));
         importProfile.setEnabled(!transferBusy);
         controlRenderer.setControlTooltip(IMPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, importProfile);
         importProfile.addActionListener(ignored -> profileTransfer.importProfileInteractive(owner));
         maintenance.add(importProfile);
-        maintenanceSearch.add(searchEntryForButton(IMPORT_PROFILE_LABEL_KEY, importProfile));
+        maintenanceSearch.add(SettingsSearchBar.forButton(IMPORT_PROFILE_LABEL_KEY, importProfile));
         this.exportProfileButton = exportProfile;
         this.importProfileButton = importProfile;
         builtins.put(
@@ -885,7 +682,7 @@ final class SettingsWindows {
             final boolean defaultValue,
             final Runnable notifyDirty,
             final List<ResetHandle> resets,
-            final List<PendingSearchEntry> searchEntries) {
+            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
         final BooleanSupplier isDefault = () -> checkBox.isSelected() == defaultValue;
         final JButton[] resetButtonRef = {null};
         final Runnable syncReset =
@@ -909,13 +706,13 @@ final class SettingsWindows {
         trailing.add(resetButton);
         ShellWindowHost.addFormRow(panel, row, checkBox, trailing);
         resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new PendingSearchEntry(
+        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
                 null,
                 null,
                 controlId,
                 checkBox.getText(),
                 List.of(),
-                collectTooltips(checkBox),
+                SettingsSearchBar.collectTooltips(checkBox),
                 List.of(checkBox)));
     }
 
@@ -929,7 +726,7 @@ final class SettingsWindows {
             final List<String> optionLabels,
             final Runnable notifyDirty,
             final List<ResetHandle> resets,
-            final List<PendingSearchEntry> searchEntries) {
+            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
         final BooleanSupplier isDefault = () -> Objects.equals(defaultValue, combo.getSelectedItem());
         final JButton[] resetButtonRef = {null};
         final Runnable syncReset =
@@ -950,13 +747,13 @@ final class SettingsWindows {
         controlRenderer.installResetContextMenu(isDefault, resetAction, label, combo);
         ShellWindowHost.addFormRow(panel, row, label, combo, resetButton);
         resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new PendingSearchEntry(
+        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
                 null,
                 null,
                 controlId,
                 label.getText(),
                 optionLabels,
-                collectTooltips(label, combo),
+                SettingsSearchBar.collectTooltips(label, combo),
                 List.of(label, combo)));
     }
 
@@ -969,7 +766,7 @@ final class SettingsWindows {
             final int defaultValue,
             final Runnable notifyDirty,
             final List<ResetHandle> resets,
-            final List<PendingSearchEntry> searchEntries) {
+            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
         final BooleanSupplier isDefault = () -> ((Number) spinner.getValue()).intValue() == defaultValue;
         final JButton[] resetButtonRef = {null};
         final Runnable syncReset =
@@ -990,79 +787,14 @@ final class SettingsWindows {
         controlRenderer.installResetContextMenu(isDefault, resetAction, label, spinner);
         ShellWindowHost.addFormRow(panel, row, label, spinner, resetButton);
         resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new PendingSearchEntry(
+        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
                 null,
                 null,
                 controlId,
                 label.getText(),
                 List.of(),
-                collectTooltips(label, spinner),
+                SettingsSearchBar.collectTooltips(label, spinner),
                 List.of(label, spinner)));
-    }
-
-    private static PendingSearchEntry searchEntryForButton(final String controlId, final JButton button) {
-        return new PendingSearchEntry(
-                null,
-                null,
-                controlId,
-                button.getText(),
-                List.of(),
-                collectTooltips(button),
-                List.of(button));
-    }
-
-    private static List<String> collectTooltips(final JComponent... components) {
-        final List<String> tooltips = new ArrayList<>();
-        for (JComponent component : components) {
-            if (component == null) {
-                continue;
-            }
-            final String plain = SettingsSearchSupport.stripHtml(component.getToolTipText());
-            if (!plain.isEmpty() && !tooltips.contains(plain)) {
-                tooltips.add(plain);
-            }
-        }
-        return List.copyOf(tooltips);
-    }
-
-    private static List<String> collectTooltips(final List<JComponent> components) {
-        final List<String> tooltips = new ArrayList<>();
-        for (JComponent component : components) {
-            final String plain = SettingsSearchSupport.stripHtml(component.getToolTipText());
-            if (!plain.isEmpty() && !tooltips.contains(plain)) {
-                tooltips.add(plain);
-            }
-            for (Component child : component.getComponents()) {
-                if (child instanceof JComponent childComponent) {
-                    final String childTip = SettingsSearchSupport.stripHtml(childComponent.getToolTipText());
-                    if (!childTip.isEmpty() && !tooltips.contains(childTip)) {
-                        tooltips.add(childTip);
-                    }
-                }
-            }
-        }
-        return List.copyOf(tooltips);
-    }
-
-    private static List<JComponent> captureAddedComponents(final JPanel content, final int beforeCount) {
-        final int afterCount = content.getComponentCount();
-        if (afterCount <= beforeCount) {
-            return List.of();
-        }
-        final List<JComponent> captured = new ArrayList<>(afterCount - beforeCount);
-        for (int i = beforeCount; i < afterCount; i++) {
-            if (content.getComponent(i) instanceof JComponent component) {
-                captured.add(component);
-            }
-        }
-        return List.copyOf(captured);
-    }
-
-    private static List<String> extractOptionLabels(final SettingsControl control) {
-        if (control instanceof SettingsControl.Choice choice) {
-            return choice.options().stream().map(SettingsControl.Option::label).toList();
-        }
-        return List.of();
     }
 
     JCheckBox createUseTextIconCheckBox(final RuntimeSettings value) {
@@ -1204,15 +936,15 @@ final class SettingsWindows {
                             owner, outer, STARTUP_CHANNEL_ROW, control, null, null, notifyDirty);
                     saves.add(new ContributedSaver(tab.id(), save, false));
                     rendered.resets().add(ResetHandle.fromSaver(save));
-                    final List<JComponent> added = captureAddedComponents(outer, beforeCount);
+                    final List<JComponent> added = SettingsSearchBar.captureAddedComponents(outer, beforeCount);
                     rendered.searchEntries()
-                            .add(new PendingSearchEntry(
+                            .add(new SettingsSearchBar.PendingSearchEntry(
                                     null,
                                     null,
                                     control.id(),
                                     control.label(),
-                                    extractOptionLabels(control),
-                                    collectTooltips(added),
+                                    SettingsSearchBar.extractOptionLabels(control),
+                                    SettingsSearchBar.collectTooltips(added),
                                     added));
                 } else if (control instanceof SettingsControl.Note note
                         && note.id().startsWith(PERFORMANCE_SECTION_PREFIX)) {
@@ -1242,14 +974,14 @@ final class SettingsWindows {
                         saves.add(contributed);
                     }
                     rendered.resets().add(ResetHandle.fromSaver(save));
-                    final List<JComponent> added = captureAddedComponents(content, beforeCount);
-                    final PendingSearchEntry searchItem = new PendingSearchEntry(
+                    final List<JComponent> added = SettingsSearchBar.captureAddedComponents(content, beforeCount);
+                    final SettingsSearchBar.PendingSearchEntry searchItem = new SettingsSearchBar.PendingSearchEntry(
                             activeSection != null ? activeSection.title() : null,
                             null,
                             control.id(),
                             control.label(),
-                            extractOptionLabels(control),
-                            collectTooltips(added),
+                            SettingsSearchBar.extractOptionLabels(control),
+                            SettingsSearchBar.collectTooltips(added),
                             added);
                     if (activeSection != null) {
                         activeSection.searchItems().add(searchItem);
@@ -1277,23 +1009,24 @@ final class SettingsWindows {
                         .ifPresent(startupTab -> {
                             final int row = ShellWindowHost.nextFormRow(startupTab.panel());
                             final int beforeCount = startupTab.panel().getComponentCount();
-                            final SettingsControl pluginUpdatesControl = CoreUpdateSettingsContribution
-                                    .createPluginUpdates(i18n, pluginUpdates)
-                                    .control();
+                            final SettingsControl pluginUpdatesControl =
+                                    CoreUpdateSettingsContribution.createPluginUpdates(i18n, pluginUpdates)
+                                            .control();
                             final SettingsControlRenderer.ControlSaver save = controlRenderer.renderControlWithStatus(
                                     owner, startupTab.panel(), row, pluginUpdatesControl, null, null, notifyDirty);
                             saves.add(new ContributedSaver(STARTUP_TAB_ID, save, false));
                             startupTab.resets().add(ResetHandle.fromSaver(save));
-                            final List<JComponent> added = captureAddedComponents(startupTab.panel(), beforeCount);
+                            final List<JComponent> added =
+                                    SettingsSearchBar.captureAddedComponents(startupTab.panel(), beforeCount);
                             startupTab
                                     .searchEntries()
-                                    .add(new PendingSearchEntry(
+                                    .add(new SettingsSearchBar.PendingSearchEntry(
                                             null,
                                             null,
                                             pluginUpdatesControl.id(),
                                             pluginUpdatesControl.label(),
                                             List.of(),
-                                            collectTooltips(added),
+                                            SettingsSearchBar.collectTooltips(added),
                                             added));
                         });
             }
@@ -1303,15 +1036,15 @@ final class SettingsWindows {
         tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         final Map<String, Integer> tabIndices = new LinkedHashMap<>();
         final List<List<ResetHandle>> resetsByTabIndex = new ArrayList<>();
-        final List<SearchEntry> allSearchEntries = new ArrayList<>();
+        final List<SettingsSearchBar.SearchEntry> allSearchEntries = new ArrayList<>();
         for (RenderedTab tab : renderedTabs) {
             ShellWindowHost.finishForm(tab.panel());
             tab.panel().getAccessibleContext().setAccessibleName(tab.title());
             final int tabIndex = tabs.getTabCount();
             tabIndices.put(tab.id(), tabIndex);
             resetsByTabIndex.add(List.copyOf(tab.resets()));
-            for (PendingSearchEntry pending : tab.searchEntries()) {
-                allSearchEntries.add(new SearchEntry(
+            for (SettingsSearchBar.PendingSearchEntry pending : tab.searchEntries()) {
+                allSearchEntries.add(new SettingsSearchBar.SearchEntry(
                         tabIndex,
                         tab.title(),
                         pending.sectionTitle(),
@@ -1438,7 +1171,7 @@ final class SettingsWindows {
             final JPanel outer,
             final PendingSection pending,
             final PerformanceToggleCoordinator toggleCoordinator,
-            final List<PendingSearchEntry> tabSearchEntries) {
+            final List<SettingsSearchBar.PendingSearchEntry> tabSearchEntries) {
         if (pending == null) {
             return;
         }
@@ -1454,15 +1187,15 @@ final class SettingsWindows {
         final String sectionTip = SettingsSearchSupport.stripHtml(section.getToolTipText());
         if (pending.searchItems().isEmpty()) {
             final List<String> tips = sectionTip.isEmpty() ? List.of() : List.of(sectionTip);
-            tabSearchEntries.add(new PendingSearchEntry(
+            tabSearchEntries.add(new SettingsSearchBar.PendingSearchEntry(
                     pending.title(), section, pending.noteId(), pending.title(), List.of(), tips, List.of(section)));
         } else {
-            for (PendingSearchEntry item : pending.searchItems()) {
+            for (SettingsSearchBar.PendingSearchEntry item : pending.searchItems()) {
                 final List<String> mergedTips = new ArrayList<>(item.tooltips());
                 if (!sectionTip.isEmpty() && !mergedTips.contains(sectionTip)) {
                     mergedTips.add(sectionTip);
                 }
-                tabSearchEntries.add(new PendingSearchEntry(
+                tabSearchEntries.add(new SettingsSearchBar.PendingSearchEntry(
                         pending.title(),
                         section,
                         item.controlId(),
@@ -1510,7 +1243,7 @@ final class SettingsWindows {
             int index,
             JPanel panel,
             List<ResetHandle> resets,
-            List<PendingSearchEntry> searchEntries) {
+            List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
         BuiltinTab(final String title, final int index, final JPanel panel) {
             this(title, index, panel, List.of(), List.of());
         }
@@ -1522,7 +1255,7 @@ final class SettingsWindows {
             int index,
             JPanel panel,
             List<ResetHandle> resets,
-            List<PendingSearchEntry> searchEntries) {}
+            List<SettingsSearchBar.PendingSearchEntry> searchEntries) {}
 
     private record ContributedSaver(
             String tabId, SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
@@ -1530,46 +1263,6 @@ final class SettingsWindows {
     record ResetHandle(boolean hasDefault, BooleanSupplier isDefault, BooleanSupplier resetAction) {
         static ResetHandle fromSaver(final SettingsControlRenderer.ControlSaver saver) {
             return new ResetHandle(saver.hasDefault(), saver::isDefault, saver::resetToDefault);
-        }
-    }
-
-    record PendingSearchEntry(
-            String sectionTitle,
-            JPanel sectionPanel,
-            String controlId,
-            String label,
-            List<String> optionLabels,
-            List<String> tooltips,
-            List<JComponent> components) {}
-
-    record SearchEntry(
-            int tabIndex,
-            String tabTitle,
-            String sectionTitle,
-            JPanel sectionPanel,
-            String controlId,
-            String label,
-            List<String> optionLabels,
-            List<String> tooltips,
-            List<JComponent> components) {
-        boolean matches(final String normalizedQuery) {
-            if (SettingsSearchSupport.containsIgnoreCase(tabTitle, normalizedQuery)
-                    || SettingsSearchSupport.containsIgnoreCase(sectionTitle, normalizedQuery)
-                    || SettingsSearchSupport.containsIgnoreCase(controlId, normalizedQuery)
-                    || SettingsSearchSupport.containsIgnoreCase(label, normalizedQuery)) {
-                return true;
-            }
-            for (String optionLabel : optionLabels) {
-                if (SettingsSearchSupport.containsIgnoreCase(optionLabel, normalizedQuery)) {
-                    return true;
-                }
-            }
-            for (String tooltip : tooltips) {
-                if (SettingsSearchSupport.containsIgnoreCase(tooltip, normalizedQuery)) {
-                    return true;
-                }
-            }
-            return false;
         }
     }
 
@@ -1581,7 +1274,7 @@ final class SettingsWindows {
             BooleanSupplier canResetActiveTab,
             Runnable resetActiveTab,
             Supplier<String> activeTabTitle,
-            List<SearchEntry> searchEntries) {
+            List<SettingsSearchBar.SearchEntry> searchEntries) {
         RenderedSettings(final JTabbedPane tabs, final BooleanSupplier save, final Supplier<SaveOutcome> saveOutcome) {
             this(tabs, save, saveOutcome, () -> false);
         }
@@ -1600,5 +1293,5 @@ final class SettingsWindows {
             String title,
             JPanel content,
             List<PerformanceToggleCoordinator.ToggleEntry> toggles,
-            List<PendingSearchEntry> searchItems) {}
+            List<SettingsSearchBar.PendingSearchEntry> searchItems) {}
 }

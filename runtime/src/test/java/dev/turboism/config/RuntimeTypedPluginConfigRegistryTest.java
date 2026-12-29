@@ -733,8 +733,8 @@ class RuntimeTypedPluginConfigRegistryTest {
                 new ConfigKey<>("defaults-config", "label", "hello", ConfigCodecs.stringValue(32));
         final ConfigKey<Integer> countKey =
                 new ConfigKey<>("defaults-config", "count", 42, ConfigCodecs.boundedInt(1, 100));
-        final ConfigKey<DefaultsMode> modeKey =
-                new ConfigKey<>("defaults-config", "mode", DefaultsMode.SAFE, ConfigCodecs.enumValue(DefaultsMode.class));
+        final ConfigKey<DefaultsMode> modeKey = new ConfigKey<>(
+                "defaults-config", "mode", DefaultsMode.SAFE, ConfigCodecs.enumValue(DefaultsMode.class));
         final ConfigSchema schema = new ConfigSchema(
                 "defaults-config", "defaults.cfg", 1, List.of(enabledKey, labelKey, countKey, modeKey));
         final ConfigSchemaEditor editor = new ConfigSchemaEditor(List.of(
@@ -758,10 +758,14 @@ class RuntimeTypedPluginConfigRegistryTest {
         final var entries = snapshot.get(0).contributions();
         assertEquals(4, entries.size());
 
-        final SettingsControl.Toggle toggle = (SettingsControl.Toggle) entries.get(0).contribution().control();
-        final SettingsControl.Text labelText = (SettingsControl.Text) entries.get(1).contribution().control();
-        final SettingsControl.Text countText = (SettingsControl.Text) entries.get(2).contribution().control();
-        final SettingsControl.Choice modeChoice = (SettingsControl.Choice) entries.get(3).contribution().control();
+        final SettingsControl.Toggle toggle =
+                (SettingsControl.Toggle) entries.get(0).contribution().control();
+        final SettingsControl.Text labelText =
+                (SettingsControl.Text) entries.get(1).contribution().control();
+        final SettingsControl.Text countText =
+                (SettingsControl.Text) entries.get(2).contribution().control();
+        final SettingsControl.Choice modeChoice =
+                (SettingsControl.Choice) entries.get(3).contribution().control();
 
         assertEquals(java.util.Optional.of(Boolean.TRUE), toggle.binding().defaultValue());
         assertEquals(java.util.Optional.of("hello"), labelText.binding().defaultValue());

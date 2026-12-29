@@ -5,6 +5,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.shell.settings.SettingsSearchSupport;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
@@ -92,7 +93,7 @@ final class PluginSettingsWindow {
 
     static final String SINGLE_PLUGIN_DIALOG_NAME = "turboism.plugin-settings.single-plugin";
     static final String SEARCH_FIELD_NAME = "plugin-settings.search";
-    static final String SEARCH_HIGHLIGHT_PROPERTY = "turboism.plugin-settings.search-highlighted";
+    static final String SEARCH_HIGHLIGHT_PROPERTY = SettingsSearchSupport.HIGHLIGHT_PROPERTY;
 
     private static final String SECTION_ID_PREFIX = "section.";
     private static final String SECTION_ID_INFIX = ".section.";
@@ -413,8 +414,7 @@ final class PluginSettingsWindow {
         return pluginName;
     }
 
-    private static boolean canResetScope(
-            final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
+    private static boolean canResetScope(final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
         if (pluginId == null || pluginId.isBlank()) {
             return false;
         }
@@ -433,14 +433,14 @@ final class PluginSettingsWindow {
             return;
         }
         for (SaveBinding binding : saves) {
-            if (matchesResetScope(binding, pluginId, tabIndex) && binding.saver().hasDefault()) {
+            if (matchesResetScope(binding, pluginId, tabIndex)
+                    && binding.saver().hasDefault()) {
                 binding.saver().resetToDefault();
             }
         }
     }
 
-    private static boolean matchesResetScope(
-            final SaveBinding binding, final String pluginId, final int tabIndex) {
+    private static boolean matchesResetScope(final SaveBinding binding, final String pluginId, final int tabIndex) {
         return pluginId.equals(binding.pluginId()) && (tabIndex < 0 || binding.tabIndex() == tabIndex);
     }
 
@@ -515,7 +515,11 @@ final class PluginSettingsWindow {
         searchField.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, i18n.text("plugin-settings.search"));
 
         final SettingsSearchSupport.SearchHighlightState highlightState =
-                new SettingsSearchSupport.SearchHighlightState();
+                new SettingsSearchSupport.SearchHighlightState(component -> {
+                    final ShellThemeTokens.BadgeColors badge =
+                            ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(component));
+                    return new SettingsSearchSupport.HighlightColors(badge.background(), badge.border());
+                });
         final AtomicBoolean updatingFilter = new AtomicBoolean();
         final String[] lastAppliedSelection = {null, ""};
         final Runnable[] refreshResetState = {() -> {}};
@@ -691,8 +695,7 @@ final class PluginSettingsWindow {
                     if (selected == null) {
                         return false;
                     }
-                    return canResetScope(
-                            allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
+                    return canResetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
                 },
                 () -> {
                     final PluginEntry selected = pluginList.getSelectedValue();

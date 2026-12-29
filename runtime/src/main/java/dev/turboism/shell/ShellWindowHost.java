@@ -269,11 +269,7 @@ final class ShellWindowHost implements AutoCloseable {
 
     /** Adds a label, primary control, and trailing action (such as an inline reset button) to a form row. */
     static void addFormRow(
-            final JPanel panel,
-            final int row,
-            final Component left,
-            final Component right,
-            final Component trailing) {
+            final JPanel panel, final int row, final Component left, final Component right, final Component trailing) {
         if (trailing == null) {
             addFormRow(panel, row, left, right);
             return;

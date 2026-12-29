@@ -43,7 +43,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.Action;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -52,7 +51,6 @@ import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JPasswordField;
 import javax.swing.JPopupMenu;
-import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
@@ -486,8 +484,7 @@ class SettingsDefaultsResetAndSearchTest {
         SettingsFooterPanel.setTestResetConfirmPrompter((owner, title, message, resetLabel, cancelLabel) -> true);
         try (ShellWindowHost host = new ShellWindowHost()) {
             final SettingsControlRenderer renderer = new SettingsControlRenderer(host, i18n, () -> null, ignored -> {});
-            final PluginSettingsWindow pluginWindow =
-                    new PluginSettingsWindow(i18n, store, emptyPlugins(), renderer);
+            final PluginSettingsWindow pluginWindow = new PluginSettingsWindow(i18n, store, emptyPlugins(), renderer);
 
             // 1. Unified sidebar dialog
             SwingUtilities.invokeAndWait(() -> {
@@ -659,7 +656,8 @@ class SettingsDefaultsResetAndSearchTest {
                     assertFalse(prevButton.isEnabled());
 
                     // 5. Escape clears search
-                    final Object key = searchField.getInputMap(JComponent.WHEN_FOCUSED)
+                    final Object key = searchField
+                            .getInputMap(JComponent.WHEN_FOCUSED)
                             .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
                     assertNotNull(key);
                     final Action action = searchField.getActionMap().get(key);
@@ -680,7 +678,8 @@ class SettingsDefaultsResetAndSearchTest {
                 ? "META-INF/turboism/i18n/messages_zh_Hans.properties"
                 : "META-INF/turboism/i18n/messages.properties";
         final Properties properties = new Properties();
-        try (InputStream stream = SettingsDefaultsResetAndSearchTest.class.getClassLoader().getResourceAsStream(path)) {
+        try (InputStream stream =
+                SettingsDefaultsResetAndSearchTest.class.getClassLoader().getResourceAsStream(path)) {
             assertNotNull(stream);
             properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
         }
@@ -794,9 +793,7 @@ class SettingsDefaultsResetAndSearchTest {
 
     private static JTextField findTextFieldWithValue(final Container root, final String value) {
         for (Component c : collectAll(root)) {
-            if (c instanceof JTextField field
-                    && !(field instanceof JPasswordField)
-                    && value.equals(field.getText())) {
+            if (c instanceof JTextField field && !(field instanceof JPasswordField) && value.equals(field.getText())) {
                 return field;
             }
         }
@@ -816,8 +813,7 @@ class SettingsDefaultsResetAndSearchTest {
         for (Component c : collectAll(root)) {
             if (c instanceof JComboBox<?> combo) {
                 for (int i = 0; i < combo.getItemCount(); i++) {
-                    if (combo.getItemAt(i) instanceof SettingsControl.Option opt
-                            && optionValue.equals(opt.value())) {
+                    if (combo.getItemAt(i) instanceof SettingsControl.Option opt && optionValue.equals(opt.value())) {
                         return combo;
                     }
                 }
