@@ -91,8 +91,8 @@ public final class PluginCatalogVerifier {
     /** Maximum retained dependency/permission reason length; longer verified text is truncated by Unicode code point. */
     public static final int MAX_REASON_CODE_POINTS = 2000;
 
-    /** Maximum number of Cubism versions per release. */
-    public static final int MAX_CUBISM_VERSIONS = 100;
+    /** Maximum number of Cubism versions per release (aligned with CubismVersionSidecar.MAX_VERSIONS). */
+    public static final int MAX_CUBISM_VERSIONS = 256;
 
     /** Maximum accepted JAR/ZIP artifact size (32 MiB). */
     public static final long MAX_ARTIFACT_BYTES = 32L * 1024L * 1024L;

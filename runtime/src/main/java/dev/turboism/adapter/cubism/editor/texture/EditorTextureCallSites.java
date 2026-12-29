@@ -1,16 +1,9 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
-import java.lang.ref.WeakReference;
-import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -22,22 +15,13 @@ import java.util.function.Function;
  */
 public final class EditorTextureCallSites implements AutoCloseable {
 
-    private record ActiveScope(VerifiedMemberResolver resolver, EditorTextureCallSites handles) {}
+    private static final EditorCallSiteScope<EditorTextureCallSites> SCOPE = new EditorCallSiteScope<>(
+            EditorTextureCallSites::open, EditorTextureCallSites::isClosed, EditorTextureCallSites::close);
 
-    private static final ThreadLocal<ActiveScope> ACTIVE_SCOPE = new ThreadLocal<>();
-
-    private final WeakReference<VerifiedMemberResolver> resolverRef;
-    private final VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle();
-    private final ConcurrentHashMap<String, VerifiedMethodCallSite> methods = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, VerifiedMethodCallSite> staticMethods = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, VerifiedConstructorCallSite> constructors = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, VerifiedFieldHandle> fields = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, VerifiedFieldHandle> staticFields = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, VerifiedClassCheck> classes = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, String> exactOwnerBinaryNames = new ConcurrentHashMap<>();
+    private final EditorDynamicCallSiteTable table;
 
     private EditorTextureCallSites(final VerifiedMemberResolver resolver) {
-        this.resolverRef = new WeakReference<>(Objects.requireNonNull(resolver, "resolver"));
+        this.table = new EditorDynamicCallSiteTable(resolver, "EditorTextureCallSites");
     }
 
     /**
@@ -54,60 +38,36 @@ public final class EditorTextureCallSites implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final EditorTextureCallSites handles,
             final Function<EditorTextureCallSites, T> action) {
-        final ActiveScope previous = ACTIVE_SCOPE.get();
-        ACTIVE_SCOPE.set(new ActiveScope(resolver, handles));
-        try {
-            return action.apply(handles);
-        } finally {
-            if (previous == null) {
-                ACTIVE_SCOPE.remove();
-            } else {
-                ACTIVE_SCOPE.set(previous);
-            }
-        }
+        return SCOPE.runWithScope(resolver, handles, action);
     }
 
     static <T> T withHandles(final VerifiedMemberResolver resolver, final Function<EditorTextureCallSites, T> action) {
-        final ActiveScope active = ACTIVE_SCOPE.get();
-        if (active != null && active.resolver() == resolver && !active.handles().isClosed()) {
-            return action.apply(active.handles());
-        }
-        try (EditorTextureCallSites transientHandles = open(resolver)) {
-            return runWithScope(resolver, transientHandles, action);
-        }
+        return SCOPE.withHandles(resolver, action);
     }
 
     boolean isClosed() {
-        return bundle.isClosed();
+        return table.isClosed();
     }
 
     @Override
     public void close() {
-        bundle.close();
-        resolverRef.clear();
-        methods.clear();
-        staticMethods.clear();
-        constructors.clear();
-        fields.clear();
-        staticFields.clear();
-        classes.clear();
-        exactOwnerBinaryNames.clear();
+        table.close();
     }
 
     Object invoke(final String alias, final Object target) {
-        return requireMethod(alias).invoke(target);
+        return table.invoke(alias, target);
     }
 
     Object invoke(final String alias, final Object target, final Object arg0) {
-        return requireMethod(alias).invoke(target, arg0);
+        return table.invoke(alias, target, arg0);
     }
 
     Object invoke(final String alias, final Object target, final Object arg0, final Object arg1) {
-        return requireMethod(alias).invoke(target, arg0, arg1);
+        return table.invoke(alias, target, arg0, arg1);
     }
 
     Object invoke(final String alias, final Object target, final Object arg0, final Object arg1, final Object arg2) {
-        return requireMethod(alias).invoke(target, arg0, arg1, arg2);
+        return table.invoke(alias, target, arg0, arg1, arg2);
     }
 
     Object invoke(
@@ -117,178 +77,79 @@ public final class EditorTextureCallSites implements AutoCloseable {
             final Object arg1,
             final Object arg2,
             final Object arg3) {
-        return requireMethod(alias).invoke(target, arg0, arg1, arg2, arg3);
+        return table.invoke(alias, target, arg0, arg1, arg2, arg3);
     }
 
     Object invoke(final String alias, final Object target, final Object... arguments) {
-        return requireMethod(alias).invoke(target, arguments);
+        return table.invoke(alias, target, arguments);
     }
 
     Object invokeStatic(final String alias) {
-        return requireStaticMethod(alias).invokeStatic();
+        return table.invokeStatic(alias);
     }
 
     Object invokeStatic(final String alias, final Object arg0) {
-        return requireStaticMethod(alias).invokeStatic(arg0);
+        return table.invokeStatic(alias, arg0);
     }
 
     Object invokeStatic(final String alias, final Object arg0, final Object arg1) {
-        return requireStaticMethod(alias).invokeStatic(arg0, arg1);
+        return table.invokeStatic(alias, arg0, arg1);
     }
 
     Object invokeStatic(final String alias, final Object arg0, final Object arg1, final Object arg2) {
-        return requireStaticMethod(alias).invokeStatic(arg0, arg1, arg2);
+        return table.invokeStatic(alias, arg0, arg1, arg2);
     }
 
     Object invokeStatic(
             final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
-        return requireStaticMethod(alias).invokeStatic(arg0, arg1, arg2, arg3);
+        return table.invokeStatic(alias, arg0, arg1, arg2, arg3);
     }
 
     Object invokeStatic(final String alias, final Object... arguments) {
-        return requireStaticMethod(alias).invokeStatic(arguments);
+        return table.invokeStatic(alias, arguments);
     }
 
     Object construct(final String alias) {
-        return requireConstructor(alias).construct();
+        return table.construct(alias);
     }
 
     Object construct(final String alias, final Object arg0) {
-        return requireConstructor(alias).construct(arg0);
+        return table.construct(alias, arg0);
     }
 
     Object construct(final String alias, final Object arg0, final Object arg1) {
-        return requireConstructor(alias).construct(arg0, arg1);
+        return table.construct(alias, arg0, arg1);
     }
 
     Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
-        return requireConstructor(alias).construct(arg0, arg1, arg2);
+        return table.construct(alias, arg0, arg1, arg2);
     }
 
     Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
-        return requireConstructor(alias).construct(arg0, arg1, arg2, arg3);
+        return table.construct(alias, arg0, arg1, arg2, arg3);
     }
 
     Object construct(final String alias, final Object... arguments) {
-        return requireConstructor(alias).construct(arguments);
+        return table.construct(alias, arguments);
     }
 
     Object readField(final String alias, final Object target) {
-        return requireField(alias).read(target);
+        return table.readField(alias, target);
     }
 
     void writeField(final String alias, final Object target, final Object value) {
-        requireField(alias).write(target, value);
+        table.writeField(alias, target, value);
     }
 
     Object readStaticField(final String alias) {
-        return requireStaticField(alias).readStatic();
+        return table.readStaticField(alias);
     }
 
     boolean isInstance(final String alias, final Object value) {
-        return requireClassCheck(alias).isInstance(value);
+        return table.isInstance(alias, value);
     }
 
     boolean isExactInstance(final String alias, final Object value) {
-        if (value == null) {
-            return false;
-        }
-        final String expectedBinaryName = requireExactOwnerBinaryName(alias);
-        if (!expectedBinaryName.equals(value.getClass().getName())) {
-            return false;
-        }
-        return requireClassCheck(alias).isExactInstance(value);
-    }
-
-    private VerifiedMethodCallSite requireMethod(final String alias) {
-        final VerifiedMethodCallSite existing = methods.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return methods.computeIfAbsent(alias, key -> bundle.register(resolver.bind(key)));
-    }
-
-    private VerifiedMethodCallSite requireStaticMethod(final String alias) {
-        final VerifiedMethodCallSite existing = staticMethods.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return staticMethods.computeIfAbsent(alias, key -> bundle.register(resolver.bindStatic(key)));
-    }
-
-    private VerifiedConstructorCallSite requireConstructor(final String alias) {
-        final VerifiedConstructorCallSite existing = constructors.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return constructors.computeIfAbsent(alias, key -> bundle.register(resolver.bindConstructor(key)));
-    }
-
-    private VerifiedFieldHandle requireField(final String alias) {
-        final VerifiedFieldHandle existing = fields.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return fields.computeIfAbsent(alias, key -> bundle.register(resolver.bindField(key)));
-    }
-
-    private VerifiedFieldHandle requireStaticField(final String alias) {
-        final VerifiedFieldHandle existing = staticFields.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return staticFields.computeIfAbsent(alias, key -> bundle.register(resolver.bindStaticField(key)));
-    }
-
-    private VerifiedClassCheck requireClassCheck(final String alias) {
-        final VerifiedClassCheck existing = classes.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return classes.computeIfAbsent(alias, key -> bundle.register(resolver.bindClass(key)));
-    }
-
-    private String requireExactOwnerBinaryName(final String alias) {
-        final String existing = exactOwnerBinaryNames.get(alias);
-        if (existing != null) {
-            return existing;
-        }
-        final VerifiedMemberResolver resolver = requireActiveResolver(alias);
-        return exactOwnerBinaryNames.computeIfAbsent(alias, key -> {
-            final StaticSelector selector = resolver.verifiedSelector(key);
-            if (selector.kind() != StaticSelector.Kind.CLASS) {
-                throw new VerifiedAccessException(
-                        key,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Verified host selector is not a class.",
-                        null);
-            }
-            return selector.ownerInternalName().replace('/', '.');
-        });
-    }
-
-    private VerifiedMemberResolver requireActiveResolver(final String alias) {
-        if (bundle.isClosed()) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "EditorTextureCallSites has been closed.",
-                    null);
-        }
-        final VerifiedMemberResolver resolver = resolverRef.get();
-        if (resolver == null) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
-        }
-        return resolver;
+        return table.isExactInstance(alias, value);
     }
 }
