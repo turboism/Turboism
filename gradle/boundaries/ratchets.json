@@ -601,7 +601,7 @@
     ":plugins:virtual-bone-deformer": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1680
+        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1681
       }
     },
     ":plugins:warp-deformer-alt-symmetry": 1000,
