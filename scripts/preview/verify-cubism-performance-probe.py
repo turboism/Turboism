@@ -156,7 +156,6 @@ FAILURE_DIAGNOSTICS = (
     "performance probe capture rejected",
 )
 
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 PROPERTY_LINE = re.compile(r"^([A-Za-z0-9_]+)=(.*)$")
 
@@ -175,11 +174,6 @@ def load_json(path, label):
             return json.load(source)
     except (OSError, ValueError) as error:
         fail(f"{label} {path} is not readable JSON: {error}")
-
-
-def require_hex64(value, label):
-    if not isinstance(value, str) or not HEX64.match(value):
-        fail(f"{label} must be a lowercase 64-character SHA-256, got {value!r}")
 
 
 def require_schema_int_one(value, label):

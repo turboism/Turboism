@@ -605,9 +605,6 @@ _DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST
 _READ_ONLY_OVERRIDES = frozenset(
     key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
 )
-_MUTATING_OVERRIDES = frozenset(
-    key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if not value
-)
 
 # Nested class names that were previously unique in a Python module and therefore
 # emitted as top-level module aliases. Pinning preserves backward compatibility

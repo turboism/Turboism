@@ -339,12 +339,6 @@ def _match_method_doc_entry_for_sig(
     return best
 
 
-def _match_method_doc_entry(
-    member: AdmittedMember, candidates: list[dict[str, Any]]
-) -> dict[str, Any] | None:
-    return _match_method_doc_entry_for_sig(member.params, member.param_names, candidates)
-
-
 def _lookup_method_doc_for_sig(
     *,
     owner_internal: str,

@@ -30,7 +30,6 @@ RUFF_CONFIG = ROOT / "tooling/ruff.toml"
 PINNED_RUFF = "0.16.9"
 ACTIVE_FORMAT_DIRS: tuple[str, ...] = ("scripts/", "packaging/", "plugins/", "testing/")
 HISTORICAL_FORMAT_EXEMPT_DIRS: tuple[str, ...] = ("validation/",)
-LINT_DIRS: tuple[str, ...] = ACTIVE_FORMAT_DIRS + HISTORICAL_FORMAT_EXEMPT_DIRS
 
 
 def fail(message: str) -> NoReturn:
