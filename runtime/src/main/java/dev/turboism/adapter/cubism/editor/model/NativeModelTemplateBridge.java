@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -420,7 +421,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (parent == null) {
             throw new IOException("Export target has no parent directory: " + target);
         }
-        return Files.createTempFile(parent, TEMP_EXPORT_PREFIX, suffix);
+        return TempFiles.createPathIn(parent, TEMP_EXPORT_PREFIX, suffix);
     }
 
     private static void moveAtomicallyWithFallback(final Path source, final Path target) throws IOException {
@@ -487,7 +488,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         try {
             final NativeModelTemplateResolver.ResolvedTemplateApi api =
                     NativeModelTemplateResolver.resolve(this.hostLoader, this.cubismVersion);
-            tempFile = Files.createTempFile(TEMP_IMPORT_PREFIX, CMO3_SUFFIX);
+            tempFile = TempFiles.createPath(TEMP_IMPORT_PREFIX, CMO3_SUFFIX);
             Files.write(tempFile, cmo3Bytes);
             final Object loadedTemplate =
                     invoke(api.templateModelFactory(), api.templateModelCompanion(), tempFile.toFile());

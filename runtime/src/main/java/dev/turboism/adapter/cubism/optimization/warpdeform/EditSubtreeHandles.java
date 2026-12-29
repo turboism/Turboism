@@ -2,9 +2,10 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -391,7 +392,7 @@ final class EditSubtreeHandles {
 
     private record UpdaterMatch(
             ModelUpdateTargetTable.Row row,
-            HostHandleBinder binder,
+            HostTableHandleBinder binder,
             Class<?> updaterClass,
             Class<?> updateContextClass,
             Class<?> contextParamClass) {}
@@ -409,7 +410,7 @@ final class EditSubtreeHandles {
         final MethodType setObj = MethodType.methodType(void.class, Object.class, Object.class);
 
         final String version = updater.row().version();
-        final HostHandleBinder binder = updater.binder();
+        final HostTableHandleBinder binder = updater.binder();
 
         modelingViewClass = binder.loadClass("modelingView");
         formAnimViewClass = binder.optionalClass("formAnimView");
@@ -863,7 +864,8 @@ final class EditSubtreeHandles {
                 continue;
             }
             try {
-                final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, row.version(), loader);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forVersion(HOST_BINDINGS, row.version(), loader);
                 final Class<?> upd = binder.loadClass("updater");
                 final Class<?> ctx = binder.loadClass("updateContext");
                 final Class<?> param = binder.loadClass("contextParam");
@@ -916,8 +918,7 @@ final class EditSubtreeHandles {
         }
         try {
             return java.lang.reflect.Modifier.isAbstract(
-                    dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, methodName)
-                            .getModifiers());
+                    HostHandleBinder.publicMethod(owner, methodName).getModifiers());
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return false;
@@ -930,8 +931,7 @@ final class EditSubtreeHandles {
             return null;
         }
         try {
-            final java.lang.reflect.Method method =
-                    dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, name);
+            final java.lang.reflect.Method method = HostHandleBinder.publicMethod(owner, name);
             return HostHandles.virtual(method, shape);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
