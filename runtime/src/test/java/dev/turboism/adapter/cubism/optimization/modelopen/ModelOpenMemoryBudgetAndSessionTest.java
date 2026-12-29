@@ -192,9 +192,12 @@ final class ModelOpenMemoryBudgetAndSessionTest {
             while (DirectTextureUploadBridge.prepackedCacheEntryCount() < 1 && System.nanoTime() < deadline2) {
                 Thread.yield();
             }
+            assertEquals(1, DirectTextureUploadBridge.prepackedCacheEntryCount());
             assertEquals(IMG_BYTES, budget.peakTotalBytes(), "Combined peak must never exceed 1 image slot");
 
             ModelOpenFlowBridge.endDocumentLoad();
+            pool.shutdown();
+            assertTrue(pool.awaitTermination(AWAIT_SECONDS, TimeUnit.SECONDS));
             assertEquals(0L, budget.totalUsedBytes());
             assertEquals(0, DirectTextureUploadBridge.prepackedCacheEntryCount());
             assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
@@ -302,6 +305,10 @@ final class ModelOpenMemoryBudgetAndSessionTest {
 
             ArchiveReadBridge.closeArchivePrefetch(fakeReader);
             ModelOpenFlowBridge.endDocumentLoad();
+            decodePool.shutdown();
+            assertTrue(
+                    decodePool.awaitTermination(AWAIT_SECONDS, TimeUnit.SECONDS),
+                    "In-flight decode workers must finish and release decode budget after endDocumentLoad");
 
             assertEquals(0L, budget.archivePrefetchBytes());
             assertEquals(0L, budget.imageDecodeBytes());
