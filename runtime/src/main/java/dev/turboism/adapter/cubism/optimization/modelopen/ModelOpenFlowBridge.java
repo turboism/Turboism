@@ -62,17 +62,19 @@ public final class ModelOpenFlowBridge {
     public static void endDocumentLoad() {
         COMPLETED_FACTORY_SETUP.remove();
         ExtendedInterpolationParallelBridge.clearPrecomputed();
-        final boolean allPrepackedAlreadyConsumed;
+        final long closedGeneration;
         synchronized (SESSION_LOCK) {
             if (!loadSessionActive) {
                 return;
             }
             awaitingFirstFrame = true;
-            allPrepackedAlreadyConsumed = scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount;
+            if (scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
         }
-        if (allPrepackedAlreadyConsumed) {
-            onFirstFrameRenderCompleted();
-        }
+        releaseSessionResources(closedGeneration);
     }
 
     /**
@@ -106,14 +108,23 @@ public final class ModelOpenFlowBridge {
     private static void closeActiveSessionAndRelease() {
         final long closedGeneration;
         synchronized (SESSION_LOCK) {
-            closedGeneration = loadSessionGeneration;
-            loadSessionActive = false;
-            awaitingFirstFrame = false;
-            firstFrameUploadObserved = false;
-            scheduledPrepackCount = 0;
-            consumedPrepackCount = 0;
-            loadSessionGeneration = closedGeneration + 1L;
+            closedGeneration = closeSessionLocked();
         }
+        releaseSessionResources(closedGeneration);
+    }
+
+    private static long closeSessionLocked() {
+        final long closedGeneration = loadSessionGeneration;
+        loadSessionActive = false;
+        awaitingFirstFrame = false;
+        firstFrameUploadObserved = false;
+        scheduledPrepackCount = 0;
+        consumedPrepackCount = 0;
+        loadSessionGeneration = closedGeneration + 1L;
+        return closedGeneration;
+    }
+
+    private static void releaseSessionResources(final long closedGeneration) {
         COMPLETED_FACTORY_SETUP.remove();
         ImageDecodeBridge.cancelLoadSessionTasks(closedGeneration);
         ModelOpenMemoryBudget.shared().signalAll();
@@ -136,7 +147,7 @@ public final class ModelOpenFlowBridge {
         if (!loadSessionActive) {
             return;
         }
-        final boolean allPrepackedConsumed;
+        final long closedGeneration;
         synchronized (SESSION_LOCK) {
             if (!loadSessionActive) {
                 return;
@@ -145,26 +156,28 @@ public final class ModelOpenFlowBridge {
             if (consumedPrepacked) {
                 consumedPrepackCount++;
             }
-            allPrepackedConsumed =
-                    awaitingFirstFrame && scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount;
+            if (awaitingFirstFrame && scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
         }
-        if (allPrepackedConsumed) {
-            onFirstFrameRenderCompleted();
-        }
+        releaseSessionResources(closedGeneration);
     }
 
     static void onGlFrameCompleted() {
         if (!awaitingFirstFrame) {
             return;
         }
-        final boolean shouldClose;
+        final long closedGeneration;
         synchronized (SESSION_LOCK) {
-            shouldClose =
-                    loadSessionActive && awaitingFirstFrame && (firstFrameUploadObserved || scheduledPrepackCount == 0);
+            if (loadSessionActive && awaitingFirstFrame && (firstFrameUploadObserved || scheduledPrepackCount == 0)) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
         }
-        if (shouldClose) {
-            onFirstFrameRenderCompleted();
-        }
+        releaseSessionResources(closedGeneration);
     }
 
     /**
