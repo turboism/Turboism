@@ -6429,6 +6429,105 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         sys.modules.pop(k, None)
                 sys.modules.update(saved_modules)
 
+    def test_authoring_transaction_records_plugin_dev_reload_hot_reload_and_set_enabled(
+        self,
+    ) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(
+            sdk_dir,
+            read_only_manifest=gen.DEFAULT_READ_ONLY_MANIFEST_PATH,
+            validate_manifest=True,
+        )
+        by_key = {(m.owner_internal, m.name): m for m in members if not m.is_static}
+        hot_reload_member = by_key[("dev/turboism/sdk/runtime/PluginDevReloadService", "hotReload")]
+        set_enabled_member = by_key[
+            ("dev/turboism/sdk/runtime/PluginDevReloadService", "setEnabled")
+        ]
+        descriptor_hot_reload = by_key[("dev/turboism/sdk/plugin/PluginDescriptor", "hotReload")]
+        self.assertFalse(
+            hot_reload_member.is_read_only,
+            "PluginDevReloadService#hotReload must be classified read_only=False",
+        )
+        self.assertFalse(
+            set_enabled_member.is_read_only,
+            "PluginDevReloadService#setEnabled must be classified read_only=False",
+        )
+        self.assertTrue(
+            descriptor_hot_reload.is_read_only,
+            "PluginDescriptor#hotReload getter must remain read_only=True",
+        )
+        for method_name in (
+            "listPlugins",
+            "pluginDetails",
+            "devContract",
+            "inspectPackage",
+            "isAvailable",
+        ):
+            catalog_member = by_key[("dev/turboism/sdk/runtime/PluginCatalogService", method_name)]
+            self.assertTrue(
+                catalog_member.is_read_only,
+                f"PluginCatalogService#{method_name} must be classified read_only=True",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                runtime_mod = importlib.import_module("turboism._runtime")
+                sdk_runtime_mod = importlib.import_module("turboism.runtime")
+
+                conn = runtime_mod.BridgeConnection(
+                    io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+                )
+                live_calls: list[object] = []
+                committed_batches: list[tuple[str, list[dict[str, object]]]] = []
+
+                def fail_live_invoke(**kwargs: object) -> object:
+                    live_calls.append(kwargs)
+                    raise AssertionError(f"Mutating call bypassed authoring_transaction: {kwargs}")
+
+                def record_commit(label: str, ops: list[dict[str, object]]) -> object:
+                    committed_batches.append((label, list(ops)))
+                    return types.SimpleNamespace(value=[None] * len(ops))
+
+                conn.invoke_method = fail_live_invoke  # type: ignore[method-assign]
+                conn.invoke_overload = fail_live_invoke  # type: ignore[method-assign]
+                conn.commit_transaction_batch = record_commit  # type: ignore[method-assign]
+
+                runtime_mod._THREAD_STATE.connection = conn
+                try:
+                    dev_reload = sdk_runtime_mod.PluginDevReloadService(201, conn)
+                    with runtime_mod.authoring_transaction("Batch Dev Reload Calls"):
+                        dev_reload.hot_reload(None)
+                        dev_reload.set_enabled("demo.plugin", True)
+
+                    self.assertEqual(live_calls, [])
+                    self.assertEqual(len(committed_batches), 1)
+                    label, ops = committed_batches[0]
+                    self.assertEqual(label, "Batch Dev Reload Calls")
+                    self.assertEqual(
+                        [op["m"] for op in ops],
+                        [hot_reload_member.method_id, set_enabled_member.method_id],
+                    )
+                finally:
+                    runtime_mod._THREAD_STATE.connection = None
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
     def test_record_interface_inheritance_mro_polymorphism_and_event_fallback(
         self,
     ) -> None:
