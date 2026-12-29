@@ -127,7 +127,7 @@ jobs:
           TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage \
+          xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon verifyReviewedCubismArtifacts checkCubismVersionCoverage \
             -PturboismRequireCubismJars=true --console=plain
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             cat <<EOF >> "$GITHUB_STEP_SUMMARY"

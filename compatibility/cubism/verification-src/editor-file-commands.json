@@ -10496,10 +10496,10 @@
       "base": {
         "alias": "cubism.editor-command.file.param-group-id.id-string",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/id/CParameterGroupId",
+        "ownerInternalName": "com/live2d/core/id/Id",
         "memberName": "getIdString",
         "descriptor": "()Ljava/lang/String;",
-        "requiredAccessFlags": 17,
+        "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 8,
         "status": "VERIFIED_STATIC"
       },
@@ -10526,10 +10526,10 @@
       "base": {
         "alias": "cubism.editor-command.file.param-id.id-string",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/id/CParameterId",
+        "ownerInternalName": "com/live2d/core/id/Id",
         "memberName": "getIdString",
         "descriptor": "()Ljava/lang/String;",
-        "requiredAccessFlags": 17,
+        "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 8,
         "status": "VERIFIED_STATIC"
       },

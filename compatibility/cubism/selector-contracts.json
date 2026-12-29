@@ -232,7 +232,8 @@
     "cubism.editor-command.file.csv.apply-param": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],
-      "nonModal": true
+      "nonModal": true,
+      "nonModalDirectOnly": true
     },
     "cubism.editor-command.file.csv.apply-param-group": {
       "genericParamElementTypes": {},
@@ -240,7 +241,9 @@
       "nonModal": true
     },
     "cubism.editor-command.file.csv.collect-object-rows": {
-      "genericParamElementTypes": {},
+      "genericParamElementTypes": {
+        "2": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+      },
       "nonNullParamIndices": [],
       "nonModal": true
     },
@@ -256,7 +259,11 @@
     },
     "cubism.editor-command.file.csv.handler.apply": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [],
+      "nonNullParamIndices": [
+        0,
+        1,
+        2
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.csv.object-row.guid": {
@@ -341,7 +348,9 @@
     },
     "cubism.editor-command.file.id-validator.is-valid": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.label-color.type": {
@@ -421,12 +430,16 @@
     },
     "cubism.editor-command.file.param-set.groups": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.param-set.params": {
       "genericParamElementTypes": {},
-      "nonNullParamIndices": [],
+      "nonNullParamIndices": [
+        0
+      ],
       "nonModal": true
     },
     "cubism.editor-command.file.param.guid": {

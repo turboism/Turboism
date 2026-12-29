@@ -181,7 +181,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             if (!applied[0]) {
                 return null;
             }
-            return ReviewedMethodShape.resolveExpected(
+            return ReviewedMethodShape.readObserved(
                     CONTRACT_ID,
                     "setCursor",
                     writer.toByteArray(),
