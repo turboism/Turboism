@@ -28,6 +28,7 @@ PATTERNS = (
     "test_plugin_package_builder.py",
     "test_host_task_processes.py",
     "test_axiomatic_design_matrix.py",
+    "test_check_script_ratchets.py",
     *PYTHON_SDK_PATTERNS,
     "test_run_host_tooling_selftest.py",
 )

@@ -78,6 +78,12 @@ interface: embedded
 | `turboism.action.register` | `application` | 메시 검사 액션을 등록합니다. |
 | `turboism.cubism.model.write` | `application` | 현재 메시 미러 축 도구 각도를 변경합니다. |
 | `turboism.ui.panel.contribute` | `application` | Cubism 메시 편집기에 미러 축 각도 컨트롤을 기여합니다. |
+| `turboism.event.subscribe` | `application` | 프로젝트 문서 생명주기 및 아카이브 설정 변경 이벤트를 구독합니다. |
+| `turboism.cubism.project.read` | `application` | 모델별 미러 축 각도를 복원하거나 마이그레이션할 때 활성 프로젝트 문서를 식별합니다. |
+| `turboism.file.read` | `application` | 플러그인 저장소에서 모델별로 저장된 미러 축 각도를 불러옵니다. |
+| `turboism.file.write` | `application` | 모델별 미러 축 각도를 플러그인 저장소에 원자적으로 저장합니다. |
+| `turboism.cubism.archive.read` | `application` | 프로젝트 아카이브에 포함된 `turboism/mirror-axis.json` 항목이 있을 때 이를 읽습니다. |
+| `turboism.cubism.archive.write` | `application` | Turboism 설정에 따라 프로젝트 아카이브의 `turboism/mirror-axis.json` 항목을 쓰거나 제거합니다. |
 
 ## 개인정보 및 데이터
 

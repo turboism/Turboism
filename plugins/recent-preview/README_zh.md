@@ -104,6 +104,9 @@ interface: swing
 | `turboism.file.read` | `application` | 从插件隔离的缓存存储中读取缓存的预览 PNG。 |
 | `turboism.file.write` | `application` | 将预览 PNG 和不含路径的索引以原子方式写入插件隔离的缓存存储。 |
 | `turboism.event.publish` | `application` | 向导入公共 `thumbnail.captured`/`thumbnail.deleted` 事件的依赖插件发布已提交的缩略图与删除结果。 |
+| `turboism.event.subscribe` | `application` | 订阅触发预览捕获调度的文档变更事件。 |
+| `turboism.cubism.project.read` | `application` | 从项目生命周期事件中读取当前活动文档标识。 |
+| `turboism.plugin.lifecycle.observe` | `application` | 观察插件生命周期事件，以便在消费方插件加载时重新广播已缓存的预览缩略图。 |
 
 ## 隐私与数据
 

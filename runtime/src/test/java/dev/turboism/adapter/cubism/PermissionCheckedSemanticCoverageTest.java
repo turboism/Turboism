@@ -31,8 +31,17 @@ import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -67,20 +76,26 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -117,6 +132,16 @@ class PermissionCheckedSemanticCoverageTest {
             "facade.runVetoGuardedSemanticConfirmed(",
             "facade.runVetoGuardedSemanticAsync(",
             "write(CubismOperation.");
+
+    private static final List<String> VETO_GUARDED_SEMANTIC_DISPATCH_MARKERS = List.of(
+            "facade.runVetoGuardedSemantic(",
+            "facade.runVetoGuardedSemanticConfirmed(",
+            "facade.runVetoGuardedSemanticAsync(");
+
+    private static final Set<String> VETO_GUARDED_EXEMPTION_ALLOWLIST = Set.of(
+            // ProjectedScene.setFreezeMode does not call vetoOrThrow; it only shares the method name
+            // setFreezeMode with ProjectedParameterGroup.setFreezeMode.
+            "PermissionCheckedAnimationScene.setFreezeMode");
 
     private static final List<String> DELEGATE_WRITE_MARKERS =
             List.of("requireModelWrite(", "requirePhysicsWrite(", "MODEL_WRITE_PERMISSION");
@@ -577,6 +602,86 @@ class PermissionCheckedSemanticCoverageTest {
     }
 
     @Test
+    void everyVetoGuardedDelegateWriteDispatchesThroughVetoGuardedSemantic() throws IOException {
+        final Path editorDir = Path.of("src/main/java/dev/turboism/adapter/cubism/editor");
+        assertTrue(
+                Files.isDirectory(editorDir),
+                "Expected adapter/cubism/editor source directory at " + editorDir.toAbsolutePath());
+        final Path permissionDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
+        assertTrue(
+                Files.isDirectory(permissionDir),
+                "Expected adapter/cubism/permission source directory at " + permissionDir.toAbsolutePath());
+
+        final Set<String> vetoGuardedMethodNames = collectVetoGuardedDelegateMethodNames(editorDir);
+        assertFalse(vetoGuardedMethodNames.isEmpty(), "Expected vetoOrThrow-protected delegate methods in editor/");
+
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.list(permissionDir)) {
+            final List<Path> wrappers = files.filter(
+                            p -> p.getFileName().toString().startsWith("PermissionChecked")
+                                    && p.getFileName().toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            assertFalse(wrappers.isEmpty(), "Expected PermissionChecked*.java wrapper sources");
+            for (final Path wrapper : wrappers) {
+                final String fileName = wrapper.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                violations.addAll(findEagerVetoGuardedWriteMethods(
+                        className,
+                        Files.readString(wrapper),
+                        vetoGuardedMethodNames,
+                        VETO_GUARDED_EXEMPTION_ALLOWLIST));
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Found PermissionChecked* write methods wrapping vetoOrThrow-protected delegates with eager"
+                        + " runSemantic* instead of runVetoGuardedSemantic*");
+    }
+
+    @Test
+    void vetoGuardedCoverageGuardDetectsEagerSemanticDispatch() {
+        final String delegateSource = """
+                final class ProjectedFake {
+                    void setMode(final boolean mode) {
+                        FakeEvents.vetoOrThrow(mode);
+                    }
+
+                    boolean deleteAttr() {
+                        FakeEvents.vetoOrThrow();
+                        return true;
+                    }
+                }
+                """;
+        final String wrapperSource = """
+                final class PermissionCheckedFake {
+                    void setMode(final boolean mode) {
+                        facade.requireModelWrite("fake.setMode");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_ANIMATION_TRACK, "id", () -> delegate.setMode(mode));
+                    }
+
+                    boolean deleteAttr() {
+                        facade.requireModelWrite("fake.deleteAttr");
+                        return facade.runVetoGuardedSemantic(
+                                delegate,
+                                CubismOperation.UPDATE_ANIMATION_TRACK,
+                                "id",
+                                delegate::deleteAttr,
+                                Boolean::booleanValue);
+                    }
+                }
+                """;
+        final Set<String> vetoMethods =
+                collectVetoGuardedMethodNamesFromSources(Map.of("ProjectedFake", delegateSource));
+        assertEquals(Set.of("setMode", "deleteAttr"), vetoMethods);
+        final List<String> violations =
+                findEagerVetoGuardedWriteMethods("PermissionCheckedFake", wrapperSource, vetoMethods, Set.of());
+        assertEquals(List.of("PermissionCheckedFake.setMode"), violations);
+    }
+
+    @Test
     void animationTrackSceneSettingsEnforceReadAndWriteGrantsAndEmitUpdateEvents() {
         final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
         final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
@@ -623,6 +728,211 @@ class PermissionCheckedSemanticCoverageTest {
         } finally {
             lifecycle.close();
         }
+    }
+
+    @Test
+    void animationSceneRetimeAndPasteEnforcePermissionsValidateNullsAndEmitSemanticEvents() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final AnimationSelectionRetimeRequest retimeRequest = new AnimationSelectionRetimeRequest(
+                    Map.of("attr-guid-1", List.of(0, 10)), List.of(), Map.of(), AnimationRetimeAnchor.EARLIEST, 1.5);
+            final AnimationSelectionRetimePlan expectedRetimePlan = new AnimationSelectionRetimePlan(
+                    0, 1.5, AnimationRetimeAnchor.EARLIEST, List.of(), List.of(), List.of(), List.of());
+            final AnimationSelectionRetimeResult nonZeroRetimeResult =
+                    new AnimationSelectionRetimeResult(0, 1.5, AnimationRetimeAnchor.EARLIEST, 1, 2, 0, 0);
+            final AnimationSelectionRetimeResult zeroRetimeResult =
+                    new AnimationSelectionRetimeResult(0, 1.5, AnimationRetimeAnchor.EARLIEST, 0, 0, 0, 0);
+
+            final AnimationBezierKeyPasteRequest pasteRequest = new AnimationBezierKeyPasteRequest(List.of(), 5);
+            final AnimationBezierKeyPastePlan expectedPastePlan =
+                    new AnimationBezierKeyPastePlan(5, List.of(), List.of(), List.of());
+            final AnimationBezierKeyPasteResult nonZeroPasteResult =
+                    new AnimationBezierKeyPasteResult(5, 1, 2, 0, 0, List.of());
+            final AnimationBezierKeyPasteResult zeroPasteResult =
+                    new AnimationBezierKeyPasteResult(5, 0, 0, 0, 0, List.of());
+
+            final AnimationTimelineEditException editFailure =
+                    new AnimationTimelineEditException(List.of(new AnimationTimelineEditIssue(
+                            AnimationTimelineEditIssue.EditIssueCode.OUT_OF_SCENE_BOUNDS,
+                            Optional.of("track-guid-1"),
+                            Optional.of("attr-guid-1"),
+                            OptionalInt.of(0),
+                            OptionalInt.of(999),
+                            "target frame exceeds scene duration")));
+
+            final AtomicInteger delegateCalls = new AtomicInteger();
+            final AtomicReference<AnimationSelectionRetimeRequest> seenRetimePlanReq = new AtomicReference<>();
+            final AtomicReference<AnimationSelectionRetimeRequest> seenRetimeExecReq = new AtomicReference<>();
+            final AtomicReference<AnimationBezierKeyPasteRequest> seenPastePlanReq = new AtomicReference<>();
+            final AtomicReference<AnimationBezierKeyPasteRequest> seenPasteExecReq = new AtomicReference<>();
+            final AtomicReference<AnimationSelectionRetimeResult> nextRetimeResult =
+                    new AtomicReference<>(nonZeroRetimeResult);
+            final AtomicReference<AnimationBezierKeyPasteResult> nextPasteResult =
+                    new AtomicReference<>(nonZeroPasteResult);
+            final AtomicBoolean throwOnMutate = new AtomicBoolean(false);
+
+            final AnimationScene delegateScene =
+                    FixtureGraph.proxy(AnimationScene.class, (m, args) -> switch (m.getName()) {
+                        case "guid" -> "scene-guid-1";
+                        case "planSelectionRetime" -> {
+                            delegateCalls.incrementAndGet();
+                            seenRetimePlanReq.set((AnimationSelectionRetimeRequest) args[0]);
+                            yield expectedRetimePlan;
+                        }
+                        case "retimeSelection" -> {
+                            delegateCalls.incrementAndGet();
+                            seenRetimeExecReq.set((AnimationSelectionRetimeRequest) args[0]);
+                            if (throwOnMutate.get()) {
+                                throw editFailure;
+                            }
+                            yield nextRetimeResult.get();
+                        }
+                        case "planBezierKeyPaste" -> {
+                            delegateCalls.incrementAndGet();
+                            seenPastePlanReq.set((AnimationBezierKeyPasteRequest) args[0]);
+                            yield expectedPastePlan;
+                        }
+                        case "pasteKeysWithCurves" -> {
+                            delegateCalls.incrementAndGet();
+                            seenPasteExecReq.set((AnimationBezierKeyPasteRequest) args[0]);
+                            if (throwOnMutate.get()) {
+                                throw editFailure;
+                            }
+                            yield nextPasteResult.get();
+                        }
+                        default -> FixtureGraph.defaultReturn(m.getReturnType());
+                    });
+            final AnimationDocument animDoc =
+                    FixtureGraph.proxy(AnimationDocument.class, (m, args) -> switch (m.getName()) {
+                        case "animationName" -> "AnimDocA";
+                        case "scenes" -> List.of(delegateScene);
+                        default -> FixtureGraph.defaultReturn(m.getReturnType());
+                    });
+            final CubismModel delegateModel = FixtureGraph.proxy(CubismModel.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ModelId("ModelA");
+                case "name" -> "ModelA";
+                case "animationDocuments" -> List.of(animDoc);
+                default -> FixtureGraph.defaultReturn(m.getReturnType());
+            });
+
+            final boolean[] read = {true};
+            final boolean[] write = {false};
+            final CubismFacadeImpl facade = newFacade(delegateModel, lifecycle, read, write);
+            final AnimationScene scene =
+                    facade.model().active().animationDocuments().get(0).scenes().get(0);
+
+            // Permission denial: missing read blocks planning without delegating or emitting events.
+            read[0] = false;
+            assertThrows(CubismPermissionException.class, () -> scene.planSelectionRetime(retimeRequest));
+            assertThrows(CubismPermissionException.class, () -> scene.planBezierKeyPaste(pasteRequest));
+            read[0] = true;
+
+            // Permission denial: missing write blocks mutations without delegating or emitting events.
+            assertThrows(CubismPermissionException.class, () -> scene.retimeSelection(retimeRequest));
+            assertThrows(CubismPermissionException.class, () -> scene.pasteKeysWithCurves(pasteRequest));
+            assertEquals(0, delegateCalls.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Null argument checks fail before delegating or entering semantic scope.
+            write[0] = true;
+            assertThrows(NullPointerException.class, () -> scene.planSelectionRetime(null));
+            assertThrows(NullPointerException.class, () -> scene.planBezierKeyPaste(null));
+            assertThrows(NullPointerException.class, () -> scene.retimeSelection(null));
+            assertThrows(NullPointerException.class, () -> scene.pasteKeysWithCurves(null));
+            assertEquals(0, delegateCalls.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Authorized planning delegates transparently and emits no write events.
+            assertSame(expectedRetimePlan, scene.planSelectionRetime(retimeRequest));
+            assertSame(retimeRequest, seenRetimePlanReq.get());
+            assertSame(expectedPastePlan, scene.planBezierKeyPaste(pasteRequest));
+            assertSame(pasteRequest, seenPastePlanReq.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Authorized mutations with non-zero counts emit before/on/after.
+            assertSame(nonZeroRetimeResult, scene.retimeSelection(retimeRequest));
+            assertSame(retimeRequest, seenRetimeExecReq.get());
+            lifecycle.semantic().awaitIdle();
+            assertSame(nonZeroPasteResult, scene.pasteKeysWithCurves(pasteRequest));
+            assertSame(pasteRequest, seenPasteExecReq.get());
+            lifecycle.semantic().awaitIdle();
+
+            // Zero-change mutations emit only before/after (no confirmed 'on').
+            nextRetimeResult.set(zeroRetimeResult);
+            assertSame(zeroRetimeResult, scene.retimeSelection(retimeRequest));
+            lifecycle.semantic().awaitIdle();
+            nextPasteResult.set(zeroPasteResult);
+            assertSame(zeroPasteResult, scene.pasteKeysWithCurves(pasteRequest));
+            lifecycle.semantic().awaitIdle();
+
+            // Preflight AnimationTimelineEditException propagates unchanged and emits before/after without 'on'.
+            throwOnMutate.set(true);
+            assertSame(
+                    editFailure,
+                    assertThrows(AnimationTimelineEditException.class, () -> scene.retimeSelection(retimeRequest)));
+            lifecycle.semantic().awaitIdle();
+            assertSame(
+                    editFailure,
+                    assertThrows(AnimationTimelineEditException.class, () -> scene.pasteKeysWithCurves(pasteRequest)));
+            lifecycle.semantic().awaitIdle();
+
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void permissionCheckedAnimationSceneExplicitlyOverridesAllAnimationSceneMethods() throws ClassNotFoundException {
+        final Class<?> wrapperClass =
+                Class.forName("dev.turboism.adapter.cubism.permission.PermissionCheckedAnimationScene");
+        final List<String> missingOverrides = new ArrayList<>();
+        for (final Method method : AnimationScene.class.getMethods()) {
+            if (method.getDeclaringClass() == Object.class
+                    || Modifier.isStatic(method.getModifiers())
+                    || method.isSynthetic()
+                    || method.isBridge()) {
+                continue;
+            }
+            try {
+                wrapperClass.getDeclaredMethod(method.getName(), method.getParameterTypes());
+            } catch (final NoSuchMethodException ignored) {
+                final String params = Arrays.stream(method.getParameterTypes())
+                        .map(Class::getSimpleName)
+                        .collect(Collectors.joining(", "));
+                missingOverrides.add(method.getName() + "(" + params + ")");
+            }
+        }
+        missingOverrides.sort(String::compareTo);
+        assertEquals(
+                List.of(),
+                missingOverrides,
+                "PermissionCheckedAnimationScene must explicitly override every AnimationScene interface method");
     }
 
     @Test
@@ -796,6 +1106,101 @@ class PermissionCheckedSemanticCoverageTest {
             }
             final boolean dispatches = SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
             if (!dispatches) {
+                violations.add(qualified);
+            }
+        }
+        return violations;
+    }
+
+    private static Set<String> collectVetoGuardedDelegateMethodNames(final Path editorDir) throws IOException {
+        final Map<String, String> sources = new java.util.TreeMap<>();
+        try (Stream<Path> walk = Files.walk(editorDir)) {
+            final List<Path> javaFiles =
+                    walk.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+            for (final Path javaFile : javaFiles) {
+                final String fileName = javaFile.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                sources.put(className, Files.readString(javaFile));
+            }
+        }
+        return collectVetoGuardedMethodNamesFromSources(sources);
+    }
+
+    private static Set<String> collectVetoGuardedMethodNamesFromSources(final Map<String, String> sources) {
+        final Map<String, List<MethodSlice>> fileMethods = new java.util.LinkedHashMap<>();
+        for (final Map.Entry<String, String> entry : sources.entrySet()) {
+            fileMethods.put(entry.getKey(), extractMethodOwnBodies(stripCommentsAndStrings(entry.getValue())));
+        }
+        final Set<String> guardedKeys = new HashSet<>();
+        for (final Map.Entry<String, List<MethodSlice>> entry : fileMethods.entrySet()) {
+            final String cls = entry.getKey();
+            for (final MethodSlice method : entry.getValue()) {
+                if (!"vetoOrThrow".equals(method.name()) && method.ownBody().contains("vetoOrThrow(")) {
+                    guardedKeys.add(cls + "." + method.name());
+                }
+            }
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (final Map.Entry<String, List<MethodSlice>> entry : fileMethods.entrySet()) {
+                final String cls = entry.getKey();
+                for (final MethodSlice method : entry.getValue()) {
+                    final String key = cls + "." + method.name();
+                    if ("vetoOrThrow".equals(method.name()) || guardedKeys.contains(key)) {
+                        continue;
+                    }
+                    final String body = method.ownBody();
+                    for (final String guardedKey : new ArrayList<>(guardedKeys)) {
+                        final int dot = guardedKey.indexOf('.');
+                        final String guardedCls = guardedKey.substring(0, dot);
+                        final String guardedMethod = guardedKey.substring(dot + 1);
+                        final boolean callsGuarded = guardedCls.equals(cls)
+                                ? Pattern.compile("(?:^|[^\\w$.])" + Pattern.quote(guardedMethod) + "\\s*\\(")
+                                        .matcher(body)
+                                        .find()
+                                : body.contains(guardedCls + "." + guardedMethod + "(");
+                        if (callsGuarded) {
+                            guardedKeys.add(key);
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        final Set<String> methodNames = new HashSet<>();
+        for (final String key : guardedKeys) {
+            final String methodName = key.substring(key.indexOf('.') + 1);
+            if (!"runVetoedLifecycle".equals(methodName) && !"runVetoedVoidLifecycle".equals(methodName)) {
+                methodNames.add(methodName);
+            }
+        }
+        return methodNames;
+    }
+
+    private static List<String> findEagerVetoGuardedWriteMethods(
+            final String fileClassName,
+            final String source,
+            final Set<String> vetoGuardedMethodNames,
+            final Set<String> exemptions) {
+        final String stripped = stripCommentsAndStrings(source);
+        final List<MethodSlice> methods = extractMethodOwnBodies(stripped);
+        final List<String> violations = new ArrayList<>();
+        for (final MethodSlice method : methods) {
+            if (!method.ownBody().contains("requireModelWrite(")) {
+                continue;
+            }
+            if (!vetoGuardedMethodNames.contains(method.name())) {
+                continue;
+            }
+            final String qualified = fileClassName + "." + method.name();
+            if (exemptions.contains(qualified)) {
+                continue;
+            }
+            final boolean vetoGuarded =
+                    VETO_GUARDED_SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
+            if (!vetoGuarded) {
                 violations.add(qualified);
             }
         }

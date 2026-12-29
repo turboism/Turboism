@@ -58,6 +58,7 @@ public final class BoundaryConfigLoader {
                 "directoryRatchets",
                 "runtimeTopPackages",
                 "moduleRatchets",
+                "packageCycleBaselines",
                 "deployablePlugins",
                 "sharedPluginLibraries");
         for (String key : requiredKeys) {
@@ -164,6 +165,14 @@ public final class BoundaryConfigLoader {
             }
         }
 
+        Map<String, List<List<String>>> packageCycleBaselines = Map.of();
+        if (root.containsKey("packageCycleBaselines")) {
+            packageCycleBaselines = parsePackageCycleBaselines(
+                    requireMap(root, "packageCycleBaselines", source),
+                    knownProjects,
+                    source + ".packageCycleBaselines");
+        }
+
         Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins = parsePluginLineRatchetMap(
                 requireMap(root, "deployablePlugins", source),
                 defaultMaxFileLines,
@@ -186,6 +195,7 @@ public final class BoundaryConfigLoader {
                 List.copyOf(directoryRatchets),
                 Collections.unmodifiableMap(runtimeTopPackages),
                 Collections.unmodifiableMap(moduleRatchets),
+                Collections.unmodifiableMap(packageCycleBaselines),
                 Collections.unmodifiableMap(deployablePlugins),
                 Collections.unmodifiableMap(sharedPluginLibraries));
     }
@@ -774,6 +784,55 @@ public final class BoundaryConfigLoader {
         };
     }
 
+    private static Map<String, List<List<String>>> parsePackageCycleBaselines(
+            Map<String, Object> raw, Set<String> knownProjects, String source) {
+        Map<String, List<List<String>>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String projectPath = entry.getKey();
+            if (projectPath.isBlank()) {
+                throw new GradleException(source + ": blank project path is forbidden");
+            }
+            validateKnownProject(projectPath, knownProjects, source);
+            String entrySource = source + "." + projectPath;
+            if (!(entry.getValue() instanceof List<?> rawCycles)) {
+                throw new GradleException(entrySource + ": expected JSON array of package cycles");
+            }
+            List<List<String>> parsedCycles = new ArrayList<>(rawCycles.size());
+            Set<String> seenPackagesInModule = new LinkedHashSet<>();
+            for (int cycleIndex = 0; cycleIndex < rawCycles.size(); cycleIndex++) {
+                String cycleSource = entrySource + "[" + cycleIndex + "]";
+                Object rawCycle = rawCycles.get(cycleIndex);
+                if (!(rawCycle instanceof List<?> rawPackages)) {
+                    throw new GradleException(cycleSource + ": expected JSON array of package names");
+                }
+                if (rawPackages.size() < 2) {
+                    throw new GradleException(
+                            cycleSource + ": package cycle baseline must contain at least 2 packages");
+                }
+                List<String> packages = new ArrayList<>(rawPackages.size());
+                Set<String> seenInCycle = new LinkedHashSet<>();
+                for (int pkgIndex = 0; pkgIndex < rawPackages.size(); pkgIndex++) {
+                    Object item = rawPackages.get(pkgIndex);
+                    if (!(item instanceof String pkg) || pkg.isBlank()) {
+                        throw new GradleException(
+                                cycleSource + "[" + pkgIndex + "]: expected non-blank package name string");
+                    }
+                    if (!seenInCycle.add(pkg)) {
+                        throw new GradleException(cycleSource + ": duplicate package '" + pkg + "'");
+                    }
+                    if (!seenPackagesInModule.add(pkg)) {
+                        throw new GradleException(
+                                entrySource + ": package '" + pkg + "' appears in multiple baseline cycles");
+                    }
+                    packages.add(pkg);
+                }
+                parsedCycles.add(List.copyOf(packages));
+            }
+            result.put(projectPath, List.copyOf(parsedCycles));
+        }
+        return result;
+    }
+
     private static void validateKnownProject(String projectPath, Set<String> knownProjects, String source) {
         if (!knownProjects.isEmpty() && !knownProjects.contains(projectPath)) {
             throw new GradleException(source + ": references unknown Gradle project '" + projectPath + "'");
@@ -790,6 +849,7 @@ public final class BoundaryConfigLoader {
      *     root-file ratchets
      * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
      * @param moduleRatchets line-count ratchets per non-runtime, non-plugin production module
+     * @param packageCycleBaselines strongly connected component baselines per core module
      * @param deployablePlugins per-file line ratchets per deployable plugin project path
      * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
      */
@@ -799,6 +859,7 @@ public final class BoundaryConfigLoader {
             List<SourceRatchetEvaluator.DirectoryRatchet> directoryRatchets,
             Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
             Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
+            Map<String, List<List<String>>> packageCycleBaselines,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {}
 

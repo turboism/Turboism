@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchBridge;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
@@ -333,6 +334,44 @@ class VerifiedMatrixScratchInstallerTest {
                         expectedReads,
                         referenceReads,
                         "each dependency class and renderer target must incur at most one logical reference-read call");
+            }
+        }
+    }
+
+    @Test
+    void requireAllAndUnchangedPublishAvoidRedundantInspectClassCalls() throws Exception {
+        System.getProperties().remove(GATE);
+        System.getProperties().remove(CALLBACK);
+        System.getProperties().remove(RENDER_CALLBACK);
+        System.getProperties().remove(SORTING_CALLBACK);
+        System.getProperties().remove(SORT_BATCH_BEGIN);
+        System.getProperties().remove(SORT_BATCH_END);
+        System.getProperties().remove(STATS);
+        try (Fixture f = fixture()) {
+            final long beforeConstruct = SyntheticReferenceShapeTestSupport.fingerprintCountForTests();
+            try (var installer = new VerifiedMatrixScratchInstaller(f.context())) {
+                final long constructFingerprints =
+                        SyntheticReferenceShapeTestSupport.fingerprintCountForTests() - beforeConstruct;
+                final int dependencyCount = installer.dependencyTypes().size();
+                // requireAll() inspects reference + actual once per dependency class (2 * dependencyCount),
+                // plus the 3 transformer constructors (GTransform, GMeshRenderer, GLineRenderer).
+                // Removing the redundant 3rd inspectClass in requireAll() keeps this strictly below
+                // 3 * dependencyCount + 3.
+                assertTrue(
+                        constructFingerprints <= 2L * dependencyCount + 3L,
+                        "expected at most 2 * dependencyCount + 3 fingerprints during construction, got "
+                                + constructFingerprints + " for dependencyCount=" + dependencyCount);
+
+                final long beforeInstall = SyntheticReferenceShapeTestSupport.fingerprintCountForTests();
+                installer.install();
+                final long installFingerprints =
+                        SyntheticReferenceShapeTestSupport.fingerprintCountForTests() - beforeInstall;
+                // Unchanged live bytes in publish() skip verifyBodies(), so install() only fingerprints
+                // the 3 rewritten target classes during retransformation (never all dependencyCount classes).
+                assertTrue(
+                        installFingerprints < dependencyCount,
+                        "unchanged publish() must not re-fingerprint all dependencies; got " + installFingerprints
+                                + " for dependencyCount=" + dependencyCount);
             }
         }
     }

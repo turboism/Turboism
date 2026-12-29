@@ -164,149 +164,130 @@ final class HistoryDecoderCallSites implements AutoCloseable {
             }
         }
         this.exactOwnerBinaryNames = Map.copyOf(ownerBinaryNames);
-        this.keyOnParameterClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-history.semantic.key-on-parameter.class"));
-        this.keyformAccessKeyClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-history.semantic.keyform-access-key.class"));
-        this.keyformOnGridClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-history.semantic.keyform-on-grid.class"));
-        this.artPathPointClass = bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.art-path-point.class"));
-        this.keyformBindingClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.keyform-binding.class"));
-        this.modelingMeshPointClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.modeling-mesh-point.class"));
-        this.parameterBookmarkCarrierTrackSetClass = bindSafe(
-                () -> bundle.bindClassOptional("cubism.editor-model.parameter-bookmark-carrier-track-set.class"));
+        this.keyOnParameterClass = bindClass(bundle, "cubism.editor-history.semantic.key-on-parameter.class");
+        this.keyformAccessKeyClass = bindClass(bundle, "cubism.editor-history.semantic.keyform-access-key.class");
+        this.keyformOnGridClass = bindClass(bundle, "cubism.editor-history.semantic.keyform-on-grid.class");
+        this.artPathPointClass = bindClass(bundle, "cubism.editor-model.art-path-point.class");
+        this.keyformBindingClass = bindClass(bundle, "cubism.editor-model.keyform-binding.class");
+        this.modelingMeshPointClass = bindClass(bundle, "cubism.editor-model.modeling-mesh-point.class");
+        this.parameterBookmarkCarrierTrackSetClass =
+                bindClass(bundle, "cubism.editor-model.parameter-bookmark-carrier-track-set.class");
         this.parameterBookmarkLabelSetClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.parameter-bookmark-label-set.class"));
-        this.parameterBookmarkLabelClass =
-                bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.parameter-bookmark-label.class"));
-        this.partSourceClass = bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.part-source.class"));
-        this.liveTrackModelClass = bindSafe(() -> bundle.bindClassOptional("cubism.editor-model.track-model.class"));
-        this.entryPresentationName =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.entry.presentation-name"));
-        this.formGuid = bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.form.guid"));
-        this.keyOnParameterBinding =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.key-on-parameter.binding"));
-        this.keyOnParameterValue =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.key-on-parameter.value"));
+                bindClass(bundle, "cubism.editor-model.parameter-bookmark-label-set.class");
+        this.parameterBookmarkLabelClass = bindClass(bundle, "cubism.editor-model.parameter-bookmark-label.class");
+        this.partSourceClass = bindClass(bundle, "cubism.editor-model.part-source.class");
+        this.liveTrackModelClass = bindClass(bundle, "cubism.editor-model.track-model.class");
+        this.entryPresentationName = bindMethod(bundle, "cubism.editor-history.entry.presentation-name");
+        this.formGuid = bindMethod(bundle, "cubism.editor-history.semantic.form.guid");
+        this.keyOnParameterBinding = bindMethod(bundle, "cubism.editor-history.semantic.key-on-parameter.binding");
+        this.keyOnParameterValue = bindMethod(bundle, "cubism.editor-history.semantic.key-on-parameter.value");
         this.keyformAccessKeyCoordinates =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.keyform-access-key.coordinates"));
-        this.keyformBindingParameter =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.keyform-binding.parameter"));
-        this.keyformGridFormsForGuid =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.keyform-grid.forms-for-guid"));
-        this.keyformOnGridAccessKey =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.keyform-on-grid.access-key"));
-        this.listRedo = bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.list.redo"));
-        this.listTarget = bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.list.target"));
-        this.listUndo = bindSafe(() -> bundle.bindOptional("cubism.editor-history.semantic.list.undo"));
-        this.aliasFormOpacity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.alias-form.opacity"));
-        this.artMeshFormPositions = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-mesh-form.positions"));
-        this.artPathBrushGuid = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-brush.guid"));
-        this.artPathBrushId = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-brush.id"));
-        this.artPathBrushName = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-brush.name"));
-        this.artPathFormPositions = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-form.positions"));
-        this.artPathPointColor = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-point.color"));
-        this.artPathPointCorner = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-point.corner"));
-        this.artPathPointCurvePosition =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-point.curve-position"));
-        this.artPathPointOpacity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-point.opacity"));
-        this.artPathPointWidth = bindSafe(() -> bundle.bindOptional("cubism.editor-model.art-path-point.width"));
-        this.colorBlue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.color.blue"));
-        this.colorGreen = bindSafe(() -> bundle.bindOptional("cubism.editor-model.color.green"));
-        this.colorRed = bindSafe(() -> bundle.bindOptional("cubism.editor-model.color.red"));
-        this.deformerFormOpacity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.deformer-form.opacity"));
-        this.drawableFormDrawOrder =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.drawable-form.draw-order"));
-        this.drawableFormOpacity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.drawable-form.opacity"));
-        this.editableMeshMeshGuid = bindSafe(() -> bundle.bindOptional("cubism.editor-model.editable-mesh.mesh-guid"));
-        this.formEditApply =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.effect-form-edit.apply-edit-result"));
-        this.formEditFlatten = bindSafe(() -> bundle.bindOptional("cubism.editor-model.effect-form-edit.flatten-view"));
-        this.formEditLocal =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.effect-form-edit.local-form-animation"));
-        this.floatColorAlpha = bindSafe(() -> bundle.bindOptional("cubism.editor-model.float-color.alpha"));
-        this.floatColorBlue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.float-color.blue"));
-        this.floatColorGreen = bindSafe(() -> bundle.bindOptional("cubism.editor-model.float-color.green"));
-        this.floatColorRed = bindSafe(() -> bundle.bindOptional("cubism.editor-model.float-color.red"));
-        this.formGuidValue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.form-guid.value"));
-        this.glueFormIntensity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.glue-form.intensity"));
-        this.guidValue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.guid.value"));
-        this.idValue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.id.value"));
-        this.keyformGridBindings = bindSafe(() -> bundle.bindOptional("cubism.editor-model.keyform-grid.bindings"));
-        this.labelColorColor = bindSafe(() -> bundle.bindOptional("cubism.editor-model.label-color.color"));
-        this.modelingMeshPointIndex =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.modeling-mesh-point.index"));
-        this.morphTargets = bindSafe(() -> bundle.bindOptional("cubism.editor-model.morph-target-set.morph-targets"));
-        this.morphTargetKeyValue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.morph-target.key-value"));
-        this.morphTargetKeyformGuid =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.morph-target.keyform-guid"));
-        this.morphTargetOwner = bindSafe(() -> bundle.bindOptional("cubism.editor-model.morph-target.owner"));
-        this.morphTargetParameterSource =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.morph-target.parameter-source"));
-        this.parameterBookmarkCarrierTrackSetAllKeyObjects = bindSafe(
-                () -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects"));
-        this.parameterBookmarkCarrierTrackSetSortedTrack = bindSafe(
-                () -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track"));
+                bindMethod(bundle, "cubism.editor-history.semantic.keyform-access-key.coordinates");
+        this.keyformBindingParameter = bindMethod(bundle, "cubism.editor-history.semantic.keyform-binding.parameter");
+        this.keyformGridFormsForGuid = bindMethod(bundle, "cubism.editor-history.semantic.keyform-grid.forms-for-guid");
+        this.keyformOnGridAccessKey = bindMethod(bundle, "cubism.editor-history.semantic.keyform-on-grid.access-key");
+        this.listRedo = bindMethod(bundle, "cubism.editor-history.semantic.list.redo");
+        this.listTarget = bindMethod(bundle, "cubism.editor-history.semantic.list.target");
+        this.listUndo = bindMethod(bundle, "cubism.editor-history.semantic.list.undo");
+        this.aliasFormOpacity = bindMethod(bundle, "cubism.editor-model.alias-form.opacity");
+        this.artMeshFormPositions = bindMethod(bundle, "cubism.editor-model.art-mesh-form.positions");
+        this.artPathBrushGuid = bindMethod(bundle, "cubism.editor-model.art-path-brush.guid");
+        this.artPathBrushId = bindMethod(bundle, "cubism.editor-model.art-path-brush.id");
+        this.artPathBrushName = bindMethod(bundle, "cubism.editor-model.art-path-brush.name");
+        this.artPathFormPositions = bindMethod(bundle, "cubism.editor-model.art-path-form.positions");
+        this.artPathPointColor = bindMethod(bundle, "cubism.editor-model.art-path-point.color");
+        this.artPathPointCorner = bindMethod(bundle, "cubism.editor-model.art-path-point.corner");
+        this.artPathPointCurvePosition = bindMethod(bundle, "cubism.editor-model.art-path-point.curve-position");
+        this.artPathPointOpacity = bindMethod(bundle, "cubism.editor-model.art-path-point.opacity");
+        this.artPathPointWidth = bindMethod(bundle, "cubism.editor-model.art-path-point.width");
+        this.colorBlue = bindMethod(bundle, "cubism.editor-model.color.blue");
+        this.colorGreen = bindMethod(bundle, "cubism.editor-model.color.green");
+        this.colorRed = bindMethod(bundle, "cubism.editor-model.color.red");
+        this.deformerFormOpacity = bindMethod(bundle, "cubism.editor-model.deformer-form.opacity");
+        this.drawableFormDrawOrder = bindMethod(bundle, "cubism.editor-model.drawable-form.draw-order");
+        this.drawableFormOpacity = bindMethod(bundle, "cubism.editor-model.drawable-form.opacity");
+        this.editableMeshMeshGuid = bindMethod(bundle, "cubism.editor-model.editable-mesh.mesh-guid");
+        this.formEditApply = bindMethod(bundle, "cubism.editor-model.effect-form-edit.apply-edit-result");
+        this.formEditFlatten = bindMethod(bundle, "cubism.editor-model.effect-form-edit.flatten-view");
+        this.formEditLocal = bindMethod(bundle, "cubism.editor-model.effect-form-edit.local-form-animation");
+        this.floatColorAlpha = bindMethod(bundle, "cubism.editor-model.float-color.alpha");
+        this.floatColorBlue = bindMethod(bundle, "cubism.editor-model.float-color.blue");
+        this.floatColorGreen = bindMethod(bundle, "cubism.editor-model.float-color.green");
+        this.floatColorRed = bindMethod(bundle, "cubism.editor-model.float-color.red");
+        this.formGuidValue = bindMethod(bundle, "cubism.editor-model.form-guid.value");
+        this.glueFormIntensity = bindMethod(bundle, "cubism.editor-model.glue-form.intensity");
+        this.guidValue = bindMethod(bundle, "cubism.editor-model.guid.value");
+        this.idValue = bindMethod(bundle, "cubism.editor-model.id.value");
+        this.keyformGridBindings = bindMethod(bundle, "cubism.editor-model.keyform-grid.bindings");
+        this.labelColorColor = bindMethod(bundle, "cubism.editor-model.label-color.color");
+        this.modelingMeshPointIndex = bindMethod(bundle, "cubism.editor-model.modeling-mesh-point.index");
+        this.morphTargets = bindMethod(bundle, "cubism.editor-model.morph-target-set.morph-targets");
+        this.morphTargetKeyValue = bindMethod(bundle, "cubism.editor-model.morph-target.key-value");
+        this.morphTargetKeyformGuid = bindMethod(bundle, "cubism.editor-model.morph-target.keyform-guid");
+        this.morphTargetOwner = bindMethod(bundle, "cubism.editor-model.morph-target.owner");
+        this.morphTargetParameterSource = bindMethod(bundle, "cubism.editor-model.morph-target.parameter-source");
+        this.parameterBookmarkCarrierTrackSetAllKeyObjects =
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects");
+        this.parameterBookmarkCarrierTrackSetSortedTrack =
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track");
         this.parameterBookmarkLabelSetLabels =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label-set.labels"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label-set.labels");
         this.parameterBookmarkLabelSetOwner =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label-set.owner"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label-set.owner");
         this.parameterBookmarkLabelCanvasPosition =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.canvas-position"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.canvas-position");
         this.parameterBookmarkLabelOwnerTrackGuid =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.owner-track-guid"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.owner-track-guid");
         this.parameterBookmarkLabelParamIds =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.param-ids"));
-        this.parameterBookmarkLabelTitle =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.title"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.param-ids");
+        this.parameterBookmarkLabelTitle = bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.title");
         this.parameterBookmarkLabelTrackPosition =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.track-position"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.track-position");
         this.parameterBookmarkLabelViewPosition =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.view-position"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.view-position");
         this.parameterBookmarkLabelWindowPosition =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-bookmark-label.window-position"));
-        this.controllableSourceId =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable-source.id"));
+                bindMethod(bundle, "cubism.editor-model.parameter-bookmark-label.window-position");
+        this.controllableSourceId = bindMethod(bundle, "cubism.editor-model.parameter-controllable-source.id");
         this.controllableSourceLocalName =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable-source.local-name"));
+                bindMethod(bundle, "cubism.editor-model.parameter-controllable-source.local-name");
         this.parameterControllableSourceLocked =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable-source.locked"));
+                bindMethod(bundle, "cubism.editor-model.parameter-controllable-source.locked");
         this.parameterControllableSourceVisible =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible"));
-        this.keyformGrid =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable.keyform-grid"));
-        this.morphTargetSet =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-controllable.morph-target-set"));
-        this.parameterGroupId = bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-group.id"));
-        this.parameterGroupLabelColor =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-group.label-color"));
-        this.parameterGroupName = bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-group.name"));
-        this.parameterSourceId = bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-source.id"));
-        this.parameterSourceName = bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-source.name"));
-        this.parameterSourceParamType =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.parameter-source.param-type"));
-        this.partFormOpacity = bindSafe(() -> bundle.bindOptional("cubism.editor-model.part-form.opacity"));
-        this.partIdValue = bindSafe(() -> bundle.bindOptional("cubism.editor-model.part-id.value"));
-        this.partSourceId = bindSafe(() -> bundle.bindOptional("cubism.editor-model.part-source.id"));
-        this.pointSelectorSelectedPoints =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.point-selector.selected-points"));
-        this.pointX = bindSafe(() -> bundle.bindOptional("cubism.editor-model.point.x"));
-        this.pointY = bindSafe(() -> bundle.bindOptional("cubism.editor-model.point.y"));
-        this.rotationFormAngle = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.angle"));
-        this.rotationFormOriginX = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.origin-x"));
-        this.rotationFormOriginY = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.origin-y"));
-        this.rotationFormReflectX = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.reflect-x"));
-        this.rotationFormReflectY = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.reflect-y"));
-        this.rotationFormScale = bindSafe(() -> bundle.bindOptional("cubism.editor-model.rotation-form.scale"));
-        this.splineCurvePointPoint =
-                bindSafe(() -> bundle.bindOptional("cubism.editor-model.spline-curve-point.point"));
-        this.liveTrackFormEdit = bindSafe(() -> bundle.bindOptional("cubism.editor-model.track-model.form-edit"));
-        this.trackSourceGuid = bindSafe(() -> bundle.bindOptional("cubism.editor-model.track-source.guid"));
-        this.vectorX = bindSafe(() -> bundle.bindOptional("cubism.editor-model.vector.x"));
-        this.vectorY = bindSafe(() -> bundle.bindOptional("cubism.editor-model.vector.y"));
-        this.warpFormPositions = bindSafe(() -> bundle.bindOptional("cubism.editor-model.warp-form.positions"));
+                bindMethod(bundle, "cubism.editor-model.parameter-controllable-source.visible");
+        this.keyformGrid = bindMethod(bundle, "cubism.editor-model.parameter-controllable.keyform-grid");
+        this.morphTargetSet = bindMethod(bundle, "cubism.editor-model.parameter-controllable.morph-target-set");
+        this.parameterGroupId = bindMethod(bundle, "cubism.editor-model.parameter-group.id");
+        this.parameterGroupLabelColor = bindMethod(bundle, "cubism.editor-model.parameter-group.label-color");
+        this.parameterGroupName = bindMethod(bundle, "cubism.editor-model.parameter-group.name");
+        this.parameterSourceId = bindMethod(bundle, "cubism.editor-model.parameter-source.id");
+        this.parameterSourceName = bindMethod(bundle, "cubism.editor-model.parameter-source.name");
+        this.parameterSourceParamType = bindMethod(bundle, "cubism.editor-model.parameter-source.param-type");
+        this.partFormOpacity = bindMethod(bundle, "cubism.editor-model.part-form.opacity");
+        this.partIdValue = bindMethod(bundle, "cubism.editor-model.part-id.value");
+        this.partSourceId = bindMethod(bundle, "cubism.editor-model.part-source.id");
+        this.pointSelectorSelectedPoints = bindMethod(bundle, "cubism.editor-model.point-selector.selected-points");
+        this.pointX = bindMethod(bundle, "cubism.editor-model.point.x");
+        this.pointY = bindMethod(bundle, "cubism.editor-model.point.y");
+        this.rotationFormAngle = bindMethod(bundle, "cubism.editor-model.rotation-form.angle");
+        this.rotationFormOriginX = bindMethod(bundle, "cubism.editor-model.rotation-form.origin-x");
+        this.rotationFormOriginY = bindMethod(bundle, "cubism.editor-model.rotation-form.origin-y");
+        this.rotationFormReflectX = bindMethod(bundle, "cubism.editor-model.rotation-form.reflect-x");
+        this.rotationFormReflectY = bindMethod(bundle, "cubism.editor-model.rotation-form.reflect-y");
+        this.rotationFormScale = bindMethod(bundle, "cubism.editor-model.rotation-form.scale");
+        this.splineCurvePointPoint = bindMethod(bundle, "cubism.editor-model.spline-curve-point.point");
+        this.liveTrackFormEdit = bindMethod(bundle, "cubism.editor-model.track-model.form-edit");
+        this.trackSourceGuid = bindMethod(bundle, "cubism.editor-model.track-source.guid");
+        this.vectorX = bindMethod(bundle, "cubism.editor-model.vector.x");
+        this.vectorY = bindMethod(bundle, "cubism.editor-model.vector.y");
+        this.warpFormPositions = bindMethod(bundle, "cubism.editor-model.warp-form.positions");
+    }
+
+    private static VerifiedClassCheck bindClass(final VerifiedCallSiteBundle bundle, final String alias) {
+        return bindSafe(() -> bundle.bindClassOptional(alias));
+    }
+
+    private static VerifiedMethodCallSite bindMethod(final VerifiedCallSiteBundle bundle, final String alias) {
+        return bindSafe(() -> bundle.bindOptional(alias));
     }
 
     private static <T> T bindSafe(final java.util.function.Supplier<T> binder) {

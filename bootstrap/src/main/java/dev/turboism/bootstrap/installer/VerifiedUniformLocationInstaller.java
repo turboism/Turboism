@@ -179,9 +179,11 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     "uniform target is not modifiable",
                     "uniform class capture absent",
                     null));
+            final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
             final byte[] before = observed.get(shader);
-            final byte[] shaderReference = VerifiedHookInstallerSupport.readReferenceBytes(
-                    cubism, shader, "uniform reference class missing: " + shader.getName());
+            final byte[] shaderReference = readReferenceBytesOnce(cubism, referenceBytesByType, shader);
             final List<String> composedQuery = composedQueryShape(loader, shaderReference);
             seamComposed = composedQuery != null;
             verify(
@@ -190,7 +192,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     before,
                     UniformLocationCallSiteTransformer.METHOD,
                     UniformLocationCallSiteTransformer.DESCRIPTOR,
-                    composedQuery);
+                    composedQuery,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
             final UniformLocationCallSiteTransformer query =
                     new UniformLocationCallSiteTransformer(loader, artifact, shaderReference);
             if (composedQuery != null) {
@@ -208,17 +213,23 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 final ClassLoader ownerLoader = roleLoaders[index];
                 final byte[] actual = observed.get(type);
                 final JarFile jar = role.programMutations() ? jogl : cubism;
-                final Map<String, List<String>> composed = composedShapes(jar, type, source, ownerLoader, role, editor);
+                final byte[] roleReference = readReferenceBytesOnce(jar, referenceBytesByType, type);
+                final Map<String, List<String>> composed =
+                        composedShapes(roleReference, type, source, ownerLoader, role, editor);
                 for (final var method : role.methods().entrySet()) {
-                    verify(jar, type, actual, method.getKey(), method.getValue(), composed.get(method.getKey()));
+                    verify(
+                            jar,
+                            type,
+                            actual,
+                            method.getKey(),
+                            method.getValue(),
+                            composed.get(method.getKey()),
+                            referenceBytesByType,
+                            referenceShapesByType,
+                            observedShapesByType);
                 }
                 final UniformLocationLifecycleTransformer transformer = new UniformLocationLifecycleTransformer(
-                        ownerLoader,
-                        source,
-                        VerifiedHookInstallerSupport.readReferenceBytes(
-                                jar, type, "uniform reference class missing: " + type.getName()),
-                        role,
-                        editorVersion);
+                        ownerLoader, source, roleReference, role, editorVersion);
                 composed.forEach(transformer::acceptComposedShape);
                 transformer.onRejection(bridge::retire);
                 targets.add(WeaveTarget.single(
@@ -231,7 +242,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationTarget.GL_OWNER,
                     UniformLocationTarget.GL_ACCESSOR,
                     UniformLocationTarget.GL_ACCESSOR_DESCRIPTOR,
-                    observed);
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
             verifyDependency(
                     jogl,
                     joglArtifact,
@@ -239,7 +253,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationTarget.GL_IMPL_OWNER,
                     UniformLocationTarget.CONTEXT_ACCESSOR,
                     UniformLocationTarget.CONTEXT_ACCESSOR_DESCRIPTOR,
-                    observed);
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
             verifyDependency(
                     jogl,
                     joglArtifact,
@@ -247,7 +264,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationTarget.CONTEXT_OWNER,
                     UniformLocationTarget.CURRENT_ACCESSOR,
                     UniformLocationTarget.CURRENT_ACCESSOR_DESCRIPTOR,
-                    observed);
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
             verifyDependency(
                     jogl,
                     joglArtifact,
@@ -255,7 +275,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationTarget.CONTEXT_OWNER,
                     UniformLocationTarget.SHARED_ACCESSOR,
                     UniformLocationTarget.BOOLEAN_ACCESSOR_DESCRIPTOR,
-                    observed);
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
             verifyDependency(
                     jogl,
                     joglArtifact,
@@ -263,7 +286,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     UniformLocationTarget.CONTEXT_OWNER,
                     UniformLocationTarget.CREATED_ACCESSOR,
                     UniformLocationTarget.BOOLEAN_ACCESSOR_DESCRIPTOR,
-                    observed);
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
         }
         contract.requireUnchanged(artifact);
     }
@@ -338,6 +364,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
         return targets;
     }
 
+    WeavePlan<ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>> plan() {
+        return WeavePlan.parallelPrepare((contract, source) -> List.copyOf(targets), WeavePlan.PostCheck.NONE);
+    }
+
     /**
      * @return the hook's spec: the targets were attested and their restoration baselines captured by
      *     the constructor, so the plan only hands them over in registration order
@@ -347,7 +377,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 ADMISSION,
                 "uniform location cache",
                 VerifiedUniformLocationInstaller::resolve,
-                new WeavePlan<>((contract, source) -> List.copyOf(targets), WeavePlan.PostCheck.NONE),
+                plan(),
                 (contract, launch) -> BridgeLayer.of(this::publish, bridge),
                 WeaveEffects.none());
     }
@@ -396,6 +426,18 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
         return seamComposed;
     }
 
+    private static byte[] readReferenceBytesOnce(
+            final JarFile jar, final Map<Class<?>, byte[]> referenceBytesByType, final Class<?> type) throws Exception {
+        final byte[] existing = referenceBytesByType.get(type);
+        if (existing != null) {
+            return existing;
+        }
+        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(
+                jar, type, "uniform reference class missing: " + type.getName());
+        referenceBytesByType.put(type, bytes);
+        return bytes;
+    }
+
     private void verifyDependency(
             JarFile jar,
             Path source,
@@ -403,7 +445,10 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
             String name,
             String method,
             String descriptor,
-            Map<Class<?>, byte[]> observed)
+            Map<Class<?>, byte[]> observed,
+            Map<Class<?>, byte[]> referenceBytesByType,
+            Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
             throws Exception {
         Class<?> type = HostClassCache.load(lookupLoader, name, false);
         VerifiedHookInstallerSupport.attestClassSource(
@@ -417,7 +462,16 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                     "uniform class capture absent: " + type.getName());
             observed.put(type, actual);
         }
-        verify(jar, type, actual, method, descriptor, null);
+        verify(
+                jar,
+                type,
+                actual,
+                method,
+                descriptor,
+                null,
+                referenceBytesByType,
+                referenceShapesByType,
+                observedShapesByType);
     }
 
     /**
@@ -432,7 +486,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
      * stays fail-closed.
      */
     private static Map<String, List<String>> composedShapes(
-            JarFile jar,
+            byte[] referenceBytes,
             Class<?> type,
             Path source,
             ClassLoader ownerLoader,
@@ -456,28 +510,40 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 continue;
             }
             List<String> shape = GlGetErrorElisionTransformer.composedShape(
-                    ownerLoader,
-                    source,
-                    VerifiedHookInstallerSupport.readReferenceBytes(
-                            jar, type, "uniform reference class missing: " + type.getName()),
-                    elision.get(),
-                    type);
+                    ownerLoader, source, referenceBytes, elision.get(), type);
             if (shape != null) composed.put(method.getKey(), shape);
         }
         return composed;
     }
 
     private static void verify(
-            JarFile jar, Class<?> type, byte[] actual, String name, String descriptor, List<String> composed)
+            JarFile jar,
+            Class<?> type,
+            byte[] actual,
+            String name,
+            String descriptor,
+            List<String> composed,
+            Map<Class<?>, byte[]> referenceBytesByType,
+            Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
             throws Exception {
+        if (actual == null) {
+            throw new IllegalStateException("uniform class capture absent: " + type.getName());
+        }
         String owner = type.getName().replace('.', '/');
-        List<String> expected = ReviewedMethodShape.read(
-                VerifiedHookInstallerSupport.readReferenceBytes(
-                        jar, type, "uniform reference class missing: " + type.getName()),
-                owner,
-                name,
-                descriptor);
-        List<String> observed = ReviewedMethodShape.read(actual, owner, name, descriptor);
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        if (referenceShapes == null) {
+            referenceShapes =
+                    ReviewedMethodShape.inspectClass(readReferenceBytesOnce(jar, referenceBytesByType, type), owner);
+            referenceShapesByType.put(type, referenceShapes);
+        }
+        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
+        if (observedShapes == null) {
+            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+            observedShapesByType.put(type, observedShapes);
+        }
+        List<String> expected = referenceShapes.read(name, descriptor);
+        List<String> observed = observedShapes.read(name, descriptor);
         if (expected == null || (!expected.equals(observed) && (composed == null || !composed.equals(observed)))) {
             throw new IllegalStateException("uniform dependency body mismatch: " + owner + "." + name);
         }

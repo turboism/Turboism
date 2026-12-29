@@ -252,25 +252,25 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.gesture.rotation-point.class",
             "cubism.editor-history.gesture.rotation-point.source");
 
-    /** Optional 5.3+ aliases for inspecting bounding-box move gestures. */
+    /** Universal aliases for inspecting bounding-box move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_BOX_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.box-action.class",
             "cubism.editor-history.gesture.box-action.kind",
             "cubism.editor-history.gesture.box-action.undo");
 
-    /** Optional 5.3+ aliases for inspecting mesh-point move gestures. */
+    /** Universal aliases for inspecting mesh-point move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_MESH_POINT_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.mesh-point-action.class",
             "cubism.editor-history.gesture.mesh-point-action.hit",
             "cubism.editor-history.gesture.mesh-point-action.undo");
 
-    /** Optional 5.3+ aliases for inspecting rotation-point move gestures. */
+    /** Universal aliases for inspecting rotation-point move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_ROTATION_POINT_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.rotation-point-action.class",
             "cubism.editor-history.gesture.rotation-point-action.hit",
             "cubism.editor-history.gesture.rotation-point-action.undo");
 
-    /** Version-scoped optional gesture action selectors present on Cubism 5.3.00+. */
+    /** Universal required gesture action selectors present across Cubism 5.0+. */
     public static final Set<String> GESTURE_ACTIONS_REQUIRED_ALIASES =
             union(GESTURE_BOX_ACTION_ALIASES, GESTURE_MESH_POINT_ACTION_ALIASES, GESTURE_ROTATION_POINT_ACTION_ALIASES);
 
@@ -876,6 +876,15 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
             "cubism.editor-history.semantic.form-animation-all.post-local-frames");
 
+    /** Read-only selectors for live FormAnimationSet post-state reconstruction and lazy-capture detection. */
+    public static final Set<String> FORM_ANIMATION_LIVE_POST_STATE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.form-animation.form-animation-set",
+            "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+            "cubism.editor-history.semantic.undoable.can-redo",
+            "cubism.editor-model.form-animation-set.form-map",
+            "cubism.editor-model.form-key-forms.keyframes",
+            "cubism.editor-model.form-frame.pos");
+
     /** Required selector aliases for atlas update history decoding. */
     public static final Set<String> ATLAS_UPDATE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.atlas-update.class",
@@ -1310,12 +1319,14 @@ public final class EditorHistorySemanticSelectorContract {
             KEYFORM_GRID_REQUIRED_ALIASES,
             SELECTION_PROJECTION_REQUIRED_ALIASES,
             GESTURE_BASE_REQUIRED_ALIASES,
+            GESTURE_ACTIONS_REQUIRED_ALIASES,
             MORPH_KEYFORM_CONTEXT_ALIASES,
             MORPH_TARGET_ADD_REQUIRED_ALIASES,
             MORPH_TARGET_PARAM_REQUIRED_ALIASES,
             MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,
             FORM_ANIMATION_REQUIRED_ALIASES,
             FORM_ANIMATION_ALL_REQUIRED_ALIASES,
+            FORM_ANIMATION_LIVE_POST_STATE_ALIASES,
             ATLAS_UPDATE_REQUIRED_ALIASES,
             PARAM_CTRL_MARKER_REQUIRED_ALIASES,
             PARAM_CTRL_POINT_REQUIRED_ALIASES,

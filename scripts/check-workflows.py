@@ -331,13 +331,13 @@ def _audit_setup_gradle_cache_policy(lines: list[str], display_path: str) -> lis
                     f"to main via \"cache-read-only: ${{{{ github.ref != 'refs/heads/main' }}}}\" "
                     f"(found '{actual}')"
                 )
-            if not cache_cleanup_value or cache_cleanup_value.lower() == "never":
+            if cache_cleanup_value != "always":
                 line_no = cache_cleanup_line if cache_cleanup_line is not None else idx + 1
                 actual = "<missing>" if cache_cleanup_value is None else cache_cleanup_value
                 violations.append(
                     f"{display_path}:{line_no}: allowlisted cache writer step using "
-                    f"'{SETUP_GRADLE_ACTION}' (job '{current_job}') must set a non-empty "
-                    f"'cache-cleanup' policy (e.g. 'on-success') under 'with:' (found '{actual}')"
+                    f"'{SETUP_GRADLE_ACTION}' (job '{current_job}') must set literal "
+                    f"'cache-cleanup: always' under 'with:' (found '{actual}')"
                 )
 
         idx += 1
