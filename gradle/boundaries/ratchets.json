@@ -323,7 +323,7 @@
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1680,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1041,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1269,
-        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1087,
+        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
         "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1130,
@@ -618,7 +618,7 @@
         "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222,
-        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1798
+        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1797
       }
     },
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
