@@ -80,6 +80,8 @@ final class RotationChainTestFixtures {
         final FakeTransactionService tx = new FakeTransactionService(this);
         final CubismModel model;
         final RotationChainPoseService poseService;
+        final AtomicInteger deformersAllCalls = new AtomicInteger();
+        final AtomicInteger rotationDeformerFindCalls = new AtomicInteger();
         boolean modelDefaultKeyformLocked;
 
         RigHarness() {
@@ -184,8 +186,10 @@ final class RotationChainTestFixtures {
                     Deformers.class.getClassLoader(),
                     new Class<?>[] {Deformers.class},
                     (proxy, method, args) -> switch (method.getName()) {
-                        case "all" ->
-                            nodes.values().stream().map(FakeNode::proxy).toList();
+                        case "all" -> {
+                            deformersAllCalls.incrementAndGet();
+                            yield nodes.values().stream().map(FakeNode::proxy).toList();
+                        }
                         case "find" -> {
                             final FakeNode found = nodes.get(args[0]);
                             if (found == null) {
@@ -205,6 +209,7 @@ final class RotationChainTestFixtures {
                                     .map(FakeNode::proxy)
                                     .toList();
                         case "find" -> {
+                            rotationDeformerFindCalls.incrementAndGet();
                             final FakeNode found = nodes.get(args[0]);
                             if (!(found instanceof FakeRotation r)) {
                                 throw new NoSuchElementException("RotationDeformer not found: " + args[0]);
@@ -605,6 +610,11 @@ final class RotationChainTestFixtures {
         final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final List<EmbeddedPanelContribution> panels = new ArrayList<>();
+        final Map<String, EmbeddedPanelContribution> activePanels = new LinkedHashMap<>();
+        final Map<String, Object> activePanelTokens = new LinkedHashMap<>();
+        final AtomicInteger panelAddCount = new AtomicInteger();
+        final AtomicInteger panelUpdateCount = new AtomicInteger();
+        final AtomicInteger panelCloseCount = new AtomicInteger();
         final List<StatusNotification> statuses = new ArrayList<>();
         final List<Registration> disposables = new ArrayList<>();
         final PluginContext context;
@@ -664,7 +674,20 @@ final class RotationChainTestFixtures {
                         case "contributeEmbeddedPanel" -> {
                             final EmbeddedPanelContribution c = (EmbeddedPanelContribution) a[0];
                             panels.add(c);
-                            yield (Registration) () -> {};
+                            if (activePanels.containsKey(c.id())) {
+                                panelUpdateCount.incrementAndGet();
+                            } else {
+                                panelAddCount.incrementAndGet();
+                            }
+                            activePanels.put(c.id(), c);
+                            final Object token = new Object();
+                            activePanelTokens.put(c.id(), token);
+                            yield (Registration) () -> {
+                                if (activePanelTokens.remove(c.id(), token)) {
+                                    activePanels.remove(c.id());
+                                    panelCloseCount.incrementAndGet();
+                                }
+                            };
                         }
                         case "notifyStatus" -> {
                             final StatusNotification n = (StatusNotification) a[0];
