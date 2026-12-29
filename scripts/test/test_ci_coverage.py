@@ -391,6 +391,7 @@ def gate_commands(
                     if (
                         not any(name in tokens for name in GATE_TASKS)
                         and BUILDSRC_TEST_TASK not in tokens
+                        and PR_TASK_ARRAY not in tokens
                     ):
                         continue
                 elif gate not in tokens:
@@ -445,7 +446,7 @@ def gate_commands(
                     x.startswith(("-P", "-I", "--exclude-task=", "--tests")) for x in args
                 ), "filtered gate"
                 allowed_args = ALLOWED_GATE_ARGS
-                if step_condition == PR_EVENT_CONDITION and PR_FAST_GATE in args:
+                if step_condition == PR_EVENT_CONDITION:
                     allowed_args = allowed_args | {PR_TASK_ARRAY}
                 assert set(args) <= allowed_args, "unexpected gate argument"
                 commands.append(args)
@@ -554,28 +555,15 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         for step in job.get("steps", [])
         if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
-    pr_fast_steps = [
-        step
-        for step in pr_steps
-        if PR_FAST_GATE in step["run"]
-        and BUILDSRC_TEST_TASK in step["run"]
-        and BUILDSRC_SPOTLESS_TASK in step["run"]
-    ]
-    pr_affected_steps = [step for step in pr_steps if AFFECTED_TEST_SELECTOR in step["run"]]
-    assert len(pr_fast_steps) == 1 and "checkCompletedCommit" not in pr_fast_steps[0]["run"], (
-        "PR CI must run :buildSrc:test, :buildSrc:spotlessCheck and devCheck in one invocation"
-    )
-    assert (
-        len(pr_affected_steps) == 1 and "checkCompletedCommit" not in pr_affected_steps[0]["run"]
-    ), "PR CI must run affected-module tests via scripts/select_affected_tests.py"
     assert len(pr_steps) == 1 and pr_steps[0]["run"].count("./gradlew") == 1, (
-        "PR CI must run development checks and affected tasks in one Gradle invocation"
+        "PR CI must run the selected checks in one Gradle invocation"
     )
-    assert any(
-        {PR_FAST_GATE, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK, PR_TASK_ARRAY} <= set(command)
-        for command in ci_commands
-    ), "PR CI must pass the selected tasks to the development gate"
-    affected_step = pr_affected_steps[0]
+    affected_step = pr_steps[0]
+    assert f"{AFFECTED_TEST_SELECTOR} --pr --base" in affected_step["run"]
+    assert 'mapfile -t TASKS <<< "$SELECTED"' in affected_step["run"]
+    assert ["--no-daemon", PR_TASK_ARRAY, "--console=plain"] in ci_commands, (
+        "PR CI must pass the selected tasks to Gradle"
+    )
     assert (
         "github.event.pull_request.base.sha" in str(affected_step.get("env", {}))
         or "github.event.pull_request.base.sha" in affected_step["run"]
@@ -1371,38 +1359,26 @@ def check_gates(
     assert "checkHostToolingSelfTest" in covered, "host tooling selftest is orphaned"
     assert "checkHostToolingSelfTest" not in dev_check, "host tooling belongs to completed commits"
     assert "@all-module-tests" in covered, "all module tests must run on completed commits"
-    assert "@all-module-spotless" in dev_check, (
-        "spotless formatting must run in devCheck on every pull request"
-    )
+    assert "@all-module-spotless" in dev_check, "spotless formatting must run in devCheck"
     assert "@shared-plugin-javadoc" in dev_check, (
-        "shared plugin library javadoc must run in devCheck on every pull request"
+        "shared plugin library javadoc must run in devCheck"
     )
-    assert ":runtime:javadoc" in dev_check, (
-        "strict :runtime javadoc must run in devCheck on every pull request"
-    )
+    assert ":runtime:javadoc" in dev_check, "strict :runtime javadoc must run in devCheck"
     assert ":runtime:checkToolingJavadoc" in dev_check, (
-        "runtime tooling strict javadoc must run in devCheck on every pull request"
+        "runtime tooling strict javadoc must run in devCheck"
     )
-    assert "checkBuildSrcJavadoc" in dev_check, (
-        "buildSrc strict javadoc must run in devCheck on every pull request"
-    )
+    assert "checkBuildSrcJavadoc" in dev_check, "buildSrc strict javadoc must run in devCheck"
     assert "@all-plugin-javadoc" not in dev_check, (
         "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
     )
     assert "@all-plugin-javadoc" in covered, (
         "all plugin subproject javadoc tasks must run on completed commits"
     )
-    assert "checkPythonLint" in dev_check, (
-        "Python lint and formatting must run in devCheck on every pull request"
-    )
-    assert "checkPythonTypecheck" in dev_check, (
-        "Python static typecheck must run in devCheck on every pull request"
-    )
-    assert "checkFormattingCoverage" in dev_check, (
-        "formatting coverage guard must run in devCheck on every pull request"
-    )
+    assert "checkPythonLint" in dev_check, "Python lint and formatting must run in devCheck"
+    assert "checkPythonTypecheck" in dev_check, "Python static typecheck must run in devCheck"
+    assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
-        "update and UI regressions must run before merge"
+        "devCheck must cover update and UI regressions"
     )
     for gate in (
         "verifyFirstPartyPluginReadmes",
@@ -1410,7 +1386,7 @@ def check_gates(
         "checkOfficialPluginReadmes",
         "checkDraftPackMetadata",
     ):
-        assert gate in dev_check, f"{gate} must run in devCheck on every pull request"
+        assert gate in dev_check, f"{gate} must run in devCheck"
     assert "checkLocalizedChangelogs" in covered, (
         "release-notes data changes must stay gated by the required changelog render check"
     )
@@ -2180,6 +2156,32 @@ def self_test_affected_selector() -> None:
             reverse_deps=reverse_deps,
             external_src_dirs=external_src_dirs,
         )
+
+    def pr_tasks(paths: list[str] | None) -> set[str]:
+        return set(select_affected_tests.select_pr_tasks(paths, dir_to_project))
+
+    assert pr_tasks(["docs/README.md"]) == {"checkMarkdownLinks", "checkRepositoryHygiene"}
+    plugin = pr_tasks(["plugins/shared/psd/src/main/java/Reader.java", "docs/README.md"])
+    assert {
+        ":plugins:mcp:test",
+        ":plugins:mcp:spotlessCheck",
+        ":plugins:shared:psd:javadoc",
+        "checkPluginPermissionAudit",
+    } <= plugin
+    assert not {":plugins:demo:test", PR_FAST_GATE} & plugin
+    test_only = pr_tasks(["plugins/demo/src/test/java/DemoTest.java"])
+    assert {":plugins:demo:test", ":plugins:demo:spotlessCheck"} <= test_only
+    assert not {PR_FAST_GATE, "checkPluginBoundaries"} & test_only
+    assert {PR_FAST_GATE, ":runtime:test"} <= pr_tasks(["runtime/src/main/java/Example.java"])
+    full = {PR_FAST_GATE, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK, *all_fallback_tasks}
+    for change in (
+        None,
+        [],
+        ["sdk/api-contracts/current.txt"],
+        ["docs/README.md", "unknown"],
+        ["plugins/demo/build.gradle.kts"],
+    ):
+        assert pr_tasks(change) == full
 
     assert ":plugins:demo:test" in all_module_tasks and ":runtime:test" in all_module_tasks
     assert ":core-contract:test" in all_module_tasks

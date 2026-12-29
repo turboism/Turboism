@@ -141,14 +141,12 @@ class ReleaseNotesTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    def test_minimum_ci_runs_dev_check_for_pull_requests_and_main(self):
+    def test_ci_selects_pr_tasks_and_runs_full_main_checks(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertRegex(workflow, r"(?m)^  pull_request:\s*$")
         self.assertRegex(workflow, r'(?m)^  push:\n    branches: \["main"\]\s*$')
         self.assertEqual(
-            workflow.count(
-                "./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck --console=plain"
-            ),
+            workflow.count('./gradlew --no-daemon "${TASKS[@]}" --console=plain'),
             1,
         )
         self.assertEqual(
