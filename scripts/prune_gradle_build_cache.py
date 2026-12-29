@@ -29,7 +29,7 @@ API_VERSION = "2022-11-28"
 
 @dataclass(frozen=True)
 class CacheEntry:
-    """Metadata for a single GitHub Actions cache entry."""
+    """Represent one GitHub Actions cache record returned by the REST API."""
 
     cache_id: int
     key: str
@@ -40,7 +40,7 @@ class CacheEntry:
 
 @dataclass(frozen=True)
 class PrunePlan:
-    """Partitioned cache entries scheduled to keep, delete, or skip."""
+    """Group cache entries into kept, deletion candidates, and skipped records."""
 
     kept: list[CacheEntry]
     to_delete: list[CacheEntry]
@@ -49,7 +49,7 @@ class PrunePlan:
 
 @dataclass(frozen=True)
 class PruneSummary:
-    """Aggregate counts and reclaimed bytes from a cache pruning run."""
+    """Summarize counts and reclaimed bytes after a cache pruning run."""
 
     kept: int
     deleted: int
@@ -84,7 +84,7 @@ def classify_cache_key(key: str) -> str | None:
 
 
 def parse_cache_entry(raw: dict[str, Any]) -> CacheEntry:
-    """Parse a raw GitHub Actions cache API dictionary into a CacheEntry."""
+    """Parse one raw GitHub Actions cache JSON object into a CacheEntry."""
     return CacheEntry(
         cache_id=int(raw["id"]),
         key=str(raw.get("key", "")),
@@ -207,7 +207,7 @@ def prune_caches(
     dry_run: bool = False,
     opener: Callable[[urllib.request.Request], Any] = urllib.request.urlopen,
 ) -> PruneSummary:
-    """List, partition, and delete superseded GitHub Actions caches for target_ref."""
+    """List, partition, and delete superseded main-branch Gradle caches."""
     entries = list_actions_caches(api_base, repo, token, target_ref=target_ref, opener=opener)
     plan = select_caches_to_delete(
         entries,
@@ -265,7 +265,7 @@ def _parse_bool(value: str) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point for pruning superseded Gradle caches on main."""
+    """Parse CLI arguments and prune superseded main-branch Gradle caches."""
     parser = argparse.ArgumentParser(
         description="Prune superseded Gradle build-cache and Gradle home snapshots on refs/heads/main."
     )
