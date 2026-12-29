@@ -63,7 +63,6 @@ final class MotionExportNativeContract {
         return parse(rawJson);
     }
 
-    @SuppressWarnings("unchecked")
     private static MotionExportNativeContract parse(final String rawJson) {
         final Map<String, ?> root = Json.parseObject(rawJson);
         final Object format = root.get("format");
