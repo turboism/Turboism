@@ -1,5 +1,13 @@
-package dev.turboism.sdk.cubism.model;
+package dev.turboism.sdk.cubism.animation;
 
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandlePair;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -632,7 +640,7 @@ final class AnimationCyclicPhaseOffsetPlanner {
                         new Segment(splitFrame, midVal, seg.endFrame, seg.endValue, ct, null, null));
             }
             case BEZIER, SMOOTH -> {
-                final AnimationBezierHandlePair handles = AnimationCurveTools.effectiveBezierHandles(
+                final AnimationBezierHandlePair handles = effectiveBezierHandles(
                         seg.startFrame, seg.startValue, seg.endFrame, seg.endValue, ct, seg.outHandle, seg.inHandle);
                 final double x0 = seg.startFrame;
                 final double y0 = seg.startValue;
@@ -643,7 +651,7 @@ final class AnimationCyclicPhaseOffsetPlanner {
                 final double x3 = seg.endFrame;
                 final double y3 = seg.endValue;
 
-                final double t = AnimationCurveTools.solveCubicBezierT(x0, x1, x2, x3, splitFrame);
+                final double t = solveCubicBezierT(x0, x1, x2, x3, splitFrame);
 
                 // de Casteljau subdivision at t
                 final double q0x = lerp(x0, x1, t);
@@ -792,5 +800,46 @@ final class AnimationCyclicPhaseOffsetPlanner {
                             inHandle.corner());
             return new Segment(newStart, startValue, newEnd, endValue, curveType, newOut, newIn);
         }
+    }
+
+    private static AnimationBezierHandlePair effectiveBezierHandles(
+            final int startFrame,
+            final double startValue,
+            final int endFrame,
+            final double endValue,
+            final AnimationCurveType curveType,
+            final AnimationBezierHandle outHandle,
+            final AnimationBezierHandle inHandle) {
+        if (curveType == AnimationCurveType.SMOOTH && outHandle == null && inHandle == null) {
+            final double dt = (double) endFrame - (double) startFrame;
+            return new AnimationBezierHandlePair(
+                    new AnimationBezierHandle(
+                            clampFrame(startFrame + dt / 3.0, startFrame, endFrame), startValue, false),
+                    new AnimationBezierHandle(
+                            clampFrame(startFrame + (2.0 * dt) / 3.0, startFrame, endFrame), endValue, false));
+        }
+        return AnimationCurveTools.tidyHandles(startFrame, startValue, endFrame, endValue, outHandle, inHandle);
+    }
+
+    private static double solveCubicBezierT(
+            final double x0, final double x1, final double x2, final double x3, final double targetX) {
+        double lo = 0.0;
+        double hi = 1.0;
+        for (int i = 0; i < 48; i++) {
+            final double mid = 0.5 * (lo + hi);
+            final double x = evalCubic(x0, x1, x2, x3, mid);
+            if (x < targetX) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        return 0.5 * (lo + hi);
+    }
+
+    private static double evalCubic(
+            final double p0, final double p1, final double p2, final double p3, final double t) {
+        final double u = 1.0 - t;
+        return (u * u * u * p0) + (3.0 * u * u * t * p1) + (3.0 * u * t * t * p2) + (t * t * t * p3);
     }
 }

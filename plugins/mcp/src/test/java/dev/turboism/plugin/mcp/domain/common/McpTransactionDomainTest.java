@@ -2,14 +2,33 @@ package dev.turboism.plugin.mcp.domain.common;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.FloatSequence;
+import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -23,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -49,7 +69,9 @@ final class McpTransactionDomainTest {
         assertEquals(List.of("ok", "outcome", "steps"), output.get("required"));
         assertEquals(Boolean.FALSE, output.get("additionalProperties"));
         final Map<String, Object> properties = object(output.get("properties"));
-        assertEquals(List.of("ok", "outcome", "steps", "receipt", "diagnosticId"), List.copyOf(properties.keySet()));
+        assertEquals(
+                List.of("ok", "outcome", "steps", "receipt", "diagnosticId", "code", "safetyReport"),
+                List.copyOf(properties.keySet()));
         assertEquals(
                 List.of(
                         "COMMITTED",
@@ -516,6 +538,223 @@ final class McpTransactionDomainTest {
         assertEquals(Boolean.FALSE, rejectedMissing.get("ok"), rejectedMissing.toString());
         assertEquals("mcp.transaction.tool_not_eligible", rejectedMissing.get("diagnosticId"));
         assertEquals(1, transactions.invocations.get());
+    }
+
+    @Test
+    void preCommitGeometryGateRejectsUnsafeTransactionAndSupportsWarnOnlyAndMultiStepRepair() {
+        final List<Point2> cleanTri = List.of(new Point2(0f, 0f), new Point2(10f, 0f), new Point2(0f, 10f));
+        final List<Point2> flippedTri = List.of(new Point2(0f, 0f), new Point2(0f, 10f), new Point2(10f, 0f));
+        final AtomicReference<List<Point2>> m1Positions = new AtomicReference<>(cleanTri);
+        final AtomicBoolean sawOuterGate = new AtomicBoolean(false);
+
+        final CubismFacade cubism = geometryFacade(m1Positions);
+        final AuthoringTransactionService rollbackAwareTx = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                final HistorySnapshot before = history(1, 5, 0, List.of());
+                final List<Point2> saved = m1Positions.get();
+                try {
+                    final T value = work.run();
+                    final HistorySnapshot after = history(1, 6, 1, List.of(new HistoryEntry(0, options.label(), true)));
+                    return AuthoringTransactionResult.committed(
+                            value,
+                            new AuthoringTransactionReceipt(
+                                    "tx-geom", options.label(), before, after, Optional.of("h-1")));
+                } catch (Exception failure) {
+                    m1Positions.set(saved);
+                    return AuthoringTransactionResult.rolledBack(
+                            new AuthoringTransactionReceipt(
+                                    "tx-geom", options.label(), before, before, Optional.empty()),
+                            "runtime.transaction.rolled_back");
+                }
+            }
+        };
+
+        final FakeToolSource tools = new FakeToolSource();
+        tools.register(
+                "turboism.test.flip_mesh",
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                objectSchema(
+                        Map.of("artMeshId", Map.of("type", "string"), "flip", Map.of("type", "boolean")),
+                        List.of("artMeshId", "flip")),
+                objectSchema(Map.of("ok", Map.of("type", "boolean")), List.of("ok")),
+                args -> {
+                    sawOuterGate.set(McpTransactionDomain.isOuterGeometryGateActive());
+                    m1Positions.set(Boolean.TRUE.equals(args.get("flip")) ? flippedTri : cleanTri);
+                    return envelope(Map.of("ok", true));
+                });
+
+        final McpTransactionDomain domain = new McpTransactionDomain(tools, rollbackAwareTx, cubism);
+
+        // 1. Default ENFORCE rejects and rolls back flipped mesh
+        final Map<String, Object> rejected = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Flip mesh",
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "s1",
+                                "tool",
+                                "turboism.test.flip_mesh",
+                                "arguments",
+                                Map.of("artMeshId", "mesh-1", "flip", true))))));
+        assertEquals(false, rejected.get("ok"), rejected.toString());
+        assertEquals("ROLLED_BACK", rejected.get("outcome"));
+        assertEquals(McpPreCommitGeometryGate.ERROR_CODE, rejected.get("code"));
+        assertTrue(sawOuterGate.get(), "Outer geometry gate flag must be active during transaction steps");
+        assertEquals(cleanTri, m1Positions.get(), "Mesh must be rolled back on geometry rejection");
+        final Map<String, Object> rejectReport = object(rejected.get("safetyReport"));
+        assertNotNull(rejectReport);
+        assertEquals(false, rejectReport.get("safe"));
+        assertEquals(1, ((Number) rejectReport.get("newFlipCount")).intValue());
+
+        // 2. Multi-step atomic repair: step 1 flips, step 2 restores -> gate evaluates final state and commits
+        final Map<String, Object> repaired = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Flip then fix",
+                        "steps",
+                        List.of(
+                                Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        "turboism.test.flip_mesh",
+                                        "arguments",
+                                        Map.of("artMeshId", "mesh-1", "flip", true)),
+                                Map.of(
+                                        "id",
+                                        "s2",
+                                        "tool",
+                                        "turboism.test.flip_mesh",
+                                        "arguments",
+                                        Map.of("artMeshId", "mesh-1", "flip", false))))));
+        assertEquals(true, repaired.get("ok"), repaired.toString());
+        assertEquals("COMMITTED", repaired.get("outcome"));
+        assertEquals(true, object(repaired.get("safetyReport")).get("safe"));
+
+        // 3. Explicit warn_only commits while returning full safetyReport
+        final Map<String, Object> warned = output(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Warn only flip",
+                        "geometrySafety",
+                        "warn_only",
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "s1",
+                                "tool",
+                                "turboism.test.flip_mesh",
+                                "arguments",
+                                Map.of("artMeshId", "mesh-1", "flip", true))))));
+        assertEquals(true, warned.get("ok"), warned.toString());
+        assertEquals("COMMITTED", warned.get("outcome"));
+        final Map<String, Object> warnReport = object(warned.get("safetyReport"));
+        assertEquals(false, warnReport.get("safe"));
+        assertEquals("warn_only", warnReport.get("policy"));
+        assertEquals(1, ((Number) warnReport.get("newFlipCount")).intValue());
+    }
+
+    private static CubismFacade geometryFacade(final AtomicReference<List<Point2>> m1Positions) {
+        final List<Point2> restTri = List.of(new Point2(0f, 0f), new Point2(10f, 0f), new Point2(0f, 10f));
+        final var axis = new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), 0f, 0f, 1f, List.of(0f, 1f));
+        final var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell("m0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "m1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 1f))));
+        final Parameter paramX = proxy(Parameter.class, (m, a) -> switch (m) {
+            case "id" -> new ParameterId("X");
+            case "name" -> "X";
+            case "getMinimumValue" -> 0f;
+            case "getMaximumValue" -> 1f;
+            case "getDefaultValue", "getValue" -> 0f;
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final Drawable mesh = proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mesh-1");
+            case "name" -> "mesh-1";
+            case "parentDeformerId", "parentPartId" -> Optional.empty();
+            case "isVisible" -> true;
+            case "getOpacity" -> 1.0f;
+            case "getDrawOrder" -> 500;
+            case "getVertexPositions" -> floats(0f, 0f, 10f, 0f, 0f, 10f);
+            case "getTriangleIndices" -> ints(0, 1, 2);
+            case "authoringSnapshot" ->
+                new ArtMeshAuthoringSnapshot(
+                        new ArtMeshId("mesh-1"),
+                        "mesh-1-guid",
+                        new ArtMeshGeometry(restTri, restTri, List.of(0, 1, 2)),
+                        List.of(axis),
+                        cells,
+                        List.of(
+                                new ArtMeshAuthoringSnapshot.Form("m0", restTri, 500, Optional.of(1f)),
+                                new ArtMeshAuthoringSnapshot.Form("m1", m1Positions.get(), 500, Optional.of(1f))),
+                        List.of());
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
+            case "parameters" -> proxy(Parameters.class, (n, b) -> List.of(paramX));
+            case "drawables" -> proxy(Drawables.class, (n, b) -> List.of(mesh));
+            case "deformers" -> proxy(Deformers.class, (n, b) -> List.of());
+            case "parts" -> proxy(Parts.class, (n, b) -> List.of());
+            case "glues" -> proxy(Glues.class, (n, b) -> List.of());
+            default -> throw new UnsupportedOperationException(m);
+        });
+        return proxy(CubismFacade.class, (m, a) -> switch (m) {
+            case "model" -> (CubismModelAccess) () -> model;
+            default -> throw new UnsupportedOperationException(m);
+        });
+    }
+
+    private static FloatSequence floats(final float... values) {
+        return new FloatSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public float get(final int index) {
+                return values[index];
+            }
+        };
+    }
+
+    private static IntSequence ints(final int... values) {
+        return new IntSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public int get(final int index) {
+                return values[index];
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(
+            final Class<T> type, final java.util.function.BiFunction<String, Object[], Object> handler) {
+        return (T) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> {
+            if (m.getDeclaringClass() == Object.class) {
+                return switch (m.getName()) {
+                    case "equals" -> p == a[0];
+                    case "hashCode" -> System.identityHashCode(p);
+                    case "toString" -> type.getSimpleName();
+                    default -> throw new UnsupportedOperationException(m.getName());
+                };
+            }
+            return handler.apply(m.getName(), a);
+        });
     }
 
     private static final class FakeToolSource implements McpTransactionDomain.ToolSource {

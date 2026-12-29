@@ -1,6 +1,10 @@
-package dev.turboism.sdk.cubism.model;
+package dev.turboism.sdk.cubism.animation;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,6 +44,17 @@ public record AnimationCyclicPhaseOffsetPlan(
         Objects.requireNonNull(issues, "issues");
         attributePlans = List.copyOf(attributePlans);
         issues = List.copyOf(issues);
+    }
+
+    /**
+     * Computes a deterministic, side-effect-free cyclic loop phase-wrapping offset plan for the given request.
+     *
+     * @param request non-null cyclic phase offset planning snapshot
+     * @return deterministic plan with per-attribute mutations, continuity reports, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    public static AnimationCyclicPhaseOffsetPlan compute(final AnimationCyclicPhaseOffsetPlanRequest request) {
+        return AnimationCyclicPhaseOffsetPlanner.plan(request);
     }
 
     /**

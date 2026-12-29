@@ -66,8 +66,6 @@ interface: swing
 
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
-| `turboism.file.read` | `application` | 恢复按项目保存的 Scene 面板手动顺序。 |
-| `turboism.file.write` | `application` | 持久化按项目保存的 Scene 面板手动顺序。 |
 | `turboism.event.subscribe` | `application` | 注册生成的注解订阅者。 |
 | `turboism.ui.scene-table.observe` | `application` | 观察由 Runtime 拥有的 Scene 面板快照、标题点击和重新排序变化。 |
 | `turboism.action.register` | `application` | 注册循环相位偏移操作。 |

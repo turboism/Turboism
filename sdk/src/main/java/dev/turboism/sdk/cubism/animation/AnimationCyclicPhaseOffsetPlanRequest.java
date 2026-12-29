@@ -1,6 +1,9 @@
-package dev.turboism.sdk.cubism.model;
+package dev.turboism.sdk.cubism.animation;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import java.util.List;
 import java.util.Objects;
 

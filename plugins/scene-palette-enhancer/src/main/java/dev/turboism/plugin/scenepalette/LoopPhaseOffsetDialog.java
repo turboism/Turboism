@@ -1,12 +1,12 @@
 package dev.turboism.plugin.scenepalette;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetPlan;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetRequest;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetResult;
-import dev.turboism.sdk.cubism.model.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;

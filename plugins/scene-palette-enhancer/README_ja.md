@@ -66,8 +66,6 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 
 | 権限 | スコープ | 要求理由 |
 |---|---|---|
-| `turboism.file.read` | `application` | プロジェクトごとの Scene パレットの手動順を復元します。 |
-| `turboism.file.write` | `application` | プロジェクトごとの Scene パレットの手動順を保存します。 |
 | `turboism.event.subscribe` | `application` | 生成されたアノテーションのサブスクライバーを登録します。 |
 | `turboism.ui.scene-table.observe` | `application` | Runtime 所有の Scene パレットスナップショット、ヘッダークリック、および並べ替えの変更を監視します。 |
 | `turboism.action.register` | `application` | サイクリックループ位相オフセットアクションを登録します。 |

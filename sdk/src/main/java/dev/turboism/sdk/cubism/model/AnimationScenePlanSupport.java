@@ -1,5 +1,8 @@
 package dev.turboism.sdk.cubism.model;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

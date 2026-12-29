@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
+import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

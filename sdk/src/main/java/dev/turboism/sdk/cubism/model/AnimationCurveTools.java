@@ -1,6 +1,8 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -712,7 +714,7 @@ public final class AnimationCurveTools {
      */
     public static AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(
             final AnimationCyclicPhaseOffsetPlanRequest request) {
-        return AnimationCyclicPhaseOffsetPlanner.plan(request);
+        return AnimationCyclicPhaseOffsetPlan.compute(request);
     }
 
     private static List<AnimationKeyframe> sortScalarKeyframes(final List<AnimationKeyframe> keyframes) {
@@ -867,7 +869,7 @@ public final class AnimationCurveTools {
         return (v1 - handles.inHandle().value()) / dx;
     }
 
-    static AnimationBezierHandlePair effectiveBezierHandles(
+    private static AnimationBezierHandlePair effectiveBezierHandles(
             final int startFrame,
             final double startValue,
             final int endFrame,
@@ -960,7 +962,7 @@ public final class AnimationCurveTools {
         return (3.0 * u * u * (p1 - p0)) + (6.0 * u * t * (p2 - p1)) + (3.0 * t * t * (p3 - p2));
     }
 
-    static double solveCubicBezierT(
+    private static double solveCubicBezierT(
             final double x0, final double x1, final double x2, final double x3, final double targetX) {
         double lo = 0.0;
         double hi = 1.0;

@@ -417,12 +417,7 @@ final class EditorCommandSlicesWiringContractTest {
     }
 
     private VerifiedHostAdapterConnector.Builder connectorBuilder(final ClassLoader hostClassLoader) throws Exception {
-        final VerifiedMemberResolver editorResolver = TestVerifiedResolvers.create(
-                TEST_VERSION,
-                "editor.model",
-                Set.of("editor.model"),
-                List.of(StaticSelector.classSelector("dummy", "java/lang/Object")),
-                hostClassLoader);
+        final VerifiedMemberResolver editorResolver = resolverWithRecordAliases("editor-model", hostClassLoader);
         final VerifiedMemberResolver topMenuResolver =
                 resolverWithNullApp(SLICE_TOP_MENU, APP_INSTANCE_ALIAS, hostClassLoader);
         final VerifiedMemberResolver fileCommandsResolver =

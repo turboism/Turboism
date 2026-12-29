@@ -1,6 +1,8 @@
-package dev.turboism.sdk.cubism.model;
+package dev.turboism.sdk.cubism.animation;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 
 /**
  * Policy controlling how {@link AnimationCurveTools#planCyclicPhaseOffset(AnimationCyclicPhaseOffsetPlanRequest)}

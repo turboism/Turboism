@@ -12,14 +12,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetPlan;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetRequest;
-import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
-import dev.turboism.sdk.cubism.model.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.List;

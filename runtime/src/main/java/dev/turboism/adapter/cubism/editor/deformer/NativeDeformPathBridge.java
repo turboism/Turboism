@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
+import static dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathHandles.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
@@ -21,7 +22,6 @@ import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -35,8 +35,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
@@ -55,34 +53,32 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String CONTRACT_ID = "deform-path-bridge";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String APP = "com.live2d.cubism.CEAppCtrl";
-    private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
-    private static final String CONTROLLABLE_SOURCE = "com.live2d.cubism.doc.model.ACParameterControllableSource";
+    static final String APP = "com.live2d.cubism.CEAppCtrl";
+    static final String MODEL = "com.live2d.cubism.doc.model.CModel";
+    static final String CONTROLLABLE_SOURCE = "com.live2d.cubism.doc.model.ACParameterControllableSource";
     private static final String ART_MESH_SOURCE_INTERNAL =
             "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
-    private static final String WARP_DEFORMER_SOURCE = "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerSource";
-    private static final String EXTENSION_BASE = "com.live2d.cubism.doc.model.extension.ACExtension";
-    private static final String CONTROLLER_EXT =
-            "com.live2d.cubism.doc.model.extension.controller.CControllerExtension";
-    private static final String CONTROLLER_CURVE = "com.live2d.cubism.doc.model.extension.controller.CControllerCurve";
-    private static final String CONTROLLER_POINT = "com.live2d.cubism.doc.model.extension.controller.CControllerPoint";
-    private static final String CONTROLLER_EFFECT =
+    static final String WARP_DEFORMER_SOURCE = "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerSource";
+    static final String EXTENSION_BASE = "com.live2d.cubism.doc.model.extension.ACExtension";
+    static final String CONTROLLER_EXT = "com.live2d.cubism.doc.model.extension.controller.CControllerExtension";
+    static final String CONTROLLER_CURVE = "com.live2d.cubism.doc.model.extension.controller.CControllerCurve";
+    static final String CONTROLLER_POINT = "com.live2d.cubism.doc.model.extension.controller.CControllerPoint";
+    static final String CONTROLLER_EFFECT =
             "com.live2d.cubism.doc.model.extension.controller.CControllerExtension$Effect";
-    private static final String BIND_METHOD =
+    static final String BIND_METHOD =
             "com.live2d.cubism.doc.model.extension.controller.CControllerExtension$BindMethod";
-    private static final String POINT_CURVE = "com.live2d.graphics.curve.CPointCurve";
-    private static final String POINT_CURVE_PT = "com.live2d.graphics.curve.CPointCurve$CCurvePt";
-    private static final String POINT_REF = "com.live2d.doc.selection.IPointRef";
-    private static final String POINT_REF_EX = "com.live2d.doc.selection.IPointRefEx";
-    private static final String KEYFORM_GRID_ACCESS_KEY =
-            "com.live2d.cubism.doc.model.interpolator.KeyformGridAccessKey";
-    private static final String FORM_GUID = "com.live2d.type.CFormGuid";
-    private static final String VECTOR2 = "com.live2d.graphics3d.type.GVector2";
-    private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
-    private static final String UNDOABLE_BASE = "com.live2d.undo.ACUndoable";
-    private static final String SIMPLE_UNDO = "com.live2d.undo.SimpleUndo";
-    private static final String COPYABLE = "com.live2d.core.ICopyable";
-    private static final String COMPANION = "Companion";
+    static final String POINT_CURVE = "com.live2d.graphics.curve.CPointCurve";
+    static final String POINT_CURVE_PT = "com.live2d.graphics.curve.CPointCurve$CCurvePt";
+    static final String POINT_REF = "com.live2d.doc.selection.IPointRef";
+    static final String POINT_REF_EX = "com.live2d.doc.selection.IPointRefEx";
+    static final String KEYFORM_GRID_ACCESS_KEY = "com.live2d.cubism.doc.model.interpolator.KeyformGridAccessKey";
+    static final String FORM_GUID = "com.live2d.type.CFormGuid";
+    static final String VECTOR2 = "com.live2d.graphics3d.type.GVector2";
+    static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
+    static final String UNDOABLE_BASE = "com.live2d.undo.ACUndoable";
+    static final String SIMPLE_UNDO = "com.live2d.undo.SimpleUndo";
+    static final String COPYABLE = "com.live2d.core.ICopyable";
+    static final String COMPANION = "Companion";
     private static final String INSTANCE = hostSymbol("nativeSkinningBridge.instance");
     private static final String POINT_REF_INIT_METHOD = hostSymbol("nativeDeformPathBridge.pointRefInitMethod");
     private static final String POINT_REF_CLEAR_METHOD = hostSymbol("nativeDeformPathBridge.pointRefClearMethod");
@@ -97,23 +93,22 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String GET_ID = "getId";
     private static final String ID_STRING = "getIdString";
     private static final String IS_EDITING = "isEditing";
-    private static final String ADD_EDIT = hostSymbol("undoManager.addEdit");
-    private static final String ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
-    private static final String CREATE_UNDO_KEYFORM = hostSymbol("partHandler.createUndoForKeyformEdit");
+    static final String ADD_EDIT = hostSymbol("undoManager.addEdit");
+    static final String ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
+    static final String CREATE_UNDO_KEYFORM = hostSymbol("partHandler.createUndoForKeyformEdit");
     private static final String IS_LOCKED = "isLockedInHierarchy";
     private static final String GET_EXTENSIONS = "getExtensions";
-    private static final String ADD_EXTENSION = hostSymbol("aCParameterControllableSource.addExtension");
-    private static final String REMOVE_EXTENSION = hostSymbol("aCParameterControllableSource.removeExtension");
+    static final String ADD_EXTENSION = hostSymbol("aCParameterControllableSource.addExtension");
+    static final String REMOVE_EXTENSION = hostSymbol("aCParameterControllableSource.removeExtension");
     private static final String GET_CONTROL_POINTS = "getControlPoints";
     private static final String GET_CONTROL_CURVES = "getControlCurves";
     private static final String GET_TARGET_POINTS = "getTargetPoints";
     private static final String GET_POINT = "getPoint";
     private static final String GET_EFFECTS = "getEffects";
-    private static final String GET_WEIGHT = hostSymbol("sceneBlending.itemWeightGetter");
-    private static final String GET_DST_TARGET_PT_POS =
-            hostSymbol("cControllerExtension_Effect.getDstTargetPtPosOnCanvas");
-    private static final String GET_COMPATIBLE_POINT_REF_EX = hostSymbol("aCForm.getCompatiblePointRefEx");
-    private static final String GET_POINT_REF_EX = hostSymbol("cControllerPoint.getPointRefEx");
+    static final String GET_WEIGHT = hostSymbol("sceneBlending.itemWeightGetter");
+    static final String GET_DST_TARGET_PT_POS = hostSymbol("cControllerExtension_Effect.getDstTargetPtPosOnCanvas");
+    static final String GET_COMPATIBLE_POINT_REF_EX = hostSymbol("aCForm.getCompatiblePointRefEx");
+    static final String GET_POINT_REF_EX = hostSymbol("cControllerPoint.getPointRefEx");
     private static final String GET_POINT_IN_TRIANGLE = "getPointInTriangle";
     private static final String GET_POSITIONS = "getPositions";
     private static final String GET_DEFAULT_KEYFORM = hostSymbol("controllableSource.getDefaultKeyForm");
@@ -127,35 +122,35 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String GET_PARAMETER = "getParameter";
     private static final String GET_DEFAULT_VALUE = "getDefaultValue";
     private static final String GET_VALUE = "getValue";
-    private static final String SET_UPDATED = hostSymbol("form.setUpdated");
+    static final String SET_UPDATED = hostSymbol("form.setUpdated");
     private static final String GET_EDIT_LEVEL = "getEditLevel";
-    private static final String SET_EDIT_LEVEL = hostSymbol("cEAppCtrl.setEditLevel");
+    static final String SET_EDIT_LEVEL = hostSymbol("cEAppCtrl.setEditLevel");
     private static final String GET_MAX_BIND_COUNT = "getMaxBindCount";
     private static final String GET_BIND_METHOD = "getBindMethod";
-    private static final String SET_BIND_METHOD = hostSymbol("cControllerExtension.setBindMethod");
+    static final String SET_BIND_METHOD = hostSymbol("cControllerExtension.setBindMethod");
     private static final String SET_NEED_BIND = hostSymbol("cControllerExtension.setNeedBind");
-    private static final String RESET_TARGET_POINTS = hostSymbol("cControllerExtension.resetTargetPoints");
-    private static final String BIND = hostSymbol("gRenderTexture.bind");
-    private static final String DELETE_CURVE = hostSymbol("cControllerExtension.deleteCurve");
+    static final String RESET_TARGET_POINTS = hostSymbol("cControllerExtension.resetTargetPoints");
+    static final String BIND = hostSymbol("gRenderTexture.bind");
+    static final String DELETE_CURVE = hostSymbol("cControllerExtension.deleteCurve");
     private static final String GET_CURVE_GUID = "getCurveGuid";
     private static final String GET_CURVE_POINTS = "getCurvePoints";
-    private static final String ADD_CURVE_POINT_AT = hostSymbol("cControllerCurve.addCurvePointAt");
+    static final String ADD_CURVE_POINT_AT = hostSymbol("cControllerCurve.addCurvePointAt");
     private static final String IS_OPEN = "isOpen";
-    private static final String SET_OPEN = hostSymbol("cControllerCurve.setOpen");
+    static final String SET_OPEN = hostSymbol("cControllerCurve.setOpen");
     private static final String GET_LINE_WIDTH = "getLineWidth";
-    private static final String SET_LINE_WIDTH = hostSymbol("gLinesEntity.setLineWidth");
+    static final String SET_LINE_WIDTH = hostSymbol("gLinesEntity.setLineWidth");
     private static final String GET_LINE_HARDNESS = "getLineHardnessPercent";
-    private static final String SET_LINE_HARDNESS = hostSymbol("cControllerCurve.setLineHardnessPercent");
+    static final String SET_LINE_HARDNESS = hostSymbol("cControllerCurve.setLineHardnessPercent");
     private static final String GET_CTRL_PT_ID = "getCtrlPtId";
     private static final String GET_POS_DEFAULT = "getPosOnLocalOfDefaultKeyform";
-    private static final String SET_POS_DEFAULT = hostSymbol("cControllerPoint.setPosOnLocalOfDefaultKeyform");
-    private static final String SET_ASSIGNED_CURVE = hostSymbol("cControllerPoint.setAssignedCurve");
+    static final String SET_POS_DEFAULT = hostSymbol("cControllerPoint.setPosOnLocalOfDefaultKeyform");
+    static final String SET_ASSIGNED_CURVE = hostSymbol("cControllerPoint.setAssignedCurve");
     private static final String IS_CORNER = "isCorner";
     private static final String GET_X = "getX";
     private static final String GET_Y = "getY";
     private static final String REFRESH = "updateModelInstances";
     private static final String COMPLETE_PACK = "getCompletePack";
-    private static final String REPAINT = hostSymbol("modelingGuide.repaintMethod");
+    static final String REPAINT = hostSymbol("modelingGuide.repaintMethod");
     private static final String CREATE_OPERATION_ID = "cubism.deform-path.create";
     private static final String UPDATE_OPERATION_ID = "cubism.deform-path.update";
     private static final String REMOVE_OPERATION_ID = "cubism.deform-path.remove";
@@ -167,7 +162,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String UNAVAILABLE = "Native Deform Path service is unavailable";
     private static final String WARP_BINDING_UNSUPPORTED =
             "Native Deform Path binding on WarpDeformer is unsupported on this Cubism host";
-    private static final String KEYFORM_CURVE_UNSUPPORTED =
+    static final String KEYFORM_CURVE_UNSUPPORTED =
             "Native Deform Path keyform curve deformation API is unavailable on this Cubism host";
     private static final String WRONG_THREAD = "Deform Path operations require the Editor UI thread";
     private static final String MISSING_TARGET = "The target Deform Path object identity is absent or ambiguous";
@@ -175,12 +170,12 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String LOCKED_TARGET = "Deform Path edits require an unlocked target";
     private static final String BUSY = "An Editor edit already owns the Undo group";
     private static final String UNDO_REJECTED = "Cubism rejected the Deform Path Undo entry";
-    private static final String HOST_FAILURE = "Native Deform Path invocation failed";
+    static final String HOST_FAILURE = "Native Deform Path invocation failed";
     private static final int MIN_CURVE_POINTS = 2;
     private static final int MAX_CURVE_POINTS = 64;
     private static final int MIN_EDIT_LEVEL = 0;
     private static final int MAX_EDIT_LEVEL = 5;
-    private static final int SIMPLE_UNDO_ARITY = 3;
+    static final int SIMPLE_UNDO_ARITY = 3;
     private static final float MIN_LINE_WIDTH = 0.0f;
     private static final float MAX_LINE_WIDTH = 10000.0f;
     private static final float MIN_HARDNESS = 0.0f;
@@ -1490,43 +1485,6 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         return handles.uniqueMethodWithParams(owner, paramTypes);
     }
 
-    private static Method scanUniqueZeroArgMethodReturning(final Class<?> owner, final Class<?> returnType) {
-        Method matched = null;
-        for (final Method method : owner.getMethods()) {
-            if (method.getParameterCount() == 0 && returnType.isAssignableFrom(method.getReturnType())) {
-                if (matched != null) {
-                    return null;
-                }
-                matched = method;
-            }
-        }
-        return matched;
-    }
-
-    private static Method scanUniqueMethodWithParams(final Class<?> owner, final Class<?>... paramTypes) {
-        Method matched = null;
-        for (final Method method : owner.getMethods()) {
-            if (method.getParameterCount() != paramTypes.length) {
-                continue;
-            }
-            final Class<?>[] actual = method.getParameterTypes();
-            boolean matches = true;
-            for (int i = 0; i < paramTypes.length; i++) {
-                if (!actual[i].equals(paramTypes[i])) {
-                    matches = false;
-                    break;
-                }
-            }
-            if (matches) {
-                if (matched != null) {
-                    return null;
-                }
-                matched = method;
-            }
-        }
-        return matched;
-    }
-
     private static Object callOptional(final Object receiver, final String name) throws ReflectiveOperationException {
         if (receiver == null) {
             return null;
@@ -1568,11 +1526,11 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         return value instanceof List<?> items ? items : List.of();
     }
 
-    private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
+    static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
         return HostClassCache.load(loader, name, false);
     }
 
-    private static Class<?> optionalType(final ClassLoader loader, final String name) {
+    static Class<?> optionalType(final ClassLoader loader, final String name) {
         try {
             return HostClassCache.load(loader, name, false);
         } catch (ClassNotFoundException missing) {
@@ -1609,423 +1567,4 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             throw new IllegalStateException(WRONG_THREAD);
         }
     }
-
-    private record ContextHandles(Field appCompanionField, Class<?> mainModeType, Class<?> controllerExtType) {}
-
-    private record CreateHandles(
-            Class<?> extensionBaseType,
-            Map<String, Object> bindConstantsByName,
-            Method setEditLevel,
-            Method setBindMethod,
-            Method addPointAt,
-            Method setPosDefault,
-            Method setAssignedCurve,
-            Method setOpen,
-            Method setLineWidth,
-            Method setLineHardness,
-            Constructor<?> extCtor,
-            Constructor<?> curveCtor,
-            Constructor<?> pointCtor,
-            Constructor<?> vecCtor) {}
-
-    private record RebindHandles(Method resetTargetPoints, Method bind) {}
-
-    private record SimpleUndoHandles(Class<?> copyableType, Constructor<?> simpleUndoCtor) {}
-
-    private record UndoListenerBinding(
-            Method addListenerMethod, Class<?> listenerType, Constructor<?> proxyConstructor) {}
-
-    private record ZeroArgReturnKey(Class<?> owner, Class<?> returnType) {}
-
-    private record ParamListKey(Class<?> owner, List<Class<?>> paramTypes) {}
-
-    private record CurveDeformationKey(Class<?> targetSourceType, Class<?> targetFormType, Class<?> handlerType) {}
-
-    private static final class LoaderHandles {
-        private final ClassLoader loader;
-        private volatile ContextHandles contextHandles;
-        private volatile CreateHandles createHandles;
-        private volatile RebindHandles rebindHandles;
-        private volatile SimpleUndoHandles simpleUndoHandles;
-        private volatile Class<?> extensionBaseType;
-        private volatile Class<?> undoableBaseType;
-        private volatile Optional<Class<?>> warpDeformerSourceType;
-        private volatile Optional<Class<?>> formGuidType;
-        private volatile Optional<Class<?>> keyformGridAccessKeyType;
-        private volatile Optional<Class<?>> vector2OptionalType;
-        private final ConcurrentMap<Class<?>, Method> addExtensionMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Method> removeExtensionMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Method> deleteCurveMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Method> addEditMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Method> repaintMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<ZeroArgReturnKey, Optional<Method>> uniqueZeroArgMethods =
-                new ConcurrentHashMap<>();
-        private final ConcurrentMap<ParamListKey, Optional<Method>> uniqueParamMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Optional<UndoListenerBinding>> undoListenerBindings =
-                new ConcurrentHashMap<>();
-        private final ConcurrentMap<CurveDeformationKey, CurveDeformationHandles> curveDeformationHandles =
-                new ConcurrentHashMap<>();
-
-        LoaderHandles(final ClassLoader loader) {
-            this.loader = loader;
-        }
-
-        ContextHandles contextHandles() throws ReflectiveOperationException {
-            ContextHandles resolved = this.contextHandles;
-            if (resolved != null) {
-                return resolved;
-            }
-            final Class<?> appType = type(loader, APP);
-            final Field companionField = HostHandleBinder.publicField(appType, COMPANION);
-            final Class<?> mainModeType = type(loader, MAIN_MODE);
-            final Class<?> controllerExtType = type(loader, CONTROLLER_EXT);
-            resolved = new ContextHandles(companionField, mainModeType, controllerExtType);
-            this.contextHandles = resolved;
-            return resolved;
-        }
-
-        Class<?> extensionBaseType() throws ClassNotFoundException {
-            Class<?> resolved = this.extensionBaseType;
-            if (resolved != null) {
-                return resolved;
-            }
-            resolved = type(loader, EXTENSION_BASE);
-            this.extensionBaseType = resolved;
-            return resolved;
-        }
-
-        CreateHandles createHandles() throws ReflectiveOperationException {
-            CreateHandles resolved = this.createHandles;
-            if (resolved != null) {
-                return resolved;
-            }
-            final Class<?> extType = contextHandles().controllerExtType();
-            final Class<?> bindEnumType = type(loader, BIND_METHOD);
-            final Object[] constants = bindEnumType.getEnumConstants();
-            if (constants == null) {
-                throw new IllegalStateException(HOST_FAILURE);
-            }
-            final Map<String, Object> bindConstants = new LinkedHashMap<>();
-            for (final Object constant : constants) {
-                bindConstants.put(constant.toString(), constant);
-            }
-            final Class<?> extBaseType = extensionBaseType();
-            final Class<?> controllableType = type(loader, CONTROLLABLE_SOURCE);
-            final Class<?> curveType = type(loader, CONTROLLER_CURVE);
-            final Class<?> pointType = type(loader, CONTROLLER_POINT);
-            final Class<?> vecType = type(loader, VECTOR2);
-            final Method setEditLevel = HostHandleBinder.publicMethod(extType, SET_EDIT_LEVEL, int.class);
-            final Method setBindMethod = HostHandleBinder.publicMethod(extType, SET_BIND_METHOD, bindEnumType);
-            final Method addPointAt =
-                    HostHandleBinder.publicMethod(curveType, ADD_CURVE_POINT_AT, pointType, int.class);
-            final Method setPosDefault = HostHandleBinder.publicMethod(pointType, SET_POS_DEFAULT, vecType);
-            final Method setAssignedCurve = HostHandleBinder.publicMethod(pointType, SET_ASSIGNED_CURVE, curveType);
-            final Method setOpen = HostHandleBinder.publicMethod(curveType, SET_OPEN, boolean.class);
-            final Method setLineWidth = HostHandleBinder.publicMethod(curveType, SET_LINE_WIDTH, float.class);
-            final Method setLineHardness = HostHandleBinder.publicMethod(curveType, SET_LINE_HARDNESS, float.class);
-            final Constructor<?> extCtor = HostHandleBinder.publicConstructor(extType, controllableType);
-            final Constructor<?> curveCtor = HostHandleBinder.publicConstructor(curveType);
-            final Constructor<?> pointCtor = HostHandleBinder.publicConstructor(pointType, extType);
-            final Constructor<?> vecCtor = HostHandleBinder.publicConstructor(vecType, float.class, float.class);
-            resolved = new CreateHandles(
-                    extBaseType,
-                    Map.copyOf(bindConstants),
-                    setEditLevel,
-                    setBindMethod,
-                    addPointAt,
-                    setPosDefault,
-                    setAssignedCurve,
-                    setOpen,
-                    setLineWidth,
-                    setLineHardness,
-                    extCtor,
-                    curveCtor,
-                    pointCtor,
-                    vecCtor);
-            this.createHandles = resolved;
-            return resolved;
-        }
-
-        RebindHandles rebindHandles() throws ReflectiveOperationException {
-            RebindHandles resolved = this.rebindHandles;
-            if (resolved != null) {
-                return resolved;
-            }
-            final Class<?> extType = contextHandles().controllerExtType();
-            final Class<?> modelType = type(loader, MODEL);
-            resolved = new RebindHandles(
-                    HostHandleBinder.publicMethod(extType, RESET_TARGET_POINTS, modelType),
-                    HostHandleBinder.publicMethod(extType, BIND, modelType));
-            this.rebindHandles = resolved;
-            return resolved;
-        }
-
-        SimpleUndoHandles simpleUndoHandles() throws ReflectiveOperationException {
-            SimpleUndoHandles resolved = this.simpleUndoHandles;
-            if (resolved != null) {
-                return resolved;
-            }
-            final Class<?> simpleUndoType = type(loader, SIMPLE_UNDO);
-            final Class<?> copyableType = type(loader, COPYABLE);
-            Constructor<?> matched = null;
-            for (final Constructor<?> ctor : simpleUndoType.getConstructors()) {
-                final Class<?>[] params = ctor.getParameterTypes();
-                if (params.length == SIMPLE_UNDO_ARITY
-                        && params[0] == String.class
-                        && params[1].isAssignableFrom(copyableType)) {
-                    matched = ctor;
-                    break;
-                }
-            }
-            if (matched == null) {
-                throw new NoSuchMethodException(SIMPLE_UNDO);
-            }
-            resolved = new SimpleUndoHandles(copyableType, matched);
-            this.simpleUndoHandles = resolved;
-            return resolved;
-        }
-
-        Method addExtensionMethod(final Class<?> handlerType, final Class<?> extBaseType) throws NoSuchMethodException {
-            final Method cached = addExtensionMethods.get(handlerType);
-            if (cached != null) {
-                return cached;
-            }
-            final Method resolved = HostHandleBinder.publicMethod(handlerType, ADD_EXTENSION, extBaseType, int.class);
-            final Method existing = addExtensionMethods.putIfAbsent(handlerType, resolved);
-            return existing == null ? resolved : existing;
-        }
-
-        Method removeExtensionMethod(final Class<?> handlerType, final Class<?> extBaseType)
-                throws NoSuchMethodException {
-            final Method cached = removeExtensionMethods.get(handlerType);
-            if (cached != null) {
-                return cached;
-            }
-            final Method resolved = HostHandleBinder.publicMethod(handlerType, REMOVE_EXTENSION, extBaseType);
-            final Method existing = removeExtensionMethods.putIfAbsent(handlerType, resolved);
-            return existing == null ? resolved : existing;
-        }
-
-        Method deleteCurveMethod(final Class<?> extType, final Class<?> curveType) throws NoSuchMethodException {
-            final Method cached = deleteCurveMethods.get(curveType);
-            if (cached != null) {
-                return cached;
-            }
-            final Method resolved = HostHandleBinder.publicMethod(extType, DELETE_CURVE, curveType);
-            final Method existing = deleteCurveMethods.putIfAbsent(curveType, resolved);
-            return existing == null ? resolved : existing;
-        }
-
-        Method addEditMethod(final Class<?> groupUndoType) throws ReflectiveOperationException {
-            final Method cached = addEditMethods.get(groupUndoType);
-            if (cached != null) {
-                return cached;
-            }
-            Class<?> undoBase = this.undoableBaseType;
-            if (undoBase == null) {
-                undoBase = type(loader, UNDOABLE_BASE);
-                this.undoableBaseType = undoBase;
-            }
-            final Method resolved = HostHandleBinder.publicMethod(groupUndoType, ADD_EDIT, undoBase, boolean.class);
-            final Method existing = addEditMethods.putIfAbsent(groupUndoType, resolved);
-            return existing == null ? resolved : existing;
-        }
-
-        Method repaintMethod(final Class<?> packType) throws NoSuchMethodException {
-            final Method cached = repaintMethods.get(packType);
-            if (cached != null) {
-                return cached;
-            }
-            final Method resolved = HostHandleBinder.publicMethod(packType, REPAINT, boolean.class);
-            final Method existing = repaintMethods.putIfAbsent(packType, resolved);
-            return existing == null ? resolved : existing;
-        }
-
-        Class<?> optionalWarpDeformerSourceType() {
-            Optional<Class<?>> cached = this.warpDeformerSourceType;
-            if (cached == null) {
-                cached = Optional.ofNullable(optionalType(loader, WARP_DEFORMER_SOURCE));
-                this.warpDeformerSourceType = cached;
-            }
-            return cached.orElse(null);
-        }
-
-        Class<?> optionalFormGuidType() {
-            Optional<Class<?>> cached = this.formGuidType;
-            if (cached == null) {
-                cached = Optional.ofNullable(optionalType(loader, FORM_GUID));
-                this.formGuidType = cached;
-            }
-            return cached.orElse(null);
-        }
-
-        Class<?> optionalKeyformGridAccessKeyType() {
-            Optional<Class<?>> cached = this.keyformGridAccessKeyType;
-            if (cached == null) {
-                cached = Optional.ofNullable(optionalType(loader, KEYFORM_GRID_ACCESS_KEY));
-                this.keyformGridAccessKeyType = cached;
-            }
-            return cached.orElse(null);
-        }
-
-        Class<?> optionalVector2Type() {
-            Optional<Class<?>> cached = this.vector2OptionalType;
-            if (cached == null) {
-                cached = Optional.ofNullable(optionalType(loader, VECTOR2));
-                this.vector2OptionalType = cached;
-            }
-            return cached.orElse(null);
-        }
-
-        Method uniqueZeroArgMethodReturning(final Class<?> owner, final Class<?> returnType) {
-            final ZeroArgReturnKey key = new ZeroArgReturnKey(owner, returnType);
-            final Optional<Method> cached = uniqueZeroArgMethods.get(key);
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-            final Optional<Method> resolved = Optional.ofNullable(scanUniqueZeroArgMethodReturning(owner, returnType));
-            final Optional<Method> existing = uniqueZeroArgMethods.putIfAbsent(key, resolved);
-            return (existing == null ? resolved : existing).orElse(null);
-        }
-
-        Method uniqueMethodWithParams(final Class<?> owner, final Class<?>... paramTypes) {
-            final ParamListKey key = new ParamListKey(owner, List.of(paramTypes));
-            final Optional<Method> cached = uniqueParamMethods.get(key);
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-            final Optional<Method> resolved = Optional.ofNullable(scanUniqueMethodWithParams(owner, paramTypes));
-            final Optional<Method> existing = uniqueParamMethods.putIfAbsent(key, resolved);
-            return (existing == null ? resolved : existing).orElse(null);
-        }
-
-        UndoListenerBinding undoListenerBinding(final Class<?> undoableType) {
-            final Optional<UndoListenerBinding> cached = undoListenerBindings.get(undoableType);
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-            UndoListenerBinding found = null;
-            for (final Method method : undoableType.getMethods()) {
-                if (!ADD_UNDO_REDO_LISTENER.equals(method.getName()) || method.getParameterCount() != 1) {
-                    continue;
-                }
-                final Class<?> listenerType = method.getParameterTypes()[0];
-                if (!listenerType.isInterface()) {
-                    continue;
-                }
-                final Constructor<?> proxyCtor = resolveProxyConstructor(listenerType);
-                found = new UndoListenerBinding(method, listenerType, proxyCtor);
-                break;
-            }
-            final Optional<UndoListenerBinding> entry = Optional.ofNullable(found);
-            final Optional<UndoListenerBinding> existing = undoListenerBindings.putIfAbsent(undoableType, entry);
-            return (existing == null ? entry : existing).orElse(null);
-        }
-
-        private static Constructor<?> resolveProxyConstructor(final Class<?> listenerType) {
-            try {
-                final Class<?> proxyClass = Proxy.newProxyInstance(
-                                listenerType.getClassLoader(),
-                                new Class<?>[] {listenerType},
-                                (ignoredProxy, ignoredMethod, ignoredArgs) -> null)
-                        .getClass();
-                final Constructor<?> ctor = HostHandleBinder.publicConstructor(proxyClass, InvocationHandler.class);
-                if (!ctor.canAccess(null) && !ctor.trySetAccessible()) {
-                    return null;
-                }
-                return ctor;
-            } catch (NoSuchMethodException | SecurityException | IllegalArgumentException unavailable) {
-                return null;
-            }
-        }
-
-        CurveDeformationHandles curveDeformationHandles(
-                final Class<?> targetSourceType, final Class<?> targetFormType, final Class<?> handlerType)
-                throws ReflectiveOperationException {
-            final CurveDeformationKey key = new CurveDeformationKey(targetSourceType, targetFormType, handlerType);
-            final CurveDeformationHandles cached = curveDeformationHandles.get(key);
-            if (cached != null) {
-                return cached;
-            }
-            final Class<?> modelType = type(loader, MODEL);
-            final Class<?> vecType = type(loader, VECTOR2);
-            final Class<?> pointType = type(loader, CONTROLLER_POINT);
-            final Class<?> effectType = type(loader, CONTROLLER_EFFECT);
-            final Class<?> pointCurveType = type(loader, POINT_CURVE);
-            final Class<?> curvePtType = type(loader, POINT_CURVE_PT);
-            final Class<?> pointRefType = type(loader, POINT_REF);
-            final Class<?> pointRefExType = type(loader, POINT_REF_EX);
-
-            final Constructor<?> vecCtor = HostHandleBinder.publicConstructor(vecType, float.class, float.class);
-            final Constructor<?> curveCtor =
-                    HostHandleBinder.publicConstructor(pointCurveType, List.class, boolean.class);
-            final Constructor<?> curvePtCtor =
-                    HostHandleBinder.publicConstructor(curvePtType, float.class, float.class, boolean.class);
-            final Method getDstPos = HostHandleBinder.publicMethod(
-                    effectType,
-                    GET_DST_TARGET_PT_POS,
-                    modelType,
-                    vecType,
-                    List.class,
-                    List.class,
-                    List.class,
-                    List.class);
-            final Method getWeight = HostHandleBinder.publicMethod(effectType, GET_WEIGHT);
-            final Method getCompatibleRefEx =
-                    HostHandleBinder.publicMethod(targetFormType, GET_COMPATIBLE_POINT_REF_EX, pointRefType, modelType);
-            final Method readPointRefPos = uniqueZeroArgMethodReturning(pointRefExType, vecType);
-            final Method movePointRef = uniqueMethodWithParams(pointRefExType, vecType, float.class);
-            final Method setPosDefault = HostHandleBinder.publicMethod(pointType, SET_POS_DEFAULT, vecType);
-            final Method createUndoForKeyformEdit =
-                    HostHandleBinder.publicMethod(handlerType, CREATE_UNDO_KEYFORM, String.class);
-            final Method setUpdated = HostHandleBinder.findMethod(targetFormType, SET_UPDATED);
-            final Method getPointRefEx = HostHandleBinder.findMethod(pointType, GET_POINT_REF_EX, modelType);
-
-            if (readPointRefPos == null || movePointRef == null) {
-                throw new UnsupportedOperationException(KEYFORM_CURVE_UNSUPPORTED);
-            }
-            final CurveDeformationHandles resolved = new CurveDeformationHandles(
-                    vecCtor,
-                    curveCtor,
-                    curvePtCtor,
-                    getDstPos,
-                    getWeight,
-                    getCompatibleRefEx,
-                    readPointRefPos,
-                    movePointRef,
-                    setPosDefault,
-                    createUndoForKeyformEdit,
-                    setUpdated,
-                    getPointRefEx);
-            final CurveDeformationHandles existing = curveDeformationHandles.putIfAbsent(key, resolved);
-            return existing == null ? resolved : existing;
-        }
-    }
-
-    private record Context(
-            ClassLoader loader,
-            LoaderHandles handles,
-            Object app,
-            Object mode,
-            Object model,
-            Object source,
-            Class<?> extType) {}
-
-    private record ResolvedTarget(Target target, Object source) {}
-
-    private record ResolvedKeyform(Object form, boolean isDefault) {}
-
-    private record CurveDeformationHandles(
-            Constructor<?> vecCtor,
-            Constructor<?> curveCtor,
-            Constructor<?> curvePtCtor,
-            Method getDstPos,
-            Method getWeight,
-            Method getCompatibleRefEx,
-            Method readPointRefPos,
-            Method movePointRef,
-            Method setPosDefault,
-            Method createUndoForKeyformEdit,
-            Method setUpdated,
-            Method getPointRefEx) {}
 }
