@@ -40522,6 +40522,11 @@
       "guideTitle": "Advanced Rigging Reference",
       "sectionId": "1-3-control-child-keyforms-and-containment",
       "sectionHeading": "1.3 Control child keyforms and containment"
+    }, {
+      "guideId": "advanced-rigging-reference",
+      "guideTitle": "Advanced Rigging Reference",
+      "sectionId": "4-1-plan-parameter-ranges-and-deformer-layers",
+      "sectionHeading": "4.1 Plan parameter ranges and deformer layers"
     } ]
   }, {
     "name": "turboism.deformer.delete_and_reflect",
@@ -47488,6 +47493,11 @@
       "guideTitle": "Advanced Rigging Reference",
       "sectionId": "1-3-control-child-keyforms-and-containment",
       "sectionHeading": "1.3 Control child keyforms and containment"
+    }, {
+      "guideId": "advanced-rigging-reference",
+      "guideTitle": "Advanced Rigging Reference",
+      "sectionId": "4-1-plan-parameter-ranges-and-deformer-layers",
+      "sectionHeading": "4.1 Plan parameter ranges and deformer layers"
     }, {
       "guideId": "advanced-rigging-reference",
       "guideTitle": "Advanced Rigging Reference",
@@ -91732,7 +91742,7 @@
       "parentHeading": "1. Deformer Planning and Editing Rules",
       "startLine": 28,
       "endLine": 34,
-      "content": "### 1.3 Control child keyforms and containment\n\n- Select `Consider child keyforms` when you add a parent deformer around children with existing motion.\n- This option protects child extremes and stops them from crossing the parent frame.\n- Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.\n- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: [\"warp\", \"containment\"]`, or `turboism.validation.warp` with `includeContainment: true`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.\n",
+      "content": "### 1.3 Control child keyforms and containment\n\n- Select `Consider child keyforms` when you add a parent deformer around children with existing motion.\n- This option protects child extremes and stops them from crossing the parent frame.\n- Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.\n- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: [\"warp\", \"containment\"]`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.\n",
       "relatedOperations": [ "turboism.deformer.smart_expand", "turboism.deformer.validate_containment", "turboism.validation.check" ]
     }, {
       "id": "1-4-choose-conversion-grids-and-smoothing",
@@ -91885,8 +91895,8 @@
       "parentHeading": "4. Chest Physics",
       "startLine": 165,
       "endLine": 173,
-      "content": "### 4.1 Plan parameter ranges and deformer layers\n\n- Keep the chest parameter range wider than the travel. Use `-10..10` or `-30..30` with output scale limits. This margin prevents range clipping.\n- Split left and right chest layers when the design needs independent motion. Add a separate cleavage shadow layer.\n- Use two coupled parameters for one chest group when both sides share a primary motion.\n- Put main motion on `Bust_Y1` and delayed wave motion on `Bust_Y2`. Combine them in one Warp Deformer with `Ctrl+4`.\n- Put the outer `Bust_Phys_X` deformer around the full travel. Keep every child deformer inside the parent frame.\n- Run `turboism.validation.warp` after each keyform update.\n",
-      "relatedOperations": [ ]
+      "content": "### 4.1 Plan parameter ranges and deformer layers\n\n- Keep the chest parameter range wider than the travel. Use `-10..10` or `-30..30` with output scale limits. This margin prevents range clipping.\n- Split left and right chest layers when the design needs independent motion. Add a separate cleavage shadow layer.\n- Use two coupled parameters for one chest group when both sides share a primary motion.\n- Put main motion on `Bust_Y1` and delayed wave motion on `Bust_Y2`. Combine them in one Warp Deformer with `Ctrl+4`.\n- Put the outer `Bust_Phys_X` deformer around the full travel. Keep every child deformer inside the parent frame.\n- Run `turboism.validation.check` (with `checks: [\"warp\"]`) or `turboism.deformer.validate_containment` after each keyform update.\n",
+      "relatedOperations": [ "turboism.deformer.validate_containment", "turboism.validation.check" ]
     }, {
       "id": "4-2-preserve-volume-with-squash-and-stretch",
       "heading": "4.2 Preserve volume with squash and stretch",
