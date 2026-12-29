@@ -16,9 +16,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.adapter.cubism.optimization.modelopen.ImageDecodeBridge;
 import dev.turboism.adapter.cubism.optimization.modelopen.ImageDecodeBridge.PreparedPng;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -86,13 +83,13 @@ final class EditorTextureRegistrationBindingAccess {
             "cubism.editor-model.parameter-controllable-source.all-parent-deformers";
 
     private static final String MESH_TEXTURE_INPUT = "cubism.editor-model.art-mesh-source.texture-input-extension";
-    private static final String MESH_TEXTURE = "cubism.editor-model.art-mesh-source.texture";
+    static final String MESH_TEXTURE = "cubism.editor-model.art-mesh-source.texture";
     private static final String MESH_SET_TEXTURE = "cubism.editor-model.art-mesh-source.set-texture";
-    private static final String MESH_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.texture-state";
+    static final String MESH_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.texture-state";
     private static final String MESH_SET_TEXTURE_STATE = "cubism.editor-model.art-mesh-source.set-texture-state";
     private static final String MESH_UVS = "cubism.editor-model.art-mesh-source.uvs";
     private static final String MESH_SET_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
-    private static final String TEXTURE_STATE_MODEL_IMAGE = "cubism.editor-model.texture-state.model-image";
+    static final String TEXTURE_STATE_MODEL_IMAGE = "cubism.editor-model.texture-state.model-image";
     private static final String TEXTURE_STATE_TEXTURE_ATLAS = "cubism.editor-model.texture-state.texture-atlas";
 
     private static final String IMAGE_RESOURCE_CREATE = "cubism.editor-model.image-resource.create";
@@ -146,12 +143,12 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String ATLAS_REGION_GUID = "cubism.editor-model.texture-atlas-guid";
     private static final String EXTENSION_CLASS = "cubism.editor-model.texture-input-extension.class";
     private static final String EXTENSION_CREATE = "cubism.editor-model.texture-input-extension.create";
-    private static final String INPUT_CREATE = "cubism.editor-model.texture-input-model-image.create";
+    static final String INPUT_CREATE = "cubism.editor-model.texture-input-model-image.create";
     private static final String EXTENSION_ADD_INPUT = "cubism.editor-model.texture-input-extension.add-input";
     private static final String EXTENSION_REMOVE_INPUT = "cubism.editor-model.texture-input-extension.remove-input";
     private static final String EXTENSION_SET_CURRENT = "cubism.editor-model.texture-input-extension.set-current-input";
-    private static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
-    private static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.inputs";
+    static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
+    static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.inputs";
     private static final String EXTENSION_UPDATE_UVS =
             "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs";
     private static final String EXTENSION_MODEL_IMAGE_INPUT =
@@ -175,14 +172,14 @@ final class EditorTextureRegistrationBindingAccess {
     private static final String IMAGE_LOADED_BYTES = "cubism.editor-model.image-resource.loaded-bytes";
     private static final String IMAGE_BYTE_DATA_BYTES = "cubism.editor-model.image-resource.byte-data-bytes";
 
-    private static final String REGISTER_PLUGIN_ID = "runtime.editor-model";
+    static final String REGISTER_PLUGIN_ID = "runtime.editor-model";
 
-    private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    final VerifiedMemberResolver resolver;
+    final EditorTextureCallSites callSites;
     private final boolean ownsCallSites;
-    private final EditorModelGuard modelGuard;
-    private final EditorAuthoringTransactionCoordinator authoringCoordinator;
-    private final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
+    final EditorModelGuard modelGuard;
+    final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
     private final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder;
     private volatile dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents lifecycleEvents;
 
@@ -223,7 +220,7 @@ final class EditorTextureRegistrationBindingAccess {
         this.lifecycleEvents = events;
     }
 
-    private void requireRegisterBindAuthorization() {
+    void requireRegisterBindAuthorization() {
         if (!resolver.authorizesFeature(
                 EditorTextureSelectorContract.ADAPTER_SLICE_ID,
                 EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID,
@@ -243,7 +240,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
     }
 
-    private void requireRebindAuthorization() {
+    void requireRebindAuthorization() {
         if (!resolver.authorizesFeature(
                 EditorTextureSelectorContract.ADAPTER_SLICE_ID,
                 EditorTextureSelectorContract.WRITE_CAPABILITY_ID,
@@ -308,65 +305,8 @@ final class EditorTextureRegistrationBindingAccess {
             final ArtMeshId target,
             final boolean syncSourceUvs,
             final boolean removePreviousInputs) {
-        requireRegisterBindAuthorization();
-        requireRebindAuthorization();
-        Objects.requireNonNull(image, "image");
-        Objects.requireNonNull(target, "target");
-        modelGuard.requireCurrent(identity, model);
-        return EditorHostThread.dispatch("Model image registration and rebinding", () -> {
-            modelGuard.requireCurrent(identity, model);
-            resolveBoundDocument(source, model);
-            final long generation = generationOf(identity);
-            final VerifiedEditorAuthoringTransactionHost host = selfHost(identity, source, model, generation);
-            final EditorAuthoringTransactionCoordinator active = authoringCoordinator != null
-                    ? authoringCoordinator
-                    : new EditorAuthoringTransactionCoordinator(host);
-            final EditorAuthoringTransactionCoordinator.Binding binding = bindingSupplier != null
-                    ? bindingSupplier.get()
-                    : host.binding(REGISTER_PLUGIN_ID)
-                            .orElseThrow(() -> new IllegalStateException("Editor authoring binding is unavailable."));
-            final Object meshSource = resolveArtMeshSource(source, target);
-            final Object extension = requireRebindableExtension(meshSource);
-            final List<Object> oldInputs = List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
-            try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
-                final VerifiedFieldHandle modelImageStateHandle = bundle.bindStaticField(TEXTURE_STATE_MODEL_IMAGE);
-                final VerifiedConstructorCallSite inputCreateHandle = bundle.bindConstructor(INPUT_CREATE);
-                final Object targetState = modelImageStateHandle.readStatic();
-                image.claim();
-                return participateOrExecute(active, binding, "Turboism: Register and Rebind Model Image", () -> {
-                    final RegistrationMembers registration = buildRegistration(source, model, image);
-                    active.mutate(
-                            binding,
-                            registrationContribution(
-                                    binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
-                    final Object targetInput = inputCreateHandle.construct(extension, registration.modelImage);
-                    final RebindMembers members = buildRebindMembers(
-                            target,
-                            meshSource,
-                            extension,
-                            oldInputs,
-                            targetInput,
-                            targetState,
-                            syncSourceUvs,
-                            removePreviousInputs,
-                            "model-image:" + registration.modelImageGuidValue);
-                    active.mutate(
-                            binding,
-                            rebindContribution(
-                                    binding,
-                                    CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
-                                    meshSource,
-                                    "Turboism: Register and Rebind Model Image",
-                                    members));
-                    return handle(
-                            identity,
-                            binding,
-                            registration.rawImageGuidValue,
-                            registration.modelImageGuidValue,
-                            target);
-                });
-            }
-        });
+        return EditorTextureRegistrationRebindSupport.registerImageAndRebind(
+                this, identity, source, model, image, target, syncSourceUvs, removePreviousInputs);
     }
 
     ModelImageBinding bindModelImage(
@@ -449,7 +389,8 @@ final class EditorTextureRegistrationBindingAccess {
             final List<Object> oldInputs = List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
             final Object targetInput = resolveOrCreateModelImageInput(extension, oldInputs, modelImage, image);
             final Object targetState = callSites.readStaticField(TEXTURE_STATE_MODEL_IMAGE);
-            return executeRebind(
+            return EditorTextureRegistrationRebindSupport.executeRebind(
+                    this,
                     active,
                     binding,
                     source,
@@ -505,7 +446,8 @@ final class EditorTextureRegistrationBindingAccess {
             }
             boolean succeeded = false;
             try {
-                final ArtMeshTextureInputs result = executeRebind(
+                final ArtMeshTextureInputs result = EditorTextureRegistrationRebindSupport.executeRebind(
+                        this,
                         active,
                         binding,
                         source,
@@ -605,7 +547,7 @@ final class EditorTextureRegistrationBindingAccess {
                 "byteDataBytes", (Integer) callSites.readStaticField(IMAGE_BYTE_DATA_BYTES));
     }
 
-    private Object resolveBoundDocument(final Object source, final Object model) {
+    Object resolveBoundDocument(final Object source, final Object model) {
         final Object app = callSites.invokeStatic(APP_INSTANCE);
         final Object document = app == null ? null : callSites.invoke(CURRENT_DOCUMENT, app);
         if (!callSites.isInstance(MODELING_DOCUMENT_CLASS, document)) {
@@ -619,7 +561,7 @@ final class EditorTextureRegistrationBindingAccess {
         return document;
     }
 
-    private VerifiedEditorAuthoringTransactionHost selfHost(
+    VerifiedEditorAuthoringTransactionHost selfHost(
             final String identity, final Object source, final Object model, final long generation) {
         return new VerifiedEditorAuthoringTransactionHost(
                 resolver,
@@ -629,7 +571,7 @@ final class EditorTextureRegistrationBindingAccess {
                 new EditorHistoryPort(() -> Optional.of(resolver), () -> generation));
     }
 
-    private long generationOf(final String identity) {
+    long generationOf(final String identity) {
         final int separator = identity.lastIndexOf(':');
         if (separator < 0 || separator == identity.length() - 1) {
             throw new IllegalStateException("Cubism model identity carries no generation.");
@@ -649,7 +591,7 @@ final class EditorTextureRegistrationBindingAccess {
         return second < 0 ? head : head.substring(second + 1);
     }
 
-    private Object resolveArtMeshSource(final Object source, final ArtMeshId target) {
+    Object resolveArtMeshSource(final Object source, final ArtMeshId target) {
         Object match = null;
         for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
             if (!callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
@@ -713,7 +655,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
     }
 
-    private EditorUndoContribution registrationContribution(
+    EditorUndoContribution registrationContribution(
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final String operationId,
             final Object source,
@@ -910,8 +852,7 @@ final class EditorTextureRegistrationBindingAccess {
         return resource;
     }
 
-    private RegistrationMembers buildRegistration(
-            final Object source, final Object model, final AuthorizedImageContent image) {
+    RegistrationMembers buildRegistration(final Object source, final Object model, final AuthorizedImageContent image) {
         final Object resource = decodeResource(image);
         final String name = image.sourceDescription();
         final var batch = predecode != null
@@ -1064,7 +1005,7 @@ final class EditorTextureRegistrationBindingAccess {
                 callSites.readStaticField(TEXTURE_STATE_MODEL_IMAGE));
     }
 
-    private <T> T participateOrExecute(
+    <T> T participateOrExecute(
             final EditorAuthoringTransactionCoordinator active,
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final String label,
@@ -1075,7 +1016,7 @@ final class EditorTextureRegistrationBindingAccess {
         return requireCommitted(active.execute(binding, AuthoringTransactionOptions.of(label), work::get), label);
     }
 
-    private ModelImageBinding handle(
+    ModelImageBinding handle(
             final String identity,
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final String rawImageGuidValue,
@@ -1098,7 +1039,7 @@ final class EditorTextureRegistrationBindingAccess {
         return result.value().orElseThrow();
     }
 
-    private Object requireRebindableExtension(final Object meshSource) {
+    Object requireRebindableExtension(final Object meshSource) {
         if (Boolean.TRUE.equals(callSites.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
             throw new IllegalStateException("Cubism art mesh is locked in its hierarchy.");
         }
@@ -1212,72 +1153,7 @@ final class EditorTextureRegistrationBindingAccess {
         return guid != null && atlasId.value().equals(guidValue(callSites, guid, "texture atlas region"));
     }
 
-    private RebindMembers buildRebindMembers(
-            final ArtMeshId target,
-            final Object meshSource,
-            final Object extension,
-            final List<Object> oldInputs,
-            final Object targetInput,
-            final Object targetState,
-            final boolean syncSourceUvs,
-            final boolean removePreviousInputs,
-            final String targetSummary) {
-        final List<Object> inputsToRemove = removePreviousInputs
-                ? oldInputs.stream().filter(input -> input != targetInput).toList()
-                : List.of();
-        return new RebindMembers(
-                target.value(),
-                extension,
-                oldInputs,
-                targetInput,
-                inputsToRemove,
-                callSites.invoke(EXTENSION_CURRENT_INPUT, extension),
-                callSites.invoke(MESH_TEXTURE, meshSource),
-                callSites.invoke(MESH_TEXTURE_STATE, meshSource),
-                targetState,
-                copyUvs(meshSource),
-                syncSourceUvs,
-                targetSummary);
-    }
-
-    private ArtMeshTextureInputs executeRebind(
-            final EditorAuthoringTransactionCoordinator active,
-            final EditorAuthoringTransactionCoordinator.Binding binding,
-            final Object source,
-            final ArtMeshId target,
-            final Object meshSource,
-            final Object extension,
-            final List<Object> oldInputs,
-            final Object targetInput,
-            final Object targetState,
-            final boolean syncSourceUvs,
-            final boolean removePreviousInputs,
-            final String transactionLabel,
-            final String targetSummary) {
-        final RebindMembers members = buildRebindMembers(
-                target,
-                meshSource,
-                extension,
-                oldInputs,
-                targetInput,
-                targetState,
-                syncSourceUvs,
-                removePreviousInputs,
-                targetSummary);
-        return participateOrExecute(active, binding, transactionLabel, () -> {
-            active.mutate(
-                    binding,
-                    rebindContribution(
-                            binding,
-                            CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
-                            meshSource,
-                            transactionLabel,
-                            members));
-            return snapshotArtMeshTextureInputs(source, target, extension);
-        });
-    }
-
-    private EditorUndoContribution rebindContribution(
+    EditorUndoContribution rebindContribution(
             final EditorAuthoringTransactionCoordinator.Binding binding,
             final String operationId,
             final Object meshSource,
@@ -1316,7 +1192,7 @@ final class EditorTextureRegistrationBindingAccess {
                 members.detail(binding.pluginId(), operationId));
     }
 
-    private ArtMeshTextureInputs snapshotArtMeshTextureInputs(
+    ArtMeshTextureInputs snapshotArtMeshTextureInputs(
             final Object source, final ArtMeshId target, final Object extension) {
         final Set<ModelImageId> modelImageIds = new HashSet<>();
         for (final Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
@@ -1383,7 +1259,7 @@ final class EditorTextureRegistrationBindingAccess {
         return TextureInputBinding.unknown();
     }
 
-    private float[] copyUvs(final Object meshSource) {
+    float[] copyUvs(final Object meshSource) {
         final Object raw = callSites.invoke(MESH_UVS, meshSource);
         if (raw == null) {
             return null;
@@ -1400,15 +1276,15 @@ final class EditorTextureRegistrationBindingAccess {
         return Objects.requireNonNull(callSites.invoke(CACHED_IMAGE_TEXTURE, cached), "rebound texture");
     }
 
-    private final class RegistrationMembers {
+    final class RegistrationMembers {
         private final boolean ownsGroup;
         private final Object layered;
         private final Object layeredGuid;
         private final Object wrapper;
         private final Object group;
-        private final Object modelImage;
-        private final String rawImageGuidValue;
-        private final String modelImageGuidValue;
+        final Object modelImage;
+        final String rawImageGuidValue;
+        final String modelImageGuidValue;
 
         private RegistrationMembers(
                 final boolean ownsGroup,
@@ -1582,7 +1458,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
     }
 
-    private final class RebindMembers {
+    final class RebindMembers {
         private final String meshId;
         private final Object extension;
         private final List<Object> oldInputs;
@@ -1598,7 +1474,7 @@ final class EditorTextureRegistrationBindingAccess {
         private final Object[] newTexture = new Object[1];
         private final float[][] newUvs = new float[1][];
 
-        private RebindMembers(
+        RebindMembers(
                 final String meshId,
                 final Object extension,
                 final List<Object> oldInputs,
