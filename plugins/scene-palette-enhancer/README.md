@@ -1,15 +1,15 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
-tags: scene, palette, enhancement
-turboismApi: "[0.67.0,)"
+tags: scene, palette, enhancement, animation, loop
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # Scene Palette Enhancer
@@ -20,12 +20,12 @@ Adds natural sorting and persistent manual row ordering to Cubism's Scene palett
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | Category | `appearance` |
-| Tags | scene, palette, enhancement |
+| Tags | scene, palette, enhancement, animation, loop |
 | Requires Cubism | Yes |
-| Interface | `none` |
+| Interface | `swing` |
 | License | Project License |
 
 ## What it does
@@ -33,13 +33,14 @@ Adds natural sorting and persistent manual row ordering to Cubism's Scene palett
 - Cycles Scene palette sorting through ascending, descending, and manual order.
 - Supports manual row dragging and displays header sort markers.
 - Persists manual order per opaque scene scope and merges it with newly discovered live rows.
+- Provides an interactive **Cyclic Loop Phase Offset** dialog under the **Turboism** menu with analytical Bezier subdivision, multi-attribute cascade offsets, dry-run preview, and single-Undo commit.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.67.0,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** Requires Cubism. The Scene palette bridge is admitted for the exact reviewed Editor artifacts listed in the compatibility block below; any other artifact fails closed. All 23 Scene-specific private UI selectors were verified structurally against every exact reviewed artifact (member names, descriptors and access flags matching on each jar), and binding re-verifies them against the loaded host at attach time.
 
-- **Interface mode:** `none`.
+- **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
 <!-- compatibility:begin -->
@@ -70,6 +71,10 @@ No capabilities are declared in the plugin manifest.
 | `turboism.file.write` | `application` | Persists per-project Scene palette manual order. |
 | `turboism.event.subscribe` | `application` | Registers generated annotation subscribers. |
 | `turboism.ui.scene-table.observe` | `application` | Observes Runtime-owned Scene palette snapshots, header clicks, and reorder changes. |
+| `turboism.action.register` | `application` | Registers the Cyclic Loop Phase Offset action. |
+| `turboism.ui.menu.contribute` | `application` | Contributes the Cyclic Loop Phase Offset menu item under the Turboism menu. |
+| `turboism.cubism.model.read` | `application` | Reads the active animation scene and runs dry-run cyclic phase-offset previews. |
+| `turboism.cubism.model.write` | `application` | Applies cyclic loop phase offsets to the active animation scene in a single native Undo step. |
 
 ## Privacy and data
 
@@ -102,6 +107,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | New rows appear at the end | This is expected when a stored manual order is merged with newly created scene items. |
 
 ## Changelog
+
+### 0.68.7
+
+- Add the interactive Cyclic Loop Phase Offset dialog with analytical Bezier subdivision, multi-attribute cascade offsets, dry-run preview, and single-Undo commit.
 
 ### 0.68.6
 

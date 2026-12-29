@@ -1,15 +1,15 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
-tags: scene, palette, enhancement
-turboismApi: "[0.67.0,)"
+tags: scene, palette, enhancement, animation, loop
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # 씬 팔레트 향상
@@ -20,12 +20,12 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | 카테고리 | `appearance` |
-| 태그 | scene, palette, enhancement |
+| 태그 | scene, palette, enhancement, animation, loop |
 | Cubism 필요 여부 | 예 |
-| 인터페이스 | `none` |
+| 인터페이스 | `swing` |
 | 라이선스 | Project License |
 
 ## 주요 기능
@@ -36,9 +36,9 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.67.0,)`.
+- **SDK API 범위:** `[0.70.20,)`.
 - **Cubism:** Cubism이 필요합니다. 씬 팔레트 브리지는 아래 호환성 블록에 나열된 검토 완료 Editor 아티팩트에 대해서만 허용되며, 그 외 아티팩트는 안전하게 차단됩니다. 23개의 씬 전용 비공개 UI 선택자는 모든 검토 완료 아티팩트에 대해 구조적으로 검증되었으며(각 JAR의 멤버 이름, 디스크립터 및 액세스 플래그 일치), 바인딩 시 로드된 호스트에 대해 다시 검증합니다.
-- **인터페이스 모드:** `none`.
+- **인터페이스 모드:** `swing`.
 - **플러그인 종속성:** 선언된 항목 없음.
 
 <!-- compatibility:begin -->
@@ -69,6 +69,10 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 | `turboism.file.write` | `application` | 프로젝트별 씬 팔레트 수동 순서를 영구 저장합니다. |
 | `turboism.event.subscribe` | `application` | 생성된 어노테이션 구독자를 등록합니다. |
 | `turboism.ui.scene-table.observe` | `application` | 런타임 소유 씬 팔레트 스냅샷, 헤더 클릭 및 재정렬 변경 사항을 관찰합니다. |
+| `turboism.action.register` | `application` | 순환 루프 위상 오프셋 작업을 등록합니다. |
+| `turboism.ui.menu.contribute` | `application` | Turboism 메뉴 아래에 순환 루프 위상 오프셋 메뉴 항목을 추가합니다. |
+| `turboism.cubism.model.read` | `application` | 활성 애니메이션 씬을 읽고 드라이런 미리보기를 실행합니다. |
+| `turboism.cubism.model.write` | `application` | 단일 네이티브 실행 취소(Undo) 단계로 활성 애니메이션 씬에 순환 루프 위상 오프셋을 적용합니다. |
 
 ## 개인정보 보호 및 데이터
 
@@ -101,6 +105,10 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 | 새 행이 끝에 표시됨 | 저장된 수동 순서가 새로 생성된 씬 항목과 병합될 때 나타나는 정상 동작입니다. |
 
 ## 변경 이력
+
+### 0.68.7
+
+- 해석적 베지어 분할, 다중 속성 캐스케이드 오프셋, 드라이런 미리보기 및 단일 Undo 적용을 지원하는 대화형 순환 루프 위상 오프셋 대화상자를 추가했습니다.
 
 ### 0.68.6
 

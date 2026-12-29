@@ -877,8 +877,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Computes a side-effect-free selection retiming plan against this scene without opening a write transaction.
-     *
+     * Computes a side-effect-free selection retiming plan against this scene.
      * @param request non-null selection retime request
      * @return deterministic retime plan including any preflight validation issues
      * @throws NullPointerException when {@code request} is {@code null}
@@ -888,9 +887,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events
-     * around {@code request.fixedEnd()} in one Undo transaction after full preflight validation.
-     *
+     * Atomically retimes an explicit multi-track selection around {@code request.fixedEnd()} in one Undo transaction.
      * @param request non-null selection retime request
      * @return summary of affected attributes, moved keyframes, markers, and user-data events
      * @throws NullPointerException when {@code request} is {@code null}
@@ -904,8 +901,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Computes a side-effect-free offset paste plan for keyframes with incoming Bezier segments or easing presets.
-     *
+     * Computes a side-effect-free offset paste plan for keyframes with Bezier segments or easing presets.
      * @param request non-null Bezier key paste request
      * @return deterministic paste plan including auto-creation flags, unmatched parameters, and any issues
      * @throws NullPointerException when {@code request} is {@code null}
@@ -915,10 +911,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Atomically pastes keyframes with incoming Bezier segments or {@link AnimationEasingPreset} metadata at
-     * {@code request.offsetFrame()} in one Undo transaction, creating/activating missing {@code live2dParam_}
-     * attributes per {@code request.missingParameterPolicy()}.
-     *
+     * Atomically pastes keyframes with Bezier segments or easing metadata at {@code request.offsetFrame()} in one Undo transaction.
      * @param request non-null Bezier key paste request
      * @return summary of affected attributes, written keyframes, created/activated attributes, and unmatched parameters
      * @throws NullPointerException when {@code request} is {@code null}
@@ -932,9 +925,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Computes a side-effect-free cyclic loop phase-wrapping offset plan against this scene without
-     * opening a write transaction.
-     *
+     * Computes a side-effect-free cyclic loop phase-wrapping offset plan against this scene.
      * @param request non-null cyclic phase offset request
      * @return deterministic cyclic phase offset plan including seam continuity reports and any issues
      * @throws NullPointerException when {@code request} is {@code null}
@@ -944,10 +935,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Atomically applies cyclic loop phase-wrapping offsets (with optional multi-attribute cascade)
-     * across {@code [request.loopStartFrame(), request.loopEndFrame()]} in a single Undo transaction
-     * after full preflight validation.
-     *
+     * Atomically applies cyclic loop phase-wrapping offsets across {@code [loopStartFrame, loopEndFrame]} in one Undo transaction.
      * @param request non-null cyclic phase offset request
      * @return summary of affected attributes, moved keyframes, boundary insertions, and seam continuity
      * @throws NullPointerException when {@code request} is {@code null}
@@ -961,14 +949,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Returns all tracks in this scene that support Parameter Controllers
-     * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}) as reported by
-     * native {@code IParamCtrlTrackSourceProvider.getAllParamCtrlTrackSource()} (Cubism Editor
-     * 5.2.00+).
-     *
-     * <p>Returns an empty list on Cubism Editor 5.0.00–5.1.03 or when this scene has no
-     * Parameter-Controller-capable tracks.</p>
-     *
+     * Returns all tracks in this scene that support Parameter Controllers (Cubism Editor 5.2.00+).
      * @return immutable list of Parameter-Controller-capable tracks in this scene
      */
     @CubismEditor(from = "5.2.00")
@@ -977,12 +958,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Returns the ordered Parameter Controller calculation groups for this animation scene
-     * (Cubism Editor 5.2.00+).
-     *
-     * <p>Returns an empty list on Cubism Editor 5.0.00–5.1.03 or when this scene has no
-     * Parameter Controller calculation groups.</p>
-     *
+     * Returns the ordered Parameter Controller calculation groups for this scene (Cubism Editor 5.2.00+).
      * @return immutable list of calculation order entries in execution order
      */
     @CubismEditor(from = "5.2.00")
@@ -991,13 +967,10 @@ public interface AnimationScene {
     }
 
     /**
-     * Reorders and/or toggles enabled state for Parameter Controller calculation groups in this
-     * animation scene inside a single native Editor Undo step (Cubism Editor 5.2.00+).
-     *
+     * Reorders or toggles Parameter Controller calculation groups in one Undo step (Cubism Editor 5.2.00+).
      * @param order non-null ordered list of calculation-order updates
      * @throws NullPointerException when {@code order} is {@code null}
-     * @throws UnsupportedOperationException when the host version is earlier than Cubism Editor
-     *     5.2.00 or lacks verified Parameter Controller write evidence
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
      */
     @CubismEditor(from = "5.2.00")
     default void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
@@ -1007,12 +980,9 @@ public interface AnimationScene {
     }
 
     /**
-     * Executes a headless Parameter Controller preview bake into this animation scene's timeline
-     * via the native animation baking pipeline (Cubism Editor 5.2.00+).
-     *
+     * Executes a headless Parameter Controller preview bake into this scene's timeline (Cubism Editor 5.2.00+).
      * @return immutable summary of the preview bake execution
-     * @throws UnsupportedOperationException when the host version is earlier than Cubism Editor
-     *     5.2.00 or lacks verified Parameter Controller write evidence
+     * @throws UnsupportedOperationException when host version is earlier than 5.2.00 or lacks verified write evidence
      */
     @CubismEditor(from = "5.2.00")
     default ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {

@@ -204,24 +204,8 @@ public final class McpAnimationDomain {
                                                 "Mutates animation keyframes, curve types, Bezier handles, and attribute flags inside the scene's native Undo envelope."))),
                         execution,
                         this::keyframeWrite),
-                McpRegisteredTool.typed(
-                        McpAnimationSchemas.keyframeBatchWriteDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.write",
-                                allReviewedVersions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "animation_keyframe_batch_write",
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                allReviewedVersions,
-                                                "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
-                        execution,
-                        this::keyframeBatchWrite),
+                McpAnimationLoopPhaseOffsetSupport.keyframeBatchWriteTool(
+                        execution, allReviewedVersions, this::keyframeBatchWrite),
                 McpAnimationRetimePasteSupport.selectionRetimeTool(this, execution, allReviewedVersions),
                 McpAnimationRetimePasteSupport.keyframePasteTool(this, execution, allReviewedVersions),
                 McpAnimationLoopPhaseOffsetSupport.loopPhaseOffsetTool(this, execution, allReviewedVersions),

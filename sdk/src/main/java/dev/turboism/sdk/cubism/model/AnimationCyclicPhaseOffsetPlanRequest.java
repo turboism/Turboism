@@ -33,6 +33,9 @@ public record AnimationCyclicPhaseOffsetPlanRequest(
         AnimationCurveTools.LoopAnchor autoCloseAnchor,
         List<PhaseOffsetTargetAttribute> targets) {
 
+    /** Maximum number of target attributes accepted in a single cyclic phase-offset request. */
+    public static final int MAX_TARGET_ATTRIBUTES = 512;
+
     /**
      * Validates plan request fields and defensively copies collections.
      *

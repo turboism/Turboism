@@ -704,15 +704,7 @@ public final class AnimationCurveTools {
     }
 
     /**
-     * Computes a side-effect-free, EDT-independent cyclic loop phase-wrapping offset plan across
-     * {@code [loopStartFrame, loopEndFrame]} with optional multi-attribute cascade offsets.
-     *
-     * <p>Performs full preflight validation (loop range, scene/track bounds, track/attribute locks,
-     * seam closure policy, Bezier handle time monotonicity, and batch budget) before any write
-     * transaction is opened. Segments crossing the cyclic wrap boundary are split analytically
-     * using de Casteljau subdivision for {@link AnimationCurveType#BEZIER} and
-     * {@link AnimationCurveType#SMOOTH} curves, preserving cross-seam C1 continuity and reporting
-     * before/after {@link LoopSeamContinuity} metrics.</p>
+     * Computes a side-effect-free cyclic loop phase-wrapping offset plan across {@code [loopStartFrame, loopEndFrame]}.
      *
      * @param request non-null cyclic phase offset planning snapshot
      * @return deterministic plan with per-attribute mutations, continuity reports, and any issues
