@@ -37,7 +37,15 @@
       "simplePointsEntityClassName": "@binary:graphics3d.geometry.GSimplePointsEntity",
       "shaderClassName": "@binary:graphics3d.shader.GShader",
       "materialClassName": "@binary:graphics3d.material.GMaterial",
-      "floatBufferUploadMethod": "c"
+      "floatBufferUploadMethod": "c",
+      "sceneGraphSetVolatileMethod": "setVolatile",
+      "simpleLinesSetupMethod": "setupLineFromLines",
+      "pointRendererSetPointSizeMethod": "setPointSize",
+      "pointRendererSetPositionsMethod": "setPositions",
+      "pointRendererSetIndicesMethod": "setIndices",
+      "pointRendererUpdateMeshDataMethod": "updateMeshData",
+      "pointRendererGetPositionsBufferMethod": "getPositionsBuffer",
+      "vec4SetMethod": "set"
     },
     "overrides": {
       "5.0.00..5.0.06": {

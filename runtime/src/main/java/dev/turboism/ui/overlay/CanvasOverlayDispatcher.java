@@ -84,14 +84,22 @@ public final class CanvasOverlayDispatcher {
         }
     }
 
-    /** Returns whether an overlay currently holds an active pointer drag capture. */
+    /**
+     * Returns whether an overlay currently holds an active pointer drag capture.
+     *
+     * @return {@code true} when an overlay currently holds drag capture
+     */
     public boolean hasActiveDragCapture() {
         synchronized (lock) {
             return capturedOverlayId != null;
         }
     }
 
-    /** Returns the id of the overlay currently holding drag capture, or {@code null}. */
+    /**
+     * Returns the id of the overlay currently holding drag capture, or {@code null}.
+     *
+     * @return captured overlay identifier, or {@code null} when no drag is captured
+     */
     public String capturedOverlayId() {
         synchronized (lock) {
             return capturedOverlayId;

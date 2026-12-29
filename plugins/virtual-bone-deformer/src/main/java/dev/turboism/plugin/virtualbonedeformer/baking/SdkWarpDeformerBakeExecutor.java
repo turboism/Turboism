@@ -311,12 +311,74 @@ public final class SdkWarpDeformerBakeExecutor {
         final List<WarpDeformerBaker.WarpBakePlan> plans =
                 new ArrayList<>(authoring.axes().size());
         for (final WarpAuthoringSnapshot.Axis axis : authoring.axes()) {
-            final List<Double> axisKeys =
-                    axis.keys().stream().map(Float::doubleValue).toList();
-            plans.add(WarpDeformerBaker.planParameterSweepBake(
-                    rig, binding, restPoints, axis.parameterId().value(), axisKeys, Map.of()));
+            final String axisGuid = axis.parameterGuid();
+            final String paramId = axis.parameterId().value();
+            final List<WarpDeformerBaker.BakedKeyformSample> samples =
+                    summarizeAxisSamplesFromEdits(axisGuid, paramId, axis.keys(), edits);
+            plans.add(new WarpDeformerBaker.WarpBakePlan(binding.warpDeformerId(), paramId, samples));
         }
         return List.copyOf(plans);
+    }
+
+    private static List<WarpDeformerBaker.BakedKeyformSample> summarizeAxisSamplesFromEdits(
+            final String axisGuid,
+            final String paramId,
+            final List<Float> axisKeys,
+            final List<WarpKeyformPositions> edits) {
+        final List<WarpDeformerBaker.BakedKeyformSample> samples = new ArrayList<>();
+        if (axisKeys != null && !axisKeys.isEmpty()) {
+            for (final Float key : axisKeys) {
+                final WarpKeyformPositions bestEdit = findRepresentativeEditForAxisKey(edits, axisGuid, key);
+                if (bestEdit != null) {
+                    samples.add(new WarpDeformerBaker.BakedKeyformSample(
+                            paramId, key.doubleValue(), bestEdit.controlPoints()));
+                }
+            }
+            if (!samples.isEmpty()) {
+                return samples;
+            }
+        }
+        // Fallback when axis.keys() is empty: collect distinct coordinate samples along axisGuid from edits.
+        final Set<Float> seenValues = new LinkedHashSet<>();
+        for (final WarpKeyformPositions edit : edits) {
+            for (final WarpAuthoringSnapshot.Coordinate coord : edit.coordinates()) {
+                if (axisGuid.equals(coord.parameterGuid()) && seenValues.add(coord.value())) {
+                    samples.add(new WarpDeformerBaker.BakedKeyformSample(paramId, coord.value(), edit.controlPoints()));
+                    break;
+                }
+            }
+        }
+        return samples;
+    }
+
+    private static WarpKeyformPositions findRepresentativeEditForAxisKey(
+            final List<WarpKeyformPositions> edits, final String axisGuid, final float targetKey) {
+        WarpKeyformPositions best = null;
+        double bestOtherOffset = Double.POSITIVE_INFINITY;
+        double bestKeyDist = Double.POSITIVE_INFINITY;
+        for (final WarpKeyformPositions edit : edits) {
+            boolean foundAxis = false;
+            double keyDist = Double.POSITIVE_INFINITY;
+            double otherOffset = 0.0;
+            for (final WarpAuthoringSnapshot.Coordinate coord : edit.coordinates()) {
+                if (axisGuid.equals(coord.parameterGuid())) {
+                    foundAxis = true;
+                    keyDist = Math.abs((double) coord.value() - targetKey);
+                } else {
+                    otherOffset += Math.abs(coord.value());
+                }
+            }
+            if (!foundAxis || keyDist > KEY_MATCH_EPSILON) {
+                continue;
+            }
+            if (otherOffset < bestOtherOffset - KEY_MATCH_EPSILON
+                    || (Math.abs(otherOffset - bestOtherOffset) <= KEY_MATCH_EPSILON && keyDist < bestKeyDist)) {
+                best = edit;
+                bestOtherOffset = otherOffset;
+                bestKeyDist = keyDist;
+            }
+        }
+        return best;
     }
 
     private static void writeSinglePose(

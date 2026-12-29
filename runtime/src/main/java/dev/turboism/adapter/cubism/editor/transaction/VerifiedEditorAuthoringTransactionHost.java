@@ -192,8 +192,8 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
             return;
         }
         try {
-            final java.lang.reflect.Method setup = dev.turboism.core.reflect.HostHandleBinder.findMethod(
-                    source.getClass(), hostSymbol("modelSource.setup"));
+            final java.lang.reflect.Method setup =
+                    HostHandleBinder.findMethod(source.getClass(), hostSymbol("modelSource.setup"));
             if (setup != null) {
                 HostHandleBinder.invokeMethod(setup, source);
             }

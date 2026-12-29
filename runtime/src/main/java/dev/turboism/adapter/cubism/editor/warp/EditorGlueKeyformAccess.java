@@ -10,6 +10,8 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.Batch
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorGlueKeyformSelectorContract;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Axis;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Cell;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.GlueId;
@@ -125,23 +127,17 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
 
     @Override
     public List<Coordinate> coordinates() {
-        return EditorHostThread.dispatch("Glue keyform coordinates", () -> {
-            checked();
-            return toCoordinates(selection.coordinates());
-        });
+        return EditorKeyformWriteSupport.readCoordinates("Glue", this::checked, selection, Coordinate::new);
     }
 
     @Override
     public Form snapshot() {
-        return EditorHostThread.dispatch("Glue keyform snapshot", () -> target(checked()));
+        return EditorKeyformWriteSupport.readFormSnapshot("Glue", this::checked, this::target);
     }
 
     @Override
     public boolean defaultKeyform() {
-        return EditorHostThread.dispatch("Glue default keyform identity", () -> {
-            checked();
-            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
-        });
+        return EditorKeyformWriteSupport.isDefaultKeyform("Glue", this::checked, defaultFormGuid, selection);
     }
 
     @Override
@@ -159,11 +155,11 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
             if (Float.compare(old.intensity(), intensity) == 0) {
                 return null;
             }
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(value.formGuid(), intensity)
-                            : value)
-                    .toList();
+            final var forms = EditorKeyformWriteSupport.replaceForm(
+                    before.forms(),
+                    Form::formGuid,
+                    selection.formGuid(),
+                    value -> new Form(value.formGuid(), intensity));
             final var expected = new GlueAuthoringSnapshot(
                     before.glueId(),
                     before.sourceGuid(),
@@ -259,23 +255,24 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     }
 
     private void restoreSnapshot(final GlueAuthoringSnapshot before, final Set<String> admittedTargets) {
-        final GlueAuthoringSnapshot now = read();
-        if (!sameLayout(before, now)) {
-            throw stale();
-        }
-        final Set<String> restorable = EditorKeyformWriteSupport.restorableFormGuids(
-                cellViews(before), Set.of(), defaultFormGuid, admittedTargets);
-        if (EditorKeyformWriteSupport.hasUnprotectedDrift(
-                writer, before.forms(), now.forms(), Form::formGuid, restorable)) {
-            return;
-        }
-        for (int i = 0; i < before.forms().size(); i++) {
-            final Form old = before.forms().get(i);
-            final Form current = now.forms().get(i);
-            if (Float.compare(old.intensity(), current.intensity()) != 0) {
-                setNativeIntensity(formByGuid(old.formGuid()), old.intensity());
-            }
-        }
+        EditorKeyformWriteSupport.restoreSnapshot(
+                writer,
+                before,
+                this::read,
+                EditorGlueKeyformAccess::sameLayout,
+                EditorGlueKeyformAccess::cellViews,
+                ignored -> Set.of(),
+                defaultFormGuid,
+                admittedTargets,
+                GlueAuthoringSnapshot::forms,
+                Form::formGuid,
+                EditorGlueKeyformAccess::stale,
+                (old, current, restorable) -> {
+                    if (Float.compare(old.intensity(), current.intensity()) != 0) {
+                        setNativeIntensity(formByGuid(old.formGuid()), old.intensity());
+                    }
+                    return true;
+                });
     }
 
     private static void authorizeWrite(final VerifiedMemberResolver resolver) {
@@ -298,21 +295,26 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     }
 
     private GlueAuthoringSnapshot checked() {
-        final GlueAuthoringSnapshot now = read();
-        if (!sameLayout(layout, now)
-                || !selection.equals(EditorKeyformSelectionSupport.select(
-                        axisViews(now), cellViews(now), Set.of(), selection.coordinates(), "Glue", false))
-                || formByGuid(selection.formGuid()) != form) {
-            throw stale();
-        }
-        return now;
+        return EditorKeyformWriteSupport.requireCurrentSnapshot(
+                layout,
+                this::read,
+                EditorGlueKeyformAccess::sameLayout,
+                EditorGlueKeyformAccess::axisViews,
+                EditorGlueKeyformAccess::cellViews,
+                ignored -> Set.of(),
+                selection,
+                "Glue",
+                this::formByGuid,
+                form,
+                EditorGlueKeyformAccess::stale);
     }
 
     private GlueAuthoringSnapshot read() {
-        if (currentSource.get() != source) {
-            throw stale();
-        }
-        return new EditorGlueAuthoringReadAccess(resolver).read(id, source);
+        return EditorKeyformWriteSupport.readSnapshot(
+                currentSource,
+                source,
+                () -> new EditorGlueAuthoringReadAccess(resolver).read(id, source),
+                EditorGlueKeyformAccess::stale);
     }
 
     private void setNativeIntensity(final Object target, final float intensity) {
@@ -320,30 +322,22 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     }
 
     private Form target(final GlueAuthoringSnapshot snapshot) {
-        return snapshot.forms().stream()
-                .filter(value -> value.formGuid().equals(selection.formGuid()))
-                .findFirst()
-                .orElseThrow(EditorGlueKeyformAccess::stale);
+        return EditorKeyformWriteSupport.requireFormByGuid(
+                snapshot.forms(), Form::formGuid, selection.formGuid(), EditorGlueKeyformAccess::stale);
     }
 
     private static List<AxisView> axisViews(final GlueAuthoringSnapshot snapshot) {
-        return snapshot.axes().stream()
-                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
-                .toList();
+        return EditorKeyformWriteSupport.axisViews(
+                snapshot.axes(), Axis::parameterGuid, Axis::defaultValue, Axis::keys);
     }
 
     private static List<CellView> cellViews(final GlueAuthoringSnapshot snapshot) {
-        return snapshot.cells().stream()
-                .map(c -> new CellView(c.formGuid(), coordinateViews(c.coordinates())))
-                .toList();
+        return EditorKeyformWriteSupport.cellViews(
+                snapshot.cells(), Cell::formGuid, Cell::coordinates, Coordinate::parameterGuid, Coordinate::value);
     }
 
     private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
         return EditorKeyformSelectionSupport.coordinateViews(coordinates, Coordinate::parameterGuid, Coordinate::value);
-    }
-
-    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
-        return EditorKeyformSelectionSupport.toCoordinates(coordinates, Coordinate::new);
     }
 
     static boolean sameLayout(final GlueAuthoringSnapshot before, final GlueAuthoringSnapshot after) {
@@ -355,10 +349,7 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
                 && before.weights().equals(after.weights())
                 && before.axes().equals(after.axes())
                 && before.cells().equals(after.cells())
-                && before.forms().stream()
-                        .map(Form::formGuid)
-                        .toList()
-                        .equals(after.forms().stream().map(Form::formGuid).toList());
+                && EditorKeyformWriteSupport.sameFormGuidOrder(before.forms(), after.forms(), Form::formGuid);
     }
 
     private static IllegalStateException stale() {

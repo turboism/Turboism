@@ -62,7 +62,7 @@ final class PinnedVerifiedResolverWorkflow {
         }
         attestor.attest(verifiedArtifact, hostClassLoader, verifiedPlan.selectors());
         recordStep(timeline, mark, "attest");
-        final HostArtifactDigest after = HostArtifactDigest.cached(verifiedArtifact);
+        final HostArtifactDigest after = HostArtifactDigest.verifyCached(verifiedArtifact);
         if (!after.equals(before)) {
             throw new IllegalArgumentException("verified artifact changed during runtime attestation");
         }
@@ -124,7 +124,7 @@ final class PinnedVerifiedResolverWorkflow {
                 contract.declaredVersion(),
                 new HostArtifactFingerprint(contract.declaredVersion(), before.size(), before.sha256()));
         attestor.attest(hostArtifact, hostClassLoader, verifiedPlan.selectors());
-        final HostArtifactDigest after = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest after = HostArtifactDigest.verifyCached(hostArtifact);
         if (!after.equals(before)) {
             throw new IllegalArgumentException("admitted artifact changed during runtime attestation");
         }

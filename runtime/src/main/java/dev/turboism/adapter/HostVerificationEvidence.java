@@ -59,6 +59,26 @@ public record HostVerificationEvidence(
         Optional<Slice> canvasOverlay) {
     /**
      * Compatibility constructor for evidence created before the canvas overlay slice.
+     *
+     * @param projectWorkspace verified project workspace slice
+     * @param clipMask optional verified clip-mask slice
+     * @param editorModel optional verified editor-model slice
+     * @param coreRuntime optional verified core-runtime slice
+     * @param mainToolbar optional verified main-toolbar slice
+     * @param embeddedPanel optional verified embedded-panel slice
+     * @param topMenu optional verified top-menu slice
+     * @param boundingBoxOverlayButton optional verified bounding-box overlay button slice
+     * @param workspaceControl optional verified workspace-control slice
+     * @param statusBar optional verified status-bar slice
+     * @param autoBackup optional verified auto-backup slice
+     * @param editorFileCommands optional verified editor file-commands slice
+     * @param controlAppearance optional verified control-appearance slice
+     * @param externalAppIntegration optional verified external app integration slice
+     * @param editorCommandModeling optional verified modeling-command slice
+     * @param editorCommandAnimation optional verified animation-command slice
+     * @param editorCommandExport optional verified export-command slice
+     * @param editorCommandExtended optional verified extended-command slice
+     * @param shapeCopyPaste optional verified shape copy/paste slice
      */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -337,6 +357,7 @@ public record HostVerificationEvidence(
      * @param editorCommandExport the editor command export
      * @param editorCommandExtended the editor command extended
      * @param shapeCopyPaste the shape copy paste
+     * @param canvasOverlay the canvas overlay
      */
     public HostVerificationEvidence {
         projectWorkspace = Objects.requireNonNull(projectWorkspace, "projectWorkspace");

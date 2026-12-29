@@ -12,7 +12,6 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Native-backed {@link TemporaryDeformContext.RotationDeformerTarget} wrapping one selected
@@ -21,8 +20,6 @@ import java.util.Optional;
 final class NativeRotationDeformerTargetAdapter
         implements TemporaryDeformContext.RotationDeformerTarget, NativeTemporaryDeformTarget {
 
-    private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
-    private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String SET_UPDATED_FLAG_METHOD = hostSymbol("aCDeformerSource.setUpdatedFlag");
     private static final String LOG_COMPONENT = "temporary-deform";
 
@@ -169,7 +166,7 @@ final class NativeRotationDeformerTargetAdapter
                     base.angleDegrees() + angleDeltaDegrees);
             bindings.invokeVoidFloat(
                     "rotationDeformerForm", "rotationFormSetScale", form, "setScale", base.scale() * scaleMultiplier);
-            propagateModelChanges();
+            NativeTargetHostSupport.propagateModelChanges(model);
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply RotationDeformer transform delta", failure);
@@ -186,9 +183,11 @@ final class NativeRotationDeformerTargetAdapter
 
     private Object resolveEditableForm() throws ReflectiveOperationException {
         if (actionContext != null) {
-            final Object guid = readSourceGuid();
+            final Object guid = NativeTargetHostSupport.readSourceGuid(
+                    bindings, source, "controllableSource", "controllableSourceGetGuid");
             if (guid != null) {
-                final Object editableForm = resolveEditableFormByGuid(guid);
+                final Object editableForm =
+                        NativeTargetHostSupport.resolveEditableForm(bindings, classes, actionContext, guid, false);
                 if (editableForm != null) {
                     return editableForm;
                 }
@@ -221,42 +220,6 @@ final class NativeRotationDeformerTargetAdapter
             }
         }
         throw new IllegalStateException("RotationDeformer editable keyform is unavailable");
-    }
-
-    private Object readSourceGuid() throws ReflectiveOperationException {
-        final MethodHandle mh = bindings.resolveVirtualFor(
-                source, "controllableSource", "controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-        if (mh != null) {
-            return TemporaryDeformHostBindings.invokeHandle(mh, source);
-        }
-        final Method getGuid =
-                HostHandleBinder.optionalPublicMethod(source.getClass(), hostSymbol("controllableSource.getGuid"));
-        return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
-    }
-
-    private Object resolveEditableFormByGuid(final Object guid) throws ReflectiveOperationException {
-        final MethodHandle mh = bindings.resolveVirtualFor(
-                actionContext,
-                "actionManagerBase",
-                "actionManagerBaseResolveForm",
-                TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
-        if (mh != null) {
-            try {
-                return mh.invokeExact(actionContext, guid, false);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw TemporaryDeformHostBindings.wrapThrowable(failure);
-            }
-        }
-        final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);
-        if (guidClass.isEmpty()) {
-            return null;
-        }
-        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
-                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
-        return editableFormMethod != null
-                ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
-                : null;
     }
 
     private Point2 readOrigin(final Object form) throws ReflectiveOperationException {
@@ -298,14 +261,6 @@ final class NativeRotationDeformerTargetAdapter
         final Object origin = TemporaryDeformHostBindings.invokePublic(form, "getOrigin", new Class<?>[0]);
         bindings.invokeVoidFloat("vec2", "vec2SetX", origin, "setX", x);
         bindings.invokeVoidFloat("vec2", "vec2SetY", origin, "setY", y);
-    }
-
-    private void propagateModelChanges() throws ReflectiveOperationException {
-        final Method update =
-                HostHandleBinder.optionalPublicMethod(model.getClass(), hostSymbol("cImageResource.update"));
-        if (update != null) {
-            TemporaryDeformHostBindings.invokeMethod(update, model);
-        }
     }
 
     private void notifySourceUpdated() {

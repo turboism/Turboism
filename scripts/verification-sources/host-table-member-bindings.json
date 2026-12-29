@@ -11956,15 +11956,55 @@
         "memberKind": "method",
         "descriptor": "()Ljava/awt/event/MouseEvent;"
       },
+      "pointRendererGetPositionsBufferMethod": {
+        "owner": "@graphics3d.component.GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+      },
+      "pointRendererSetIndicesMethod": {
+        "owner": "@graphics3d.component.GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "([I)V"
+      },
+      "pointRendererSetPointSizeMethod": {
+        "owner": "@graphics3d.component.GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "(F)V"
+      },
+      "pointRendererSetPositionsMethod": {
+        "owner": "@graphics3d.component.GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "([F)V"
+      },
+      "pointRendererUpdateMeshDataMethod": {
+        "owner": "@graphics3d.component.GPointRenderer",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
       "pointShaderMethodName": {
         "owner": "@cubism.setting.temporaryDeformPointShader",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;"
       },
+      "sceneGraphSetVolatileMethod": {
+        "owner": "@graphics3d.sceneGraph.GSceneGraph",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V"
+      },
+      "simpleLinesSetupMethod": {
+        "owner": "@graphics3d.geometry.GSimpleLinesEntity",
+        "memberKind": "method",
+        "descriptor": "(Ljava/util/ArrayList;Lcom/live2d/type/CColor;FLcom/live2d/graphics3d/shader/GShader;I)V"
+      },
       "sortingLayerUiFieldName": {
         "owner": "@graphics3d.component.a.c.c",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;"
+      },
+      "vec4SetMethod": {
+        "owner": "@graphics3d.type.GVector4",
+        "memberKind": "method",
+        "descriptor": "(IF)V"
       }
     },
     "animation-acceleration.json": {

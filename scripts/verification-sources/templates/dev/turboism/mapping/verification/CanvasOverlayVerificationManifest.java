@@ -6,9 +6,16 @@ import java.util.Set;
 /** Exact reviewed selector admission for Cubism modeling-canvas overlay rendering and pointer dispatch. */
 public final class CanvasOverlayVerificationManifest {
 
+    /** Adapter slice identifier for the canvas overlay verification family. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.3.05-ui-canvas-overlay.json:adapterSliceId}";
+
+    /** Capability identifier admitted by this verification manifest. */
     public static final String CAPABILITY_ID = "cubism.editor-ui.canvas-overlay";
+
+    /** Immutable set of capability identifiers admitted by this verification manifest. */
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
+
+    /** Required verified selector aliases for canvas overlay rendering and pointer dispatch. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-canvas-overlay.modeling-view.update-scene",
             "cubism.ui-canvas-overlay.modeling-view.key-pressed",

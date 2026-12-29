@@ -27,39 +27,67 @@ public final class CanvasOverlayEntry {
         this.contribution = Objects.requireNonNull(contribution, "contribution");
     }
 
-    /** Returns the underlying SDK contribution metadata. */
+    /**
+     * Returns the underlying SDK contribution metadata.
+     *
+     * @return overlay contribution metadata
+     */
     public OverlayContribution contribution() {
         return contribution;
     }
 
-    /** Returns the overlay identifier. */
+    /**
+     * Returns the overlay identifier.
+     *
+     * @return overlay identifier
+     */
     public String id() {
         return contribution.id();
     }
 
-    /** Returns the overlay priority. */
+    /**
+     * Returns the overlay priority.
+     *
+     * @return overlay priority
+     */
     public int priority() {
         return contribution.priority();
     }
 
-    /** Returns the latest declarative scene pushed by the plugin. */
+    /**
+     * Returns the latest declarative scene pushed by the plugin.
+     *
+     * @return latest overlay scene, never {@code null}
+     */
     public CanvasOverlayScene scene() {
         final CanvasOverlayScene current = scene.get();
         return current != null ? current : CanvasOverlayScene.EMPTY;
     }
 
-    /** Updates the scene and triggers an event-driven canvas repaint when attached. */
+    /**
+     * Updates the scene and triggers an event-driven canvas repaint when attached.
+     *
+     * @param nextScene next declarative overlay scene
+     */
     public void updateScene(final CanvasOverlayScene nextScene) {
         scene.set(Objects.requireNonNull(nextScene, "nextScene"));
         requestRepaint();
     }
 
-    /** Returns the current pointer listener, or {@code null} when none is attached. */
+    /**
+     * Returns the current pointer listener, or {@code null} when none is attached.
+     *
+     * @return attached pointer listener, or {@code null}
+     */
     public CanvasOverlayPointerListener pointerListener() {
         return pointerListener.get();
     }
 
-    /** Updates the pointer listener, cancelling any active drag captured by the previous listener. */
+    /**
+     * Updates the pointer listener, cancelling any active drag captured by the previous listener.
+     *
+     * @param nextListener replacement pointer listener, or {@code null} to detach
+     */
     public void setPointerListener(final CanvasOverlayPointerListener nextListener) {
         final CanvasOverlayPointerListener previous = pointerListener.getAndSet(nextListener);
         if (previous != null && previous != nextListener) {

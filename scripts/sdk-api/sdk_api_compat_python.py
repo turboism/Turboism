@@ -1551,6 +1551,7 @@ def _signature_incompatible_reason(
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
     allow_zero_arg_property_promotion: bool = False,
+    allow_any_param_narrowing: bool = False,
 ) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
@@ -1608,6 +1609,10 @@ def _signature_incompatible_reason(
                 np["annotation"],
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
+            ) and not (
+                allow_any_param_narrowing
+                and op["annotation"] == "Any"
+                and np["annotation"] is not None
             ):
                 return f"parameter '{op['name']}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
         elif new_vararg is not None:
@@ -1637,6 +1642,8 @@ def _signature_incompatible_reason(
             np["annotation"],
             old_type_vars=old_type_vars,
             new_type_vars=new_type_vars,
+        ) and not (
+            allow_any_param_narrowing and op["annotation"] == "Any" and np["annotation"] is not None
         ):
             return f"keyword-only parameter '{name}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
 
@@ -1670,6 +1677,7 @@ def _check_callable_overloads(
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
     allow_zero_arg_property_promotion: bool = False,
+    allow_any_param_narrowing: bool = False,
 ) -> None:
     if not new_sigs:
         violations.append(
@@ -1696,6 +1704,7 @@ def _check_callable_overloads(
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
                 allow_zero_arg_property_promotion=allow_zero_arg_property_promotion,
+                allow_any_param_narrowing=allow_any_param_narrowing,
             )
             if reason is None:
                 matched = True
@@ -2176,6 +2185,30 @@ def validate_python_compat_policy(
                     ),
                 )
             )
+    active_callable_symbols: set[str] = set()
+    for mod_name, mod_info in current_modules.items():
+        for fname in mod_info.get("functions", {}):
+            active_callable_symbols.add(f"{mod_name}.{fname}")
+        for cls_name, cls_info in mod_info.get("classes", {}).items():
+            for mname in cls_info.get("methods", {}):
+                active_callable_symbols.add(f"{mod_name}.{cls_name}.{mname}")
+    for entry in policy.python_param_narrowing_exceptions:
+        if entry.symbol not in active_callable_symbols:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "python_param_narrowing_exceptions entry does not match any active "
+                        "callable in the current Python SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove or correct '{entry.symbol}' in python_param_narrowing_exceptions "
+                        f"in {policy_path_label}."
+                    ),
+                )
+            )
     return violations
 
 
@@ -2309,8 +2342,9 @@ def check_python_compatibility(
         old_funcs = old_mod.get("functions", {})
         new_funcs = new_mod.get("functions", {})
         for fname in sorted(old_funcs):
+            func_symbol = f"{mod_name}.{fname}"
             _check_callable_overloads(
-                symbol=f"{mod_name}.{fname}",
+                symbol=func_symbol,
                 code_removed="PY_FUNCTION_REMOVED",
                 code_sig="PY_FUNCTION_SIGNATURE_CHANGED",
                 old_sigs=old_funcs[fname],
@@ -2318,6 +2352,10 @@ def check_python_compatibility(
                 violations=violations,
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
+                allow_any_param_narrowing=(
+                    compat_policy is not None
+                    and compat_policy.is_python_param_narrowing_exception(func_symbol)
+                ),
             )
 
         # 4. Classes
@@ -2598,6 +2636,10 @@ def check_python_compatibility(
                     allow_zero_arg_property_promotion=(
                         compat_policy is not None
                         and compat_policy.is_python_property_promotion_exception(member_symbol)
+                    ),
+                    allow_any_param_narrowing=(
+                        compat_policy is not None
+                        and compat_policy.is_python_param_narrowing_exception(member_symbol)
                     ),
                 )
 
