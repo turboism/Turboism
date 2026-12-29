@@ -4972,6 +4972,56 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 f"Expected file.write finding for bare open alias, got {bare_open_findings}",
             )
 
+            # Parity corpus matching turboism-plugin-directory: all 7 expression-wrapping and
+            # chained pathlib.Path.open bypasses must yield consistent filesystem_io permissions.
+            for bypass_src, expected_symbol, expected_perms in (
+                ('(open)("x", "w")\n', "open", {"turboism.file.write"}),
+                ('(open)("x", "r")\n', "open", {"turboism.file.read"}),
+                ('(f := open)("x", "w")\n', "open", {"turboism.file.read", "turboism.file.write"}),
+                ('[open][0]("x", "w")\n', "open", {"turboism.file.read", "turboism.file.write"}),
+                (
+                    'from pathlib import Path\n(Path("a") / "b").open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\n(p := Path("a")).open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nPath("a").parent.open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nPath("a").resolve().open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+            ):
+                p_findings, p_depth, p_syntax, p_timeout = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset()
+                )
+                self.assertIsNone(p_depth)
+                self.assertIsNone(p_syntax)
+                self.assertIsNone(p_timeout)
+                matching = [
+                    f
+                    for f in p_findings
+                    if f["category"] == "filesystem_io" and f["symbol"] == expected_symbol
+                ]
+                self.assertEqual(
+                    len(matching),
+                    1,
+                    f"Expected single {expected_symbol} finding for {bypass_src!r}, got {p_findings}",
+                )
+                self.assertEqual(
+                    set(matching[0]["requiredPermissions"]),
+                    expected_perms,
+                    f"Unexpected required permissions for {bypass_src!r}: {matching[0]}",
+                )
+
             # 3. os.startfile detection (direct, from-import, wildcard, alias) and parity against _runtime.py audit event maps.
             for startfile_src in (
                 'import os\nos.startfile("calc.exe")\n',
@@ -5000,6 +5050,9 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertIn("workflow_dispatch:", sync_wf_text)
             self.assertNotIn("schedule:", sync_wf_text)
             self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
+            self.assertIn("actions/create-github-app-token@", sync_wf_text)
+            self.assertIn("PERMISSION_SYNC_APP_ID", sync_wf_text)
+            self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", sync_wf_text)
             self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
