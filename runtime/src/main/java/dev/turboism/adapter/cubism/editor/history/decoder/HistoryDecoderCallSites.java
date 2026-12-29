@@ -615,30 +615,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         return methodByAlias("cubism.editor-history.semantic.auto-face-slider.before");
     }
 
-    VerifiedMethodCallSite autoFaceSliderObj() {
-        return methodByAlias("cubism.editor-history.semantic.auto-face-slider.obj");
-    }
-
-    VerifiedMethodCallSite autoFaceSliderControl() {
-        return methodByAlias("cubism.editor-history.semantic.auto-face-slider.slider");
-    }
-
-    VerifiedMethodCallSite autoFaceSliderValue() {
-        return methodByAlias("cubism.editor-history.semantic.auto-face-slider.slider-value");
-    }
-
-    VerifiedMethodCallSite parameterControllableSourceExtensions() {
-        return methodByAlias("cubism.editor-model.parameter-controllable-source.extensions");
-    }
-
-    VerifiedClassCheck deformerOriginalShapeExtensionClass() {
-        return classCheck("cubism.editor-history.semantic.deformer-original-shape.extension-class");
-    }
-
-    VerifiedMethodCallSite deformerOriginalShapeExtensionOriginalShape() {
-        return methodByAlias("cubism.editor-history.semantic.deformer-original-shape.extension-original-shape");
-    }
-
     VerifiedMethodCallSite editorExtensionAddRemoveExtension() {
         return methodByAlias("cubism.editor-history.semantic.editor-extension-add-remove.extension");
     }

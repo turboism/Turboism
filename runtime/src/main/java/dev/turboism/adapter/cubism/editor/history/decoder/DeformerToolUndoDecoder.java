@@ -264,15 +264,16 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            final Object obj = handles.autoFaceSliderObj().invoke(entry);
+            final Object obj = handles.methodByAlias(AUTO_FACE_OBJ).invoke(entry);
             if (obj == null) {
                 return Optional.empty();
             }
-            final Object slider = handles.autoFaceSliderControl().invoke(obj);
+            final Object slider = handles.methodByAlias(AUTO_FACE_SLIDER).invoke(obj);
             if (slider == null) {
                 return Optional.empty();
             }
-            final Object rawValue = handles.autoFaceSliderValue().invoke(slider);
+            final Object rawValue =
+                    handles.methodByAlias(AUTO_FACE_SLIDER_VALUE).invoke(slider);
             return rawValue instanceof Integer value ? Optional.of(Integer.toString(value)) : Optional.empty();
         } catch (RuntimeException unavailable) {
             return Optional.empty();
@@ -288,15 +289,15 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
         try {
             return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final Object rawExtensions =
-                        handles.parameterControllableSourceExtensions().invoke(rawDeformerSource);
+                final Object rawExtensions = handles.methodByAlias(PARAMETER_CONTROLLABLE_SOURCE_EXTENSIONS)
+                        .invoke(rawDeformerSource);
                 if (!(rawExtensions instanceof List<?> extensions)) {
                     return null;
                 }
-                final var extClass = handles.deformerOriginalShapeExtensionClass();
+                final var extClass = handles.classCheck(ORIGINAL_SHAPE_EXTENSION_CLASS);
                 for (final Object ext : extensions) {
                     if (ext != null && extClass.isInstance(ext)) {
-                        return handles.deformerOriginalShapeExtensionOriginalShape()
+                        return handles.methodByAlias(ORIGINAL_SHAPE_EXTENSION_ORIGINAL_SHAPE)
                                 .invoke(ext);
                     }
                 }
