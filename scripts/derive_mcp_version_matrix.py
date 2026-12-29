@@ -21,6 +21,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
@@ -104,7 +105,7 @@ def _versions_where(
     return [v for v in ordered_versions if predicate(resolved[v])]
 
 
-def derive_matrix(root: Path) -> dict[str, object]:
+def derive_matrix(root: Path) -> dict[str, Any]:
     releases = load_releases(root / RELEASES_RELATIVE)
     ordered_versions = sorted((r["version"] for r in releases), key=cubism_version_key)
     reviewed_set = set(ordered_versions)
@@ -161,9 +162,9 @@ def derive_matrix(root: Path) -> dict[str, object]:
     host_symbols_path = root / "runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"
     host_symbols = _resolve_host_table_values(host_symbols_path, ordered_versions)
     tab_since_values = {
-        row.get("modelTabOperations.supportedSince", "").strip()
+        val.strip()
         for row in host_symbols.values()
-        if row.get("modelTabOperations.supportedSince", "").strip()
+        if isinstance(val := row.get("modelTabOperations.supportedSince"), str) and val.strip()
     }
     tab_since = min(tab_since_values, key=cubism_version_key) if tab_since_values else "5.3.00"
     tab_since_key = cubism_version_key(tab_since)
