@@ -53,6 +53,17 @@ public final class McpStdioBridge {
     private McpStdioBridge() {}
 
     /**
+     * Atomically publishes the standalone bridge source, bundled help catalog, and cross-platform
+     * CLI call launchers into {@code stateDir}, returning the published bridge source path.
+     */
+    static Path publishAll(final Path stateDir, final java.util.function.Consumer<String> warning) throws IOException {
+        final Path bridgeFile = publish(stateDir, warning);
+        publishHelpCatalog(stateDir, warning);
+        publishCallLaunchers(stateDir, warning);
+        return bridgeFile;
+    }
+
+    /**
      * Writes the bridge source unless an identical file is already present.
      * {@code warning} is invoked when the filesystem cannot express owner-only
      * permissions for the published file.
