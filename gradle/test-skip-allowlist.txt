@@ -51,6 +51,7 @@ dev.turboism.adapter.cubism.workspace.ScreenshotCaptureHostOperationsTest.captur
 # Runtime/integration evidence cases that need licensed Cubism bytecode the offline
 # gates do not ship. Each one names an explicit, separately reviewed opt-in lane.
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorActionContextTest.configuredHostHasPinnedReadOnlyActionView() # requires a locally supplied licensed Cubism JAR (-Dturboism.cubismHostJar).
+dev.turboism.adapter.cubism.archive.DocumentFormatCheckArtifactTest.* # requires TURBOISM_CUBISM_REF_ROOT / TURBOISM_CUBISM_REF with local reviewed Cubism reference JARs; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionArtifactTest.* # requires -Dturboism.test.cubism5302Jar / TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskBridgeArtifactTest.* # requires TURBOISM_CUBISM_REF and TURBOISM_CUBISM_JOGL exact-host evidence.
 dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
@@ -85,6 +86,7 @@ dev.turboism.adapter.cubism.archive.DocumentArchiveReviewedArtifactTest.* # requ
 dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
+dev.turboism.adapter.cubism.archive.DocumentArchiveReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics() # requires TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF with local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.automesh.host.AutoMeshFunnelReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.
 dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF with the reviewed Editor jars; the licensed archive is never committed.

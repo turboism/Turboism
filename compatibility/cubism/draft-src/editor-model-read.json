@@ -2533,6 +2533,18 @@
         "template": 11
       }
     ],
+    "cubism.editor-model.attr-f.range-min": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 11
+      }
+    ],
+    "cubism.editor-model.attr-f.range-max": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 11
+      }
+    ],
     "cubism.editor-model.attr-f.set-value-curve": [
       {
         "versions": "5.2.00-5.3.05",
@@ -3417,6 +3429,18 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 18
+      }
+    ],
+    "cubism.editor-model.effect-parameter.add-attr": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 11
+      }
+    ],
+    "cubism.editor-model.effect-parameter.attr-by-param-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 11
       }
     ],
     "cubism.editor-model.effect-parts-visible.class": [
@@ -8275,6 +8299,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 14
+      }
+    ],
+    "cubism.editor-model.update-manager.clear-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.update-manager.set-selection": [

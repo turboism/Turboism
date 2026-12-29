@@ -79,19 +79,30 @@ final class AsmVisitorContractCoverageTest {
      * helpers so contract binding stays offline without adding {@code static {}} contract loading to
      * production class initialization.
      */
-    private static final Map<String, Set<String>> COMPANION_EMITTER_UNIT_CONTRACTS = Map.of(
-            "customtree/CustomTreeBytecodeWeaver.java",
-                    Set.of("deformer-tree-custom-object", "parts-tree-custom-object"),
-            "optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache"),
-            "optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch"),
-            "optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration"),
-            "optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer"),
-            "optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal"),
-            "optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache"),
-            "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"),
-            "optimization/warpdeform/EditSubtreeHostOpsEmitter.java", Set.of("warp-deform-edit-acceleration"),
-            "optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java",
-                    Set.of("warp-deform-edit-acceleration"));
+    private static final Map<String, Set<String>> COMPANION_EMITTER_UNIT_CONTRACTS = Map.ofEntries(
+            Map.entry(
+                    "customtree/CustomTreeBytecodeWeaver.java",
+                    Set.of("deformer-tree-custom-object", "parts-tree-custom-object")),
+            Map.entry("optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache")),
+            Map.entry("optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch")),
+            Map.entry("optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration")),
+            Map.entry("optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer")),
+            Map.entry(
+                    "optimization/renderpass/RenderPassRecursiveTraverseRewriter.java",
+                    Set.of("render-pass-traversal")),
+            Map.entry(
+                    "optimization/renderpass/RenderPassSceneInvalidationMethodVisitor.java",
+                    Set.of("render-pass-traversal")),
+            Map.entry("optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal")),
+            Map.entry("optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache")),
+            Map.entry(
+                    "optimization/warpdeform/EditSubtreeCompiledAccessors.java",
+                    Set.of("warp-deform-edit-acceleration")),
+            Map.entry(
+                    "optimization/warpdeform/EditSubtreeHostOpsEmitter.java", Set.of("warp-deform-edit-acceleration")),
+            Map.entry(
+                    "optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java",
+                    Set.of("warp-deform-edit-acceleration")));
 
     @TempDir
     Path tempDir;

@@ -592,6 +592,60 @@ final class TimelineTrackBindingSupport {
                 });
     }
 
+    static Object addBoundTrackToScene(
+            final EditorTimelineAccessCore core,
+            final Object fileContent,
+            final Object sceneSource,
+            final Object rootTrack,
+            final AnimationTrackKind kind,
+            final String trackName,
+            final AnimationTrackAssetBinding binding,
+            final File resolvedFile) {
+        requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        final Object created = createTrack(core, sceneSource, kind, trackName, true);
+        final int insertIndex = core.list(
+                        core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
+                        "Editor animation root track children")
+                .size();
+        core.write(
+                sceneDocument,
+                rootTrack,
+                "Turboism: Add Bound Animation Track",
+                () -> {
+                    applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
+                    core.handles()
+                            .trackCurve()
+                            .trackGroupAddChild()
+                            .invoke(rootTrack, created, insertIndex, Boolean.TRUE);
+                },
+                () -> containsTrack(core, rootTrack, created) && verifyTrackAssetBinding(core, created, kind, binding));
+        return created;
+    }
+
+    static void removeTrackFromScene(
+            final EditorTimelineAccessCore core,
+            final Object fileContent,
+            final Object sceneSource,
+            final Object rootTrack,
+            final String trackGuid) {
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        final Object target = findTrackByGuid(core, rootTrack, trackGuid);
+        if (target == null) {
+            throw new IllegalArgumentException("Animation track not found: " + trackGuid);
+        }
+        final Object parent = core.handles().trackCurve().trackSourceParent().invoke(target);
+        final Object ownerGroup = parent != null ? parent : rootTrack;
+        core.requireInstance(
+                "cubism.editor-model.track-group.class", ownerGroup, "Editor animation parent track is invalid.");
+        core.write(
+                sceneDocument,
+                ownerGroup,
+                "Turboism: Remove Track",
+                () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
+                () -> !containsTrack(core, ownerGroup, target));
+    }
+
     static List<Object> newNativeList(final EditorTimelineAccessCore core, final String label) {
         return EditorAnimationTimelineAccess.rawMutableList(
                 core, core.handles().construct("cubism.editor-model.carray-list.create"), label);

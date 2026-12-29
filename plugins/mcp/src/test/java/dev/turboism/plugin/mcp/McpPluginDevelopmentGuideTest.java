@@ -27,6 +27,7 @@ final class McpPluginDevelopmentGuideTest {
             Pattern.compile("(?i)(?:do\\s+\\*{0,2}not\\*{0,2}|never)\\b");
     private static final List<String> BEFORE_VETO_EVENTS = List.of(
             "ProjectFileLifecycleEvent.BeforeVeto",
+            "DocumentArchiveLifecycleEvent.BeforeVeto",
             "EditorExitEvent.BeforeVeto",
             "HistoryLifecycleEvent.BeforeVeto",
             "EditorClipboardLifecycleEvent.BeforeVeto",
