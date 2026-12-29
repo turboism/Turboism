@@ -1115,15 +1115,13 @@ public final class EditableMeshRenderOptimizer {
                 if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
-                HostHandleBinder.open(field);
-                final Class<?> ft = field.getType();
                 final MethodHandle getter;
                 try {
-                    getter = lookup.unreflectGetter(field);
+                    getter = lookup.unreflectGetter(HostHandleBinder.open(field));
                 } catch (final IllegalAccessException failure) {
                     throw new IllegalStateException("Failed to compile field getter for " + field, failure);
                 }
-                compiled.add(compileSlot(ft, getter, cColorClass));
+                compiled.add(compileSlot(field.getType(), getter, cColorClass));
             }
             return new FieldSnapshotter(compiled.toArray(new FieldSlot[0]));
         }
