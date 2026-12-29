@@ -5,6 +5,7 @@ import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
@@ -122,7 +123,8 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
-            OwViewerLifecycleEvent.class);
+            OwViewerLifecycleEvent.class,
+            DocumentArchiveLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -220,6 +222,7 @@ public final class RuntimeEventContractCatalog {
             PreviewFocusEvent.class,
             HostPanelSurfaceEvent.class,
             HostTableEvent.class,
+            DocumentArchiveLifecycleEvent.class,
             DocumentArchiveSettingsChangedEvent.class);
 
     /**
