@@ -6,6 +6,8 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -63,14 +65,14 @@ public class TimelineLoopEditAssistHook {
         final Object singleton;
         final MethodHandle beforeEdit;
         final MethodHandle afterEdit;
-        final List<HostHandles.HostField> cleanupFields;
+        final List<Field> cleanupFields;
 
         private Binding(
                 final AnimationLoopEditAssistHostProfile.Mode mode,
                 final Object singleton,
                 final MethodHandle beforeEdit,
                 final MethodHandle afterEdit,
-                final List<HostHandles.HostField> cleanupFields) {
+                final List<Field> cleanupFields) {
             this.mode = mode;
             this.singleton = singleton;
             this.beforeEdit = beforeEdit;
@@ -247,28 +249,30 @@ public class TimelineLoopEditAssistHook {
             return Binding.DISABLED;
         }
         try {
-            final Class<?> assistClass = HostHandleBinder.load(hostClassLoader, profile.assistOwner());
-            final HostHandles.HostField instanceField =
-                    HostHandleBinder.field(assistClass, profile.assistInstanceField());
-            final Object singleton = instanceField.get(null);
+            final Class<?> assistClass =
+                    hostClassLoader.loadClass(profile.assistOwner().replace('/', '.'));
+            final Object singleton = HostHandleBinder.readStaticField(assistClass, profile.assistInstanceField());
             if (singleton == null) {
                 return Binding.DISABLED;
             }
             final String sceneSourceInternal = sceneSourceInternalNameOverride != null
                     ? sceneSourceInternalNameOverride
                     : profile.sceneSourceClass();
-            final String descriptor = "(L" + sceneSourceInternal + ";)V";
+            final Class<?> sceneSourceClass =
+                    hostClassLoader.loadClass(sceneSourceInternal.replace('/', '.'));
             final MethodHandle beforeEdit =
                     profile.mode() == AnimationLoopEditAssistHostProfile.Mode.BEFORE_AFTER_SNAPSHOT
-                            ? HostHandleBinder.virtual(
-                                    assistClass, profile.beforeEditMethod(), descriptor, SCENE_SOURCE_CALL_SHAPE)
+                            ? bindSceneSourceMethod(assistClass, profile.beforeEditMethod(), sceneSourceClass)
                             : null;
-            final MethodHandle afterEdit = HostHandleBinder.virtual(
-                    assistClass, profile.afterEditMethod(), descriptor, SCENE_SOURCE_CALL_SHAPE);
-            final List<HostHandles.HostField> cleanupFields =
-                    new ArrayList<>(profile.cleanupFields().size());
+            final MethodHandle afterEdit =
+                    bindSceneSourceMethod(assistClass, profile.afterEditMethod(), sceneSourceClass);
+            final List<Field> cleanupFields = new ArrayList<>(profile.cleanupFields().size());
             for (final String fieldName : profile.cleanupFields()) {
-                cleanupFields.add(HostHandleBinder.field(assistClass, fieldName));
+                final Field cleanupField = HostHandleBinder.findField(assistClass, fieldName);
+                if (cleanupField == null) {
+                    return Binding.DISABLED;
+                }
+                cleanupFields.add(cleanupField);
             }
             return new Binding(profile.mode(), singleton, beforeEdit, afterEdit, List.copyOf(cleanupFields));
         } catch (HostHandles.HostMemberRefused refused) {
@@ -279,6 +283,16 @@ public class TimelineLoopEditAssistHook {
         }
     }
 
+    private static MethodHandle bindSceneSourceMethod(
+            final Class<?> assistClass, final String methodName, final Class<?> sceneSourceClass)
+            throws HostHandles.HostMemberRefused, NoSuchMethodException {
+        final Method method = HostHandleBinder.findMethod(assistClass, methodName, sceneSourceClass);
+        if (method == null || method.getReturnType() != void.class) {
+            throw new NoSuchMethodException(methodName);
+        }
+        return HostHandleBinder.virtual(method, SCENE_SOURCE_CALL_SHAPE);
+    }
+
     private static void invoke(final MethodHandle handle, final Object singleton, final Object sceneSource)
             throws Throwable {
         handle.invokeExact(singleton, sceneSource);
@@ -286,7 +300,7 @@ public class TimelineLoopEditAssistHook {
 
     private static void clearStaticState(final Binding binding) {
         Throwable failure = null;
-        for (final HostHandles.HostField field : binding.cleanupFields) {
+        for (final Field field : binding.cleanupFields) {
             try {
                 field.set(null, null);
             } catch (Throwable err) {
