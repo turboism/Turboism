@@ -2,7 +2,7 @@
 """Reject undocumented public API, retired naming, direct EDT waits, and
 literal control characters.
 
-Usage: check_code_quality.py [repo-root] [--rules RULE[,RULE...]] [--report]
+Usage: check_code_quality.py [repo-root] [--rules RULE[,RULE...]] [--ratchet] [--tighten-ratchet] [--report]
 """
 
 from __future__ import annotations
@@ -175,6 +175,33 @@ from code_quality.source_rules import (  # noqa: E402, F401
 )
 from turboism_dev.java_source import (  # noqa: E402, F401
     strip_java_comments as _strip_java_comments,
+)
+
+# Python docstring ratchet ceiling table lives directly in this entry-point module so
+# `--tighten-ratchet` can update it in place.
+PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
+    "<root>": 190,
+    "artwork": 3,
+    "compat_matrix": 15,
+    "dev": 116,
+    "monitor": 13,
+    "preview": 343,
+    "python_sdk_gen": 0,
+    "python_sdk_template": 0,
+    "release": 180,
+    "reviewed_releases": 32,
+    "sdk-api": 0,
+    "turboism_dev": 0,
+}
+PYTHON_DOCSTRING_BACKLOG_MAXIMUM = sum(PYTHON_DOCSTRING_BACKLOG_BY_DIR.values())
+
+RATCHET_CONSTANTS = {
+    "python-runtime-docstrings": "PYTHON_DOCSTRING_BACKLOG_MAXIMUM",
+}
+
+RATCHET_PYTHON_DOCSTRING_MAP: tuple[str, dict[str, int]] = (
+    "PYTHON_DOCSTRING_BACKLOG_BY_DIR",
+    PYTHON_DOCSTRING_BACKLOG_BY_DIR,
 )
 
 CHECKS = {

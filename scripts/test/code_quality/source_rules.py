@@ -775,19 +775,25 @@ def _is_split_submodule_facade(entry_file: Path, rel_label: str) -> bool:
 
 
 def check_python_runtime_docstrings(root: Path) -> list[str]:
-    """Require non-empty docstrings on every public class and non-underscore function/method in Python SDK runtime, CLI, generator, shared tooling, and SDK API modules."""
+    """Require non-empty module docstrings and public class/callable docstrings across all non-test ``scripts/`` Python modules."""
     candidate_files: list[Path] = []
+    seen_candidates: set[Path] = set()
+
+    def _add_candidate(path: Path) -> None:
+        resolved = path.resolve()
+        if resolved not in seen_candidates:
+            seen_candidates.add(resolved)
+            candidate_files.append(path)
 
     runtime_file = root / PYTHON_RUNTIME_PATH
     if runtime_file.is_file():
         is_split_facade = _is_split_submodule_facade(runtime_file, PYTHON_RUNTIME_PATH)
         has_siblings = any(p.is_file() for p in runtime_file.parent.glob("_runtime_*.py"))
         try:
-            candidate_files.extend(
-                resolve_python_runtime_files(
-                    runtime_file, require_submodules=(is_split_facade or has_siblings)
-                )
-            )
+            for p in resolve_python_runtime_files(
+                runtime_file, require_submodules=(is_split_facade or has_siblings)
+            ):
+                _add_candidate(p)
         except (FileNotFoundError, ValueError) as error:
             raise QualityToolError(str(error)) from error
 
@@ -799,26 +805,24 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
             for p in plugin_cli_file.parent.glob("_plugin_cli_*.py")
         )
         try:
-            candidate_files.extend(
-                resolve_python_plugin_cli_files(
-                    plugin_cli_file, require_submodules=(is_split_cli_facade or has_cli_siblings)
-                )
-            )
+            for p in resolve_python_plugin_cli_files(
+                plugin_cli_file, require_submodules=(is_split_cli_facade or has_cli_siblings)
+            ):
+                _add_candidate(p)
         except (FileNotFoundError, ValueError) as error:
             raise QualityToolError(str(error)) from error
 
-    generator_file = root / PYTHON_SDK_GENERATOR_PATH
-    if generator_file.is_file():
-        candidate_files.append(generator_file)
+    scripts_dir = root / "scripts"
+    if scripts_dir.is_dir():
+        for path in sorted(scripts_dir.rglob("*.py")):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            rel_scripts = path.relative_to(scripts_dir)
+            if rel_scripts.parts[0] == "test" or path.name.startswith("test_"):
+                continue
+            _add_candidate(path)
 
-    generator_pkg_dir = root / PYTHON_SDK_GENERATOR_PKG_DIR
-    if generator_pkg_dir.is_dir():
-        candidate_files.extend(sorted(p for p in generator_pkg_dir.rglob("*.py") if p.is_file()))
-
-    for extra_pkg_rel in (TURBOISM_DEV_PKG_DIR, SDK_API_DIR):
-        extra_pkg_dir = root / extra_pkg_rel
-        if extra_pkg_dir.is_dir():
-            candidate_files.extend(sorted(p for p in extra_pkg_dir.rglob("*.py") if p.is_file()))
+    candidate_files.sort(key=lambda p: p.relative_to(root).as_posix())
 
     failures: list[str] = []
     for candidate in candidate_files:
@@ -828,6 +832,10 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
             tree = ast.parse(source, filename=str(candidate))
         except (OSError, SyntaxError) as error:
             raise QualityToolError(f"failed to parse {rel_path}: {error}") from error
+
+        mod_doc = ast.get_docstring(tree)
+        if not mod_doc or not mod_doc.strip():
+            failures.append(f"missing Python module docstring: {rel_path}:1")
 
         for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
             if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):

@@ -3055,6 +3055,102 @@ def case_python_docstrings_covers_turboism_dev_and_sdk_api(root: Path) -> None:
     assert res.returncode == 0, f"expected pass once documented:\n{res.stdout}\n{res.stderr}"
 
 
+def case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet(root: Path) -> None:
+    """Verify python-runtime-docstrings covers all non-test scripts/, enforces module docstrings, and ratchets symbols by directory."""
+    # Test files under scripts/test/ and test_*.py must be excluded.
+    write(root, "scripts/test/test_ignored.py", "def ignored_fn() -> int:\n    return 1\n")
+    write(root, "scripts/release/test_ignored.py", "def ignored_rel() -> int:\n    return 1\n")
+
+    # Missing module docstring fails in both strict and --ratchet modes.
+    write(
+        root,
+        "scripts/release/no_mod_doc.py",
+        'def documented_fn() -> int:\n    """Has doc."""\n    return 1\n',
+    )
+    strict_mod = run(root, "python-runtime-docstrings")
+    assert strict_mod.returncode == 1, (
+        f"expected strict failure on missing module docstring:\n{strict_mod.stdout}"
+    )
+    assert "missing Python module docstring: scripts/release/no_mod_doc.py:1" in strict_mod.stdout
+
+    ratchet_mod = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"release": 0}'],
+    )
+    assert ratchet_mod.returncode == 1, (
+        f"missing module docstring must fail even in --ratchet mode:\n{ratchet_mod.stdout}"
+    )
+    assert "missing Python module docstring" in ratchet_mod.stdout
+
+    # Add module docstring, add 1 undocumented public function in scripts/release/ and 1 in scripts/<root>.
+    write(
+        root,
+        "scripts/release/no_mod_doc.py",
+        '"""Release helper."""\n\ndef undoc_release_fn() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "scripts/root_helper.py",
+        '"""Root helper."""\n\ndef undoc_root_fn() -> int:\n    return 1\n',
+    )
+
+    # Matching ceilings pass in --ratchet mode.
+    hold = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"<root>": 1, "release": 1}'],
+    )
+    assert hold.returncode == 0, (
+        f"expected ratchet pass at exact counts:\n{hold.stdout}\n{hold.stderr}"
+    )
+
+    # Exceeding ceiling fails closed.
+    exceed = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"<root>": 1, "release": 0}'],
+    )
+    assert exceed.returncode == 1, f"expected ratchet failure on overflow:\n{exceed.stdout}"
+    assert "scripts/release" in exceed.stdout
+
+    # Stale ceiling (measured < recorded) fails closed.
+    stale = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"<root>": 2, "release": 1}'],
+    )
+    assert stale.returncode == 1, f"expected ratchet failure on stale ceiling:\n{stale.stdout}"
+    assert "PYTHON_DOCSTRING_BACKLOG_BY_DIR['<root>']" in stale.stdout
+
+    # --tighten-ratchet lowers PYTHON_DOCSTRING_BACKLOG_BY_DIR in place and refuses increases.
+    checker_copy = root / "scripts/test/check_code_quality.py"
+    checker_copy.parent.mkdir(parents=True, exist_ok=True)
+    checker_copy.write_text(
+        "PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {\n"
+        '    "<root>": 2,\n'
+        '    "release": 1,\n'
+        "}\n",
+        encoding="utf-8",
+    )
+    tighten = run(root, "python-runtime-docstrings", ["--tighten-ratchet"])
+    assert tighten.returncode == 0, (
+        f"expected tighten-ratchet pass:\n{tighten.stdout}\n{tighten.stderr}"
+    )
+    assert '"<root>": 1' in checker_copy.read_text(encoding="utf-8")
+
+    # Regression refuses to raise ceiling.
+    write(
+        root,
+        "scripts/root_helper.py",
+        '"""Root helper."""\n\ndef undoc_root_fn() -> int:\n    return 1\n\n'
+        "def undoc_root_fn2() -> int:\n    return 2\n",
+    )
+    refused = run(root, "python-runtime-docstrings", ["--tighten-ratchet"])
+    assert refused.returncode == 1, f"expected tighten-ratchet refusal:\n{refused.stdout}"
+    assert "refusing to raise PYTHON_DOCSTRING_BACKLOG_BY_DIR['<root>']" in refused.stdout
+
+
 def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     """Verify shared-utils rejects duplicate Python sha256, comment-stripping, and JSON helpers."""
     write(
@@ -3174,6 +3270,7 @@ CASES = (
     case_shared_utils_rejects_unexempted_duplication,
     case_shared_utils_allowlist_and_stale_entry_rejection,
     case_python_docstrings_covers_turboism_dev_and_sdk_api,
+    case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet,
     case_shared_utils_rejects_python_duplicate_helpers,
 )
 
