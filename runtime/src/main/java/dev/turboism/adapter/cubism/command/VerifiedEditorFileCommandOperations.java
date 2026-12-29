@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -796,11 +795,10 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         if (sceneDoc == null) return null;
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
-            final Object scene = bundle.bind(ANIMATION_CURRENT_SCENE).invoke(animation);
-            if (scene == null) return null;
-            return bundle.bind(SCENE_MOVIE_INFO).invoke(scene);
-        }
+        final VerifiedCommandCallSites sites = callSites(resolver);
+        final Object scene = sites.fileAnimationCurrentScene().invoke(animation);
+        if (scene == null) return null;
+        return sites.fileSceneMovieInfo().invoke(scene);
     }
 
     Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {
@@ -1052,8 +1050,10 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
     }
 
-    private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
+    private final java.util.Map<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
+    private final java.util.Map<VerifiedMemberResolver, GeneratedCommandMotionImportCallSites>
+            motionImportCallSitesByResolver = new java.util.IdentityHashMap<>();
 
     synchronized VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
         return callSitesByResolver.computeIfAbsent(
@@ -1061,32 +1061,30 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
                 r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
     }
 
+    synchronized GeneratedCommandMotionImportCallSites motionImportCallSites(final VerifiedMemberResolver r) {
+        return motionImportCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(r, "resolver"), GeneratedCommandMotionImportCallSites::bind);
+    }
+
     @Override
     public synchronized void close() {
         RuntimeException first = null;
-        for (final VerifiedCommandCallSites sites : callSitesByResolver.values()) {
-            try {
-                sites.close();
-            } catch (RuntimeException failure) {
-                if (first == null) {
-                    first = failure;
-                } else {
-                    first.addSuppressed(failure);
-                }
-            }
-        }
+        final List<AutoCloseable> toClose = new ArrayList<>();
+        toClose.addAll(motionImportCallSitesByResolver.values());
+        toClose.addAll(callSitesByResolver.values());
+        toClose.add(sceneContext);
+        motionImportCallSitesByResolver.clear();
         callSitesByResolver.clear();
-        try {
-            sceneContext.close();
-        } catch (RuntimeException failure) {
-            if (first == null) {
-                first = failure;
-            } else {
-                first.addSuppressed(failure);
+        for (final AutoCloseable item : toClose) {
+            try {
+                item.close();
+            } catch (Exception failure) {
+                final RuntimeException re =
+                        failure instanceof RuntimeException r ? r : new IllegalStateException(failure);
+                if (first == null) first = re;
+                else first.addSuppressed(re);
             }
         }
-        if (first != null) {
-            throw first;
-        }
+        if (first != null) throw first;
     }
 }

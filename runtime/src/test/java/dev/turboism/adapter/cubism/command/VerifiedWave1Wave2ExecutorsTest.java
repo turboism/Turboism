@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
@@ -184,6 +185,171 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     @Test
+    void resizeArtMeshWithScaleSupportsAllObjectTypesKeyformScopeAndGuards() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Configure 2 keyforms for all 4 supported object types.
+        FakeForm meshKf1 = new FakeForm();
+        meshKf1.positions = new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f};
+        FakeForm meshKf2 = new FakeForm();
+        meshKf2.positions = new float[] {10f, 10f, 20f, 10f, 20f, 30f, 10f, 30f};
+        host.selectable.customForms = List.of(meshKf1, meshKf2);
+        host.selectable.currentKeyform = meshKf1;
+
+        FakeForm apKf1 = host.artPathForm;
+        FakeForm apKf2 = host.artPath.createDefaultArtPathKeyform();
+        host.artPath.customForms = List.of(apKf1, apKf2);
+        host.artPath.currentKeyform = apKf1;
+
+        FakeWarpDeformer warpDeformer = new FakeWarpDeformer(host.document);
+        FakeWarpDeformerForm warpKf1 = new FakeWarpDeformerForm();
+        FakeWarpDeformerForm warpKf2 = new FakeWarpDeformerForm();
+        warpDeformer.customForms = List.of(warpKf1, warpKf2);
+        warpDeformer.currentKeyform = warpKf1;
+        host.model.registerObject(warpDeformer);
+
+        FakeRotationDeformerForm rotKf1 = new FakeRotationDeformerForm(1.0f);
+        FakeRotationDeformerForm rotKf2 = new FakeRotationDeformerForm(2.0f);
+        host.rotationDeformerSource.customForms = List.of(rotKf1, rotKf2);
+        host.rotationDeformerSource.currentKeyform = rotKf1;
+
+        // 1. All-keyforms mode (currentKeyformOnly = false, uniform 2.0x) across all 4 types.
+        host.selector.setItems(List.of(host.selectable, host.artPath, warpDeformer, host.rotationDeformerSource));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0))
+                        .status());
+
+        // ArtMesh both keyforms scaled around their own centers: (5,10) and (15,20).
+        assertArrayEquals(new float[] {-5f, -10f, 15f, -10f, 15f, 30f, -5f, 30f}, meshKf1.positions, 1e-4f);
+        assertArrayEquals(new float[] {5f, 0f, 25f, 0f, 25f, 40f, 5f, 40f}, meshKf2.positions, 1e-4f);
+        // ArtPath both keyforms scaled around center (5,0): (0,0)->(-5,0), (10,0)->(15,0).
+        assertEquals(-5f, apKf1.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(15f, apKf1.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-5f, apKf2.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(15f, apKf2.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        // WarpDeformer both keyforms scaled around unit rect (0,0,1,1) center (0.5,0.5).
+        assertArrayEquals(
+                new float[] {-0.5f, -0.5f, 1.5f, -0.5f, 1.5f, 1.5f, -0.5f, 1.5f}, warpKf1.controlPoints, 1e-4f);
+        assertArrayEquals(
+                new float[] {-0.5f, -0.5f, 1.5f, -0.5f, 1.5f, 1.5f, -0.5f, 1.5f}, warpKf2.controlPoints, 1e-4f);
+        // RotationDeformer both keyforms scaled by 2.0.
+        assertEquals(2.0f, rotKf1.scale, 1e-4f);
+        assertEquals(4.0f, rotKf2.scale, 1e-4f);
+
+        // Single-step Undo/Redo restores and reapplies all 4 object types.
+        host.undoManager.undo();
+        assertArrayEquals(new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f}, meshKf1.positions, 1e-4f);
+        assertArrayEquals(new float[] {10f, 10f, 20f, 10f, 20f, 30f, 10f, 30f}, meshKf2.positions, 1e-4f);
+        assertEquals(0f, apKf1.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(10f, apKf2.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertArrayEquals(new float[] {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f}, warpKf1.controlPoints, 1e-4f);
+        assertArrayEquals(new float[] {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f}, warpKf2.controlPoints, 1e-4f);
+        assertEquals(1.0f, rotKf1.scale, 1e-4f);
+        assertEquals(2.0f, rotKf2.scale, 1e-4f);
+
+        host.undoManager.redo();
+        assertArrayEquals(new float[] {-5f, -10f, 15f, -10f, 15f, 30f, -5f, 30f}, meshKf1.positions, 1e-4f);
+        assertEquals(2.0f, rotKf1.scale, 1e-4f);
+        assertEquals(4.0f, rotKf2.scale, 1e-4f);
+        host.undoManager.undo();
+
+        // 2. Single-keyform scope (currentKeyformOnly = true): only current keyform is scaled.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(1.5, 1.5, true))
+                        .status());
+        assertArrayEquals(new float[] {-2.5f, -5f, 12.5f, -5f, 12.5f, 25f, -2.5f, 25f}, meshKf1.positions, 1e-4f);
+        assertArrayEquals(
+                new float[] {10f, 10f, 20f, 10f, 20f, 30f, 10f, 30f},
+                meshKf2.positions,
+                1e-4f,
+                "non-current ArtMesh keyform must remain untouched");
+        assertArrayEquals(
+                new float[] {-0.25f, -0.25f, 1.25f, -0.25f, 1.25f, 1.25f, -0.25f, 1.25f}, warpKf1.controlPoints, 1e-4f);
+        assertArrayEquals(
+                new float[] {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f},
+                warpKf2.controlPoints,
+                1e-4f,
+                "non-current WarpDeformer keyform must remain untouched");
+        assertEquals(1.5f, rotKf1.scale, 1e-4f);
+        assertEquals(2.0f, rotKf2.scale, 1e-4f, "non-current RotationDeformer keyform must remain untouched");
+        host.undoManager.undo();
+
+        // 3. Non-uniform scaling with RotationDeformer fails fast before mutating any object.
+        int posBeforeNonUniform = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 0.5, false))
+                        .status());
+        assertEquals(posBeforeNonUniform, host.undoManager.pos);
+        assertArrayEquals(new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f}, meshKf1.positions, 1e-4f);
+        assertEquals(1.0f, rotKf1.scale, 1e-4f);
+
+        // 4. Non-uniform scaling on WarpDeformer + ArtMesh (without RotationDeformer) succeeds.
+        host.selector.setItems(List.of(host.selectable, warpDeformer));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 0.5, true))
+                        .status());
+        assertArrayEquals(new float[] {-5f, 5f, 15f, 5f, 15f, 15f, -5f, 15f}, meshKf1.positions, 1e-4f);
+        assertArrayEquals(
+                new float[] {-0.5f, 0.25f, 1.5f, 0.25f, 1.5f, 0.75f, -0.5f, 0.75f}, warpKf1.controlPoints, 1e-4f);
+        host.undoManager.undo();
+
+        // 5. CUB3-1019 (all selected objects missing current keyform) & CUB3-1020 (partial missing).
+        int posBeforeMissing = host.undoManager.pos;
+        host.selectable.currentKeyform = null;
+        warpDeformer.currentKeyform = null;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0, true))
+                        .status());
+        assertEquals(posBeforeMissing, host.undoManager.pos);
+
+        host.selectable.currentKeyform = meshKf1; // partial missing: warpDeformer still null
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0, true))
+                        .status());
+        assertEquals(posBeforeMissing, host.undoManager.pos);
+        assertArrayEquals(
+                new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f},
+                meshKf1.positions,
+                1e-4f,
+                "CUB3-1020 must fail before mutating any object");
+        warpDeformer.currentKeyform = warpKf1;
+
+        // 6. CUB3-1018 (empty selection).
+        host.selector.setItems(List.of());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0, false))
+                        .status());
+        host.selector.setItems(List.of(host.selectable));
+
+        // 7. CUB3-2246 (CEViewContext_FormAnimationView) fails closed before entering edit transaction.
+        int beginCallsBefore = host.editMode.beginEditCalls;
+        host.app.vc = new FakeFormAnimationViewContext(host.document, host.model);
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0, false))
+                        .status());
+        assertEquals(beginCallsBefore, host.editMode.beginEditCalls);
+        assertArrayEquals(new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f}, meshKf1.positions, 1e-4f);
+        host.app.vc = host.viewContext;
+    }
+
+    @Test
     void modelingMeshCommandsExecuteValidateActiveEditVersionGateAndRollBack() {
         FakeModelingHost host = new FakeModelingHost();
         VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
@@ -212,15 +378,16 @@ class VerifiedWave1Wave2ExecutorsTest {
         host.undoManager.redo();
         assertArrayEquals(expectedScaled, host.form.positions, 1e-4f, "Redo must re-apply scaled vertices");
 
-        // Non-ArtMesh selection fails closed with INVALID_STATE without leaving an Undo entry.
-        int posBeforeNonArtMesh = host.undoManager.pos;
-        host.selector.setItems(List.of(new FakeWarpDeformer(host.document)));
+        // Ineligible selection (neither deformer nor drawable, CUB3-1018) fails closed with
+        // INVALID_STATE without leaving an Undo entry.
+        int posBeforeIneligible = host.undoManager.pos;
+        host.selector.setItems(List.of(new FakePartSource("part-ineligible")));
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 adapter53
                         .execute(new EditorResizeArtMeshWithScaleRequest(1.5, 1.5))
                         .status());
-        assertEquals(posBeforeNonArtMesh, host.undoManager.pos, "no empty undo entry may remain");
+        assertEquals(posBeforeIneligible, host.undoManager.pos, "no empty undo entry may remain");
         host.selector.setItems(List.of(host.selectable));
 
         // Active edit blocks mutation with INVALID_STATE.
@@ -3167,8 +3334,85 @@ class VerifiedWave1Wave2ExecutorsTest {
             String projectorC = internalName(FakeMeshProjector.class);
             String viewUpdaterC = internalName(FakeViewUpdater.class);
             String modelUpdateCtxC = internalName(FakeModelUpdateContext.class);
+            String ctrlInstC = internalName(FakeControllableInstance.class);
+            String warpFormC = internalName(FakeWarpDeformerForm.class);
+            String rotFormC = internalName(FakeRotationDeformerForm.class);
+            String grectFC = internalName(FakeGRectF.class);
+            String caffineC = internalName(FakeCAffine.class);
+            String affineTxC = internalName(FakeAffineTransform.class);
+            String formTxC = internalName(FakeFormTransform.class);
 
             selectors.addAll(List.of(
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
+                            modelC,
+                            "getObject",
+                            "(Ljava/lang/String;)L" + ctrlInstC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                            ctrlInstC,
+                            "getCurrentKeyform",
+                            "()Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.classSelector(
+                            VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS, warpFormC),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                            formC,
+                            "getBoundsRect",
+                            "()L" + grectFC + ";",
+                            PUB),
+                    StaticSelector.constructor(
+                            VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR, grectFC, "(FFFF)V", PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
+                            grectFC,
+                            "getCenter",
+                            "()L" + gvec2C + ";",
+                            PUB),
+                    StaticSelector.constructor(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR, caffineC, "()V", PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
+                            caffineC,
+                            "translate",
+                            "(FF)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE, caffineC, "scale", "(FF)V", PUB),
+                    StaticSelector.constructor(
+                            VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
+                            affineTxC,
+                            "(L" + caffineC + ";)V",
+                            PUB),
+                    StaticSelector.staticMethod(
+                            VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                            formTxC,
+                            "transformDefault",
+                            "(Ljava/lang/Object;L" + affineTxC
+                                    + ";Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                            PUB_STATIC),
+                    StaticSelector.staticMethod(
+                            VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
+                            formTxC,
+                            "copyDefault",
+                            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)V",
+                            PUB_STATIC),
+                    StaticSelector.classSelector(
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS, rotFormC),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                            rotFormC,
+                            "getScale",
+                            "()F",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                            rotFormC,
+                            "setScale",
+                            "(F)V",
+                            PUB),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, wdC),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_CLASS, formC),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DEFORMER_FORM_CLASS, defFormC),
@@ -3582,18 +3826,182 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeControllableInstance {
+        private final Object currentKeyform;
+
+        FakeControllableInstance(final Object currentKeyform) {
+            this.currentKeyform = currentKeyform;
+        }
+
+        public Object getCurrentKeyform() {
+            return currentKeyform;
+        }
+    }
+
+    public static final class FakeGRectF {
+        final float x;
+        final float y;
+        final float width;
+        final float height;
+
+        public FakeGRectF(final float x, final float y, final float width, final float height) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+
+        public FakeGVector2 getCenter() {
+            return new FakeGVector2(x + width * 0.5f, y + height * 0.5f);
+        }
+    }
+
+    public static final class FakeCAffine {
+        double m00 = 1.0;
+        double m01 = 0.0;
+        double m02 = 0.0;
+        double m10 = 0.0;
+        double m11 = 1.0;
+        double m12 = 0.0;
+
+        public FakeCAffine() {}
+
+        public void translate(final float tx, final float ty) {
+            m02 += m00 * tx + m01 * ty;
+            m12 += m10 * tx + m11 * ty;
+        }
+
+        public void scale(final float sx, final float sy) {
+            m00 *= sx;
+            m10 *= sx;
+            m01 *= sy;
+            m11 *= sy;
+        }
+
+        float applyX(final float x, final float y) {
+            return (float) (m00 * x + m01 * y + m02);
+        }
+
+        float applyY(final float x, final float y) {
+            return (float) (m10 * x + m11 * y + m12);
+        }
+    }
+
+    public static final class FakeAffineTransform {
+        final FakeCAffine affine;
+
+        public FakeAffineTransform(final FakeCAffine affine) {
+            this.affine = Objects.requireNonNull(affine, "affine");
+        }
+    }
+
+    public static final class FakeFormTransform {
+        public static Object transformDefault(
+                final Object form,
+                final FakeAffineTransform transform,
+                final Object target,
+                final int mask,
+                final Object marker) {
+            FakeCAffine a = transform.affine;
+            if (form instanceof FakeForm f) {
+                FakeForm copy = new FakeForm();
+                copy.drawOrder = f.drawOrder;
+                copy.opacity = f.opacity;
+                copy.positions = new float[f.positions.length];
+                for (int i = 0; i + 1 < f.positions.length; i += 2) {
+                    copy.positions[i] = a.applyX(f.positions[i], f.positions[i + 1]);
+                    copy.positions[i + 1] = a.applyY(f.positions[i], f.positions[i + 1]);
+                }
+                for (FakeArtPathPointRef ref : f.artPathPoints) {
+                    FakeArtPathPoint src = ref.sourcePoint;
+                    float nx = a.applyX(src.curvePosition.x, src.curvePosition.y);
+                    float ny = a.applyY(src.curvePosition.x, src.curvePosition.y);
+                    copy.artPathPoints.add(new FakeArtPathPointRef(new FakeArtPathPoint(src.index, nx, ny)));
+                }
+                return copy;
+            }
+            if (form instanceof FakeWarpDeformerForm wf) {
+                FakeWarpDeformerForm copy = new FakeWarpDeformerForm();
+                copy.opacity = wf.opacity;
+                copy.controlPoints = new float[wf.controlPoints.length];
+                for (int i = 0; i + 1 < wf.controlPoints.length; i += 2) {
+                    copy.controlPoints[i] = a.applyX(wf.controlPoints[i], wf.controlPoints[i + 1]);
+                    copy.controlPoints[i + 1] = a.applyY(wf.controlPoints[i], wf.controlPoints[i + 1]);
+                }
+                return copy;
+            }
+            throw new IllegalArgumentException("Unsupported form type: " + form);
+        }
+
+        public static void copyDefault(
+                final Object dst, final Object src, final Object flag, final int mask, final Object marker) {
+            if (FakeModelingHost.CURRENT.failOnSetPositions) {
+                throw new IllegalStateException("simulated form copy failure");
+            }
+            if (dst instanceof FakeForm d && src instanceof FakeForm s) {
+                d.positions = s.positions.clone();
+                if (!d.artPathPoints.isEmpty() && d.artPathPoints.size() == s.artPathPoints.size()) {
+                    for (int i = 0; i < d.artPathPoints.size(); i++) {
+                        FakeSplineCurvePoint dp = d.artPathPoints.get(i).sourcePoint.curvePosition;
+                        FakeSplineCurvePoint sp = s.artPathPoints.get(i).sourcePoint.curvePosition;
+                        dp.x = sp.x;
+                        dp.y = sp.y;
+                    }
+                }
+                return;
+            }
+            if (dst instanceof FakeWarpDeformerForm d && src instanceof FakeWarpDeformerForm s) {
+                d.controlPoints = s.controlPoints.clone();
+                return;
+            }
+            throw new IllegalArgumentException("Unsupported copyDefault: " + dst + " <- " + src);
+        }
+    }
+
     public static final class FakeModel {
         private final FakeModelingHost host;
         final FakeParameterSet parameterSet = new FakeParameterSet();
         private final java.util.Map<FakeDeformerGuid, FakeRotationDeformer> rotationDeformers =
                 new java.util.LinkedHashMap<>();
+        private final java.util.Map<String, FakeControllable> registeredObjects = new java.util.LinkedHashMap<>();
 
         FakeModel(final FakeModelingHost host) {
             this.host = host;
         }
 
+        void registerObject(final FakeControllable controllable) {
+            registeredObjects.put(controllable.guid, controllable);
+        }
+
         void registerRotationDeformer(final FakeDeformerGuid guid, final FakeRotationDeformer deformer) {
             rotationDeformers.put(guid, deformer);
+        }
+
+        public FakeControllableInstance getObject(final String guid) {
+            FakeControllable found = registeredObjects.get(guid);
+            if (found == null) {
+                for (FakeArtMeshSource mesh : host.document.artMeshes) {
+                    if (mesh.guid.equals(guid)) {
+                        found = mesh;
+                        break;
+                    }
+                }
+            }
+            if (found == null && host.artPath.guid.equals(guid)) {
+                found = host.artPath;
+            }
+            if (found == null && host.rotationDeformerSource.guid.equals(guid)) {
+                found = host.rotationDeformerSource;
+            }
+            if (found == null) {
+                for (FakeWarpDeformer wd : host.document.deformers) {
+                    if (wd.guid.equals(guid)) {
+                        found = wd;
+                        break;
+                    }
+                }
+            }
+            return found != null ? new FakeControllableInstance(found.currentKeyform) : null;
         }
 
         public FakeRotationDeformer getRotationDeformer(final FakeDeformerGuid guid) {
@@ -3756,6 +4164,10 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final int undoDrawOrder;
         private final float undoOpacity;
         private final float[] undoPositions;
+        private final float[] undoArtPathCoords;
+        private final float[] undoWarpControlPoints;
+        private final float undoRotationScale;
+        private final Map<FakeRotationDeformerForm, Float> undoControllableRotScales;
         private final float[] undoMulColor;
         private final float[] undoScrColor;
         private final List<Object> undoExtensions;
@@ -3770,6 +4182,10 @@ class VerifiedWave1Wave2ExecutorsTest {
         private int redoDrawOrder;
         private float redoOpacity;
         private float[] redoPositions;
+        private float[] redoArtPathCoords;
+        private float[] redoWarpControlPoints;
+        private float redoRotationScale;
+        private Map<FakeRotationDeformerForm, Float> redoControllableRotScales;
         private float[] redoMulColor;
         private float[] redoScrColor;
         private List<Object> redoExtensions;
@@ -3794,6 +4210,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = form.drawOrder;
                 this.undoOpacity = form.opacity;
                 this.undoPositions = form.positions.clone();
+                this.undoArtPathCoords = snapshotArtPathCoords(form.artPathPoints);
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = null;
                 this.undoMulColor = form.multiplyColor.snapshot();
                 this.undoScrColor = form.screenColor.snapshot();
                 this.undoExtensions = null;
@@ -3806,6 +4226,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = df.opacity;
                 this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = df instanceof FakeWarpDeformerForm wf ? wf.controlPoints.clone() : null;
+                this.undoRotationScale = df instanceof FakeRotationDeformerForm rf ? rf.scale : 0f;
+                this.undoControllableRotScales = null;
                 this.undoMulColor = df.multiplyColor.snapshot();
                 this.undoScrColor = df.screenColor.snapshot();
                 this.undoExtensions = null;
@@ -3818,6 +4242,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = pf.drawOrder;
                 this.undoOpacity = pf.opacity;
                 this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = null;
                 this.undoMulColor = pf.multiplyColor.snapshot();
                 this.undoScrColor = pf.screenColor.snapshot();
                 this.undoExtensions = null;
@@ -3830,6 +4258,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = null;
                 this.undoMulColor = null;
                 this.undoScrColor = null;
                 this.undoExtensions = new ArrayList<>(mesh.extensions);
@@ -3842,6 +4274,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = snapshotRotationScales(controllable);
                 this.undoMulColor = null;
                 this.undoScrColor = null;
                 this.undoExtensions = null;
@@ -3857,6 +4293,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = null;
                 this.undoMulColor = null;
                 this.undoScrColor = null;
                 this.undoExtensions = null;
@@ -3866,6 +4306,41 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoGridKeyforms = null;
                 this.undoMorphTargets = null;
             }
+        }
+
+        private static float[] snapshotArtPathCoords(final List<FakeArtPathPointRef> refs) {
+            if (refs.isEmpty()) {
+                return null;
+            }
+            float[] coords = new float[refs.size() * 2];
+            for (int i = 0; i < refs.size(); i++) {
+                FakeSplineCurvePoint pt = refs.get(i).sourcePoint.curvePosition;
+                coords[i * 2] = pt.x;
+                coords[i * 2 + 1] = pt.y;
+            }
+            return coords;
+        }
+
+        private static void restoreArtPathCoords(final List<FakeArtPathPointRef> refs, final float[] coords) {
+            if (coords == null || refs.size() * 2 != coords.length) {
+                return;
+            }
+            for (int i = 0; i < refs.size(); i++) {
+                FakeSplineCurvePoint pt = refs.get(i).sourcePoint.curvePosition;
+                pt.x = coords[i * 2];
+                pt.y = coords[i * 2 + 1];
+            }
+        }
+
+        private static Map<FakeRotationDeformerForm, Float> snapshotRotationScales(
+                final FakeControllable controllable) {
+            Map<FakeRotationDeformerForm, Float> map = new LinkedHashMap<>();
+            for (Object kf : controllable.keyforms()) {
+                if (kf instanceof FakeRotationDeformerForm rf) {
+                    map.put(rf, rf.scale);
+                }
+            }
+            return map.isEmpty() ? null : map;
         }
 
         private static List<int[]> snapshotExtensionSettings(final List<Object> extensions) {
@@ -3900,11 +4375,13 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.redoDrawOrder = form.drawOrder;
                 this.redoOpacity = form.opacity;
                 this.redoPositions = form.positions.clone();
+                this.redoArtPathCoords = snapshotArtPathCoords(form.artPathPoints);
                 this.redoMulColor = form.multiplyColor.snapshot();
                 this.redoScrColor = form.screenColor.snapshot();
                 form.drawOrder = undoDrawOrder;
                 form.opacity = undoOpacity;
                 form.positions = undoPositions.clone();
+                restoreArtPathCoords(form.artPathPoints, undoArtPathCoords);
                 form.multiplyColor.restore(undoMulColor);
                 form.screenColor.restore(undoScrColor);
             } else if (target instanceof FakeDeformerForm df) {
@@ -3914,6 +4391,13 @@ class VerifiedWave1Wave2ExecutorsTest {
                 df.opacity = undoOpacity;
                 df.multiplyColor.restore(undoMulColor);
                 df.screenColor.restore(undoScrColor);
+                if (df instanceof FakeWarpDeformerForm wf && undoWarpControlPoints != null) {
+                    this.redoWarpControlPoints = wf.controlPoints.clone();
+                    wf.controlPoints = undoWarpControlPoints.clone();
+                } else if (df instanceof FakeRotationDeformerForm rf) {
+                    this.redoRotationScale = rf.scale;
+                    rf.scale = undoRotationScale;
+                }
             } else if (target instanceof FakePartForm pf) {
                 this.redoDrawOrder = pf.drawOrder;
                 this.redoOpacity = pf.opacity;
@@ -3954,6 +4438,12 @@ class VerifiedWave1Wave2ExecutorsTest {
                     this.redoMorphTargets = controllable.morphTargetSet.snapshot();
                     controllable.morphTargetSet.restore(undoMorphTargets);
                 }
+                if (undoControllableRotScales != null) {
+                    this.redoControllableRotScales = snapshotRotationScales(controllable);
+                    for (var entry : undoControllableRotScales.entrySet()) {
+                        entry.getKey().scale = entry.getValue();
+                    }
+                }
             } else if (target instanceof FakeGrid grid && undoGridReversedParams != null) {
                 this.redoGridReversedParams = new ArrayList<>(grid.reversedParams);
                 grid.reversedParams.clear();
@@ -3975,12 +4465,18 @@ class VerifiedWave1Wave2ExecutorsTest {
                 form.drawOrder = redoDrawOrder;
                 form.opacity = redoOpacity;
                 form.positions = redoPositions.clone();
+                restoreArtPathCoords(form.artPathPoints, redoArtPathCoords);
                 form.multiplyColor.restore(redoMulColor);
                 form.screenColor.restore(redoScrColor);
             } else if (target instanceof FakeDeformerForm df) {
                 df.opacity = redoOpacity;
                 df.multiplyColor.restore(redoMulColor);
                 df.screenColor.restore(redoScrColor);
+                if (df instanceof FakeWarpDeformerForm wf && redoWarpControlPoints != null) {
+                    wf.controlPoints = redoWarpControlPoints.clone();
+                } else if (df instanceof FakeRotationDeformerForm rf) {
+                    rf.scale = redoRotationScale;
+                }
             } else if (target instanceof FakePartForm pf) {
                 pf.drawOrder = redoDrawOrder;
                 pf.opacity = redoOpacity;
@@ -4006,6 +4502,11 @@ class VerifiedWave1Wave2ExecutorsTest {
                 }
                 if (redoMorphTargets != null) {
                     controllable.morphTargetSet.restore(redoMorphTargets);
+                }
+                if (redoControllableRotScales != null) {
+                    for (var entry : redoControllableRotScales.entrySet()) {
+                        entry.getKey().scale = entry.getValue();
+                    }
                 }
             }
         }
@@ -4339,6 +4840,37 @@ class VerifiedWave1Wave2ExecutorsTest {
             return artPathPoints;
         }
 
+        public FakeGRectF getBoundsRect() {
+            if (!artPathPoints.isEmpty()) {
+                float minX = Float.POSITIVE_INFINITY;
+                float minY = Float.POSITIVE_INFINITY;
+                float maxX = Float.NEGATIVE_INFINITY;
+                float maxY = Float.NEGATIVE_INFINITY;
+                for (FakeArtPathPointRef ref : artPathPoints) {
+                    FakeSplineCurvePoint pt = ref.sourcePoint.curvePosition;
+                    minX = Math.min(minX, pt.x);
+                    minY = Math.min(minY, pt.y);
+                    maxX = Math.max(maxX, pt.x);
+                    maxY = Math.max(maxY, pt.y);
+                }
+                return new FakeGRectF(minX, minY, maxX - minX, maxY - minY);
+            }
+            if (positions == null || positions.length < 2) {
+                return new FakeGRectF(0f, 0f, 0f, 0f);
+            }
+            float minX = Float.POSITIVE_INFINITY;
+            float minY = Float.POSITIVE_INFINITY;
+            float maxX = Float.NEGATIVE_INFINITY;
+            float maxY = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i + 1 < positions.length; i += 2) {
+                minX = Math.min(minX, positions[i]);
+                minY = Math.min(minY, positions[i + 1]);
+                maxX = Math.max(maxX, positions[i]);
+                maxY = Math.max(maxY, positions[i + 1]);
+            }
+            return new FakeGRectF(minX, minY, maxX - minX, maxY - minY);
+        }
+
         public String guid() {
             return "guid-1";
         }
@@ -4348,7 +4880,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeDeformerForm {
+    public static class FakeDeformerForm {
         float opacity = 1.0f;
         final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
         final FakeFloatColor screenColor = new FakeFloatColor(0f, 0f, 0f, 1f);
@@ -4367,6 +4899,30 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public FakeFloatColor getScreenColor() {
             return screenColor;
+        }
+    }
+
+    public static final class FakeWarpDeformerForm extends FakeDeformerForm {
+        float[] controlPoints = new float[] {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f};
+    }
+
+    public static final class FakeRotationDeformerForm extends FakeDeformerForm {
+        float scale;
+
+        FakeRotationDeformerForm() {
+            this(1.0f);
+        }
+
+        FakeRotationDeformerForm(final float scale) {
+            this.scale = scale;
+        }
+
+        public float getScale() {
+            return scale;
+        }
+
+        public void setScale(final float scale) {
+            this.scale = scale;
         }
     }
 
@@ -4773,6 +5329,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeControllableHandler handler = new FakeControllableHandler(this);
         final FakeMorphTargetSet morphTargetSet = new FakeMorphTargetSet();
         FakeGrid customGrid;
+        Object currentKeyform;
         String localName = "";
         boolean visible = true;
         boolean locked = false;
@@ -5062,6 +5619,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeArtPathSource extends FakeDrawableSource {
         private final List<FakeForm> forms;
+        List<FakeForm> customForms;
         final List<FakeArtPathPoint> sourcePoints =
                 List.of(new FakeArtPathPoint(0, 0f, 0f), new FakeArtPathPoint(1, 10f, 0f));
         final FakeControllableSelection selection = new FakeControllableSelection();
@@ -5070,6 +5628,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeArtPathSource(final FakeModelingHost host, final String guid, final FakeForm defaultForm) {
             super(guid);
             this.forms = List.of(defaultForm);
+            this.currentKeyform = defaultForm;
             for (FakeArtPathPoint pt : sourcePoints) {
                 defaultForm.artPathPoints.add(new FakeArtPathPointRef(
                         new FakeArtPathPoint(pt.index, pt.curvePosition.x, pt.curvePosition.y)));
@@ -5118,17 +5677,24 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         @Override
         public List<FakeForm> keyforms() {
-            return forms;
+            return customForms != null ? customForms : forms;
         }
     }
 
     public abstract static class FakeDeformerSource extends FakeControllable {
         final FakeDeformerGuid deformerGuid;
-        final FakeDeformerForm deformerForm = new FakeDeformerForm();
+        final FakeDeformerForm deformerForm;
+        List<? extends FakeDeformerForm> customForms;
 
         FakeDeformerSource(final String guid) {
+            this(guid, new FakeDeformerForm());
+        }
+
+        FakeDeformerSource(final String guid, final FakeDeformerForm deformerForm) {
             super(guid);
             this.deformerGuid = new FakeDeformerGuid(guid);
+            this.deformerForm = deformerForm;
+            this.currentKeyform = deformerForm;
         }
 
         public FakeDeformerGuid getDeformerGuid() {
@@ -5137,23 +5703,25 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         @Override
         public List<?> keyforms() {
-            return List.of(deformerForm);
+            return customForms != null ? customForms : List.of(deformerForm);
         }
     }
 
     public static final class FakeWarpDeformer extends FakeDeformerSource {
         public FakeWarpDeformer(final FakeDocument modelSource) {
-            super("warp-deformer-"
-                    + (Objects.requireNonNull(modelSource, "modelSource")
-                                    .deformers
-                                    .size()
-                            + 1));
+            super(
+                    "warp-deformer-"
+                            + (Objects.requireNonNull(modelSource, "modelSource")
+                                            .deformers
+                                            .size()
+                                    + 1),
+                    new FakeWarpDeformerForm());
         }
     }
 
     public static final class FakeRotationDeformerSource extends FakeDeformerSource {
         FakeRotationDeformerSource(final String guid) {
-            super(guid);
+            super(guid, new FakeRotationDeformerForm());
         }
     }
 
@@ -5228,6 +5796,7 @@ class VerifiedWave1Wave2ExecutorsTest {
             super(guid, id);
             this.host = host;
             this.form = form;
+            this.currentKeyform = form;
         }
 
         public int[] getIndices() {

@@ -8,6 +8,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,6 +117,9 @@ final class GatewayWireEncoder {
         }
         if (javaValue instanceof Locale locale) {
             return locale.toLanguageTag();
+        }
+        if (javaValue instanceof Charset charset) {
+            return charset.name();
         }
         if (javaValue instanceof Class<?> cls) {
             return Map.of("$cls", cls.getName());

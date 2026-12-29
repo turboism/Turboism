@@ -1,5 +1,7 @@
 package dev.turboism.plugin.externalpsdedit;
 
+import dev.turboism.plugin.externalpsdedit.service.ExternalPsdEditSessionManager;
+import dev.turboism.plugin.externalpsdedit.ui.ExternalPsdEditSettings;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.ProjectContentKind;

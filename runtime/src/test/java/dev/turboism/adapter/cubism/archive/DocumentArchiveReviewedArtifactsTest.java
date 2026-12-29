@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import org.objectweb.asm.Opcodes;
  * Pure 21-JAR static verification for {@link DocumentArchiveHostProfile} and
  * {@link DocumentFormatCheckTransformer} across every reviewed Cubism Editor release (5.0.00–5.3.05).
  */
+@ReviewedCubismArtifactTest
 final class DocumentArchiveReviewedArtifactsTest {
 
     @Test

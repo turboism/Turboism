@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
@@ -32,6 +33,7 @@ import org.objectweb.asm.Opcodes;
  * pinned JOGL digest, every tracked method body, and the transformed class
  * shape. Does not initialize or launch the Editor.
  */
+@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib JOGL JAR for GL4bcImpl verification.")
 class RedundantStateElisionArtifactTest {
 
     private static Path joglArtifact() {

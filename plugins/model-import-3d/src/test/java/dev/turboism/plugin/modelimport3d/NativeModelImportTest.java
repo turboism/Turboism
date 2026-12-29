@@ -7,7 +7,7 @@ import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
 import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
 import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
 import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
-import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.nio.file.*;
 import java.security.MessageDigest;

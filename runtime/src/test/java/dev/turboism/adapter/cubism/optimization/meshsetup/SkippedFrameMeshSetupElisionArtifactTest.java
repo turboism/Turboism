@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -32,6 +33,7 @@ import org.objectweb.asm.Opcodes;
  * Exact-artifact admission for the skipped-frame {@code GMesh2.setup} elision.
  * Versions without a configured official jar are skipped, not failed.
  */
+@ReviewedCubismArtifactTest
 class SkippedFrameMeshSetupElisionArtifactTest {
 
     /** The reviewed frame accessor descriptor; the synthetic body never loads the frame class. */

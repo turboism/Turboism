@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -115,6 +116,7 @@ class TemporaryDeformCoordinatorTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void toolDetailDropdownReconciliationSuppressesSpuriousNativeSelectionEvents() throws Exception {
         final Path resolvedJar =
                 TemporaryDeformNativeTransformerTest.resolveFirstAvailableCubismJar("5.3.03", "5.3.02");
@@ -192,6 +194,7 @@ class TemporaryDeformCoordinatorTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void warpTargetAdapterWritesEditableKeyformAndSkipsMissingModelUpdate() throws Exception {
         final Path resolvedJar =
                 TemporaryDeformNativeTransformerTest.resolveFirstAvailableCubismJar("5.3.03", "5.3.02");

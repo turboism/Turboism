@@ -18,12 +18,7 @@ import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
-import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.command.EditorFileCommand;
-import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
-import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
-import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAsset;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
@@ -33,8 +28,6 @@ import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightStage;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
-import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
-import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.ui.UserFileAccessService;
@@ -115,13 +108,9 @@ public final class McpAnimationExportDomain implements AutoCloseable {
     private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Plan> plans = new LinkedHashMap<>();
     private final Map<Key, Job> jobs = new HashMap<>();
-    private final Map<String, MediaPlan> mediaPlans = new LinkedHashMap<>();
-    private final Map<Key, MediaJob> mediaJobs = new HashMap<>();
-    private final Map<String, CollectedPlan> collectedPlans = new LinkedHashMap<>();
-    private final Map<Key, CollectedJob> collectedJobs = new HashMap<>();
+    private final McpAnimationMediaExportHandler mediaHandler = new McpAnimationMediaExportHandler(this);
+    private final McpAnimationCollectedExportHandler collectedHandler = new McpAnimationCollectedExportHandler(this);
     private Job active;
-    private MediaJob activeMedia;
-    private CollectedJob activeCollected;
     private boolean closed;
 
     /**
@@ -359,7 +348,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                                 versions,
                                                 "Plans a native scene media export (video, animated GIF, or PNG sequence) without consuming grants or writing files."))),
                         execution,
-                        this::mediaPlan),
+                        mediaHandler::plan),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.mediaDefinition(MEDIA_EXECUTE),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -377,7 +366,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                                 versions,
                                                 "Exports active animation scene as video, animated GIF, or PNG sequence using a same-session WRITE grant."))),
                         execution,
-                        this::mediaStart),
+                        mediaHandler::start),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.mediaDefinition(MEDIA_RESULT),
                         McpOperationEffect.READ,
@@ -394,7 +383,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                         versions,
                                         "Reads status and summary for a native media export job"))),
                         execution,
-                        this::mediaResult),
+                        mediaHandler::result),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.mediaDefinition(MEDIA_CANCEL),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -411,7 +400,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                         versions,
                                         "Requests cancellation of a native media export job"))),
                         execution,
-                        this::mediaCancel),
+                        mediaHandler::cancel),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.collectedDefinition(COLLECTED_PLAN),
                         McpOperationEffect.READ,
@@ -429,7 +418,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                                 versions,
                                                 "Plans a dialog-free collected animation export (directory bundle or deterministic ZIP) from the active animation resource tree without consuming grants or writing files."))),
                         execution,
-                        this::collectedPlan),
+                        collectedHandler::plan),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.collectedDefinition(COLLECTED_EXECUTE),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -447,7 +436,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                                 versions,
                                                 "Executes dialog-free collected animation export (directory bundle or deterministic ZIP) to a same-session authorized WRITE grant."))),
                         execution,
-                        this::collectedStart),
+                        collectedHandler::start),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.collectedDefinition(COLLECTED_RESULT),
                         McpOperationEffect.READ,
@@ -464,7 +453,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                         versions,
                                         "Reads status and summary for a collected animation export job"))),
                         execution,
-                        this::collectedResult),
+                        collectedHandler::result),
                 McpRegisteredTool.typed(
                         McpAnimationExportSchemas.collectedDefinition(COLLECTED_CANCEL),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -481,7 +470,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
                                         versions,
                                         "Requests cancellation of a collected animation export job"))),
                         execution,
-                        this::collectedCancel)));
+                        collectedHandler::cancel)));
     }
 
     private Map<String, Object> plan(final Map<String, Object> args) {
@@ -671,7 +660,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
         }
     }
 
-    private AnimationDocument requireAnimationDocument() {
+    AnimationDocument requireAnimationDocument() {
         final CubismModel activeModel = cubism.model().active();
         if (activeModel == null) {
             throw new NoActiveDocument();
@@ -696,10 +685,35 @@ public final class McpAnimationExportDomain implements AutoCloseable {
         return plan;
     }
 
-    private void prune() {
-        plans.values().removeIf(plan -> clock.getAsLong() - plan.created >= McpAtlasDomain.TTL);
-        mediaPlans.values().removeIf(plan -> clock.getAsLong() - plan.created >= McpAtlasDomain.TTL);
-        collectedPlans.values().removeIf(plan -> clock.getAsLong() - plan.created >= McpAtlasDomain.TTL);
+    void prune() {
+        final long now = clock.getAsLong();
+        plans.values().removeIf(plan -> now - plan.created >= McpAtlasDomain.TTL);
+        mediaHandler.pruneBefore(now, McpAtlasDomain.TTL);
+        collectedHandler.pruneBefore(now, McpAtlasDomain.TTL);
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    EditorCommandService commands() {
+        return commands;
+    }
+
+    McpExecutionBridge execution() {
+        return execution;
+    }
+
+    McpFileGrantDomain grants() {
+        return grants;
+    }
+
+    ExecutorService worker() {
+        return worker;
+    }
+
+    LongSupplier clock() {
+        return clock;
     }
 
     private synchronized void check(final Job job) {
@@ -749,7 +763,7 @@ public final class McpAnimationExportDomain implements AutoCloseable {
         emitJobEvent(event);
     }
 
-    private void emitJobEvent(final McpJobEvent event) {
+    void emitJobEvent(final McpJobEvent event) {
         if (event == null || event.sessionId().isBlank()) return;
         try {
             jobObserver.accept(event);
@@ -810,25 +824,9 @@ public final class McpAnimationExportDomain implements AutoCloseable {
      */
     public synchronized void dropSession(final String session) {
         plans.values().removeIf(plan -> plan.session.equals(session));
-        mediaPlans.values().removeIf(plan -> plan.session.equals(session));
-        collectedPlans.values().removeIf(plan -> plan.session.equals(session));
+        mediaHandler.dropSession(session);
+        collectedHandler.dropSession(session);
         jobs.entrySet().removeIf(entry -> {
-            if (!entry.getKey().session.equals(session)) {
-                return false;
-            }
-            entry.getValue().cancelRequested = true;
-            entry.getValue().completed.complete(null);
-            return true;
-        });
-        mediaJobs.entrySet().removeIf(entry -> {
-            if (!entry.getKey().session.equals(session)) {
-                return false;
-            }
-            entry.getValue().cancelRequested = true;
-            entry.getValue().completed.complete(null);
-            return true;
-        });
-        collectedJobs.entrySet().removeIf(entry -> {
             if (!entry.getKey().session.equals(session)) {
                 return false;
             }
@@ -845,718 +843,25 @@ public final class McpAnimationExportDomain implements AutoCloseable {
         }
         closed = true;
         plans.clear();
-        mediaPlans.clear();
-        collectedPlans.clear();
+        mediaHandler.closeAll();
+        collectedHandler.closeAll();
         jobs.values().forEach(job -> {
-            job.cancelRequested = true;
-            job.completed.complete(null);
-        });
-        mediaJobs.values().forEach(job -> {
-            job.cancelRequested = true;
-            job.completed.complete(null);
-        });
-        collectedJobs.values().forEach(job -> {
             job.cancelRequested = true;
             job.completed.complete(null);
         });
         worker.shutdown();
     }
 
-    // ------------------------------------------------------------------
-    // async native media export (video, animated GIF, PNG sequence)
-    // ------------------------------------------------------------------
-
-    private Map<String, Object> mediaPlan(final Map<String, Object> args) {
-        try {
-            final String session = McpRequestRegistry.currentSessionId();
-            if (session.isBlank()) {
-                return error("SESSION_REQUIRED");
-            }
-            final String operationId = McpDomainSupport.text(args.get("operationId"), 128);
-            final String grantId = McpDomainSupport.text(args.get("grantId"), 128);
-            final String overwritePolicyName = McpDomainSupport.text(args.get("overwritePolicy"), 64);
-            final EditorOverwritePolicy overwritePolicy = EditorOverwritePolicy.valueOf(overwritePolicyName);
-            final String mediaKind = McpDomainSupport.text(args.get("mediaKind"), 32);
-            final EditorFileCommand command = McpAnimationExportSupport.mediaCommandFor(mediaKind);
-            final Set<String> extensions = McpAnimationExportSupport.mediaExtensionsFor(mediaKind);
-            final String sceneGuid =
-                    args.get("sceneGuid") == null ? null : McpDomainSupport.text(args.get("sceneGuid"), 256);
-            final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationExportSupport.resolveScene(document, sceneGuid);
-            final McpAnimationExportSupport.ParsedMediaOptions parsedOptions =
-                    McpAnimationExportSupport.parseMediaOptions(mediaKind, args.get("options"), scene);
-            if (parsedOptions.errorResponse() != null) {
-                return parsedOptions.errorResponse();
-            }
-            final EditorFileCommandOptions options = parsedOptions.options();
-            final Map<String, Object> source = McpAnimationExportSupport.summarizeSource(document, scene);
-            final String sourceHash = McpWriteResults.digest(source);
-            final String snapshotId = UUID.randomUUID().toString();
-            final Map<String, Object> request = Map.of(
-                    "operationId",
-                    operationId,
-                    "snapshotId",
-                    snapshotId,
-                    "grantId",
-                    grantId,
-                    "overwritePolicy",
-                    overwritePolicy.name());
-            final MediaPlan plan = new MediaPlan(
-                    session,
-                    scene.guid(),
-                    mediaKind,
-                    command,
-                    extensions,
-                    options,
-                    overwritePolicy,
-                    source,
-                    sourceHash,
-                    request,
-                    clock.getAsLong());
-            synchronized (this) {
-                if (closed) {
-                    return error("UNAVAILABLE");
-                }
-                prune();
-                while (mediaPlans.size() >= 16) {
-                    mediaPlans.remove(mediaPlans.keySet().iterator().next());
-                }
-                mediaPlans.put(snapshotId, plan);
-            }
-            final Map<String, Object> out = new LinkedHashMap<>();
-            out.put("ok", true);
-            out.put("snapshotId", snapshotId);
-            out.put("mediaKind", mediaKind);
-            out.put("source", source);
-            out.put("sourceHash", sourceHash);
-            out.put("executeRequest", request);
-            out.put("writeAdmission", "NOT_CHECKED");
-            if (parsedOptions.exactLoopInfo() != null) {
-                out.put("exactLoop", parsedOptions.exactLoopInfo());
-            }
-            return McpWriteResults.envelope(out);
-        } catch (RuntimeException failure) {
-            return error(code(failure));
-        }
-    }
-
-    private synchronized Map<String, Object> mediaStart(final Map<String, Object> args) {
-        if (closed || commands == null) {
-            return error("UNAVAILABLE");
-        }
-        final String session = McpRequestRegistry.currentSessionId();
-        if (session.isBlank()) {
-            return error("SESSION_REQUIRED");
-        }
-        final Key key = new Key(session, (String) args.get("operationId"));
-        final String fingerprint = McpWriteResults.digest(args);
-        final MediaJob prior = mediaJobs.get(key);
-        if (prior != null) {
-            return fingerprint.equals(prior.fingerprint) ? mediaOutput(prior) : error("OPERATION_ID_CONFLICT");
-        }
-        if (activeMedia != null) {
-            return error("EXPORT_BUSY");
-        }
-        if (McpWriteResults.sessionEntryCount(mediaJobs, Key::session, session) >= 128) {
-            return error("RESULT_STORE_FULL");
-        }
-        final MediaJob job = new MediaJob(key, fingerprint, Map.copyOf(args));
-        mediaJobs.put(key, job);
-        activeMedia = job;
-        try {
-            worker.execute(() -> performMedia(job));
-        } catch (RejectedExecutionException unavailable) {
-            finishMedia(job, "NOT_WRITTEN", "WORKER_UNAVAILABLE", null);
-        }
-        return mediaOutput(job);
-    }
-
-    private void performMedia(final MediaJob job) {
-        try {
-            final record PreparedMediaExport(MediaPlan plan, EditorFileCommandRequest fileRequest) {}
-            final PreparedMediaExport prepared = McpRequestRegistry.inSession(
-                    job.key.session,
-                    () -> execution.ui(() -> {
-                        checkMedia(job);
-                        final MediaPlan plan = getMediaPlan(job);
-                        final AnimationDocument document = requireAnimationDocument();
-                        final AnimationScene scene = McpAnimationExportSupport.resolveScene(document, plan.sceneGuid);
-                        McpAnimationExportSupport.verifySource(document, scene, plan.source);
-                        if (!commands.isAvailable()) {
-                            finishMedia(job, "NOT_WRITTEN", "UNAVAILABLE", null);
-                            return null;
-                        }
-                        final boolean requireBundle = plan.command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
-                        synchronized (this) {
-                            checkMedia(job);
-                            job.exportAdmitted = true;
-                            job.sourceVerified = true;
-                            job.phase = "WRITE_PENDING";
-                            job.lease = grants.consume(
-                                    job.key.session,
-                                    (String) job.request.get("grantId"),
-                                    UserFileMode.WRITE,
-                                    plan.extensions,
-                                    requireBundle);
-                            checkMedia(job);
-                            job.phase = "WRITING";
-                            job.writeAdmitted = true;
-                        }
-                        final EditorFileCommandRequest fileRequest = new EditorFileCommandRequest(
-                                plan.command,
-                                job.lease.handle(),
-                                plan.overwritePolicy,
-                                java.util.Optional.of(plan.options));
-                        return new PreparedMediaExport(plan, fileRequest);
-                    }));
-            if (prepared == null) {
-                return;
-            }
-            // Invoke commands.execute off the UI thread so video encoding does not block the Swing EDT.
-            final EditorCommandResult result = commands.execute(prepared.fileRequest());
-            if (result == null || !prepared.plan().command.id().equals(result.commandId())) {
-                finishMedia(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null);
-            } else if (result.executed()) {
-                job.fileWriteConfirmed = true;
-                finishMedia(
-                        job,
-                        "WRITTEN",
-                        "NATIVE_MEDIA_EXPORT_REPORTED",
-                        result.status().name());
-            } else if (result.status() == EditorCommandResult.Status.FAILED) {
-                finishMedia(
-                        job, "OUTCOME_UNKNOWN", "NATIVE_FAILED", result.status().name());
-            } else {
-                finishMedia(
-                        job,
-                        "NOT_WRITTEN",
-                        result.status().name(),
-                        result.status().name());
-            }
-        } catch (CancellationException failure) {
-            finishMedia(job, "CANCELLED", "CANCELLED_BEFORE_WRITE", null);
-        } catch (RuntimeException failure) {
-            finishMedia(
-                    job,
-                    job.writeAdmitted ? "OUTCOME_UNKNOWN" : "NOT_WRITTEN",
-                    job.writeAdmitted ? "FILE_OUTCOME_UNKNOWN" : code(failure),
-                    null);
-        }
-    }
-
-    private synchronized MediaPlan getMediaPlan(final MediaJob job) {
-        checkMedia(job);
-        prune();
-        final MediaPlan plan = mediaPlans.get(job.request.get("snapshotId"));
-        if (plan == null || !plan.session.equals(job.key.session)) {
-            throw new NoSuchElementException();
-        }
-        if (!plan.request.equals(job.request)) {
-            throw new IllegalArgumentException();
-        }
-        return plan;
-    }
-
-    private synchronized void checkMedia(final MediaJob job) {
-        if (closed || job.cancelRequested || mediaJobs.get(job.key) != job) {
-            throw new CancellationException();
-        }
-    }
-
-    private void finishMedia(final MediaJob job, final String outcome, final String code, final String nativeStatus) {
-        final McpJobEvent event;
-        synchronized (this) {
-            if (job.completedAt != null) {
-                return;
-            }
-            job.outcome = outcome;
-            job.code = code;
-            job.nativeStatus = nativeStatus;
-            job.phase = "TERMINAL";
-            job.completedAt = Instant.now().toString();
-            job.request = null;
-            if (job.lease != null) {
-                job.lease.close();
-                job.lease = null;
-            }
-            if (activeMedia == job) {
-                activeMedia = null;
-            }
-            job.completed.complete(null);
-            event = new McpJobEvent(
-                    job.key.session, "export.media", job.key.id, job.outcome, job.code, "WRITTEN".equals(job.outcome));
-        }
-        emitJobEvent(event);
-    }
-
-    private Map<String, Object> mediaResult(final Map<String, Object> args) {
-        final int awaitTimeoutMs;
-        try {
-            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
-        } catch (IllegalArgumentException invalid) {
-            return error("INVALID_ARGUMENT");
-        }
-        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
-        final MediaJob job;
-        synchronized (this) {
-            if (closed) {
-                return error("UNAVAILABLE");
-            }
-            job = mediaJobs.get(key);
-            if (job == null) {
-                return error("NOT_FOUND");
-            }
-            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
-                return mediaOutput(job);
-            }
-        }
-        McpJobAwait.await(job.completed, awaitTimeoutMs);
-        synchronized (this) {
-            if (closed) {
-                return error("UNAVAILABLE");
-            }
-            final MediaJob current = mediaJobs.get(key);
-            return current == null ? error("NOT_FOUND") : mediaOutput(current);
-        }
-    }
-
-    private synchronized Map<String, Object> mediaCancel(final Map<String, Object> args) {
-        if (closed) {
-            return error("UNAVAILABLE");
-        }
-        final MediaJob job =
-                mediaJobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        if (job == null) {
-            return error("NOT_FOUND");
-        }
-        if (job.completedAt == null) {
-            job.cancelRequested = true;
-        }
-        return mediaOutput(job);
-    }
-
-    private synchronized Map<String, Object> mediaOutput(final MediaJob job) {
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ok", Set.of("RUNNING", "WRITTEN").contains(job.outcome));
-        out.put("operationId", job.key.id);
-        out.put("phase", job.phase);
-        out.put("outcome", job.outcome);
-        out.put("code", job.code);
-        out.put("nativeStatus", job.nativeStatus);
-        out.put("startedAt", job.startedAt);
-        out.put("completedAt", job.completedAt);
-        out.put("exportAdmitted", job.exportAdmitted);
-        out.put("writeAdmitted", job.writeAdmitted);
-        out.put("cancelRequested", job.cancelRequested);
-        out.put("sourceStateVerified", job.sourceVerified);
-        out.put("fileWriteConfirmed", job.fileWriteConfirmed);
-        return McpWriteResults.envelope(out);
-    }
-
-    record MediaPlan(
-            String session,
-            String sceneGuid,
-            String mediaKind,
-            EditorFileCommand command,
-            Set<String> extensions,
-            EditorFileCommandOptions options,
-            EditorOverwritePolicy overwritePolicy,
-            Map<String, Object> source,
-            String sourceHash,
-            Map<String, Object> request,
-            long created) {}
-
-    static final class MediaJob {
-        final Key key;
-        final String fingerprint;
-        final String startedAt = Instant.now().toString();
-        final CompletableFuture<Void> completed = new CompletableFuture<>();
-        Map<String, Object> request;
-        String phase = "QUEUED";
-        String outcome = "RUNNING";
-        String code = "QUEUED";
-        String nativeStatus;
-        String completedAt;
-        boolean exportAdmitted;
-        boolean writeAdmitted;
-        boolean cancelRequested;
-        boolean sourceVerified;
-        boolean fileWriteConfirmed;
-        McpFileGrantDomain.Lease lease;
-
-        MediaJob(final Key key, final String fingerprint, final Map<String, Object> request) {
-            this.key = key;
-            this.fingerprint = fingerprint;
-            this.request = request;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // async dialog-free collected animation export (directory bundle / ZIP)
-    // ------------------------------------------------------------------
-
-    private Map<String, Object> collectedPlan(final Map<String, Object> args) {
-        try {
-            final String session = McpRequestRegistry.currentSessionId();
-            if (session.isBlank()) {
-                return error("SESSION_REQUIRED");
-            }
-            final String operationId = McpDomainSupport.text(args.get("operationId"), 128);
-            final String grantId = McpDomainSupport.text(args.get("grantId"), 128);
-            final String overwritePolicyName = McpDomainSupport.text(args.get("overwritePolicy"), 64);
-            final EditorOverwritePolicy overwritePolicy = EditorOverwritePolicy.valueOf(overwritePolicyName);
-            final String format = McpDomainSupport.text(args.get("format"), 32);
-            final boolean archiveAsZip;
-            if ("DIRECTORY".equals(format)) {
-                archiveAsZip = false;
-            } else if ("ZIP".equals(format)) {
-                archiveAsZip = true;
-            } else {
-                throw new IllegalArgumentException("Unsupported format: " + format);
-            }
-            final EditorCollectedAnimationExportOptions options =
-                    parseCollectedOptions(archiveAsZip, args.get("options"));
-            final AnimationDocument document = requireAnimationDocument();
-            final Map<String, Object> source = summarizeCollectedSource(document);
-            final String sourceHash = McpWriteResults.digest(source);
-            final String snapshotId = UUID.randomUUID().toString();
-            final Map<String, Object> request = Map.of(
-                    "operationId",
-                    operationId,
-                    "snapshotId",
-                    snapshotId,
-                    "grantId",
-                    grantId,
-                    "overwritePolicy",
-                    overwritePolicy.name());
-            final CollectedPlan plan = new CollectedPlan(
-                    session,
-                    format,
-                    archiveAsZip,
-                    archiveAsZip ? COLLECTED_ZIP_EXTENSIONS : COLLECTED_DIRECTORY_EXTENSIONS,
-                    options,
-                    overwritePolicy,
-                    source,
-                    sourceHash,
-                    request,
-                    clock.getAsLong());
-            synchronized (this) {
-                if (closed) {
-                    return error("UNAVAILABLE");
-                }
-                prune();
-                while (collectedPlans.size() >= 16) {
-                    collectedPlans.remove(collectedPlans.keySet().iterator().next());
-                }
-                collectedPlans.put(snapshotId, plan);
-            }
-            return McpWriteResults.envelope(Map.of(
-                    "ok",
-                    true,
-                    "snapshotId",
-                    snapshotId,
-                    "format",
-                    format,
-                    "source",
-                    source,
-                    "sourceHash",
-                    sourceHash,
-                    "executeRequest",
-                    request,
-                    "writeAdmission",
-                    "NOT_CHECKED"));
-        } catch (RuntimeException failure) {
-            return error(code(failure));
-        }
-    }
-
-    private synchronized Map<String, Object> collectedStart(final Map<String, Object> args) {
-        if (closed || commands == null) {
-            return error("UNAVAILABLE");
-        }
-        final String session = McpRequestRegistry.currentSessionId();
-        if (session.isBlank()) {
-            return error("SESSION_REQUIRED");
-        }
-        final Key key = new Key(session, (String) args.get("operationId"));
-        final String fingerprint = McpWriteResults.digest(args);
-        final CollectedJob prior = collectedJobs.get(key);
-        if (prior != null) {
-            return fingerprint.equals(prior.fingerprint) ? collectedOutput(prior) : error("OPERATION_ID_CONFLICT");
-        }
-        if (activeCollected != null) {
-            return error("EXPORT_BUSY");
-        }
-        if (McpWriteResults.sessionEntryCount(collectedJobs, Key::session, session) >= 128) {
-            return error("RESULT_STORE_FULL");
-        }
-        final CollectedJob job = new CollectedJob(key, fingerprint, Map.copyOf(args));
-        collectedJobs.put(key, job);
-        activeCollected = job;
-        try {
-            worker.execute(() -> performCollected(job));
-        } catch (RejectedExecutionException unavailable) {
-            finishCollected(job, "NOT_WRITTEN", "WORKER_UNAVAILABLE", null);
-        }
-        return collectedOutput(job);
-    }
-
-    private void performCollected(final CollectedJob job) {
-        try {
-            final record PreparedCollectedExport(CollectedPlan plan, EditorFileCommandRequest fileRequest) {}
-            final PreparedCollectedExport prepared = McpRequestRegistry.inSession(
-                    job.key.session,
-                    () -> execution.ui(() -> {
-                        checkCollected(job);
-                        final CollectedPlan plan = getCollectedPlan(job);
-                        final AnimationDocument document = requireAnimationDocument();
-                        verifyCollectedSource(document, plan.source);
-                        if (!commands.isAvailable()) {
-                            finishCollected(job, "NOT_WRITTEN", "UNAVAILABLE", null);
-                            return null;
-                        }
-                        final boolean requireBundle = !plan.archiveAsZip;
-                        synchronized (this) {
-                            checkCollected(job);
-                            job.exportAdmitted = true;
-                            job.sourceVerified = true;
-                            job.resourceSummary = plan.source;
-                            job.phase = "WRITE_PENDING";
-                            job.lease = grants.consume(
-                                    job.key.session,
-                                    (String) job.request.get("grantId"),
-                                    UserFileMode.WRITE,
-                                    plan.extensions,
-                                    requireBundle);
-                            checkCollected(job);
-                            job.phase = "WRITING";
-                            job.writeAdmitted = true;
-                        }
-                        final EditorFileCommandRequest fileRequest = new EditorFileCommandRequest(
-                                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
-                                job.lease.handle(),
-                                plan.overwritePolicy,
-                                java.util.Optional.of(plan.options));
-                        return new PreparedCollectedExport(plan, fileRequest);
-                    }));
-            if (prepared == null) {
-                return;
-            }
-            // Invoke commands.execute off the UI thread so file copying/ZIP packaging does not block the Swing EDT.
-            final EditorCommandResult result = commands.execute(prepared.fileRequest());
-            if (result == null
-                    || !EditorFileCommand.EXPORT_COLLECTED_ANIMATION.id().equals(result.commandId())) {
-                finishCollected(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null);
-            } else if (result.executed()) {
-                job.fileWriteConfirmed = true;
-                finishCollected(
-                        job,
-                        "WRITTEN",
-                        "COLLECTED_ANIMATION_EXPORT_REPORTED",
-                        result.status().name());
-            } else if (result.status() == EditorCommandResult.Status.FAILED) {
-                finishCollected(
-                        job, "OUTCOME_UNKNOWN", "NATIVE_FAILED", result.status().name());
-            } else {
-                finishCollected(
-                        job,
-                        "NOT_WRITTEN",
-                        result.status().name(),
-                        result.status().name());
-            }
-        } catch (CancellationException failure) {
-            finishCollected(job, "CANCELLED", "CANCELLED_BEFORE_WRITE", null);
-        } catch (RuntimeException failure) {
-            finishCollected(
-                    job,
-                    job.writeAdmitted ? "OUTCOME_UNKNOWN" : "NOT_WRITTEN",
-                    job.writeAdmitted ? "FILE_OUTCOME_UNKNOWN" : code(failure),
-                    null);
-        }
-    }
-
-    private synchronized CollectedPlan getCollectedPlan(final CollectedJob job) {
-        checkCollected(job);
-        prune();
-        final CollectedPlan plan = collectedPlans.get(job.request.get("snapshotId"));
-        if (plan == null || !plan.session.equals(job.key.session)) {
-            throw new NoSuchElementException();
-        }
-        if (!plan.request.equals(job.request)) {
-            throw new IllegalArgumentException();
-        }
-        return plan;
-    }
-
-    private synchronized void checkCollected(final CollectedJob job) {
-        if (closed || job.cancelRequested || collectedJobs.get(job.key) != job) {
-            throw new CancellationException();
-        }
-    }
-
-    private void finishCollected(
-            final CollectedJob job, final String outcome, final String code, final String nativeStatus) {
-        final McpJobEvent event;
-        synchronized (this) {
-            if (job.completedAt != null) {
-                return;
-            }
-            job.outcome = outcome;
-            job.code = code;
-            job.nativeStatus = nativeStatus;
-            job.phase = "TERMINAL";
-            job.completedAt = Instant.now().toString();
-            job.request = null;
-            if (job.lease != null) {
-                job.lease.close();
-                job.lease = null;
-            }
-            if (activeCollected == job) {
-                activeCollected = null;
-            }
-            job.completed.complete(null);
-            event = new McpJobEvent(
-                    job.key.session,
-                    "export.collected",
-                    job.key.id,
-                    job.outcome,
-                    job.code,
-                    "WRITTEN".equals(job.outcome));
-        }
-        emitJobEvent(event);
-    }
-
-    private Map<String, Object> collectedResult(final Map<String, Object> args) {
-        final int awaitTimeoutMs;
-        try {
-            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
-        } catch (IllegalArgumentException invalid) {
-            return error("INVALID_ARGUMENT");
-        }
-        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
-        final CollectedJob job;
-        synchronized (this) {
-            if (closed) {
-                return error("UNAVAILABLE");
-            }
-            job = collectedJobs.get(key);
-            if (job == null) {
-                return error("NOT_FOUND");
-            }
-            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
-                return collectedOutput(job);
-            }
-        }
-        McpJobAwait.await(job.completed, awaitTimeoutMs);
-        synchronized (this) {
-            if (closed) {
-                return error("UNAVAILABLE");
-            }
-            final CollectedJob current = collectedJobs.get(key);
-            return current == null ? error("NOT_FOUND") : collectedOutput(current);
-        }
-    }
-
-    private synchronized Map<String, Object> collectedCancel(final Map<String, Object> args) {
-        if (closed) {
-            return error("UNAVAILABLE");
-        }
-        final CollectedJob job =
-                collectedJobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        if (job == null) {
-            return error("NOT_FOUND");
-        }
-        if (job.completedAt == null) {
-            job.cancelRequested = true;
-        }
-        return collectedOutput(job);
-    }
-
-    private synchronized Map<String, Object> collectedOutput(final CollectedJob job) {
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ok", Set.of("RUNNING", "WRITTEN").contains(job.outcome));
-        out.put("operationId", job.key.id);
-        out.put("phase", job.phase);
-        out.put("outcome", job.outcome);
-        out.put("code", job.code);
-        out.put("nativeStatus", job.nativeStatus);
-        out.put("startedAt", job.startedAt);
-        out.put("completedAt", job.completedAt);
-        out.put("exportAdmitted", job.exportAdmitted);
-        out.put("writeAdmitted", job.writeAdmitted);
-        out.put("cancelRequested", job.cancelRequested);
-        out.put("sourceStateVerified", job.sourceVerified);
-        out.put("fileWriteConfirmed", job.fileWriteConfirmed);
-        out.put("resourceSummary", job.resourceSummary);
-        return McpWriteResults.envelope(out);
-    }
-
     static Map<String, Object> summarizeCollectedSource(final AnimationDocument document) {
-        final AnimationResourceTree tree = document.resources();
-        final List<String> brokenGuids = tree.brokenEntries().stream()
-                .map(AnimationResourceEntry::guid)
-                .sorted()
-                .toList();
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put("animationName", document.animationName());
-        out.put("totalCount", tree.entries().size());
-        out.put("brokenCount", tree.brokenEntries().size());
-        out.put("groupCount", tree.groups().size());
-        out.put("brokenGuids", brokenGuids);
-        return out;
+        return McpAnimationCollectedExportHandler.summarizeCollectedSource(document);
     }
 
     static void verifyCollectedSource(final AnimationDocument document, final Map<String, Object> expected) {
-        if (!expected.equals(summarizeCollectedSource(document))) {
-            throw new McpDomainSupport.Stale();
-        }
+        McpAnimationCollectedExportHandler.verifyCollectedSource(document, expected);
     }
 
     static EditorCollectedAnimationExportOptions parseCollectedOptions(final boolean archiveAsZip, final Object raw) {
-        final Map<?, ?> map = raw instanceof Map<?, ?> m ? m : Map.of();
-        final EditorCollectedAnimationExportOptions defaults = EditorCollectedAnimationExportOptions.defaults();
-        return new EditorCollectedAnimationExportOptions(
-                archiveAsZip,
-                McpAnimationExportSupport.boolOpt(map, "includeUnusedResources", defaults.includeUnusedResources()),
-                McpAnimationExportSupport.boolOpt(map, "failOnMissingResources", defaults.failOnMissingResources()));
-    }
-
-    record CollectedPlan(
-            String session,
-            String format,
-            boolean archiveAsZip,
-            Set<String> extensions,
-            EditorCollectedAnimationExportOptions options,
-            EditorOverwritePolicy overwritePolicy,
-            Map<String, Object> source,
-            String sourceHash,
-            Map<String, Object> request,
-            long created) {}
-
-    static final class CollectedJob {
-        final Key key;
-        final String fingerprint;
-        final String startedAt = Instant.now().toString();
-        final CompletableFuture<Void> completed = new CompletableFuture<>();
-        Map<String, Object> request;
-        Map<String, Object> resourceSummary;
-        String phase = "QUEUED";
-        String outcome = "RUNNING";
-        String code = "QUEUED";
-        String nativeStatus;
-        String completedAt;
-        boolean exportAdmitted;
-        boolean writeAdmitted;
-        boolean cancelRequested;
-        boolean sourceVerified;
-        boolean fileWriteConfirmed;
-        McpFileGrantDomain.Lease lease;
-
-        CollectedJob(final Key key, final String fingerprint, final Map<String, Object> request) {
-            this.key = key;
-            this.fingerprint = fingerprint;
-            this.request = request;
-        }
+        return McpAnimationCollectedExportHandler.parseCollectedOptions(archiveAsZip, raw);
     }
 
     private synchronized Map<String, Object> output(final Job job) {

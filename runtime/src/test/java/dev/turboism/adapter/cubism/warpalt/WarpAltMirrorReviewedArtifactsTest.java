@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.objectweb.asm.Opcodes;
 /** Checks actual reviewed bytecode, rather than fixtures generated from the profile under test. */
 final class WarpAltMirrorReviewedArtifactsTest {
     @TestFactory
+    @ReviewedCubismArtifactTest
     Stream<DynamicTest> everyReviewedVersionHasAllHookTargetsAndButtonSurfaces() {
         final String root = System.getProperty("turboism.cubismRefRoot", "");
         assumeTrue(!root.isBlank(), "Run :runtime:warpAltMirrorArtifactTest with TURBOISM_CUBISM_REF_ROOT set");

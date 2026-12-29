@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycle
 import dev.turboism.bootstrap.installer.VerifiedGlGetErrorElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
+@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
 class VerifiedUniformLocationInstallerTest {
     @Test
     void rejectsUnrequestedOldJvmSafeModeDisabledHookAndUnboundArtifact() {

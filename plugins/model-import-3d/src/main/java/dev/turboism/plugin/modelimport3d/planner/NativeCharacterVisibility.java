@@ -1,7 +1,7 @@
 package dev.turboism.plugin.modelimport3d.planner;
 
 import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import java.util.*;
 
 /** Sampled screen-overlap ordering. Cyclic/intersecting surfaces remain an approximation.

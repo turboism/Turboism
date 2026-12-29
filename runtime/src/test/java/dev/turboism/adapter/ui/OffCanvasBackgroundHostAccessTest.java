@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.awt.Color;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -179,6 +180,9 @@ class OffCanvasBackgroundHostAccessTest {
 
     /** Opt-in real-class regression; licensed jars remain external to the repository. */
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires TURBOISM_OFF_CANVAS_EVIDENCE and TURBOISM_OFF_CANVAS_JOGL installed Cubism app/lib evidence.")
     void refreshesExistingAndFutureBackgroundMaterialsAcrossReviewedHosts() throws Exception {
         final String evidence = System.getenv("TURBOISM_OFF_CANVAS_EVIDENCE");
         final String jogl = System.getenv("TURBOISM_OFF_CANVAS_JOGL");

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -29,6 +30,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies {@link ExtendedInterpolationSetupTransformer} and {@link ExtendedInterpolationSetupBridge}
  * against real Cubism host artifacts across extended-interpolation binding transitions.
  */
+@ReviewedCubismArtifactTest
 final class ExtendedInterpolationSetupArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
