@@ -1,10 +1,5 @@
-package dev.turboism.plugin.virtualbonedeformer;
+package dev.turboism.plugin.virtualbonedeformer.model;
 
-import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
-import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
-import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
-import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
-import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -26,7 +21,7 @@ import java.util.Set;
  * Pure collaborator responsible for binding currently selected native WarpDeformers and ArtMeshes
  * to a virtual bone rig and resolving target ArtMesh IDs for native Glue Skinning compilation.
  */
-final class VirtualBoneTargetBinder {
+public final class VirtualBoneTargetBinder {
 
     private VirtualBoneTargetBinder() {}
 
@@ -36,7 +31,7 @@ final class VirtualBoneTargetBinder {
      * @param updatedRig rig with deduplicated warp bindings and updated bone linked targets
      * @param boundCount number of selected native targets (WarpDeformers + ArtMeshes) processed
      */
-    record BindResult(VirtualBoneRig updatedRig, int boundCount) {}
+    public record BindResult(VirtualBoneRig updatedRig, int boundCount) {}
 
     /**
      * Binds selected native WarpDeformers (into {@link VirtualBoneRig#warpBindings()}, preserving
@@ -50,7 +45,7 @@ final class VirtualBoneTargetBinder {
      * @param activeModel active Cubism model when available for deformer type validation
      * @return updated rig and bound target count, or empty when no valid native target is selected
      */
-    static Optional<BindResult> bindSelectedTargets(
+    public static Optional<BindResult> bindSelectedTargets(
             final VirtualBoneRig rig,
             final BoneDefinition bone,
             final SelectionSummary selection,
@@ -138,7 +133,7 @@ final class VirtualBoneTargetBinder {
      * @param activeModel active Cubism model when available
      * @return deduplicated list of target ArtMesh IDs
      */
-    static List<String> resolveTargetArtMeshIds(
+    public static List<String> resolveTargetArtMeshIds(
             final VirtualBoneRig rig, final SelectionSummary selection, final Optional<CubismModel> activeModel) {
         final Set<String> knownArtMeshIds = indexModelArtMeshIds(activeModel, rig.modelGuid());
         final Set<String> knownDeformerIds = new LinkedHashSet<>(
