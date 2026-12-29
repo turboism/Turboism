@@ -147,14 +147,16 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSkippedFrameMeshSetupElisionInstaller::resolve);
     }
 
+    static final WeavePlan<SkippedFrameMeshSetupElisionTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedSkippedFrameMeshSetupElisionInstaller::targets,
+            VerifiedSkippedFrameMeshSetupElisionInstaller::guardProven);
+
     private WeaveSpec<SkippedFrameMeshSetupElisionTarget> spec() {
         return new WeaveSpec<SkippedFrameMeshSetupElisionTarget>(
                 ADMISSION,
                 "mesh setup elision",
                 VerifiedSkippedFrameMeshSetupElisionInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedSkippedFrameMeshSetupElisionInstaller::targets,
-                        VerifiedSkippedFrameMeshSetupElisionInstaller::guardProven),
+                PLAN,
                 (target, launch) -> {
                     bridge = new SkippedFrameMeshSetupElisionBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);
@@ -204,11 +206,10 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
         final Class<?> frame = source.load(SkippedFrameMeshSetupElisionTarget.FRAME_OWNER);
         final Class<?> base = source.load(SkippedFrameMeshSetupElisionTarget.BASE_OWNER);
         final byte[] reference = source.referenceBytes(entry);
-        if (!SkippedFrameMeshSetupElisionTarget.hasReviewedSetupShape(ReviewedMethodShape.read(
-                reference,
-                SkippedFrameMeshSetupElisionTarget.OWNER,
-                SkippedFrameMeshSetupElisionTarget.METHOD,
-                SkippedFrameMeshSetupElisionTarget.DESCRIPTOR))) {
+        final ReviewedMethodShape.ClassShapes entryReferenceShapes =
+                ReviewedMethodShape.inspectClass(reference, SkippedFrameMeshSetupElisionTarget.OWNER);
+        if (!SkippedFrameMeshSetupElisionTarget.hasReviewedSetupShape(entryReferenceShapes.read(
+                SkippedFrameMeshSetupElisionTarget.METHOD, SkippedFrameMeshSetupElisionTarget.DESCRIPTOR))) {
             throw new IllegalStateException("GMesh2.setup shape is not the reviewed version-compatible body");
         }
         final SkippedFrameMeshSetupElisionTransformer transformer =
@@ -219,21 +220,30 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                 "mesh setup elision class unmodifiable",
                 "mesh setup elision dependency inspection absent",
                 null));
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
+        referenceShapesByType.put(entry, entryReferenceShapes);
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
         verifyMethod(
                 source,
                 observed,
+                referenceShapesByType,
+                observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.FRAME_OWNER,
                 SkippedFrameMeshSetupElisionTarget.FRAME_METHOD,
                 SkippedFrameMeshSetupElisionTarget.FRAME_DESCRIPTOR);
         verifyMethod(
                 source,
                 observed,
+                referenceShapesByType,
+                observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.BASE_OWNER,
                 SkippedFrameMeshSetupElisionTarget.DIRTY_METHOD,
                 SkippedFrameMeshSetupElisionTarget.DIRTY_DESCRIPTOR);
         verifyMethod(
                 source,
                 observed,
+                referenceShapesByType,
+                observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.BASE_OWNER,
                 SkippedFrameMeshSetupElisionTarget.NAME_METHOD,
                 SkippedFrameMeshSetupElisionTarget.NAME_DESCRIPTOR);
@@ -242,7 +252,14 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                     HostHandleBinder.publicMethod(entry, getter).getReturnType();
             final String descriptor =
                     java.lang.invoke.MethodType.methodType(returnType).descriptorString();
-            verifyMethod(source, observed, SkippedFrameMeshSetupElisionTarget.OWNER, getter, descriptor);
+            verifyMethod(
+                    source,
+                    observed,
+                    referenceShapesByType,
+                    observedShapesByType,
+                    SkippedFrameMeshSetupElisionTarget.OWNER,
+                    getter,
+                    descriptor);
         }
         return List.of(
                 WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
@@ -251,6 +268,8 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
     private static void verifyMethod(
             final WeaveSource source,
             final Map<Class<?>, byte[]> observed,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType,
             final String owner,
             final String method,
             final String descriptor)
@@ -265,8 +284,18 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                     "mesh setup elision dependency inspection absent: " + type.getName());
             observed.put(type, actual);
         }
-        final List<String> expected = ReviewedMethodShape.read(source.referenceBytes(type), owner, method, descriptor);
-        if (expected == null || !expected.equals(ReviewedMethodShape.read(actual, owner, method, descriptor))) {
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        if (referenceShapes == null) {
+            referenceShapes = ReviewedMethodShape.inspectClass(source.referenceBytes(type), owner);
+            referenceShapesByType.put(type, referenceShapes);
+        }
+        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
+        if (observedShapes == null) {
+            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+            observedShapesByType.put(type, observedShapes);
+        }
+        final List<String> expected = referenceShapes.read(method, descriptor);
+        if (expected == null || !expected.equals(observedShapes.read(method, descriptor))) {
             throw new IllegalStateException("mesh setup elision dependency body mismatch: " + owner + "." + method);
         }
     }
