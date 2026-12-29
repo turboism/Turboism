@@ -3,7 +3,9 @@ package dev.turboism.adapter.host;
 import java.util.List;
 import java.util.Objects;
 
-final class SessionAnimationDocument implements dev.turboism.sdk.cubism.model.AnimationDocument {
+final class SessionAnimationDocument
+        implements dev.turboism.sdk.cubism.model.AnimationDocument,
+                dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     private final long generation;
     private final dev.turboism.sdk.cubism.model.AnimationDocument delegate;
@@ -15,6 +17,11 @@ final class SessionAnimationDocument implements dev.turboism.sdk.cubism.model.An
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override
@@ -46,7 +53,9 @@ final class SessionAnimationDocument implements dev.turboism.sdk.cubism.model.An
     }
 }
 
-final class SessionAnimationScene implements dev.turboism.sdk.cubism.model.AnimationScene {
+final class SessionAnimationScene
+        implements dev.turboism.sdk.cubism.model.AnimationScene,
+                dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     private final long generation;
     private final dev.turboism.sdk.cubism.model.AnimationScene delegate;
@@ -58,6 +67,11 @@ final class SessionAnimationScene implements dev.turboism.sdk.cubism.model.Anima
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

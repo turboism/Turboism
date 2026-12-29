@@ -29,6 +29,9 @@ from .common import (
     process_identity,
     storage_lock,
 )
+from .common import (
+    sha256_file as file_digest,
+)
 
 if TYPE_CHECKING:
     from .store import Store
@@ -205,14 +208,6 @@ def require_external_psd_rss_protocol(argv: list[str]) -> None:
         raise QueueError(
             "RSS hook requires the reviewed synchronous F1 ten-cycle pipeline protocol"
         )
-
-
-def file_digest(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def runtime_digest(root: Path) -> str:

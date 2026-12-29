@@ -22,10 +22,12 @@ from sdk_api_baseline_render import (
 
 
 def package_record(name: str, annotations: str) -> str:
+    """Format a canonical ``package`` record line."""
     return f"package\tname={name}\tannotations={annotations}"
 
 
 def class_record(parsed_class: ParsedClass) -> str:
+    """Format a canonical ``class`` record line from *parsed_class*."""
     item = parsed_class.info
     return (
         "class"
@@ -40,6 +42,7 @@ def class_record(parsed_class: ParsedClass) -> str:
 
 
 def field_records(parsed_class: ParsedClass) -> list[str]:
+    """Format canonical ``field`` record lines for API-visible fields of *parsed_class*."""
     records: list[str] = []
     enum_ordinal = 0
     for field_info in parsed_class.info.fields:
@@ -78,6 +81,7 @@ def _enum_order(access: int, ordinal: int) -> str:
 
 
 def component_records(parsed_class: ParsedClass) -> list[str]:
+    """Format canonical ``record-component`` record lines for *parsed_class*."""
     owner = parsed_class.info.name
     return [
         _component_record(owner, component)
@@ -98,6 +102,7 @@ def _component_record(owner: str, component) -> str:
 
 
 def method_records(parsed_class: ParsedClass) -> list[str]:
+    """Format canonical ``method`` record lines for API-visible methods of *parsed_class*."""
     item = parsed_class.info
     owner_interface = bool(item.access & ACC_INTERFACE)
     return [

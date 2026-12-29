@@ -4,6 +4,7 @@ import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiInlineLabel;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.ui.panel.widget.SearchInputPanel;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -46,17 +47,12 @@ public final class SwingPanelViewRenderer {
 
     private static final String VIEW_STATE = "turboism.panel.view";
     private static final String SELECT_SYNCING = "turboism.panel.select.syncing";
-    private static final String CLEAR_BUTTON_SUFFIX = ".clear";
     private static final String ACCENT_COLOR_KEY = "Component.accentColor";
     private static final String LINK_COLOR_KEY = "Component.linkColor";
     private static final String FOREGROUND_COLOR_KEY = "CubismCommon.foreground";
     private static final String MUTED_COLOR_KEY = "CubismCommon.mutedForeground";
     private static final int STACK_CHILD_STRIDE = 2;
     private static final int ICON_SIZE = 20;
-    private static final int SEARCH_CLEAR_BUTTON_SIZE = 18;
-    private static final int SEARCH_CLEAR_RIGHT_GAP = 4;
-    private static final int SEARCH_CLEAR_GLYPH_INSET = 5;
-    private static final float SEARCH_CLEAR_STROKE_WIDTH = 1.4f;
     private static final java.awt.Color FALLBACK_MUTED_COLOR = new java.awt.Color(0x999999);
     private static final BiFunction<UiIconRef, Boolean, Optional<Icon>> EMPTY_ICON_RESOLVER =
             (reference, disabled) -> Optional.empty();
@@ -276,6 +272,9 @@ public final class SwingPanelViewRenderer {
             if (!field.getText().equals(next.value())) {
                 field.setText(next.value());
             }
+            if (field.isEnabled() != next.enabled()) {
+                field.setEnabled(next.enabled());
+            }
             retained = true;
         } else if (previous instanceof PanelView.Select old
                 && view instanceof PanelView.Select next
@@ -344,6 +343,18 @@ public final class SwingPanelViewRenderer {
             button.setToolTipText(next.tooltip());
             if (!java.util.Arrays.equals(old.pngBytes(), next.pngBytes())) {
                 button.setIcon(new ThemedMaskIcon(next.pngBytes(), ICON_SIZE));
+            }
+            retained = true;
+        } else if (previous instanceof PanelView.Button old
+                && view instanceof PanelView.Button next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && current instanceof JButton button) {
+            if (!old.label().equals(next.label())) {
+                button.setText(next.label());
+            }
+            if (button.isEnabled() != next.enabled()) {
+                button.setEnabled(next.enabled());
             }
             retained = true;
         } else {
@@ -811,12 +822,14 @@ public final class SwingPanelViewRenderer {
         if (view instanceof PanelView.Button button) {
             final JButton component = new JButton(button.label());
             component.setName(button.id());
+            component.setEnabled(button.enabled());
             component.addActionListener(ignored -> action.accept(button.actionId(), Optional.empty()));
             return component;
         }
         if (view instanceof PanelView.TextInput input) {
             final JTextField component = new JTextField(input.value());
             component.setName(input.id());
+            component.setEnabled(input.enabled());
             component.addActionListener(ignored ->
                     action.accept(input.actionId(), Optional.of(UiActionEvent.text(input.id(), component.getText()))));
             return labelled(input.label(), component);
@@ -1468,151 +1481,5 @@ public final class SwingPanelViewRenderer {
         panel.add(control, BorderLayout.CENTER);
         panel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
         return panel;
-    }
-
-    /**
-     * Live-search input wrapping a standard text field with an inline right-aligned clear button.
-     */
-    private static final class SearchInputPanel extends JPanel {
-        private final JTextField field;
-        private final JButton clearButton;
-        private boolean syncing;
-
-        private SearchInputPanel(
-                final PanelView.SearchInput input, final BiConsumer<String, Optional<UiActionEvent>> action) {
-            super(null);
-            setOpaque(false);
-            this.field = new JTextField(input.value());
-            this.field.setName(input.id());
-            final java.awt.Insets margin = this.field.getMargin();
-            final int rightReserve = SEARCH_CLEAR_BUTTON_SIZE + SEARCH_CLEAR_RIGHT_GAP;
-            this.field.setMargin(new java.awt.Insets(
-                    margin == null ? 0 : margin.top,
-                    margin == null ? 0 : margin.left,
-                    margin == null ? 0 : margin.bottom,
-                    (margin == null ? 0 : margin.right) + rightReserve));
-
-            this.clearButton = new JButton(new ClearGlyphIcon());
-            this.clearButton.setName(input.id() + CLEAR_BUTTON_SUFFIX);
-            this.clearButton.setOpaque(false);
-            this.clearButton.setContentAreaFilled(false);
-            this.clearButton.setBorderPainted(false);
-            this.clearButton.setFocusPainted(false);
-            this.clearButton.setFocusable(false);
-            this.clearButton.setMargin(new java.awt.Insets(0, 0, 0, 0));
-            this.clearButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            this.clearButton.setVisible(!input.value().isEmpty());
-            this.clearButton.addActionListener(ignored -> {
-                field.setText("");
-                field.requestFocusInWindow();
-            });
-
-            final Runnable dispatchLiveChange = () -> {
-                final String currentText = field.getText();
-                clearButton.setVisible(!currentText.isEmpty());
-                if (!syncing) {
-                    action.accept(input.actionId(), Optional.of(UiActionEvent.text(input.id(), currentText)));
-                }
-            };
-            this.field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-                @Override
-                public void insertUpdate(final javax.swing.event.DocumentEvent event) {
-                    dispatchLiveChange.run();
-                }
-
-                @Override
-                public void removeUpdate(final javax.swing.event.DocumentEvent event) {
-                    dispatchLiveChange.run();
-                }
-
-                @Override
-                public void changedUpdate(final javax.swing.event.DocumentEvent event) {
-                    dispatchLiveChange.run();
-                }
-            });
-            // Keep the clear button ahead in Z-order so it paints over the text field's right edge.
-            add(this.clearButton);
-            add(this.field);
-        }
-
-        private void syncValue(final String value) {
-            if (!field.getText().equals(value)) {
-                syncing = true;
-                try {
-                    field.setText(value);
-                } finally {
-                    syncing = false;
-                }
-            }
-            clearButton.setVisible(!field.getText().isEmpty());
-        }
-
-        @Override
-        public boolean isOptimizedDrawingEnabled() {
-            return false;
-        }
-
-        @Override
-        public void doLayout() {
-            final int width = getWidth();
-            final int height = getHeight();
-            field.setBounds(0, 0, width, height);
-            final java.awt.Insets borderInsets = field.getInsets();
-            final int rightInset = borderInsets == null ? SEARCH_CLEAR_RIGHT_GAP : Math.min(borderInsets.right, 6);
-            final int x = Math.max(0, width - rightInset - SEARCH_CLEAR_BUTTON_SIZE);
-            final int y = Math.max(0, (height - SEARCH_CLEAR_BUTTON_SIZE) / 2);
-            clearButton.setBounds(x, y, SEARCH_CLEAR_BUTTON_SIZE, SEARCH_CLEAR_BUTTON_SIZE);
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            return field.getPreferredSize();
-        }
-
-        @Override
-        public Dimension getMinimumSize() {
-            return field.getMinimumSize();
-        }
-
-        @Override
-        public Dimension getMaximumSize() {
-            return field.getMaximumSize();
-        }
-    }
-
-    /** Crisp vector X icon for inline search clear controls. */
-    private static final class ClearGlyphIcon implements Icon {
-        @Override
-        public int getIconWidth() {
-            return SEARCH_CLEAR_BUTTON_SIZE;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return SEARCH_CLEAR_BUTTON_SIZE;
-        }
-
-        @Override
-        public void paintIcon(final Component component, final java.awt.Graphics graphics, final int x, final int y) {
-            final Graphics2D g = (Graphics2D) graphics.create();
-            try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                java.awt.Color color = javax.swing.UIManager.getColor(MUTED_COLOR_KEY);
-                if (color == null) {
-                    color = component == null ? FALLBACK_MUTED_COLOR : component.getForeground();
-                }
-                g.setColor(color == null ? FALLBACK_MUTED_COLOR : color);
-                g.setStroke(new java.awt.BasicStroke(
-                        SEARCH_CLEAR_STROKE_WIDTH, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
-                final int x1 = x + SEARCH_CLEAR_GLYPH_INSET;
-                final int y1 = y + SEARCH_CLEAR_GLYPH_INSET;
-                final int x2 = x + SEARCH_CLEAR_BUTTON_SIZE - SEARCH_CLEAR_GLYPH_INSET - 1;
-                final int y2 = y + SEARCH_CLEAR_BUTTON_SIZE - SEARCH_CLEAR_GLYPH_INSET - 1;
-                g.drawLine(x1, y1, x2, y2);
-                g.drawLine(x2, y1, x1, y2);
-            } finally {
-                g.dispose();
-            }
-        }
     }
 }

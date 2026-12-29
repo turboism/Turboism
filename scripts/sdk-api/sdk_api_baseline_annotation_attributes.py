@@ -15,6 +15,7 @@ from sdk_api_baseline_model import Attributes, ConstantPool, Reader, RecordCompo
 
 
 def parse_type_annotations(reader: Reader, cp: ConstantPool) -> list[TypeAnnotation]:
+    """Parse a class-file RuntimeVisible/InvisibleTypeAnnotations attribute list."""
     return [_type_annotation(reader, cp) for _ in range(reader.u2())]
 
 
@@ -25,6 +26,7 @@ def _type_annotation(reader: Reader, cp: ConstantPool) -> TypeAnnotation:
 
 
 def parse_attributes(reader: Reader, cp: ConstantPool) -> Attributes:
+    """Parse a class-file attributes table into an ``Attributes`` container."""
     result = Attributes()
     for _ in range(reader.u2()):
         _parse_attribute(reader, cp, result)

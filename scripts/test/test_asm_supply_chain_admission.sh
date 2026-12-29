@@ -88,14 +88,16 @@ printf 'package org.objectweb.asm; public class Type {}\n' > "$api_tmp/src/org/o
 printf 'package example; import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Marker { Class<?> value() default org.objectweb.asm.Type.class; }\n' > "$api_tmp/src/example/Marker.java"
 printf 'package example; @Marker(org.objectweb.asm.Type.class) public class Leaky<T extends org.objectweb.asm.Type> { @Marker(org.objectweb.asm.Type.class) public org.objectweb.asm.Type field; protected org.objectweb.asm.Type method(@Marker(org.objectweb.asm.Type.class) org.objectweb.asm.Type p) throws org.objectweb.asm.TypeException { return p; } }\n' > "$api_tmp/src/example/Leaky.java"
 printf 'package org.objectweb.asm; public class TypeException extends Exception {}\n' > "$api_tmp/src/org/objectweb/asm/TypeException.java"
-javac -parameters -d "$api_tmp/classes" $(find "$api_tmp/src" -name '*.java' -print)
+mapfile -t api_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
+javac -parameters -d "$api_tmp/classes" "${api_java_sources[@]}"
 if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'annotation/signature API mutation unexpectedly passed'; fi
 rm -rf "$api_tmp/src" "$api_tmp/classes"; mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
 printf 'package org.objectweb.asm; public @interface Leak {}\n' > "$api_tmp/src/org/objectweb/asm/Leak.java"
 printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.CLASS) public @interface InvisibleTypeUse { Class<?> value(); }\n' > "$api_tmp/src/example/InvisibleTypeUse.java"
 printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.RUNTIME) public @interface VisibleTypeUse { Class<?> value(); }\n' > "$api_tmp/src/example/VisibleTypeUse.java"
 printf 'package example; import java.util.List; public class TypeUseLeaky<T extends @InvisibleTypeUse(org.objectweb.asm.Leak.class) Number> { public @VisibleTypeUse(org.objectweb.asm.Leak.class) String field; public @InvisibleTypeUse(org.objectweb.asm.Leak.class) String method(@VisibleTypeUse(org.objectweb.asm.Leak.class) String p) { return p; } public List<@InvisibleTypeUse(org.objectweb.asm.Leak.class) String> generic; }\n' > "$api_tmp/src/example/TypeUseLeaky.java"
-javac -d "$api_tmp/classes" $(find "$api_tmp/src" -name '*.java' -print)
+mapfile -t api_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
+javac -d "$api_tmp/classes" "${api_java_sources[@]}"
 if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'visible/invisible TYPE_USE API mutation unexpectedly passed'; fi
 record_mutation() {
   local name="$1" record_source="$2"
@@ -105,7 +107,9 @@ record_mutation() {
   printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.RUNTIME) public @interface Visible { Class<?> value(); }\n' > "$api_tmp/src/example/Visible.java"
   printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.CLASS) public @interface Invisible { Class<?> value(); }\n' > "$api_tmp/src/example/Invisible.java"
   printf '%s\n' "$record_source" > "$api_tmp/src/example/LeakyRecord.java"
-  javac -d "$api_tmp/classes" $(find "$api_tmp/src" -name '*.java' -print)
+  local record_java_sources
+  mapfile -t record_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
+  javac -d "$api_tmp/classes" "${record_java_sources[@]}"
   if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail "$name record mutation unexpectedly passed"; fi
 }
 record_mutation 'descriptor' 'package example; public record LeakyRecord(org.objectweb.asm.Leak component) {}'
@@ -163,7 +167,7 @@ if python3 "$HELPER" api "$api_tmp/empty" >/dev/null 2>&1; then rm -rf "$api_tmp
 rm -rf "$api_tmp"
 
 source_api_mutations() {
-  local sandbox log wt sdk_classes runtime_classes
+  local sandbox log wt
   sandbox="$(mktemp -d)"; log="$(mktemp)"; wt="bt4-api-leak"
   copy_source_tree "$sandbox"
   for module in sdk runtime; do

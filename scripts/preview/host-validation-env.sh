@@ -42,8 +42,7 @@ if [[ "${TURBOISM_HOST_VALIDATION_ENV_LOADED:-}" != "$BASHPID" ]]; then
         _turboism_env_value="${_turboism_env_value:1:${#_turboism_env_value}-2}"
       fi
       if [[ ! -v "$_turboism_env_key" ]]; then
-        printf -v "$_turboism_env_key" '%s' "$_turboism_env_value"
-        export "$_turboism_env_key"
+        export "$_turboism_env_key=$_turboism_env_value"
       fi
     done < "$_turboism_env_file"
   fi

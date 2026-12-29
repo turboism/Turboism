@@ -459,7 +459,7 @@
     ":plugins:command-palette": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1469
+        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1357
       }
     },
     ":plugins:cubism-tab-filter": 1000,
@@ -483,7 +483,7 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/TurboismMcpBridge.java": 1542,
+        "dev/turboism/plugin/mcp/TurboismMcpBridge.java": 1534,
         "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1499,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationDomain.java": 1768,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationExportDomain.java": 1637,
