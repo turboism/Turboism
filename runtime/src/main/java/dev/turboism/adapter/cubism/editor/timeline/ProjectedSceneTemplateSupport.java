@@ -314,8 +314,9 @@ final class ProjectedSceneTemplateSupport {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final int targetEndFrame = targetStartFrame + (template.endFrame() - template.startFrame());
             final int[] written = {0};
-            core.writeBatch(
+            core.writeBatchWithLoopAssist(
                     sceneDocument,
+                    sceneSource,
                     undoTargets,
                     "Turboism: Apply Animation Template",
                     () -> {
