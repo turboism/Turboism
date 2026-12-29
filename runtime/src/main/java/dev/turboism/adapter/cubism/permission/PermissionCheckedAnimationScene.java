@@ -1,11 +1,17 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
 import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
@@ -504,6 +510,48 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                 delegate.guid(),
                 () -> delegate.applyKeyframeBatch(operations),
                 result -> result.appliedOperations() > 0);
+    }
+
+    @Override
+    public AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        facade.requireModelRead("model.animationScene.planSelectionRetime");
+        final AnimationSelectionRetimeRequest checked = Objects.requireNonNull(request, "request");
+        return delegate.planSelectionRetime(checked);
+    }
+
+    @Override
+    public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        facade.requireModelWrite("model.animationScene.retimeSelection");
+        final AnimationSelectionRetimeRequest checked = Objects.requireNonNull(request, "request");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.retimeSelection(checked),
+                result -> result.affectedAttributes() > 0
+                        || result.movedKeyframes() > 0
+                        || result.movedMarkers() > 0
+                        || result.movedUserDataEvents() > 0);
+    }
+
+    @Override
+    public AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        facade.requireModelRead("model.animationScene.planBezierKeyPaste");
+        final AnimationBezierKeyPasteRequest checked = Objects.requireNonNull(request, "request");
+        return delegate.planBezierKeyPaste(checked);
+    }
+
+    @Override
+    public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        facade.requireModelWrite("model.animationScene.pasteKeysWithCurves");
+        final AnimationBezierKeyPasteRequest checked = Objects.requireNonNull(request, "request");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.pasteKeysWithCurves(checked),
+                result -> result.affectedAttributes() > 0
+                        || result.writtenKeyframes() > 0
+                        || result.createdAttributes() > 0
+                        || result.activatedAttributes() > 0);
     }
 
     @Override

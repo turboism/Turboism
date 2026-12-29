@@ -138,6 +138,19 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 - `turboism.catalog.search`：跨操作与内置指南小节的多词加权检索并返回排序摘要。
 - `turboism.catalog.get_guide_section`：列出内置指南、返回目录或按小节标题与可选 `startLine`/`endLine` 范围读取正文。
 
+### 单次与批量命令行调用（`McpCallCli`）
+
+插件启动时还会在同一状态目录（与 `TurboismMcpBridge.java` 和 `help-catalog.json` 同级）自动发布跨平台薄壳启动脚本（`turboism-mcp-call` 与 `turboism-mcp-call.cmd`）。终端 Coding Agent 与自动化脚本无需配置 MCP Host 即可直接单次或批量调用 MCP 工具，并在发包前通过本地 `McpJsonSchema` 完成参数校验，同时默认将 PNG/JPEG/WebP `ImageContent` 解码落盘至 `--out-dir`：
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+支持 `--instance <id|pid>`、`--project <name|id|path>`、`--endpoint <url>`、`--state-dir <dir>`、`--body-json <json>`、`--stdin`、`--batch-stdin`、`--out-dir <dir>`、`--inline-images`、`--list-instances` 以及 Schema 驱动的 `--<param> <value>` 参数。退出码语义：`0` 成功、`1` 工具/业务错误、`2` 用法或 Schema 校验错误、`3` 连接或鉴权错误。
+
 ## 公开 MCP 目录
 
 ### 工具
@@ -204,7 +217,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.render.pose_grid` | 在独立的不可变快照上渲染最多 9 个显式姿态，不修改实时参数也不产生 Undo 记录。 |
 | `turboism.render.interpolation` | 使用带标签 PNG 拼图、单张 PNG 或 GIF 预览检查关键区间、参数矩阵与路径。 |
 | `turboism.authoring.masks.read` | 读取含源 GUID 的有界 ArtMesh 或 Cubism 5.3 Part（`kind: "art_mesh" \| "part"`）剪贴蒙版依赖快照。 |
-| `turboism.authoring.masks.write` | 在一个 SDK 事务中条件替换 ArtMesh 或 Cubism 5.3 Part 的剪贴蒙版列表与 `invertClippingMask`。 |
+| `turboism.authoring.masks.write` | 在一个 SDK 事务中条件替换 ArtMesh 或 Cubism 5.3 Part 的剪贴蒙版列表与 `replacements[].inverted`。 |
 | `turboism.authoring.mirror.warp` | 沿显式轴镜像曲面变形器几何，不修改已存储的模型状态。 |
 | `turboism.authoring.mirror.inspect` | 检查活动模型对象的对称镜像配对与对应诊断信息。 |
 | `turboism.authoring.mirror.apply` | 向曲面变形器及配对对象应用已验证的对称镜像更新。 |
@@ -334,7 +347,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.authoring.parts.read` | 从创作快照读取已存储的 Part 层级与属性。 |
 | `turboism.authoring.spatial_summary.read` | 返回有界的活动模型空间边界与对象计数，支持可选 `partIds` 与 `nameContains` 过滤。 |
 | `turboism.authoring.blend_shapes.read` | 从创作快照读取融合变形参数定义、权重与存储形状。 |
-| `turboism.authoring.blend_shapes.apply` | 带 `expectedState` CAS 校验与原生 Undo 应用类型化融合变形参数权重与形状更新。 |
+| `turboism.authoring.blend_shapes.apply` | 带原生 Undo 应用类型化融合变形参数权重与形状更新。 |
 | `turboism.authoring.head3d.load` | 通过一次性 READ 授权将用户批准的 `.glb` 或 `.obj` 3D 头部参考网格加载到当前 MCP 会话。 |
 | `turboism.authoring.keyforms.manage` | 带原生 Undo 在 ArtMesh、曲面变形器和旋转变形器上添加、移除、复制、反转或规范化普通关键形条目。 |
 | `turboism.authoring.masks.import_psd` | 预览（`dryRun: true`）或带原生 Undo 从授权 PSD 将剪贴蒙版关系导入活动模型。 |
@@ -875,7 +888,7 @@ rows 保留 source/form/parameter GUID、完整 axes/cells、共享引用、轴�
 
 调用 `authoring.masks.read`，传 `documentId`/`modelId` 和 `objectIds`，包含拟修改目标及拟使用的蒙版源。读取自动展开当前蒙版传递依赖，最多 64 对象，返回 GUID/父级/蒙版/反向标志/历史状态及会话 `snapshotId`；TTL 5 分钟，最多保留 16 快照，每份 64 KiB。不改变选择或参数。
 
-`authoring.masks.write` 输入 `documentId`/`modelId`/`snapshotId` 及 `replacements:[{objectId,maskIds,inverted}]`；在单个 SDK 事务内条件替换 ArtMesh 或 Cubism 5.3 Part 的剪贴蒙版列表与 `invertClippingMask`，拒绝自引用、重复源和新引入的循环。
+`authoring.masks.write` 输入 `documentId`/`modelId` 及 `replacements:[{objectId,maskIds,inverted}]`；在单个 SDK 事务内条件替换 ArtMesh 或 Cubism 5.3 Part 的剪贴蒙版列表与 `replacements[].inverted`，拒绝自引用、重复源和新引入的循环。
 
 ## 对象源级属性
 

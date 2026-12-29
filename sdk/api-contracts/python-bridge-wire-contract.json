@@ -9,11 +9,13 @@
     "python_to_host": [ "cbReq", "ctx", "owner", "rel", "shmAck" ]
   },
   "exception_fields": {
+    "AnimationTimelineEditException": [ "issues" ],
     "ConfigRegistrationException": [ "error" ],
     "ConfigSchemaValidationException": [ "error" ],
     "CubismEditorApiUnavailableException": [ "active_version", "api_id", "supported_versions" ],
     "CubismServiceException": [ "code", "message" ],
     "EditCancelledException": [ "code", "message", "source" ],
+    "EmptyVertexWeightsException": [ "vertex_index" ],
     "ModelObjectOperationException": [ "code", "committed_reference" ],
     "PluginServiceUnavailableException": [ "service", "service_type" ],
     "TextureAtlasPackingException": [ "reason", "texture_id" ]

@@ -65,8 +65,6 @@ Cubism의 씬(Scene) 팔레트에 자연 정렬과 영구 저장되는 수동 �
 
 | 권한 | 범위 | 요청 이유 |
 |---|---|---|
-| `turboism.file.read` | `application` | 프로젝트별 씬 팔레트 수동 순서를 복원합니다. |
-| `turboism.file.write` | `application` | 프로젝트별 씬 팔레트 수동 순서를 영구 저장합니다. |
 | `turboism.event.subscribe` | `application` | 생성된 어노테이션 구독자를 등록합니다. |
 | `turboism.ui.scene-table.observe` | `application` | 런타임 소유 씬 팔레트 스냅샷, 헤더 클릭 및 재정렬 변경 사항을 관찰합니다. |
 

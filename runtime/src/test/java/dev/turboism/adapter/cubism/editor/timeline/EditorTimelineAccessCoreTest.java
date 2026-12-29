@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -218,6 +219,178 @@ class EditorTimelineAccessCoreTest {
         assertTrue(host.events.isEmpty(), "edit mode must not even begin when verifyApplied is null");
     }
 
+    @Test
+    void writeWithLoopAssistRunsBeforeAndAfterInsideSingleUndoTransaction() {
+        final FakeHost host = new FakeHost();
+        final List<String> loopEvents = new ArrayList<>();
+        final TimelineLoopEditAssistHook hook = recordingLoopHook(loopEvents, host.events);
+        final EditorTimelineAccessCore core = core(host, hook);
+
+        onEdt(() -> core.writeWithLoopAssist(
+                host.sceneDoc, host.sceneSource, host.target, "Set Keyframe", () -> host.events.add("mutate"), () -> {
+                    host.events.add("verify");
+                    return true;
+                }));
+
+        assertEquals(
+                List.of(
+                        "begin:Set Keyframe",
+                        "simpleUndo:Set Keyframe",
+                        "undo.add",
+                        "undo.addListener",
+                        "loop.before",
+                        "mutate",
+                        "verify",
+                        "loop.after",
+                        "loop.close",
+                        "updateProject",
+                        "repaint:true",
+                        "updateModified",
+                        "end:false"),
+                host.events);
+        assertEquals(List.of("before", "after", "close"), loopEvents);
+    }
+
+    @Test
+    void writeWithLoopAssistSkipsAfterAndClosesSessionWhenPostconditionFails() {
+        final FakeHost host = new FakeHost();
+        final List<String> loopEvents = new ArrayList<>();
+        final TimelineLoopEditAssistHook hook = recordingLoopHook(loopEvents, host.events);
+        final EditorTimelineAccessCore core = core(host, hook);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> onEdt(() -> core.writeWithLoopAssist(
+                        host.sceneDoc,
+                        host.sceneSource,
+                        host.target,
+                        "Set Keyframe",
+                        () -> host.events.add("mutate"),
+                        () -> {
+                            host.events.add("verify:false");
+                            return false;
+                        })));
+
+        assertEquals(
+                List.of(
+                        "begin:Set Keyframe",
+                        "simpleUndo:Set Keyframe",
+                        "undo.add",
+                        "undo.addListener",
+                        "loop.before",
+                        "mutate",
+                        "verify:false",
+                        "loop.close",
+                        "groupUndo.undo",
+                        "end:true"),
+                host.events);
+        assertEquals(List.of("before", "close"), loopEvents);
+    }
+
+    @Test
+    void writeBatchAndWriteWithUndosWithLoopAssistWrapInsideSingleUndoTransaction() {
+        final FakeHost batchHost = new FakeHost();
+        final List<String> batchLoopEvents = new ArrayList<>();
+        final EditorTimelineAccessCore batchCore =
+                core(batchHost, recordingLoopHook(batchLoopEvents, batchHost.events));
+
+        onEdt(() -> batchCore.writeBatchWithLoopAssist(
+                batchHost.sceneDoc,
+                batchHost.sceneSource,
+                List.of(batchHost.target),
+                "Batch Keyframe Edit",
+                () -> batchHost.events.add("mutateBatch"),
+                () -> true));
+
+        assertEquals(
+                List.of(
+                        "begin:Batch Keyframe Edit",
+                        "undo.addListener",
+                        "simpleUndo:Batch Keyframe Edit",
+                        "undo.add",
+                        "loop.before",
+                        "mutateBatch",
+                        "loop.after",
+                        "loop.close",
+                        "updateProject",
+                        "repaint:true",
+                        "updateModified",
+                        "end:false"),
+                batchHost.events);
+        assertEquals(List.of("before", "after", "close"), batchLoopEvents);
+
+        final FakeHost undosHost = new FakeHost();
+        final List<String> undosLoopEvents = new ArrayList<>();
+        final EditorTimelineAccessCore undosCore =
+                core(undosHost, recordingLoopHook(undosLoopEvents, undosHost.events));
+
+        onEdt(() -> undosCore.writeWithUndosWithLoopAssist(
+                undosHost.sceneDoc,
+                undosHost.sceneSource,
+                "Retime Keyframes",
+                List.of(FakeUndo::new),
+                () -> undosHost.events.add("mutateRetime"),
+                () -> true));
+
+        assertEquals(
+                List.of(
+                        "begin:Retime Keyframes",
+                        "undo.addListener",
+                        "undo.add",
+                        "loop.before",
+                        "mutateRetime",
+                        "loop.after",
+                        "loop.close",
+                        "updateProject",
+                        "repaint:true",
+                        "updateModified",
+                        "end:false"),
+                undosHost.events);
+        assertEquals(List.of("before", "after", "close"), undosLoopEvents);
+    }
+
+    @Test
+    void nonKeyframeWriteDoesNotInvokeLoopEditAssistHook() {
+        final FakeHost host = new FakeHost();
+        final List<String> loopEvents = new ArrayList<>();
+        final EditorTimelineAccessCore core = core(host, recordingLoopHook(loopEvents, host.events));
+
+        onEdt(() -> core.write(
+                host.sceneDoc,
+                host.target,
+                "Set Loop Motion Edit Assist",
+                () -> host.events.add("mutate"),
+                () -> true));
+
+        assertTrue(loopEvents.isEmpty(), "plain core.write must not invoke loop edit assist hook");
+        assertFalse(host.events.contains("loop.before"));
+        assertFalse(host.events.contains("loop.after"));
+    }
+
+    private static TimelineLoopEditAssistHook recordingLoopHook(
+            final List<String> loopEvents, final List<String> hostEvents) {
+        return new TimelineLoopEditAssistHook() {
+            @Override
+            public Session begin(final Object sceneSource) {
+                loopEvents.add("before");
+                hostEvents.add("loop.before");
+                return new Session() {
+                    @Override
+                    public void afterPrimaryMutation() {
+                        loopEvents.add("after");
+                        hostEvents.add("loop.after");
+                    }
+
+                    @Override
+                    public void close() {
+                        loopEvents.add("close");
+                        hostEvents.add("loop.close");
+                    }
+                };
+            }
+        };
+    }
+
     private static void onEdt(final Runnable action) {
         EditorHostThread.dispatch("timeline core test", () -> {
             action.run();
@@ -226,6 +399,11 @@ class EditorTimelineAccessCoreTest {
     }
 
     private static EditorTimelineAccessCore core(final FakeHost host) {
+        return core(host, null);
+    }
+
+    private static EditorTimelineAccessCore core(
+            final FakeHost host, final TimelineLoopEditAssistHook loopEditAssistHook) {
         FakeHost.current = host;
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(EditorTestFixtures.method(
@@ -306,7 +484,11 @@ class EditorTimelineAccessCoreTest {
                 Set.of(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID),
                 selectors,
                 EditorTimelineAccessCoreTest.class.getClassLoader());
-        return new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", new Object(), null);
+        if (loopEditAssistHook == null) {
+            return new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", new Object(), null);
+        }
+        return new EditorTimelineAccessCore(
+                resolver, (id, m) -> {}, "model-1", new Object(), null, null, null, loopEditAssistHook);
     }
 
     static final class FakeHost {

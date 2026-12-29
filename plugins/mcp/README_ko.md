@@ -138,6 +138,19 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 - `turboism.catalog.search`: 작업과 번들 가이드 섹션을 아우르는 다중 토큰 가중치 검색과 스니펫을 반환합니다.
 - `turboism.catalog.get_guide_section`: 번들 가이드 목록, 목차 또는 특정 섹션 본문(선택적 `startLine`/`endLine` 범위)을 반환합니다.
 
+### 단발 및 배치 CLI (`McpCallCli`)
+
+플러그인 시작 시 상태 디렉터리의 `TurboismMcpBridge.java` 및 `help-catalog.json` 옆에 크로스 플랫폼 실행 스크립트(`turboism-mcp-call`, `turboism-mcp-call.cmd`)도 자동으로 게시됩니다. 터미널 에이전트와 자동화 스크립트는 MCP Host 없이도 직접 도구를 호출할 수 있으며, 전송 전 로컬 `McpJsonSchema`로 인자를 검증하고 PNG/JPEG/WebP `ImageContent`를 자동으로 `--out-dir`에 저장합니다.
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+`--instance`, `--project`, `--endpoint`, `--state-dir`, `--body-json`, `--stdin`, `--batch-stdin`, `--out-dir`, `--inline-images`, `--list-instances` 및 스키마 기반 `--<param> <value>` 플래그를 지원합니다. 종료 코드는 `0`(성공), `1`(도구/비즈니스 오류), `2`(사용법/스키마 검증 오류), `3`(연결/인증 오류)입니다.
+
 ## 공개 MCP 카탈로그
 
 ### 도구
@@ -204,7 +217,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.render.pose_grid` | 라이브 파라미터를 변경하거나 Undo 항목을 추가하지 않고 분리된 불변 스냅샷에서 최대 9개 명시적 포즈를 렌더링합니다. |
 | `turboism.render.interpolation` | 레이블이 지정된 PNG 시트, 개별 PNG 또는 GIF 미리보기로 키 구간, 파라미터 행렬 및 경로를 검사합니다. |
 | `turboism.authoring.masks.read` | 원본 GUID가 포함된 유계 ArtMesh 또는 Cubism 5.3 Part(`kind: "art_mesh" \| "part"`) 클리핑 마스크 의존성 스냅샷을 읽습니다. |
-| `turboism.authoring.masks.write` | 단일 SDK 트랜잭션에서 ArtMesh 또는 Cubism 5.3 Part 클리핑 마스크 목록과 `invertClippingMask`를 조건부 교체합니다. |
+| `turboism.authoring.masks.write` | 단일 SDK 트랜잭션에서 ArtMesh 또는 Cubism 5.3 Part 클리핑 마스크 목록과 `replacements[].inverted`를 조건부 교체합니다. |
 | `turboism.authoring.mirror.warp` | 저장된 모델 상태를 변경하지 않고 명시적 축을 기준으로 Warp 디포머 지오메트리를 미러링합니다. |
 | `turboism.authoring.mirror.inspect` | 활성 모델 객체의 대칭 미러 페어링 및 대응 진단을 검사합니다. |
 | `turboism.authoring.mirror.apply` | 검증된 대칭 미러 업데이트를 Warp 디포머와 페어 객체에 적용합니다. |
@@ -334,7 +347,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.authoring.parts.read` | 저작 스냅샷에서 저장된 Part 계층 구조와 속성을 읽습니다. |
 | `turboism.authoring.spatial_summary.read` | 선택적 `partIds` 및 `nameContains` 필터링으로 유계 활성 모델 공간 경계와 객체 수를 반환합니다. |
 | `turboism.authoring.blend_shapes.read` | 저작 스냅샷에서 블렌드 셰이프 파라미터 정의, 가중치 및 저장된 폼을 읽습니다. |
-| `turboism.authoring.blend_shapes.apply` | `expectedState` CAS 검증과 네이티브 Undo로 타입화된 블렌드 셰이프 파라미터 가중치 및 폼 업데이트를 적용합니다. |
+| `turboism.authoring.blend_shapes.apply` | 네이티브 Undo로 타입화된 블렌드 셰이프 파라미터 가중치 및 폼 업데이트를 적용합니다. |
 | `turboism.authoring.head3d.load` | 일회성 READ 권한으로 사용자 승인 `.glb` 또는 `.obj` 3D 머리 참조 메시를 현재 MCP 세션에 불러옵니다. |
 | `turboism.authoring.keyforms.manage` | 네이티브 Undo와 함께 ArtMesh, Warp 디포머, Rotation 디포머의 일반 키폼 항목을 추가, 제거, 복사, 반전 또는 정규화합니다. |
 | `turboism.authoring.masks.import_psd` | 승인된 PSD의 클리핑 마스크 관계를 미리 보거나(`dryRun: true`) 네이티브 Undo와 함께 활성 모델로 가져옵니다. |

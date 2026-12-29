@@ -96,4 +96,78 @@ class PackageAcyclicityCheckerTest {
         assertEquals(
                 List.of(), PackageAcyclicityChecker.checkPluginSources(":plugins:demo", List.of(domainFile, uiFile)));
     }
+
+    @Test
+    void checkModuleSourcesEnforcesStrictZeroCyclesWhenNoBaselineProvided() {
+        JavaSourceScan.SourceFile aFile = new JavaSourceScan.SourceFile(
+                "runtime/src/main/java/dev/turboism/a/A.java",
+                List.of("package dev.turboism.a;", "import dev.turboism.b.B;", "class A { B b; }"));
+        JavaSourceScan.SourceFile bFile = new JavaSourceScan.SourceFile(
+                "runtime/src/main/java/dev/turboism/b/B.java",
+                List.of("package dev.turboism.b;", "import dev.turboism.a.A;", "class B { A a; }"));
+
+        assertEquals(
+                List.of("Module package cycle detected in :runtime: dev.turboism.a <-> dev.turboism.b "
+                        + "(module must maintain an acyclic package graph)"),
+                PackageAcyclicityChecker.checkModuleSources(":runtime", List.of(aFile, bFile)));
+    }
+
+    @Test
+    void checkCyclesAgainstBaselineAllowsExactMatchAndRejectsNewOrExpandedCycles() {
+        List<List<String>> baseline = List.of(List.of("dev.turboism.b", "dev.turboism.a"));
+
+        // Exact match (even with unsorted baseline input) passes in both exact and non-exact modes.
+        assertEquals(
+                List.of(),
+                PackageAcyclicityChecker.checkCyclesAgainstBaseline(
+                        ":bootstrap", List.of(List.of("dev.turboism.a", "dev.turboism.b")), baseline, true));
+
+        // New unrelated cycle is rejected.
+        List<String> newCycleViolations = PackageAcyclicityChecker.checkCyclesAgainstBaseline(
+                ":bootstrap",
+                List.of(List.of("dev.turboism.a", "dev.turboism.b"), List.of("dev.turboism.c", "dev.turboism.d")),
+                baseline,
+                true);
+        assertEquals(
+                List.of("New module package cycle detected in :bootstrap: dev.turboism.c <-> dev.turboism.d "
+                        + "(not in packageCycleBaselines in gradle/boundaries/ratchets.json)"),
+                newCycleViolations);
+
+        // Expanding an existing cycle with a new member is rejected and names the added member.
+        List<String> expandedViolations = PackageAcyclicityChecker.checkCyclesAgainstBaseline(
+                ":bootstrap", List.of(List.of("dev.turboism.a", "dev.turboism.b", "dev.turboism.c")), baseline, true);
+        assertEquals(
+                List.of("Module package cycle expanded in :bootstrap: "
+                        + "dev.turboism.a <-> dev.turboism.b <-> dev.turboism.c "
+                        + "(new member(s) outside baseline: dev.turboism.c)"),
+                expandedViolations);
+    }
+
+    @Test
+    void checkCyclesAgainstBaselinePromptsTighteningWhenShrunkOnlyInExactMode() {
+        List<List<String>> baseline = List.of(List.of("dev.turboism.a", "dev.turboism.b", "dev.turboism.c"));
+
+        // Eliminating the cycle prompts baseline tightening when enforceExactBaseline is true.
+        List<String> eliminated =
+                PackageAcyclicityChecker.checkCyclesAgainstBaseline(":bootstrap", List.of(), baseline, true);
+        assertEquals(
+                List.of("Stale package cycle baseline in :bootstrap: recorded "
+                        + "dev.turboism.a <-> dev.turboism.b <-> dev.turboism.c no longer matches actual cycles; "
+                        + "tighten packageCycleBaselines in gradle/boundaries/ratchets.json"),
+                eliminated);
+
+        // Shrinking the cycle also prompts tightening when enforceExactBaseline is true.
+        List<String> shrunk = PackageAcyclicityChecker.checkCyclesAgainstBaseline(
+                ":bootstrap", List.of(List.of("dev.turboism.a", "dev.turboism.b")), baseline, true);
+        assertEquals(eliminated, shrunk);
+
+        // Non-exact mode (minimal fixture builds) permits fewer/smaller cycles without failing.
+        assertEquals(
+                List.of(),
+                PackageAcyclicityChecker.checkCyclesAgainstBaseline(":bootstrap", List.of(), baseline, false));
+        assertEquals(
+                List.of(),
+                PackageAcyclicityChecker.checkCyclesAgainstBaseline(
+                        ":bootstrap", List.of(List.of("dev.turboism.a", "dev.turboism.b")), baseline, false));
+    }
 }

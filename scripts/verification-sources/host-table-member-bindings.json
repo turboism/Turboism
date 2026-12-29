@@ -8629,6 +8629,28 @@
         "descriptor": "(I)I"
       } ]
     },
+    "cubism.view.palette.timeline.loopEditAssist": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V"
+      }, {
+        "memberKind": "method",
+        "name": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V"
+      } ],
+      "overrides": {
+        "5.2.00..5.2.02": {
+          "expectedSuperName": "java/lang/Object",
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V"
+          } ]
+        }
+      }
+    },
     "cubism.view.palette.timeline.utils": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -12163,6 +12185,76 @@
         "owner": "@graphics3d.view.glWrapper.GLJPanelWrapper.c",
         "memberKind": "method",
         "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V"
+      }
+    },
+    "animation-loop-edit-assist.json": {
+      "afterEditMethod": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V"
+      },
+      "assistInstanceField": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/loopAnimation/a;",
+        "overrides": {
+          "5.2.00..5.2.02": {
+            "descriptor": "Lcom/live2d/cubism/view/palette/timeline/b/a;"
+          }
+        }
+      },
+      "beforeEditMethod": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V"
+      },
+      "mode": {
+        "kind": "literal"
+      },
+      "snapshotFieldH": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/List;"
+      },
+      "snapshotFieldI": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/util/List;"
+      },
+      "snapshotRangeFieldJ": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Lkotlin/ranges/IntRange;"
+      },
+      "stateFieldB": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Integer;"
+      },
+      "stateFieldC": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Boolean;"
+      },
+      "stateFieldD": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/loopAnimation/a$a;",
+        "overrides": {
+          "5.2.00..5.2.02": {
+            "descriptor": "Lcom/live2d/cubism/view/palette/timeline/b/a$a;"
+          }
+        }
+      },
+      "stateFieldE": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Integer;"
+      },
+      "stateFieldF": {
+        "owner": "@cubism.view.palette.timeline.loopEditAssist",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Integer;"
       }
     },
     "animation-parameter-bookmark.json": {

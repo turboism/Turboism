@@ -39,8 +39,8 @@ final class PermissionCheckedAnimationParameterGroup implements AnimationParamet
     @Override
     public void setShyMode(final boolean shyMode) {
         facade.requireModelWrite("model.animationParameterGroup.setShyMode");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setShyMode(shyMode));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setShyMode(shyMode));
     }
 
     @Override
@@ -52,8 +52,11 @@ final class PermissionCheckedAnimationParameterGroup implements AnimationParamet
     @Override
     public void setFreezeMode(final boolean freezeMode) {
         facade.requireModelWrite("model.animationParameterGroup.setFreezeMode");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setFreezeMode(freezeMode));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.id(),
+                () -> delegate.setFreezeMode(freezeMode));
     }
 
     @Override
@@ -76,8 +79,8 @@ final class PermissionCheckedAnimationParameterGroup implements AnimationParamet
     @Override
     public void setExpanded(final Boolean expanded) {
         facade.requireModelWrite("model.animationParameterGroup.setExpanded");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setExpanded(expanded));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setExpanded(expanded));
     }
 
     @Override
@@ -89,8 +92,11 @@ final class PermissionCheckedAnimationParameterGroup implements AnimationParamet
     @Override
     public AnimationAttribute getOrCreateFrameStepAttribute() {
         facade.requireModelWrite("model.animationParameterGroup.getOrCreateFrameStepAttribute");
-        final AnimationAttribute attr = facade.runSemanticWithOutcome(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), delegate::getOrCreateFrameStepAttribute);
+        final AnimationAttribute attr = facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.id(),
+                delegate::getOrCreateFrameStepAttribute);
         return new PermissionCheckedAnimationAttribute(facade, attr);
     }
 
@@ -98,15 +104,22 @@ final class PermissionCheckedAnimationParameterGroup implements AnimationParamet
     public void setFrameStepAttribute(final AnimationAttribute attribute) {
         facade.requireModelWrite("model.animationParameterGroup.setFrameStepAttribute");
         final AnimationAttribute unwrapped = unwrapAttribute(facade, attribute);
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), () -> delegate.setFrameStepAttribute(unwrapped));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.id(),
+                () -> delegate.setFrameStepAttribute(unwrapped));
     }
 
     @Override
     public boolean deleteFrameStepAttribute() {
         facade.requireModelWrite("model.animationParameterGroup.deleteFrameStepAttribute");
-        return facade.runSemanticWithOutcome(
-                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.id(), delegate::deleteFrameStepAttribute);
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.id(),
+                delegate::deleteFrameStepAttribute,
+                Boolean::booleanValue);
     }
 
     static AnimationAttribute unwrapAttribute(

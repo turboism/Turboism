@@ -1,0 +1,42 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.animation.CSceneSource" ],
+  "overrides": {
+    "5.2.00..5.2.02": [ "@cubism.doc.animation.CSceneSource", "@cubism.view.palette.timeline.loopEditAssist" ],
+    "5.2.03..5.3.05": [ "@cubism.doc.animation.CSceneSource", "@cubism.view.palette.timeline.loopEditAssist" ]
+  },
+  "values": {
+    "default": {
+      "mode": "noop"
+    },
+    "overrides": {
+      "5.2.00..5.2.02": {
+        "mode": "post-sync",
+        "assistOwner": "@cubism.view.palette.timeline.loopEditAssist",
+        "assistInstanceField": "a",
+        "afterEditMethod": "a",
+        "stateFieldB": "b",
+        "stateFieldC": "c",
+        "stateFieldD": "d",
+        "stateFieldE": "e",
+        "stateFieldF": "f"
+      },
+      "5.2.03..5.3.05": {
+        "mode": "before-after-snapshot",
+        "assistOwner": "@cubism.view.palette.timeline.loopEditAssist",
+        "assistInstanceField": "a",
+        "beforeEditMethod": "a",
+        "afterEditMethod": "b",
+        "stateFieldB": "b",
+        "stateFieldC": "c",
+        "stateFieldD": "d",
+        "stateFieldE": "e",
+        "stateFieldF": "f",
+        "snapshotFieldH": "h",
+        "snapshotFieldI": "i",
+        "snapshotRangeFieldJ": "j"
+      }
+    }
+  }
+}

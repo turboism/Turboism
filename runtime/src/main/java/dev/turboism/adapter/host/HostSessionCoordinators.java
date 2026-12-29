@@ -147,6 +147,42 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
+            new LifecyclePublisherBinding(
+                    editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    authoringTransactionLifecycleEvents::attachEventBroker,
+                    authoringTransactionLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    physicsSettingsLifecycleEvents::attachEventBroker,
+                    physicsSettingsLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    psdTextureReplaceLifecycleEvents::attachEventBroker,
+                    psdTextureReplaceLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    animationResourceLifecycleEvents::attachEventBroker,
+                    animationResourceLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    animationParameterBookmarkLifecycleEvents::attachEventBroker,
+                    animationParameterBookmarkLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    animationParameterGroupLifecycleEvents::attachEventBroker,
+                    animationParameterGroupLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    parameterStructureLifecycleEvents::attachEventBroker,
+                    parameterStructureLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -240,20 +276,9 @@ final class HostSessionCoordinators {
             temporaryDeformCoordinator.attachEventBroker(target);
             modelingToolCoordinator.attachEventBroker(target);
             meshToolCoordinator.attachEventBroker(target);
-            editSessionLifecycleEvents.attachEventBroker(target);
-            modelObjectLifecycleEvents.attachEventBroker(target);
-            authoringTransactionLifecycleEvents.attachEventBroker(target);
-            physicsSettingsLifecycleEvents.attachEventBroker(target);
-            physicsBakeLifecycleEvents.attachEventBroker(target);
-            modelTemplateLifecycleEvents.attachEventBroker(target);
-            meshEditLifecycleEvents.attachEventBroker(target);
-            mirrorRelationLifecycleEvents.attachEventBroker(target);
-            psdTextureReplaceLifecycleEvents.attachEventBroker(target);
-            animationResourceLifecycleEvents.attachEventBroker(target);
-            animationParameterBookmarkLifecycleEvents.attachEventBroker(target);
-            animationParameterGroupLifecycleEvents.attachEventBroker(target);
-            shapeCopyPasteLifecycleEvents.attachEventBroker(target);
-            parameterStructureLifecycleEvents.attachEventBroker(target);
+            for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
+                binding.attach().accept(target);
+            }
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -810,16 +835,16 @@ final class HostSessionCoordinators {
                 parameterRowSelectionBrokerBinding = null;
             }
             attachedEventBroker = null;
-            animationResourceLifecycleEvents.detachEventBroker();
-            animationParameterBookmarkLifecycleEvents.detachEventBroker();
-            animationParameterGroupLifecycleEvents.detachEventBroker();
-            shapeCopyPasteLifecycleEvents.detachEventBroker();
-            mirrorRelationLifecycleEvents.detachEventBroker();
+            for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
+                binding.detach().run();
+            }
         }
         for (Registration registration : toClose) {
             registration.close();
         }
     }
+
+    private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}
 
     /**
      * First failure of one fault-tolerant cleanup pass.

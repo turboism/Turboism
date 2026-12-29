@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.json.Json;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -63,6 +64,20 @@ class TypedConfigCodecSupportTest {
         assertTrue(TypedConfigCodecSupport.decode(values, "[\"\\u00AF\"]").isEmpty());
         assertTrue(TypedConfigCodecSupport.decode(values, "[\"\\ud800\"]").isEmpty());
         assertThrowsMutation(decoded);
+    }
+
+    @Test
+    void stringListEscapesControlCharactersQuotesAndBackslashesConsistentlyWithJsonStringify() {
+        final ConfigKey<List<String>> values =
+                new ConfigKey<>("main", "values", List.of(), ConfigCodecs.boundedStringList(4, 64));
+        final List<String> input = List.of("\b\f\n\r\t", "\u0000\u001f", "\"quoted\\path\"");
+        final String encoded = TypedConfigCodecSupport.encode(values, input).orElseThrow();
+        assertEquals(Json.stringify(input), encoded);
+        assertEquals("[\"\\b\\f\\n\\r\\t\",\"\\u0000\\u001f\",\"\\\"quoted\\\\path\\\"\"]", encoded);
+        @SuppressWarnings("unchecked")
+        final List<String> decoded =
+                (List<String>) TypedConfigCodecSupport.decode(values, encoded).orElseThrow();
+        assertEquals(input, decoded);
     }
 
     private static void assertThrowsMutation(final List<String> values) {
