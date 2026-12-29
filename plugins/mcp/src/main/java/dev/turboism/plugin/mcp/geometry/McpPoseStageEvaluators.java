@@ -342,6 +342,87 @@ final class McpPoseStageEvaluators {
         return new EvaluatedDrawable(positions, drawOrder, clamp01((float) opacity), multiply, screen);
     }
 
+    static float[] evaluateDrawablePositions(
+            final McpPoseSnapshotCompiler.CompiledDrawable compiledDrawable,
+            final ModelPoseSnapshot snapshot,
+            final Map<String, Float> params) {
+        final DrawableNode node = compiledDrawable.node();
+        final ArtMeshAuthoringSnapshot snap = node.authoringSnapshot();
+        if (snap == null || snap.forms().isEmpty()) {
+            return node.baselinePositions() == null
+                    ? new float[0]
+                    : node.baselinePositions().clone();
+        }
+
+        final float[] positions;
+        final var grid = compiledDrawable.grid();
+        if (grid == null) {
+            final ArtMeshAuthoringSnapshot.Form form = snap.forms().get(0);
+            positions = McpPoseSnapshotCapture.pointsToFloats(form.positions());
+        } else {
+            final List<McpSoftwareInterpolation.WeightedForm<ArtMeshAuthoringSnapshot.Form>> weighted =
+                    McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
+            if (weighted.isEmpty()) {
+                positions = node.baselinePositions() == null
+                        ? new float[0]
+                        : node.baselinePositions().clone();
+            } else if (grid.hasEllipse()) {
+                positions = McpSoftwareInterpolation.interpolateCompiledPointGrid(
+                        grid, ArtMeshAuthoringSnapshot.Form::positions, params);
+            } else {
+                final int vertCount = weighted.get(0).form().positions().size();
+                final double[] accPts = new double[vertCount * 2];
+                for (var wf : weighted) {
+                    final double w = wf.weight();
+                    final List<Point2> pts = wf.form().positions();
+                    for (int i = 0; i < vertCount; i++) {
+                        final Point2 p = pts.get(i);
+                        accPts[i * 2] += w * p.x();
+                        accPts[i * 2 + 1] += w * p.y();
+                    }
+                }
+                positions = new float[accPts.length];
+                for (int i = 0; i < accPts.length; i++) {
+                    positions[i] = (float) accPts[i];
+                }
+            }
+        }
+
+        // Apply ArtMesh BlendShape morph keys additively.
+        if (!snap.morphKeys().isEmpty()) {
+            final Map<String, ArtMeshAuthoringSnapshot.Form> formByGuid = compiledDrawable.formByGuid();
+            final List<McpSoftwareInterpolation.MorphEntry<ArtMeshAuthoringSnapshot.Form>> entries =
+                    new ArrayList<>(snap.morphKeys().size());
+            for (ArtMeshAuthoringSnapshot.MorphKey mk : snap.morphKeys()) {
+                final ArtMeshAuthoringSnapshot.Form f = formByGuid.get(mk.formGuid());
+                if (f != null) {
+                    entries.add(new McpSoftwareInterpolation.MorphEntry<>(mk.parameterGuid(), mk.keyValue(), f));
+                }
+            }
+            final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
+                    entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
+            for (var c : contribs) {
+                final double w = c.weight();
+                final List<Point2> formPts = c.form().positions();
+                final List<Point2> basePts = c.baseForm() != null ? c.baseForm().positions() : null;
+                final int vCount = Math.min(positions.length / 2, formPts.size());
+                for (int v = 0; v < vCount; v++) {
+                    final Point2 fp = formPts.get(v);
+                    final float bx = (basePts != null && v < basePts.size())
+                            ? basePts.get(v).x()
+                            : 0.0F;
+                    final float by = (basePts != null && v < basePts.size())
+                            ? basePts.get(v).y()
+                            : 0.0F;
+                    positions[v * 2] += (float) (w * (fp.x() - bx));
+                    positions[v * 2 + 1] += (float) (w * (fp.y() - by));
+                }
+            }
+        }
+
+        return positions;
+    }
+
     // ---- Deformer evaluation ----
 
     record EvaluatedDeformer(

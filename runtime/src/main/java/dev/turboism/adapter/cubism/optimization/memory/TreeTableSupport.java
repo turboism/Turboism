@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.FocusListener;
@@ -66,7 +66,8 @@ final class TreeTableSupport {
             Objects.requireNonNull(loader, "loader");
             Objects.requireNonNull(target, "target");
 
-            final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
             final HostHandles.HostField mapField = binder.field("keyRegistryMap");
             try {
                 keyRegistryMap = (Map<?, ?>) mapField.get(null);

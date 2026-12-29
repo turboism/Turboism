@@ -22,6 +22,9 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
     private final EditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
+    private final Object readCoreLock = new Object();
+    private EditorObjectReadCore objectReadCore;
+    private boolean closed;
 
     /**
      * Creates a new editor psd snapshot access instance.
@@ -87,7 +90,7 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
         // object identity, so distinct wrapper instances of the same layer
         // still resolve to the same stable identity.
         final Map<String, List<ArtMeshId>> bindings = new LinkedHashMap<>();
-        final EditorObjectReadCore core = new EditorObjectReadCore(resolver, currentGuard, null);
+        final EditorObjectReadCore core = objectReadCore();
         for (var objRef : core.artMeshes(identity, source, model)) {
             final Object hostSource = objRef.source();
             final ArtMeshId drawableId = new ArtMeshId(objRef.id());
@@ -134,55 +137,136 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
     }
 
     private List<PsdLayerSnapshot> layers(final List<Object> entries, final Map<String, List<ArtMeshId>> bindings) {
-        final List<PsdLayerSnapshot> result = new ArrayList<>();
-        for (int index = 0; index < entries.size(); index++) {
+        final int size = entries.size();
+        if (size == 0) {
+            return List.of();
+        }
+        final boolean[] isLayerEntry = new boolean[size];
+        final boolean[] clippingFlags = new boolean[size];
+        final boolean[] clippingEvaluated = new boolean[size];
+        final String[] layerIds = new String[size];
+        boolean hasClippingLayer = false;
+        boolean pendingForwardBase = false;
+        for (int index = 0; index < size; index++) {
             final Object entry = entries.get(index);
-            if (!callSites.layerEntryClass().isInstance(entry)) {
+            if (entry != null && callSites.layerEntryClass().isInstance(entry)) {
+                isLayerEntry[index] = true;
+                final boolean clipping =
+                        booleanValue(callSites.layerEntryClipping().invoke(entry));
+                clippingFlags[index] = clipping;
+                clippingEvaluated[index] = true;
+                if (clipping) {
+                    hasClippingLayer = true;
+                    pendingForwardBase = true;
+                } else {
+                    pendingForwardBase = false;
+                }
+            } else if (entry != null && pendingForwardBase) {
+                final boolean clipping =
+                        booleanValue(callSites.layerEntryClipping().invoke(entry));
+                clippingFlags[index] = clipping;
+                clippingEvaluated[index] = true;
+                if (!clipping) {
+                    pendingForwardBase = false;
+                }
+            }
+        }
+        final int[] nextBaseIndex;
+        if (hasClippingLayer) {
+            nextBaseIndex = new int[size];
+            int nearestRightBase = -1;
+            boolean pendingBackwardBase = false;
+            for (int index = size - 1; index >= 0; index--) {
+                if (clippingEvaluated[index]) {
+                    if (!clippingFlags[index]) {
+                        nearestRightBase = index;
+                        pendingBackwardBase = false;
+                    } else if (isLayerEntry[index]) {
+                        nextBaseIndex[index] = nearestRightBase;
+                        if (nearestRightBase == -1) {
+                            pendingBackwardBase = true;
+                        }
+                    }
+                } else if (pendingBackwardBase) {
+                    final Object entry = entries.get(index);
+                    if (entry != null) {
+                        final boolean clipping =
+                                booleanValue(callSites.layerEntryClipping().invoke(entry));
+                        clippingFlags[index] = clipping;
+                        clippingEvaluated[index] = true;
+                        if (!clipping) {
+                            nearestRightBase = index;
+                            pendingBackwardBase = false;
+                        }
+                    }
+                }
+            }
+        } else {
+            nextBaseIndex = null;
+        }
+        final List<PsdLayerSnapshot> result = new ArrayList<>();
+        int nearestLeftBase = -1;
+        for (int index = 0; index < size; index++) {
+            if (clippingEvaluated[index] && !clippingFlags[index]) {
+                nearestLeftBase = index;
+            }
+            if (!isLayerEntry[index]) {
                 continue;
             }
-            final boolean clipping = booleanValue(callSites.layerEntryClipping().invoke(entry));
-            final Optional<String> base = clipping ? nearestBase(entries, index).map(this::layerId) : Optional.empty();
+            final Object entry = entries.get(index);
+            final boolean clipping = clippingFlags[index];
+            final Optional<String> base;
+            if (clipping) {
+                final int baseIndex = nextBaseIndex[index] != -1 ? nextBaseIndex[index] : nearestLeftBase;
+                base = baseIndex != -1 ? Optional.of(resolveLayerId(entries, layerIds, baseIndex)) : Optional.empty();
+            } else {
+                base = Optional.empty();
+            }
             final List<Object> children = callSites.layerGroupClass().isInstance(entry)
                     ? list(callSites.layerGroupChildren().invoke(entry), "Editor layer group children collection")
                     : List.of();
+            final String id = resolveLayerId(entries, layerIds, index);
             result.add(new PsdLayerSnapshot(
-                    layerId(entry),
-                    layerName(entry),
+                    id,
+                    layerName(entry, id),
                     booleanValue(callSites.layerEntryVisible().invoke(entry)),
                     clipping,
-                    deduplicate(bindings.getOrDefault(layerId(entry), List.of())),
+                    deduplicate(bindings.getOrDefault(id, List.of())),
                     base,
                     layers(children, bindings)));
         }
         return List.copyOf(result);
     }
 
-    private Optional<Object> nearestBase(final List<Object> entries, final int clippingIndex) {
-        for (int index = clippingIndex + 1; index < entries.size(); index++) {
-            final Object candidate = entries.get(index);
-            if (candidate != null
-                    && !booleanValue(callSites.layerEntryClipping().invoke(candidate))) {
-                return Optional.of(candidate);
+    private EditorObjectReadCore objectReadCore() {
+        synchronized (readCoreLock) {
+            if (closed) {
+                throw new IllegalStateException("EditorPsdSnapshotAccess is closed.");
             }
-        }
-        for (int index = clippingIndex - 1; index >= 0; index--) {
-            final Object candidate = entries.get(index);
-            if (candidate != null
-                    && !booleanValue(callSites.layerEntryClipping().invoke(candidate))) {
-                return Optional.of(candidate);
+            if (objectReadCore == null) {
+                objectReadCore = new EditorObjectReadCore(resolver, currentGuard, null);
             }
+            return objectReadCore;
         }
-        return Optional.empty();
+    }
+
+    private String resolveLayerId(final List<Object> entries, final String[] layerIds, final int index) {
+        String id = layerIds[index];
+        if (id == null) {
+            id = layerId(entries.get(index));
+            layerIds[index] = id;
+        }
+        return id;
     }
 
     private String layerId(final Object entry) {
         return guid(callSites.layerEntryGuid().invoke(entry));
     }
 
-    private String layerName(final Object entry) {
+    private String layerName(final Object entry, final String fallbackId) {
         final Object value = callSites.layerEntryName().invoke(entry);
         final String name = value instanceof String text ? text.trim() : "";
-        return name.isEmpty() ? layerId(entry) : name;
+        return name.isEmpty() ? fallbackId : name;
     }
 
     private String guid(final Object value) {
@@ -230,12 +314,24 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
     }
 
     /**
-     * Releases all prebound PSD snapshot call-site handles owned by this access facade.
+     * Releases the reused object read core and any prebound PSD snapshot call-site handles owned by this access facade.
      */
     @Override
     public void close() {
-        if (ownsCallSites) {
-            callSites.close();
+        final EditorObjectReadCore core;
+        synchronized (readCoreLock) {
+            closed = true;
+            core = objectReadCore;
+            objectReadCore = null;
+        }
+        try {
+            if (core != null) {
+                core.close();
+            }
+        } finally {
+            if (ownsCallSites) {
+                callSites.close();
+            }
         }
     }
 }

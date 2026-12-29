@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.geometry.MeshRefiner;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
@@ -39,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -278,6 +280,82 @@ final class PythonSdkGenericCoercionTest {
             assertEquals(Optional.empty(), req.bezierDivV());
             assertEquals(Optional.of(Boolean.TRUE), req.considerChildKeyforms());
             assertEquals(Optional.of(Boolean.FALSE), req.snapCenter());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void optionalLongWireCodecRoundTripsHotReloadOutcomeAndScoresOverloads() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            final PythonSdkGatewaySession session = newSession(scope, handles, (cb, ctx, args) -> {});
+
+            final long largeGeneration = 5_000_000_000L;
+            assertEquals(largeGeneration, session.toWire(OptionalLong.of(largeGeneration)));
+            assertEquals(null, session.toWire(OptionalLong.empty()));
+
+            assertEquals(OptionalLong.of(42L), session.fromWire(msgpackRoundTrip(42), OptionalLong.class));
+            assertEquals(
+                    OptionalLong.of(largeGeneration),
+                    session.fromWire(msgpackRoundTrip(largeGeneration), OptionalLong.class));
+            assertEquals(OptionalLong.empty(), session.fromWire(null, OptionalLong.class));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> session.fromWire(msgpackRoundTrip("not-a-number"), OptionalLong.class));
+            assertThrows(
+                    IllegalArgumentException.class, () -> session.fromWire(msgpackRoundTrip(true), OptionalLong.class));
+
+            // Overload compatibility scoring matches OptionalInt priority
+            assertEquals(5, session.compatibilityScore(null, OptionalLong.class));
+            assertEquals(8, session.compatibilityScore(42, OptionalLong.class));
+            assertEquals(8, session.compatibilityScore(largeGeneration, OptionalLong.class));
+            assertEquals(-1, session.compatibilityScore("42", OptionalLong.class));
+            assertEquals(-1, session.compatibilityScore(true, OptionalLong.class));
+
+            // HotReloadOutcome record round-trip with present 64-bit generation
+            final PluginDevReloadService.HotReloadOutcome presentOutcome = new PluginDevReloadService.HotReloadOutcome(
+                    true,
+                    "RELOADED",
+                    false,
+                    OptionalLong.of(largeGeneration),
+                    Optional.of("demo.plugin"),
+                    Optional.of("1.2.3"),
+                    "ok");
+            final Map<String, Object> presentWire =
+                    assertInstanceOf(Map.class, msgpackRoundTrip(session.toWire(presentOutcome)));
+            assertEquals(PluginDevReloadService.HotReloadOutcome.class.getName(), presentWire.get("$r"));
+            final Map<String, Object> presentFields = assertInstanceOf(Map.class, presentWire.get("f"));
+            assertInstanceOf(Number.class, presentFields.get("generation"));
+            assertEquals(largeGeneration, ((Number) presentFields.get("generation")).longValue());
+            final PluginDevReloadService.HotReloadOutcome decodedPresent = assertInstanceOf(
+                    PluginDevReloadService.HotReloadOutcome.class,
+                    GeneratedSdkDispatcher.INSTANCE.decodeValueType(
+                            PluginDevReloadService.HotReloadOutcome.class.getName(), presentFields, session));
+            assertEquals(presentOutcome, decodedPresent);
+            assertEquals(OptionalLong.of(largeGeneration), decodedPresent.generation());
+
+            // HotReloadOutcome record round-trip with empty generation
+            final PluginDevReloadService.HotReloadOutcome emptyOutcome = new PluginDevReloadService.HotReloadOutcome(
+                    false,
+                    "UNAVAILABLE",
+                    true,
+                    OptionalLong.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    "unavailable");
+            final Map<String, Object> emptyWire =
+                    assertInstanceOf(Map.class, msgpackRoundTrip(session.toWire(emptyOutcome)));
+            final Map<String, Object> emptyFields = assertInstanceOf(Map.class, emptyWire.get("f"));
+            assertEquals(null, emptyFields.get("generation"));
+            final PluginDevReloadService.HotReloadOutcome decodedEmpty = assertInstanceOf(
+                    PluginDevReloadService.HotReloadOutcome.class,
+                    GeneratedSdkDispatcher.INSTANCE.decodeValueType(
+                            PluginDevReloadService.HotReloadOutcome.class.getName(), emptyFields, session));
+            assertEquals(emptyOutcome, decodedEmpty);
+            assertEquals(OptionalLong.empty(), decodedEmpty.generation());
         } finally {
             scope.close();
         }

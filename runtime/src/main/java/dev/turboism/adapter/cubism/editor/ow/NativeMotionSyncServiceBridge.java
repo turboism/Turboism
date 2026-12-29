@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -270,7 +271,7 @@ public final class NativeMotionSyncServiceBridge {
     byte[] exportPresetsXml() {
         Path tempFile = null;
         try {
-            tempFile = Files.createTempFile("turboism-motionsync-presets-", ".xml");
+            tempFile = TempFiles.createPath("turboism-motionsync-presets-", ".xml");
             final File targetFile = tempFile.toFile();
             EditorHostThread.dispatch(OP_EXPORT_PRESETS_XML, () -> {
                 final Object manager = requirePresetManager();
@@ -292,7 +293,7 @@ public final class NativeMotionSyncServiceBridge {
         }
         Path tempFile = null;
         try {
-            tempFile = Files.createTempFile("turboism-motionsync-presets-", ".motionsync3.json");
+            tempFile = TempFiles.createPath("turboism-motionsync-presets-", ".motionsync3.json");
             final File targetFile = tempFile.toFile();
             EditorHostThread.dispatch(OP_EXPORT_PRESETS_JSON, () -> {
                 final Object manager = requirePresetManager();

@@ -24,6 +24,12 @@
       "rootPackage": "dev.turboism.plugin.mcp",
       "allowedRootFiles": [ "McpPlugin.java", "TurboismMcpBridge.java" ],
       "classifiedSubPackages": [ "support", "geometry", "vts", "transport", "domain", "ui" ],
+      "nestedPackages": {
+        "domain": {
+          "allowedRootFiles": [ "McpEventBusBridge.java", "McpServerLauncher.java" ],
+          "classifiedSubPackages": [ "animation", "common", "keyform", "mesh", "session", "validation", "visual" ]
+        }
+      },
       "rules": [ {
         "sourcePrefix": "support/",
         "forbiddenPrefixes": [ "geometry/", "vts/", "transport/", "domain/", "ui/" ],
@@ -165,6 +171,128 @@
         "message": "turbomesh.domain.sampler may only reference domain.model and domain.features",
         "allowedTargetPrefixes": [ "domain/model/", "domain/features/" ]
       } ]
+    },
+    ":plugins:virtual-bone-deformer": {
+      "rootPackage": "dev.turboism.plugin.virtualbonedeformer",
+      "allowedRootFiles": [ "LazyOverlayCache.java", "VirtualBoneDeformerPlugin.java", "VirtualBoneIcons.java", "VirtualBoneInspectorActions.java", "VirtualBoneInspectorView.java" ],
+      "classifiedSubPackages": [ "baking", "export", "model", "overlay", "solver", "storage" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/", "storage/" ],
+        "message": "virtualbonedeformer.model must stay a leaf package without importing upper sub-packages"
+      }, {
+        "sourcePrefix": "solver/",
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "storage/" ],
+        "message": "virtualbonedeformer.solver may only depend on model"
+      }, {
+        "sourcePrefix": "storage/",
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/" ],
+        "message": "virtualbonedeformer.storage may only depend on model"
+      }, {
+        "sourcePrefix": "baking/",
+        "forbiddenPrefixes": [ "export/", "overlay/", "storage/" ],
+        "message": "virtualbonedeformer.baking may only depend on model and solver"
+      }, {
+        "sourcePrefix": "overlay/",
+        "forbiddenPrefixes": [ "baking/", "export/", "storage/" ],
+        "message": "virtualbonedeformer.overlay may only depend on model and solver"
+      }, {
+        "sourcePrefix": "export/",
+        "forbiddenPrefixes": [ "overlay/", "storage/" ],
+        "message": "virtualbonedeformer.export must not import overlay or storage"
+      } ]
+    },
+    ":plugins:ui-theme": {
+      "rootPackage": "dev.turboism.plugin.uitheme",
+      "allowedRootFiles": [ "UiThemePlugin.java" ],
+      "classifiedSubPackages": [ "domain", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "service/", "ui/" ],
+        "message": "uitheme.domain must stay a leaf package without importing service or ui"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "uitheme.service must not import ui"
+      } ]
+    },
+    ":plugins:webdav-backup": {
+      "rootPackage": "dev.turboism.plugin.webdavbackup",
+      "allowedRootFiles": [ "BackupPlugin.java" ],
+      "classifiedSubPackages": [ "application", "ui", "webdav" ],
+      "rules": [ {
+        "sourcePrefix": "webdav/",
+        "forbiddenPrefixes": [ "application/", "ui/" ],
+        "message": "webdavbackup.webdav must stay a leaf transport package without importing application or ui"
+      }, {
+        "sourcePrefix": "application/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "webdavbackup.application must not import ui"
+      } ]
+    },
+    ":plugins:rotation-chain-ik-fk": {
+      "rootPackage": "dev.turboism.plugin.rotationchainikfk",
+      "allowedRootFiles": [ "RotationChainIkFkPlugin.java" ],
+      "classifiedSubPackages": [ "chain", "compat", "overlay", "storage", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "compat/",
+        "forbiddenPrefixes": [ "chain/", "overlay/", "storage/", "ui/" ],
+        "message": "rotationchainikfk.compat must stay a leaf compatibility package"
+      }, {
+        "sourcePrefix": "storage/",
+        "forbiddenPrefixes": [ "chain/", "compat/", "overlay/", "ui/" ],
+        "message": "rotationchainikfk.storage must stay a leaf persistence package"
+      }, {
+        "sourcePrefix": "chain/",
+        "forbiddenPrefixes": [ "overlay/", "storage/", "ui/" ],
+        "message": "rotationchainikfk.chain may only depend on compat"
+      }, {
+        "sourcePrefix": "overlay/",
+        "forbiddenPrefixes": [ "compat/", "ui/" ],
+        "message": "rotationchainikfk.overlay must not import compat or ui"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "compat/", "overlay/" ],
+        "message": "rotationchainikfk.ui must not import compat or overlay"
+      } ]
+    },
+    ":plugins:frame-animation-import": {
+      "rootPackage": "dev.turboism.plugin.frameanimation",
+      "allowedRootFiles": [ "FrameAnimationImportPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "service", "slice", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "service/", "slice/", "ui/" ],
+        "message": "frameanimation.domain must stay a leaf package without importing service, slice, or ui"
+      }, {
+        "sourcePrefix": "slice/",
+        "forbiddenPrefixes": [ "service/", "ui/" ],
+        "message": "frameanimation.slice may only depend on domain"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "frameanimation.service must not import ui"
+      } ]
+    },
+    ":plugins:parameter-batch-transfer": {
+      "rootPackage": "dev.turboism.plugin.parameterbatchtransfer",
+      "allowedRootFiles": [ "ParameterBatchTransferPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "service/", "ui/" ],
+        "message": "parameterbatchtransfer.domain must stay a leaf package without importing service or ui"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "parameterbatchtransfer.service must not import ui"
+      } ]
+    },
+    ":plugins:history-panel": {
+      "rootPackage": "dev.turboism.plugin.historypanel",
+      "allowedRootFiles": [ "HistoryPanelPlugin.java" ],
+      "classifiedSubPackages": [ "service" ],
+      "rules": [ ]
     }
   },
   "subPackageWaivers": { },

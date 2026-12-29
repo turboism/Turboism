@@ -6,10 +6,13 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.C
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.BatchGrid;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSingleWriteSession;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSnapshotAdapter;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtMeshKeyformSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Axis;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Cell;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
@@ -26,7 +29,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /** Stored-form targeting; native transaction ownership remains with EditorObjectReadAccess. */
 public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
@@ -34,6 +36,36 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     private static final String WRITE_UNAVAILABLE = "verified stored keyform editing is unavailable";
     private static final String OPACITY_WRITE_UNAVAILABLE = "verified stored ordinary opacity writing is unavailable";
     private static final String COLOR_WRITE_UNAVAILABLE = "verified stored ordinary color writing is unavailable";
+    private static final DrawableSnapshotAdapter<ArtMeshAuthoringSnapshot, Form> DRAWABLE_ADAPTER =
+            new DrawableSnapshotAdapter<>(
+                    "ArtMesh",
+                    ArtMeshAuthoringSnapshot::forms,
+                    Form::formGuid,
+                    Form::drawOrder,
+                    Form::opacity,
+                    Form::multiplyColor,
+                    Form::screenColor,
+                    (f, drawOrder) -> new Form(
+                            f.formGuid(), f.positions(), drawOrder, f.opacity(), f.multiplyColor(), f.screenColor()),
+                    (f, opacity) -> new Form(
+                            f.formGuid(), f.positions(), f.drawOrder(), opacity, f.multiplyColor(), f.screenColor()),
+                    (f, color) ->
+                            new Form(f.formGuid(), f.positions(), f.drawOrder(), f.opacity(), color, f.screenColor()),
+                    (f, color) ->
+                            new Form(f.formGuid(), f.positions(), f.drawOrder(), f.opacity(), f.multiplyColor(), color),
+                    (s, forms) -> new ArtMeshAuthoringSnapshot(
+                            s.artMeshId(),
+                            s.sourceGuid(),
+                            s.sourceGeometry(),
+                            s.axes(),
+                            s.cells(),
+                            forms,
+                            s.morphKeys()),
+                    EditorArtMeshKeyformAccess::axisViews,
+                    EditorArtMeshKeyformAccess::cellViews,
+                    EditorArtMeshKeyformAccess::morphFormGuids,
+                    EditorArtMeshKeyformAccess::sameLayout,
+                    EditorArtMeshKeyformAccess::stale);
 
     private record BatchEntry(
             List<Coordinate> coordinates,
@@ -668,23 +700,17 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
 
     @Override
     public List<Coordinate> coordinates() {
-        return EditorHostThread.dispatch("ArtMesh keyform coordinates", () -> {
-            checked();
-            return toCoordinates(selection.coordinates());
-        });
+        return EditorKeyformWriteSupport.readCoordinates("ArtMesh", this::checked, selection, Coordinate::new);
     }
 
     @Override
     public Form snapshot() {
-        return EditorHostThread.dispatch("ArtMesh keyform snapshot", () -> target(checked()));
+        return EditorKeyformWriteSupport.readFormSnapshot("ArtMesh", this::checked, this::target);
     }
 
     @Override
     public boolean defaultKeyform() {
-        return EditorHostThread.dispatch("ArtMesh default keyform identity", () -> {
-            checked();
-            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
-        });
+        return EditorKeyformWriteSupport.isDefaultKeyform("ArtMesh", this::checked, defaultFormGuid, selection);
     }
 
     @Override
@@ -694,9 +720,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             authorizeWrite(resolver);
             requireTransaction.run();
             final ArtMeshAuthoringSnapshot before = checked();
-            if (EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid())) {
-                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
-            }
+            guardDefaultKeyform();
             final Form old = target(before);
             if (input.size() != old.positions().size()) {
                 throw new IllegalArgumentException("keyform vertex count differs from source topology");
@@ -716,163 +740,42 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
 
     @Override
     public void setDrawOrder(final int drawOrder) {
-        EditorKeyformWriteSupport.requireDrawOrder(drawOrder);
-        EditorHostThread.dispatch("ArtMesh stored keyform draw order edit", () -> {
-            authorizeWrite(resolver);
-            requireTransaction.run();
-            final ArtMeshAuthoringSnapshot before = checked();
-            if (EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid())) {
-                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
-            }
-            if (target(before).drawOrder() == drawOrder) return null;
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.positions(),
-                                    drawOrder,
-                                    value.opacity(),
-                                    value.multiplyColor(),
-                                    value.screenColor())
-                            : value)
-                    .toList();
-            final var expected = new ArtMeshAuthoringSnapshot(
-                    before.artMeshId(),
-                    before.sourceGuid(),
-                    before.sourceGeometry(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    "drawOrder",
-                    "Set ArtMesh keyform draw order",
-                    () -> EditorKeyformWriteSupport.setNativeDrawOrder(resolver, form, drawOrder),
-                    false,
-                    false);
-            return null;
-        });
+        EditorKeyformWriteSupport.setDrawOrder(DRAWABLE_ADAPTER, drawableWriteSession(), drawOrder);
     }
 
     @Override
     public void setOpacity(final float opacity) {
-        EditorKeyformWriteSupport.requireUnitOpacity(opacity);
-        EditorHostThread.dispatch("ArtMesh stored keyform opacity edit", () -> {
-            authorizeWrite(resolver);
-            authorizeOpacityWrite(resolver);
-            requireTransaction.run();
-            final ArtMeshAuthoringSnapshot before = checked();
-            if (EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid())) {
-                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
-            }
-            final float currentOpacity = EditorKeyformWriteSupport.requireStoredOpacity(
-                    target(before).opacity());
-            if (Float.compare(currentOpacity, opacity) == 0) return null;
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.positions(),
-                                    value.drawOrder(),
-                                    Optional.of(opacity),
-                                    value.multiplyColor(),
-                                    value.screenColor())
-                            : value)
-                    .toList();
-            final var expected = new ArtMeshAuthoringSnapshot(
-                    before.artMeshId(),
-                    before.sourceGuid(),
-                    before.sourceGeometry(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    "opacity",
-                    "Set ArtMesh keyform opacity",
-                    () -> EditorKeyformWriteSupport.setNativeOpacity(resolver, form, opacity),
-                    true,
-                    false);
-            return null;
-        });
+        EditorKeyformWriteSupport.setOpacity(DRAWABLE_ADAPTER, drawableWriteSession(), opacity);
     }
 
     @Override
     public void setMultiplyColor(final Color color) {
-        EditorKeyformSelectionSupport.requireUnitColor(color, "multiplyColor");
-        setSingleColor(
-                color,
-                "ArtMesh stored keyform multiply color edit",
-                "multiplyColor",
-                "Set ArtMesh keyform multiply color",
-                EditorKeyformWriteSupport.MULTIPLY_COLOR_ALIAS,
-                true);
+        EditorKeyformWriteSupport.setMultiplyColor(DRAWABLE_ADAPTER, drawableWriteSession(), color);
     }
 
     @Override
     public void setScreenColor(final Color color) {
-        EditorKeyformSelectionSupport.requireUnitColor(color, "screenColor");
-        setSingleColor(
-                color,
-                "ArtMesh stored keyform screen color edit",
-                "screenColor",
-                "Set ArtMesh keyform screen color",
-                EditorKeyformWriteSupport.SCREEN_COLOR_ALIAS,
-                false);
+        EditorKeyformWriteSupport.setScreenColor(DRAWABLE_ADAPTER, drawableWriteSession(), color);
     }
 
-    private void setSingleColor(
-            final Color color,
-            final String dispatchLabel,
-            final String property,
-            final String actionLabel,
-            final String colorAlias,
-            final boolean multiply) {
-        EditorHostThread.dispatch(dispatchLabel, () -> {
-            authorizeWrite(resolver);
-            authorizeColorWrite(resolver);
-            requireTransaction.run();
-            final ArtMeshAuthoringSnapshot before = checked();
-            if (EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid())) {
-                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
-            }
-            final Form old = target(before);
-            final Color currentColor = (multiply ? old.multiplyColor() : old.screenColor())
-                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary color is unknown"));
-            if (currentColor.equals(color)) return null;
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.positions(),
-                                    value.drawOrder(),
-                                    value.opacity(),
-                                    multiply ? Optional.of(color) : value.multiplyColor(),
-                                    multiply ? value.screenColor() : Optional.of(color))
-                            : value)
-                    .toList();
-            final var expected = new ArtMeshAuthoringSnapshot(
-                    before.artMeshId(),
-                    before.sourceGuid(),
-                    before.sourceGeometry(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    property,
-                    actionLabel,
-                    () -> EditorKeyformWriteSupport.setNativeColor(resolver, colorAlias, form, color),
-                    false,
-                    true);
-            return null;
-        });
+    private DrawableSingleWriteSession<ArtMeshAuthoringSnapshot> drawableWriteSession() {
+        return new DrawableSingleWriteSession<>(
+                resolver,
+                form,
+                selection.formGuid(),
+                () -> authorizeWrite(resolver),
+                () -> authorizeOpacityWrite(resolver),
+                () -> authorizeColorWrite(resolver),
+                requireTransaction,
+                this::guardDefaultKeyform,
+                this::checked,
+                this::write);
+    }
+
+    private void guardDefaultKeyform() {
+        if (EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid())) {
+            EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
+        }
     }
 
     private void write(
@@ -902,41 +805,22 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final boolean restoreOpacity,
             final boolean restoreColor,
             final Set<String> admittedTargets) {
-        final ArtMeshAuthoringSnapshot now = read();
-        if (!sameLayout(before, now)) throw stale();
-        final Set<String> restorable = EditorKeyformWriteSupport.restorableFormGuids(
-                cellViews(before), morphFormGuids(before), defaultFormGuid, admittedTargets);
-        // KEYFORM_EDIT snapshots every member. Restore its ordinary editable domain plus explicitly
-        // admitted default/shared targets, not just our last field: native abort may already have
-        // reverted earlier contributions. Never repair un-targeted protected (default/shared/morph/non-grid) forms.
-        if (EditorKeyformWriteSupport.hasUnprotectedDrift(
-                writer, before.forms(), now.forms(), Form::formGuid, restorable)) {
-            return; // Complete restored() remains false; the coordinator reports recovery failure.
-        }
-        for (int i = 0; i < before.forms().size(); i++) {
-            final Form old = before.forms().get(i);
-            final Form current = now.forms().get(i);
-            if (!old.positions().equals(current.positions())) {
-                setNativePositions(formByGuid(old.formGuid()), old.positions());
-            }
-            if (!EditorKeyformWriteSupport.restoreDrawableProperties(
-                    resolver,
-                    () -> formByGuid(old.formGuid()),
-                    old.formGuid(),
-                    restorable,
-                    old.drawOrder(),
-                    current.drawOrder(),
-                    old.opacity(),
-                    current.opacity(),
-                    old.multiplyColor(),
-                    current.multiplyColor(),
-                    old.screenColor(),
-                    current.screenColor(),
-                    restoreOpacity,
-                    restoreColor)) {
-                return;
-            }
-        }
+        EditorKeyformWriteSupport.restoreDrawableSnapshot(
+                writer,
+                resolver,
+                DRAWABLE_ADAPTER,
+                before,
+                this::read,
+                defaultFormGuid,
+                admittedTargets,
+                this::formByGuid,
+                restoreOpacity,
+                restoreColor,
+                (old, current) -> {
+                    if (!old.positions().equals(current.positions())) {
+                        setNativePositions(formByGuid(old.formGuid()), old.positions());
+                    }
+                });
     }
 
     private static void authorizeWrite(final VerifiedMemberResolver resolver) {
@@ -977,17 +861,26 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     }
 
     private ArtMeshAuthoringSnapshot checked() {
-        final ArtMeshAuthoringSnapshot now = read();
-        if (!sameLayout(layout, now)
-                || !selection.equals(EditorKeyformSelectionSupport.select(
-                        axisViews(now), cellViews(now), morphFormGuids(now), selection.coordinates(), "ArtMesh", false))
-                || formByGuid(selection.formGuid()) != form) throw stale();
-        return now;
+        return EditorKeyformWriteSupport.requireCurrentSnapshot(
+                layout,
+                this::read,
+                EditorArtMeshKeyformAccess::sameLayout,
+                EditorArtMeshKeyformAccess::axisViews,
+                EditorArtMeshKeyformAccess::cellViews,
+                EditorArtMeshKeyformAccess::morphFormGuids,
+                selection,
+                "ArtMesh",
+                this::formByGuid,
+                form,
+                EditorArtMeshKeyformAccess::stale);
     }
 
     private ArtMeshAuthoringSnapshot read() {
-        if (currentSource.get() != source) throw stale();
-        return new EditorArtMeshAuthoringReadAccess(resolver).read(id, source);
+        return EditorKeyformWriteSupport.readSnapshot(
+                currentSource,
+                source,
+                () -> new EditorArtMeshAuthoringReadAccess(resolver).read(id, source),
+                EditorArtMeshKeyformAccess::stale);
     }
 
     private void setNativePositions(final Object target, final List<Point2> positions) {
@@ -1000,10 +893,8 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     }
 
     private Form target(final ArtMeshAuthoringSnapshot snapshot) {
-        return snapshot.forms().stream()
-                .filter(value -> value.formGuid().equals(selection.formGuid()))
-                .findFirst()
-                .orElseThrow(EditorArtMeshKeyformAccess::stale);
+        return EditorKeyformWriteSupport.requireFormByGuid(
+                snapshot.forms(), Form::formGuid, selection.formGuid(), EditorArtMeshKeyformAccess::stale);
     }
 
     /**
@@ -1045,29 +936,22 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     }
 
     private static List<AxisView> axisViews(final ArtMeshAuthoringSnapshot snapshot) {
-        return snapshot.axes().stream()
-                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
-                .toList();
+        return EditorKeyformWriteSupport.axisViews(
+                snapshot.axes(), Axis::parameterGuid, Axis::defaultValue, Axis::keys);
     }
 
     private static List<CellView> cellViews(final ArtMeshAuthoringSnapshot snapshot) {
-        return snapshot.cells().stream()
-                .map(c -> new CellView(c.formGuid(), coordinateViews(c.coordinates())))
-                .toList();
+        return EditorKeyformWriteSupport.cellViews(
+                snapshot.cells(), Cell::formGuid, Cell::coordinates, Coordinate::parameterGuid, Coordinate::value);
     }
 
     private static Set<String> morphFormGuids(final ArtMeshAuthoringSnapshot snapshot) {
-        return snapshot.morphKeys().stream()
-                .map(ArtMeshAuthoringSnapshot.MorphKey::formGuid)
-                .collect(Collectors.toSet());
+        return EditorKeyformWriteSupport.morphFormGuids(
+                snapshot.morphKeys(), ArtMeshAuthoringSnapshot.MorphKey::formGuid);
     }
 
     private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
         return EditorKeyformSelectionSupport.coordinateViews(coordinates, Coordinate::parameterGuid, Coordinate::value);
-    }
-
-    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
-        return EditorKeyformSelectionSupport.toCoordinates(coordinates, Coordinate::new);
     }
 
     /**
@@ -1084,32 +968,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 && before.axes().equals(after.axes())
                 && before.cells().equals(after.cells())
                 && before.morphKeys().equals(after.morphKeys())
-                && before.forms().stream()
-                        .map(Form::formGuid)
-                        .toList()
-                        .equals(after.forms().stream().map(Form::formGuid).toList());
+                && EditorKeyformWriteSupport.sameFormGuidOrder(before.forms(), after.forms(), Form::formGuid);
     }
 
     private static ArtMeshAuthoringSnapshot withPositions(
             final ArtMeshAuthoringSnapshot snapshot, final String guid, final List<Point2> positions) {
-        return new ArtMeshAuthoringSnapshot(
-                snapshot.artMeshId(),
-                snapshot.sourceGuid(),
-                snapshot.sourceGeometry(),
-                snapshot.axes(),
-                snapshot.cells(),
-                snapshot.forms().stream()
-                        .map(form -> form.formGuid().equals(guid)
-                                ? new Form(
-                                        guid,
-                                        positions,
-                                        form.drawOrder(),
-                                        form.opacity(),
-                                        form.multiplyColor(),
-                                        form.screenColor())
-                                : form)
-                        .toList(),
-                snapshot.morphKeys());
+        final List<Form> forms = EditorKeyformWriteSupport.replaceForm(
+                snapshot.forms(),
+                Form::formGuid,
+                guid,
+                form -> new Form(
+                        guid, positions, form.drawOrder(), form.opacity(), form.multiplyColor(), form.screenColor()));
+        return DRAWABLE_ADAPTER.withForms().apply(snapshot, forms);
     }
 
     private static IllegalStateException stale() {

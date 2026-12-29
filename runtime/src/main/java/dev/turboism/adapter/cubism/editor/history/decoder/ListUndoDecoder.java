@@ -12,6 +12,8 @@ import dev.turboism.sdk.cubism.history.HistoryParameterCoordinate;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -204,6 +206,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         final List<HistoryChange> changes = new ArrayList<>();
         String degradation = "";
         Object referenceBaseForm = null;
+        final Map<Object, MorphTargetIndex> morphIndexBySource = new IdentityHashMap<>();
         for (Map.Entry<String, Object> item : beforeByGuid.entrySet()) {
             final String formId = item.getKey();
             final Object before = item.getValue();
@@ -226,8 +229,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             else if (!target.equals(afterTarget)) {
                 return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
             }
-            final ContextProjection beforeContext = editContext(handles, beforeSource, before, formId);
-            final ContextProjection afterContext = editContext(handles, afterSource, after, formId);
+            final ContextProjection beforeContext =
+                    editContext(handles, beforeSource, before, formId, morphIndexBySource);
+            final ContextProjection afterContext = editContext(handles, afterSource, after, formId, morphIndexBySource);
             if (referenceBaseForm == null && beforeContext.context().kind() == HistoryEditContext.Kind.DEFAULT_FORM) {
                 referenceBaseForm = before;
             }
@@ -262,7 +266,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             else if (!target.equals(afterTarget)) {
                 return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
             }
-            final ContextProjection addedContext = editContext(handles, afterSource, after, formId);
+            final ContextProjection addedContext = editContext(handles, afterSource, after, formId, morphIndexBySource);
             if (addedContext.context().kind() != HistoryEditContext.Kind.MORPH_KEYFORM
                     || !addedContext.degradationCode().isEmpty()
                     || changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
@@ -291,7 +295,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             else if (!target.equals(beforeTarget)) {
                 return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
             }
-            final ContextProjection removedContext = editContext(handles, beforeSource, before, formId);
+            final ContextProjection removedContext =
+                    editContext(handles, beforeSource, before, formId, morphIndexBySource);
             if (removedContext.context().kind() != HistoryEditContext.Kind.MORPH_KEYFORM
                     || !removedContext.degradationCode().isEmpty()
                     || changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
@@ -457,7 +462,17 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
     private static ContextProjection editContext(
             final HistoryDecoderCallSites handles, final Object source, final Object form, final String formId) {
-        final ContextProjection morphProjection = tryResolveMorphKeyformContext(handles, source, formId);
+        return editContext(handles, source, form, formId, null);
+    }
+
+    private static ContextProjection editContext(
+            final HistoryDecoderCallSites handles,
+            final Object source,
+            final Object form,
+            final String formId,
+            final Map<Object, MorphTargetIndex> morphIndexBySource) {
+        final ContextProjection morphProjection =
+                tryResolveMorphKeyformContext(handles, source, formId, morphIndexBySource);
         if (morphProjection != null) {
             return morphProjection;
         }
@@ -566,7 +581,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
      * or the matched morph target has incomplete metadata.</p>
      */
     private static ContextProjection tryResolveMorphKeyformContext(
-            final HistoryDecoderCallSites handles, final Object source, final String formId) {
+            final HistoryDecoderCallSites handles,
+            final Object source,
+            final String formId,
+            final Map<Object, MorphTargetIndex> morphIndexBySource) {
         if (handles.morphTargetSet == null) {
             final boolean partiallyConfigured = handles.morphTargets != null
                     || handles.morphTargetKeyformGuid != null
@@ -574,50 +592,14 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                     || handles.morphTargetParameterSource != null;
             return partiallyConfigured ? ContextProjection.degraded("history.form-scope-unresolved") : null;
         }
-        final Object targetSet = handles.morphTargetSet.invoke(source);
-        if (targetSet == null) {
-            return null;
-        }
-        if (handles.morphTargets == null) {
-            return ContextProjection.degraded("history.form-scope-unresolved");
-        }
-        final Object rawTargets = handles.morphTargets.invoke(targetSet);
-        if (!(rawTargets instanceof List<?> targets)) {
-            return ContextProjection.degraded("history.form-scope-unresolved");
-        }
-        if (targets.isEmpty()) {
-            return null;
-        }
-        if (targets.size() > NativeHistoryDecodeContext.MAX_NODES || handles.morphTargetKeyformGuid == null) {
-            return ContextProjection.degraded("history.form-scope-unresolved");
-        }
-        Object matched = null;
-        for (final Object morphTarget : targets) {
-            if (morphTarget == null) {
-                return ContextProjection.degraded("history.form-scope-unresolved");
-            }
-            final Object rawGuid = handles.morphTargetKeyformGuid.invoke(morphTarget);
-            if (rawGuid == null) {
-                return ContextProjection.degraded("history.form-scope-unresolved");
-            }
-            if (handles.formGuidValue == null) {
-                return ContextProjection.degraded("history.form-scope-unresolved");
-            }
-            final Object guidValue = handles.formGuidValue.invoke(rawGuid);
-            final String candidateGuid = semanticString(guidValue);
-            if (candidateGuid.isEmpty()) {
-                return ContextProjection.degraded("history.form-scope-unresolved");
-            }
-            if (formId.equals(candidateGuid)) {
-                if (matched != null) {
-                    return ContextProjection.degraded("history.form-scope-unresolved");
-                }
-                matched = morphTarget;
-            }
-        }
-        if (matched == null) {
-            return null;
-        }
+        final MorphTargetIndex index = morphIndexBySource != null
+                ? morphIndexBySource.computeIfAbsent(source, key -> MorphTargetIndex.build(handles, key))
+                : MorphTargetIndex.build(handles, source);
+        return index.resolve(handles, formId);
+    }
+
+    private static ContextProjection resolveMatchedMorphTarget(
+            final HistoryDecoderCallSites handles, final Object matched, final String formId) {
         if (!handles.isMorphKeyformContextAuthorized()
                 || handles.morphTargetKeyValue == null
                 || handles.morphTargetParameterSource == null) {
@@ -1671,6 +1653,89 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         static ContextProjection degraded(final String code) {
             return new ContextProjection(
                     new HistoryEditContext(HistoryEditContext.Kind.UNKNOWN, Optional.empty(), List.of()), code);
+        }
+    }
+
+    private record MorphKeyformContext(ContextProjection projection) {}
+
+    /**
+     * Per-source morph-target GUID index built once during a single {@code decodeForms} call.
+     *
+     * <p>Separates source-level failures from key-level duplicate GUIDs and lazily resolves
+     * parameter/key-value metadata only for matched form GUIDs.</p>
+     */
+    private static final class MorphTargetIndex {
+        private static final Object DUPLICATE_MORPH_TARGET = new Object();
+        private static final MorphTargetIndex NONE = new MorphTargetIndex(false, Map.of());
+        private static final MorphTargetIndex DEGRADED = new MorphTargetIndex(true, Map.of());
+
+        private final boolean sourceDegraded;
+        private final Map<String, Object> targetsByGuid;
+        private final Map<String, MorphKeyformContext> resolvedByGuid;
+
+        private MorphTargetIndex(final boolean sourceDegraded, final Map<String, Object> targetsByGuid) {
+            this.sourceDegraded = sourceDegraded;
+            this.targetsByGuid = targetsByGuid;
+            this.resolvedByGuid = targetsByGuid.isEmpty() ? Map.of() : new HashMap<>();
+        }
+
+        static MorphTargetIndex build(final HistoryDecoderCallSites handles, final Object source) {
+            final Object targetSet = handles.morphTargetSet.invoke(source);
+            if (targetSet == null) {
+                return NONE;
+            }
+            if (handles.morphTargets == null) {
+                return DEGRADED;
+            }
+            final Object rawTargets = handles.morphTargets.invoke(targetSet);
+            if (!(rawTargets instanceof List<?> targets)) {
+                return DEGRADED;
+            }
+            if (targets.isEmpty()) {
+                return NONE;
+            }
+            if (targets.size() > NativeHistoryDecodeContext.MAX_NODES
+                    || handles.morphTargetKeyformGuid == null
+                    || handles.formGuidValue == null) {
+                return DEGRADED;
+            }
+            final Map<String, Object> byGuid = new HashMap<>(targets.size() * 2);
+            for (final Object morphTarget : targets) {
+                if (morphTarget == null) {
+                    return DEGRADED;
+                }
+                final Object rawGuid = handles.morphTargetKeyformGuid.invoke(morphTarget);
+                if (rawGuid == null) {
+                    return DEGRADED;
+                }
+                final Object guidValue = handles.formGuidValue.invoke(rawGuid);
+                final String candidateGuid = semanticString(guidValue);
+                if (candidateGuid.isEmpty()) {
+                    return DEGRADED;
+                }
+                byGuid.merge(candidateGuid, morphTarget, (existing, replacement) -> DUPLICATE_MORPH_TARGET);
+            }
+            return new MorphTargetIndex(false, byGuid);
+        }
+
+        ContextProjection resolve(final HistoryDecoderCallSites handles, final String formId) {
+            if (sourceDegraded) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            final Object matched = targetsByGuid.get(formId);
+            if (matched == null) {
+                return null;
+            }
+            if (matched == DUPLICATE_MORPH_TARGET) {
+                return ContextProjection.degraded("history.form-scope-unresolved");
+            }
+            final MorphKeyformContext cached = resolvedByGuid.get(formId);
+            if (cached != null) {
+                return cached.projection();
+            }
+            final ContextProjection resolved = resolveMatchedMorphTarget(handles, matched, formId);
+            resolvedByGuid.put(formId, new MorphKeyformContext(resolved));
+            return resolved;
         }
     }
 }

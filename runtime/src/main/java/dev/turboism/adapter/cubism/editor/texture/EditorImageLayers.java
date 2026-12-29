@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -19,7 +19,8 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
     static EditorImageLayers bind(VerifiedMemberResolver resolver) {
         if (!resolver.hasAlias(CHILDREN)) return null;
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, resolver.hostClassLoader());
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(BINDING_TABLE, resolver.hostClassLoader());
             return new EditorImageLayers(
                     binder.virtual("getRootLayer", MethodType.methodType(Object.class, Object.class)),
                     binder.virtual(

@@ -1,5 +1,13 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.SimpleModelImageEntry;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.attachFullRefreshListener;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.dimension;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -41,10 +49,7 @@ final class EditorTextureModelImageInputAccess {
     private static final String UNDO_LABEL_SET_MEMO = "Turboism: Set Model Image Memo";
 
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
     private static final String RAW_IMAGES = "cubism.editor-model.texture-manager.raw-images";
-    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
     private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
 
     private static final String LAYERED_IMAGE_CLASS = "cubism.editor-model.layered-image.class";
@@ -56,8 +61,6 @@ final class EditorTextureModelImageInputAccess {
     private static final String LAYER_GROUP_CHILDREN = "cubism.editor-model.layer-group.children";
     private static final String LAYER_CLASS = "cubism.editor-model.layer.class";
 
-    private static final String MODEL_IMAGE_CLASS = "cubism.editor-model.model-image.class";
-    private static final String MODEL_IMAGE_GUID = "cubism.editor-model.model-image.guid";
     private static final String MODEL_IMAGE_NAME = "cubism.editor-model.model-image.name";
     private static final String MODEL_IMAGE_WIDTH = "cubism.editor-model.model-image.width";
     private static final String MODEL_IMAGE_HEIGHT = "cubism.editor-model.model-image.height";
@@ -87,20 +90,12 @@ final class EditorTextureModelImageInputAccess {
     private static final String LAYER_INPUT_AFFINE = "cubism.editor-model.layer-input-data.affine";
     private static final String LAYER_INPUT_CLIPPING = "cubism.editor-model.layer-input-data.clipping-on-texture-px";
     private static final String CAFFINE_CREATE = "cubism.editor-model.caffine.create";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
-    private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
     private static final String UNDO_FORCE_REDO = "cubism.editor-model.texture-undo.force-redo";
     private static final String LAYER_INPUT_UNDO_CREATE = "cubism.editor-model.texture-undo.layer-input.create";
     private static final String UU_UNDO_INSTANCE = "cubism.editor-model.uu-undo.instance";
     private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
-
-    private static final String UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String UPDATE_PART_PALETTE = "cubism.editor-model.complete-pack.update-part-palette";
-    private static final String UPDATE_PROJECT = "cubism.editor-model.complete-pack.update-project";
-    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
@@ -137,12 +132,13 @@ final class EditorTextureModelImageInputAccess {
         return EditorHostThread.dispatch("Cubism model image raw source switch", () -> {
             requireModelImageInputWriteAuthorization();
             modelGuard.requireCurrent(identity, model);
-            final Object manager = textureManager(source);
-            final Object modelImage = findModelImage(manager, modelImageId);
+            final Object manager = textureManager(resolver, source);
+            final Object modelImage = findModelImage(resolver, manager, modelImageId);
             final RawImageRef rawRef = findRawImage(manager, rawImageId);
             final Object filterEnv = requireFilterEnv(modelImage);
             final Object previousGuid = currentRawImageGuid(filterEnv);
-            if (previousGuid != null && rawImageId.value().equals(guidValue(previousGuid, "current raw image"))) {
+            if (previousGuid != null
+                    && rawImageId.value().equals(guidValue(resolver, previousGuid, "current raw image"))) {
                 return readRelation(identity, source, model, modelImageId, modelImage);
             }
 
@@ -177,7 +173,7 @@ final class EditorTextureModelImageInputAccess {
                         if (!Boolean.TRUE.equals(accepted)) {
                             throw new IllegalStateException("Cubism rejected the raw-source switch Undo entry.");
                         }
-                        attachFullRefreshListener(undoable, source, app, null);
+                        attachFullRefreshListener(resolver, undoable, source, app, null);
                     })
                     .mutate(() -> {
                         callSites.modelImageFilterEnvSetCurrentImageGuid().invoke(filterEnv, rawRef.guid);
@@ -211,8 +207,8 @@ final class EditorTextureModelImageInputAccess {
         return EditorHostThread.dispatch("Cubism model image layer inputs write", () -> {
             requireModelImageInputWriteAuthorization();
             modelGuard.requireCurrent(identity, model);
-            final Object manager = textureManager(source);
-            final Object modelImage = findModelImage(manager, modelImageId);
+            final Object manager = textureManager(resolver, source);
+            final Object modelImage = findModelImage(resolver, manager, modelImageId);
             final RawImageRef rawRef = findRawImage(manager, rawImageId);
             final Object filterEnv = requireFilterEnv(modelImage);
             final Object selectorMap = requireSelectorMap(filterEnv);
@@ -234,8 +230,8 @@ final class EditorTextureModelImageInputAccess {
                     requireInstance(LAYER_INPUT_CLASS, layerInput, "model image layer input");
                     final Object layer = callSites.layerInputDataLayer().invoke(layerInput);
                     requireInstance(LAYER_ENTRY_CLASS, layer, "model image layer entry");
-                    final RawLayerId existingId =
-                            new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(layer), "raw layer"));
+                    final RawLayerId existingId = new RawLayerId(
+                            guidValue(resolver, callSites.layerEntryGuid().invoke(layer), "raw layer"));
                     existingByLayerId.put(existingId, layerInput);
                     existingOrder.add(existingId);
                 }
@@ -302,7 +298,7 @@ final class EditorTextureModelImageInputAccess {
                             callSites.textureUndoForceRedo().invoke(undoable);
                         }
                         callSites.modelImageReset().invoke(modelImage);
-                        attachFullRefreshListener(edit, source, app, modelImage);
+                        attachFullRefreshListener(resolver, callSites, edit, source, app, modelImage);
                     })
                     .mutate(() -> {})
                     .verifyApplied(() -> layerInputsMatch(selectorMap, rawRef.guid, requestedLayerIds))
@@ -323,8 +319,8 @@ final class EditorTextureModelImageInputAccess {
         EditorHostThread.dispatch("Cubism model image memo write", () -> {
             requireModelImageInputWriteAuthorization();
             modelGuard.requireCurrent(identity, model);
-            final Object manager = textureManager(source);
-            final Object modelImage = findModelImage(manager, modelImageId);
+            final Object manager = textureManager(resolver, source);
+            final Object modelImage = findModelImage(resolver, manager, modelImageId);
             final String previousMemo = readMemo(modelImage);
             if (previousMemo.equals(memo)) {
                 return null;
@@ -354,7 +350,7 @@ final class EditorTextureModelImageInputAccess {
                         if (!Boolean.TRUE.equals(accepted)) {
                             throw new IllegalStateException("Cubism rejected the model-image memo Undo entry.");
                         }
-                        attachFullRefreshListener(undoable, source, app, null);
+                        attachFullRefreshListener(resolver, undoable, source, app, null);
                     })
                     .mutate(() -> callSites.modelImageSetMemo().invoke(modelImage, memo))
                     .verifyApplied(() -> memo.equals(readMemo(modelImage)))
@@ -388,22 +384,6 @@ final class EditorTextureModelImageInputAccess {
                 EditorRefreshRequirement.MARK_DIRTY);
     }
 
-    private void attachFullRefreshListener(
-            final Object undoable, final Object source, final Object app, final Object modelImageToReset) {
-        final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            if (modelImageToReset != null) {
-                callSites.modelImageReset().invoke(modelImageToReset);
-            }
-            callSites.modelSourceUpdateInstances().invoke(source);
-            final Object completePack = callSites.appControllerCompletePack().invoke(app);
-            callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
-            callSites.completePackUpdateProject().invoke(completePack);
-            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
-            return null;
-        });
-        callSites.undoAddListener().invoke(undoable, listener);
-    }
-
     private ModelImageRelation readRelation(
             final String identity,
             final Object source,
@@ -430,7 +410,7 @@ final class EditorTextureModelImageInputAccess {
         final List<RawImageId> linkedRawImageIds = new ArrayList<>();
         for (final Object guid :
                 list(callSites.modelImageLinkedRawImageGuids().invoke(modelImage), "linked raw images")) {
-            linkedRawImageIds.add(new RawImageId(guidValue(guid, "linked raw image")));
+            linkedRawImageIds.add(new RawImageId(guidValue(resolver, guid, "linked raw image")));
         }
         final Object filterEnv = callSites.modelImageInputFilterEnv().invoke(modelImage);
         final Optional<RawImageId> currentRawImageId;
@@ -443,7 +423,7 @@ final class EditorTextureModelImageInputAccess {
             final Object currentGuid = currentRawImageGuid(filterEnv);
             currentRawImageId = currentGuid == null
                     ? Optional.empty()
-                    : Optional.of(new RawImageId(guidValue(currentGuid, "current raw image")));
+                    : Optional.of(new RawImageId(guidValue(resolver, currentGuid, "current raw image")));
             inputsByRawImage = readLayerInputs(filterEnv);
         }
         return new ModelImageRelation(
@@ -463,7 +443,8 @@ final class EditorTextureModelImageInputAccess {
         }
         final Map<RawImageId, List<RawLayerBinding>> values = new LinkedHashMap<>();
         for (final Map.Entry<?, ?> entry : map.entrySet()) {
-            final RawImageId rawImageId = new RawImageId(guidValue(entry.getKey(), "layer selector raw image"));
+            final RawImageId rawImageId =
+                    new RawImageId(guidValue(resolver, entry.getKey(), "layer selector raw image"));
             final List<RawLayerBinding> bindings = new ArrayList<>();
             final List<?> layerInputs = list(entry.getValue(), "model image layer inputs");
             for (int inputOrder = 0; inputOrder < layerInputs.size(); inputOrder++) {
@@ -471,8 +452,8 @@ final class EditorTextureModelImageInputAccess {
                 requireInstance(LAYER_INPUT_CLASS, layerInput, "model image layer input");
                 final Object layer = callSites.layerInputDataLayer().invoke(layerInput);
                 requireInstance(LAYER_ENTRY_CLASS, layer, "model image layer entry");
-                final RawLayerId rawLayerId =
-                        new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(layer), "model image raw layer"));
+                final RawLayerId rawLayerId = new RawLayerId(
+                        guidValue(resolver, callSites.layerEntryGuid().invoke(layer), "model image raw layer"));
                 bindings.add(new RawLayerBinding(
                         rawImageId,
                         rawLayerId,
@@ -502,7 +483,7 @@ final class EditorTextureModelImageInputAccess {
 
     private boolean currentRawImageMatches(final Object filterEnv, final RawImageId expected) {
         final Object currentGuid = currentRawImageGuid(filterEnv);
-        return currentGuid != null && expected.value().equals(guidValue(currentGuid, "current raw image"));
+        return currentGuid != null && expected.value().equals(guidValue(resolver, currentGuid, "current raw image"));
     }
 
     private boolean layerInputsMatch(
@@ -523,7 +504,8 @@ final class EditorTextureModelImageInputAccess {
             if (!callSites.layerEntryClass().isInstance(layer)) {
                 return false;
             }
-            final String actualId = guidValue(callSites.layerEntryGuid().invoke(layer), "raw layer");
+            final String actualId =
+                    guidValue(resolver, callSites.layerEntryGuid().invoke(layer), "raw layer");
             if (!expectedLayerIds.get(i).value().equals(actualId)) {
                 return false;
             }
@@ -540,8 +522,8 @@ final class EditorTextureModelImageInputAccess {
     private void collectRawLayersInto(final Object childrenRaw, final Map<RawLayerId, Object> index) {
         for (final Object entry : list(childrenRaw, "raw layer")) {
             requireInstance(LAYER_ENTRY_CLASS, entry, "raw layer entry");
-            final RawLayerId id =
-                    new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(entry), "raw layer"));
+            final RawLayerId id = new RawLayerId(
+                    guidValue(resolver, callSites.layerEntryGuid().invoke(entry), "raw layer"));
             index.put(id, entry);
             if (callSites.layerGroupClass().isInstance(entry)) {
                 collectRawLayersInto(callSites.layerGroupChildren().invoke(entry), index);
@@ -567,23 +549,12 @@ final class EditorTextureModelImageInputAccess {
         return selectorMap;
     }
 
-    private Object findModelImage(final Object manager, final ModelImageId id) {
-        for (final Object image : list(callSites.textureManagerAllModelImages().invoke(manager), "model image")) {
-            requireInstance(MODEL_IMAGE_CLASS, image, "model image");
-            final Object guid = callSites.modelImageGuid().invoke(image);
-            if (id.value().equals(guidValue(guid, "model image"))) {
-                return image;
-            }
-        }
-        throw new NoSuchElementException("Cubism model image is absent: " + id.value());
-    }
-
     private RawImageRef findRawImage(final Object manager, final RawImageId id) {
         for (final Object wrapper : list(callSites.textureManagerRawImages().invoke(manager), "raw image")) {
             final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
             requireInstance(LAYERED_IMAGE_CLASS, image, "raw image");
             final Object guid = callSites.layeredImageGuid().invoke(image);
-            if (id.value().equals(guidValue(guid, "raw image"))) {
+            if (id.value().equals(guidValue(resolver, guid, "raw image"))) {
                 return new RawImageRef(image, guid);
             }
         }
@@ -595,29 +566,10 @@ final class EditorTextureModelImageInputAccess {
         return raw instanceof String value ? value : "";
     }
 
-    private Object textureManager(final Object source) {
-        final Object manager = callSites.modelSourceTextureManager().invoke(source);
-        if (manager == null) {
-            throw new IllegalStateException("Editor texture manager is unavailable.");
-        }
-        return manager;
-    }
-
     private void requireInstance(final String alias, final Object value, final String label) {
         if (!callSites.classCheck(alias).isInstance(value)) {
             throw new IllegalStateException(label + " has an invalid verified host type.");
         }
-    }
-
-    private String guidValue(final Object guid, final String label) {
-        if (guid == null) {
-            throw new IllegalStateException("Editor " + label + " GUID is unavailable.");
-        }
-        final Object raw = callSites.guidValue().invoke(guid);
-        if (!(raw instanceof String value) || value.isBlank()) {
-            throw new IllegalStateException("Editor " + label + " GUID is invalid.");
-        }
-        return value;
     }
 
     private static String stringValue(final Object value, final String label) {
@@ -627,24 +579,5 @@ final class EditorTextureModelImageInputAccess {
         return text;
     }
 
-    private static int dimension(final Object value, final String label) {
-        if (!(value instanceof Integer number) || number < 0) {
-            throw new IllegalStateException("Editor " + label + " is invalid.");
-        }
-        return number;
-    }
-
-    private static List<?> list(final Object value, final String label) {
-        if (value == null || !(value instanceof Iterable<?> iterable)) {
-            throw new IllegalStateException("Editor " + label + " collection is unavailable.");
-        }
-        final List<Object> result = new ArrayList<>();
-        iterable.forEach(result::add);
-        return result;
-    }
-
     private record RawImageRef(Object image, Object guid) {}
-
-    private record SimpleModelImageEntry(ModelImageId id, String name, int width, int height, String memo)
-            implements ModelImageEntry {}
 }

@@ -135,14 +135,15 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
                 context, CANDIDATES, AnimationAccelerationTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<AnimationAccelerationTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedAnimationAccelerationInstaller::targets, VerifiedAnimationAccelerationInstaller::sitesProven);
+
     private WeaveSpec<AnimationAccelerationTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedAnimationAccelerationInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedAnimationAccelerationInstaller::targets,
-                        VerifiedAnimationAccelerationInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     bridge = new AnimationAccelerationBridge(launch.hostLoader(), target);
                     return BridgeLayer.of(bridge::install, bridge);

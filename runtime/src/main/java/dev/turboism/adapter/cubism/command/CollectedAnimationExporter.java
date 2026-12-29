@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.core.io.RecursiveDeletes;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -241,7 +243,7 @@ final class CollectedAnimationExporter implements AutoCloseable {
         } catch (IOException | RuntimeException failure) {
             return result(command, EditorCommandResult.Status.FAILED);
         } finally {
-            deleteRecursivelyQuietly(stagingDir);
+            RecursiveDeletes.deleteQuietly(stagingDir);
         }
     }
 
@@ -645,9 +647,9 @@ final class CollectedAnimationExporter implements AutoCloseable {
         allFiles.sort(
                 Comparator.comparing(p -> stagingDir.relativize(p).toString().replace('\\', '/')));
 
-        final Path tempZip = Files.createTempFile(parent != null ? parent : stagingDir, ".turboism-collected-", ".zip");
-        try {
-            try (OutputStream fileOut = Files.newOutputStream(tempZip);
+        try (TempFiles.Handle tempZip =
+                TempFiles.createIn(parent != null ? parent : stagingDir, ".turboism-collected-", ".zip")) {
+            try (OutputStream fileOut = Files.newOutputStream(tempZip.path());
                     BufferedOutputStream bufferedOut = new BufferedOutputStream(fileOut, ZIP_BUFFER_BYTES);
                     ZipOutputStream zipOut = new ZipOutputStream(bufferedOut, StandardCharsets.UTF_8)) {
                 zipOut.setLevel(Deflater.BEST_SPEED);
@@ -658,14 +660,8 @@ final class CollectedAnimationExporter implements AutoCloseable {
                     writeDeterministicZipEntry(zipOut, file, entryName, ioBuffer);
                 }
             }
-            Files.move(tempZip, targetZip, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException | RuntimeException failure) {
-            try {
-                Files.deleteIfExists(tempZip);
-            } catch (IOException ignored) {
-                // Best-effort cleanup of temp zip.
-            }
-            throw failure;
+            Files.move(tempZip.path(), targetZip, StandardCopyOption.REPLACE_EXISTING);
+            tempZip.retain();
         }
     }
 
@@ -814,37 +810,6 @@ final class CollectedAnimationExporter implements AutoCloseable {
                 return candidate;
             }
             suffix++;
-        }
-    }
-
-    private static void deleteRecursivelyQuietly(final Path root) {
-        if (root == null || !Files.exists(root)) {
-            return;
-        }
-        try {
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) {
-                    try {
-                        Files.deleteIfExists(file);
-                    } catch (IOException ignored) {
-                        // Best-effort cleanup.
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(final Path dir, final IOException exc) {
-                    try {
-                        Files.deleteIfExists(dir);
-                    } catch (IOException ignored) {
-                        // Best-effort cleanup.
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (IOException ignored) {
-            // Best-effort cleanup.
         }
     }
 

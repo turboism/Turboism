@@ -44,7 +44,7 @@ import org.objectweb.asm.Opcodes;
  *
  * <ul>
  *   <li><b>Track 1 (zero-exemption declarative binding gate):</b> ensures no production class in
- *       {@code :runtime} or {@code :bootstrap} bypasses {@link HostHandleBinder} by calling
+ *       {@code :runtime} or {@code :bootstrap} bypasses {@link HostTableHandleBinder} by calling
  *       string-based {@code HostHandles} lookup methods directly. Direct reflective re-wrapping of
  *       already-discovered {@link java.lang.reflect.Method}, {@link java.lang.reflect.Constructor},
  *       or {@link java.lang.reflect.Field} objects remains permitted.</li>
@@ -79,7 +79,7 @@ final class HostHandlesDeclarativeGateTest {
             "java/lang/reflect/Executable");
 
     private static final Set<String> ALLOWED_TRACK1_CALLERS = Set.of(
-            "dev/turboism/mapping/verification/HostHandleBinder",
+            "dev/turboism/mapping/verification/HostTableHandleBinder",
             "dev/turboism/core/reflect/HostHandleBinder",
             "dev/turboism/core/reflect/HostHandles",
             "dev/turboism/adapter/cubism/optimization/HostMemberVerifier");
@@ -118,7 +118,7 @@ final class HostHandlesDeclarativeGateTest {
         assertTrue(bootstrapScanned > 0, "Expected to scan >0 :bootstrap classes from " + bootstrapRoot);
         assertTrue(
                 violations.isEmpty(),
-                "Found direct string-based HostHandles calls outside HostHandleBinder (migrate to "
+                "Found direct string-based HostHandles calls outside HostTableHandleBinder (migrate to "
                         + "dev/turboism/mapping/host-bindings/*.json):\n  - "
                         + String.join("\n  - ", violations));
     }

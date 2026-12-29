@@ -3,6 +3,7 @@
 param(
     [Alias("Home")]
     [string]$HomePath = "",
+    [string]$InstalledHome = "",
     [switch]$Cleanup,
     [switch]$RetirePlugins,
     [switch]$IntegrateBat,
@@ -50,6 +51,7 @@ if ($InstallerLanguage -gt 0) {
     [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]::GetCultureInfo($InstallerLanguage)
 }
 if (-not [string]::IsNullOrWhiteSpace($InstallerDiscoveryOutput)) {
+    $installedTurboismHome = if (-not [string]::IsNullOrWhiteSpace($InstalledHome)) { $InstalledHome.TrimEnd('\', '/') } else { $turboismHome }
     if ($InstallerDiscoveryWorker) {
         try {
             if (-not [string]::IsNullOrWhiteSpace($InstallerImportRequest)) {
@@ -57,11 +59,12 @@ if (-not [string]::IsNullOrWhiteSpace($InstallerDiscoveryOutput)) {
                     throw "invalid installer import request"
                 }
                 $importRoot = [IO.File]::ReadAllText($InstallerImportRequest, [Text.Encoding]::Unicode)
-                Write-CubismInstallerImportReport -TurboismHome $turboismHome -OutputPath $InstallerDiscoveryOutput -Root $importRoot -PreviousSnapshot $InstallerDiscoverySnapshot -PreviousSnapshotSha256 $InstallerDiscoverySnapshotSha256 | Out-Null
+                Write-CubismInstallerImportReport -TurboismHome $turboismHome -InstalledTurboismHome $installedTurboismHome -OutputPath $InstallerDiscoveryOutput -Root $importRoot -PreviousSnapshot $InstallerDiscoverySnapshot -PreviousSnapshotSha256 $InstallerDiscoverySnapshotSha256 | Out-Null
             }
             else {
                 Write-CubismInstallerDiscoveryReport `
                     -TurboismHome $turboismHome `
+                    -InstalledTurboismHome $installedTurboismHome `
                     -OutputPath $InstallerDiscoveryOutput | Out-Null
             }
             exit 0
@@ -79,6 +82,9 @@ if (-not [string]::IsNullOrWhiteSpace($InstallerDiscoveryOutput)) {
         $info = [System.Diagnostics.ProcessStartInfo]::new()
         $info.FileName = $powershell
         $info.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -InstallerDiscoveryOutput "{2}" -InstallerDiscoveryWorker' -f $scriptPath, $turboismHome, $InstallerDiscoveryOutput
+        if (-not [string]::IsNullOrWhiteSpace($installedTurboismHome)) {
+            $info.Arguments += ' -InstalledHome "{0}"' -f $installedTurboismHome
+        }
         $info.Arguments += ' -InstallerLanguage {0}' -f $InstallerLanguage
         if (-not [string]::IsNullOrWhiteSpace($InstallerImportRequest)) {
             $info.Arguments += ' -InstallerImportRequest "{0}"' -f $InstallerImportRequest

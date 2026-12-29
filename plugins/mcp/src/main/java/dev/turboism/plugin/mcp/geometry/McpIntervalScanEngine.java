@@ -1052,10 +1052,22 @@ public final class McpIntervalScanEngine {
         // Resolve target ArtMesh IDs and tracked vertices.
         final Set<String> targetMeshIds = resolveTargetMeshIds(snapshot, config);
         final int totalTrackedVertices = validateTrackedVertices(snapshot, config.trackedVertices());
+        final Set<String> trackedObjectIds =
+                config.trackedVertices().isEmpty() ? Set.of() : collectTrackedIds(config.trackedVertices());
+        final Set<String> requiredRootMeshIds;
+        if (trackedObjectIds.isEmpty()) {
+            requiredRootMeshIds = targetMeshIds;
+        } else {
+            final Set<String> union = new HashSet<>(targetMeshIds.size() + trackedObjectIds.size());
+            union.addAll(targetMeshIds);
+            union.addAll(trackedObjectIds);
+            requiredRootMeshIds = union;
+        }
 
-        // Compile snapshot once and evaluate default-pose rest positions once.
-        final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled = McpSoftwarePoseEvaluator.compile(snapshot);
-        final Map<String, float[]> restPositionsById = computeRestPositions(snapshot, compiled);
+        // Compile pruned geometry-only snapshot once and evaluate default-pose rest positions once.
+        final McpSoftwarePoseEvaluator.CompiledGeometrySnapshot compiled =
+                McpSoftwarePoseEvaluator.compileGeometry(snapshot, requiredRootMeshIds);
+        final Map<String, float[]> restPositionsById = computeRestPositions(snapshot, compiled, targetMeshIds);
 
         final int effectiveInitial = config.trackedVertices().isEmpty()
                 ? Math.min(config.budget(), config.initialSamples())
@@ -1083,7 +1095,8 @@ public final class McpIntervalScanEngine {
                     : (i == effectiveInitial - 1
                             ? rangeEnd
                             : rangeStart + (rangeEnd - rangeStart) * ((double) i / (double) (effectiveInitial - 1)));
-            final EvaluatedSample sample = evaluateSample(compiled, restPositionsById, targetMeshIds, config, u);
+            final EvaluatedSample sample =
+                    evaluateSample(compiled, restPositionsById, targetMeshIds, trackedObjectIds, config, u);
             initialGrid.add(sample);
             allSamples.add(sample);
         }
@@ -1153,7 +1166,8 @@ public final class McpIntervalScanEngine {
                 continue;
             }
             final double midU = 0.5 * (top.left.coordinate + top.right.coordinate);
-            final EvaluatedSample mid = evaluateSample(compiled, restPositionsById, targetMeshIds, config, midU);
+            final EvaluatedSample mid =
+                    evaluateSample(compiled, restPositionsById, targetMeshIds, trackedObjectIds, config, midU);
             allSamples.add(mid);
             refinedCount++;
 
@@ -1465,22 +1479,23 @@ public final class McpIntervalScanEngine {
      */
     private static Map<String, float[]> computeRestPositions(
             final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
-            final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled) {
+            final McpSoftwarePoseEvaluator.CompiledGeometrySnapshot compiled,
+            final Set<String> targetMeshIds) {
         final Map<String, Float> defaultPose = new LinkedHashMap<>();
         for (McpSoftwarePoseEvaluator.ParameterSpec spec :
                 snapshot.parametersById().values()) {
             defaultPose.put(spec.id(), spec.defaultValue());
         }
-        final List<McpMeshRasterizer.RenderMesh> defaultMeshes =
-                McpSoftwarePoseEvaluator.evaluatePose(compiled, defaultPose);
+        final List<McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> defaultMeshes =
+                McpSoftwarePoseEvaluator.evaluateGeometry(compiled, defaultPose);
         final Map<String, float[]> restById = new HashMap<>(defaultMeshes.size());
-        for (McpMeshRasterizer.RenderMesh mesh : defaultMeshes) {
-            if (mesh.positions() != null && mesh.positions().length >= 6) {
+        for (McpSoftwarePoseEvaluator.EvaluatedGeometryMesh mesh : defaultMeshes) {
+            if (targetMeshIds.contains(mesh.id()) && mesh.positions() != null && mesh.positions().length >= 6) {
                 restById.put(mesh.id(), mesh.positions());
             }
         }
         for (McpSoftwarePoseEvaluator.DrawableNode node : snapshot.drawables()) {
-            if (restById.containsKey(node.id())) {
+            if (!targetMeshIds.contains(node.id()) || restById.containsKey(node.id())) {
                 continue;
             }
             if (node.authoringSnapshot() != null
@@ -1502,14 +1517,15 @@ public final class McpIntervalScanEngine {
     }
 
     private static EvaluatedSample evaluateSample(
-            final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled,
+            final McpSoftwarePoseEvaluator.CompiledGeometrySnapshot compiled,
             final Map<String, float[]> restPositionsById,
             final Set<String> targetMeshIds,
+            final Set<String> trackedObjectIds,
             final ScanConfig config,
             final double coordinate) {
         final Map<String, Float> poseValues = config.source().poseAt(coordinate);
-        final List<McpMeshRasterizer.RenderMesh> evaluatedMeshes =
-                McpSoftwarePoseEvaluator.evaluatePose(compiled, poseValues);
+        final List<McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> evaluatedMeshes =
+                McpSoftwarePoseEvaluator.evaluateGeometry(compiled, poseValues);
 
         int totalEvaluatedTriangles = 0;
         int totalFlipped = 0;
@@ -1521,13 +1537,9 @@ public final class McpIntervalScanEngine {
         final List<McpEvaluatedMeshQuality.MeshQualityReport> problemMeshes = new ArrayList<>();
 
         final Map<String, float[]> trackedMeshPositions =
-                config.trackedVertices().isEmpty()
-                        ? Map.of()
-                        : new HashMap<>(config.trackedVertices().size());
-        final Set<String> trackedObjectIds =
-                config.trackedVertices().isEmpty() ? Set.of() : collectTrackedIds(config.trackedVertices());
+                trackedObjectIds.isEmpty() ? Map.of() : new HashMap<>(trackedObjectIds.size());
 
-        for (McpMeshRasterizer.RenderMesh mesh : evaluatedMeshes) {
+        for (McpSoftwarePoseEvaluator.EvaluatedGeometryMesh mesh : evaluatedMeshes) {
             if (trackedObjectIds.contains(mesh.id()) && mesh.positions() != null) {
                 trackedMeshPositions.put(mesh.id(), mesh.positions());
             }

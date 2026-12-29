@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -54,7 +54,7 @@ final class ExtensionBezierSupport {
     private final ThreadLocal<ScratchBuffers> scratch = ThreadLocal.withInitial(ScratchBuffers::new);
 
     private ExtensionBezierSupport(
-            final HostHandleBinder binder,
+            final HostTableHandleBinder binder,
             final Class<?> extCClass,
             final Class<?> extDClass,
             final Class<?> extIClass,
@@ -102,7 +102,7 @@ final class ExtensionBezierSupport {
             final MethodHandle vec2GetX,
             final MethodHandle vec2GetY)
             throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         final Class<?> cClass = binder.optionalClass("extC");
         final Class<?> dClass = binder.optionalClass("extD");
         final Class<?> iClass = binder.optionalClass("extI");
