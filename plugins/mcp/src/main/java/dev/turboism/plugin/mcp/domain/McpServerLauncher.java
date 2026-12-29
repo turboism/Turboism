@@ -589,7 +589,8 @@ public final class McpServerLauncher {
                         catalog, new McpReferenceTransfers(references, catalog, execution).tools()))),
                 toolSource -> new McpDraftDomain(
                                 toolSource, authoringTransactions, checked.cubism(), drafts, authoringSnapshots)
-                        .tools(execution));
+                        .tools(execution),
+                checked.cubism());
         final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
                 production.resourceCatalog(),
                 diagnostics.resourceCatalog(),

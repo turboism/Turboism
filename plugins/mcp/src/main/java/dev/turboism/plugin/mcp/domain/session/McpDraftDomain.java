@@ -8,6 +8,9 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -40,6 +43,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Session-owned, event-driven MCP draft lifecycle.
@@ -92,6 +96,7 @@ public final class McpDraftDomain {
     private final CubismFacade cubism;
     private final McpDraftStore drafts;
     private final McpAuthoringSnapshotStore snapshots;
+    private final McpPreCommitGeometryGate geometryGate = new McpPreCommitGeometryGate();
 
     /**
      * Creates a new {@code McpDraftDomain} instance.
@@ -360,10 +365,12 @@ public final class McpDraftDomain {
         String draftId = null;
         try {
             final Map<String, Object> checked = stringKeyedMap(arguments);
-            only(checked, "draftId", "expectedDraftSequence", "mode", "readSteps");
+            only(checked, "draftId", "expectedDraftSequence", "mode", "readSteps", "geometrySafety");
             draftId = requireDraftId(checked.get("draftId"));
             final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
             final String mode = optionalPreviewMode(checked.get("mode"));
+            final McpPreCommitGeometryGate.Policy policy =
+                    McpPreCommitGeometryGate.Policy.parse(checked.get("geometrySafety"));
             final boolean hasReadSteps = checked.containsKey("readSteps") && checked.get("readSteps") != null;
             if (PREVIEW_MODE_STRUCTURAL.equals(mode) && hasReadSteps) {
                 throw new IllegalArgumentException(
@@ -372,7 +379,7 @@ public final class McpDraftDomain {
             final String sessionId = McpRequestRegistry.currentSessionId();
             final McpDraftStore.Draft draft = drafts.get(draftId, sessionId, expectedSequence);
             if (PREVIEW_MODE_EVALUATED_DRY_RUN.equals(mode)) {
-                return previewEvaluatedDryRun(draft, sessionId, checked.get("readSteps"));
+                return previewEvaluatedDryRun(draft, sessionId, checked.get("readSteps"), policy);
             }
 
             boolean stale = draft.stale();
@@ -475,7 +482,10 @@ public final class McpDraftDomain {
     }
 
     private Map<String, Object> previewEvaluatedDryRun(
-            final McpDraftStore.Draft draft, final String sessionId, final Object rawReadSteps) {
+            final McpDraftStore.Draft draft,
+            final String sessionId,
+            final Object rawReadSteps,
+            final McpPreCommitGeometryGate.Policy policy) {
         final String draftId = draft.draftId();
         if (draft.stale()) {
             return envelope(
@@ -517,6 +527,7 @@ public final class McpDraftDomain {
         final List<Map<String, Object>> imageContents = new ArrayList<>();
         final boolean[] staleInsideDryRun = new boolean[] {false};
         final String[] staleMessageInsideDryRun = new String[] {null};
+        final AtomicReference<McpPreCommitGeometryGate.SafetyReport> safetyReportRef = new AtomicReference<>();
 
         final AuthoringTransactionResult<List<Map<String, Object>>> result;
         drafts.beginPreview(draftId);
@@ -529,7 +540,18 @@ public final class McpDraftDomain {
                     staleMessageInsideDryRun[0] = safeMessage(failure);
                     throw failure;
                 }
-                return McpTransactionDomain.runDryRunSteps(tools, combinedPlans, executed, imageContents);
+                final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
+                        McpPreCommitGeometryGate.captureBaseline(cubism);
+                final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
+                        baseline.isPresent() ? new ArrayList<>(combinedPlans.size()) : null;
+                final List<Map<String, Object>> stepResults = McpTransactionDomain.runDryRunSteps(
+                        tools, combinedPlans, executed, imageContents, recordedInvocations, baseline.isPresent());
+                if (baseline.isPresent()) {
+                    final McpPreCommitGeometryGate.Scope scope =
+                            McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
+                    safetyReportRef.set(geometryGate.evaluate(baseline.get(), cubism, scope, policy));
+                }
+                return stepResults;
             });
         } finally {
             drafts.endPreview(draftId);
@@ -695,6 +717,9 @@ public final class McpDraftDomain {
         output.put("stagedSteps", stagedResults);
         output.put("readSteps", readResults);
         result.receipt().ifPresent(receipt -> output.put("receipt", McpTransactionDomain.receiptPayload(receipt)));
+        if (safetyReportRef.get() != null) {
+            output.put("safetyReport", safetyReportRef.get().toMap());
+        }
         return envelopeWithImages(Collections.unmodifiableMap(output), imageContents);
     }
 
@@ -704,10 +729,12 @@ public final class McpDraftDomain {
         String draftId = null;
         try {
             final Map<String, Object> checked = stringKeyedMap(arguments);
-            only(checked, "draftId", "label", "expectedDraftSequence");
+            only(checked, "draftId", "label", "expectedDraftSequence", "geometrySafety");
             draftId = requireDraftId(checked.get("draftId"));
             final String overrideLabel = optionalLabel(checked.get("label"));
             final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
+            final McpPreCommitGeometryGate.Policy policy =
+                    McpPreCommitGeometryGate.Policy.parse(checked.get("geometrySafety"));
             final String sessionId = McpRequestRegistry.currentSessionId();
             final McpDraftStore.Draft draft = drafts.get(draftId, sessionId, expectedSequence);
 
@@ -777,6 +804,9 @@ public final class McpDraftDomain {
             final List<Map<String, Object>> executed = new ArrayList<>();
             final boolean[] staleInsideTransaction = new boolean[] {false};
             final String[] staleMessageInsideTransaction = new String[] {null};
+            final AtomicReference<McpPreCommitGeometryGate.SafetyReport> safetyReportRef = new AtomicReference<>();
+            final AtomicReference<McpPreCommitGeometryGate.GeometrySafetyRejectedException> geometryRejectedRef =
+                    new AtomicReference<>();
 
             final AuthoringTransactionResult<List<Map<String, Object>>> result;
             drafts.beginPublish(draftId);
@@ -789,7 +819,26 @@ public final class McpDraftDomain {
                         staleMessageInsideTransaction[0] = safeMessage(failure);
                         throw failure;
                     }
-                    return McpTransactionDomain.runSteps(tools, draft.steps(), executed);
+                    final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
+                            McpPreCommitGeometryGate.captureBaseline(cubism);
+                    final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
+                            baseline.isPresent() ? new ArrayList<>(draft.steps().size()) : null;
+                    final List<Map<String, Object>> stepResults = McpTransactionDomain.runSteps(
+                            tools, draft.steps(), executed, recordedInvocations, baseline.isPresent());
+                    if (baseline.isPresent()) {
+                        final McpPreCommitGeometryGate.Scope scope =
+                                McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
+                        final McpPreCommitGeometryGate.SafetyReport report =
+                                geometryGate.evaluate(baseline.get(), cubism, scope, policy);
+                        safetyReportRef.set(report);
+                        try {
+                            McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
+                        } catch (McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
+                            geometryRejectedRef.set(rejected);
+                            throw rejected;
+                        }
+                    }
+                    return stepResults;
                 });
             } finally {
                 drafts.endPublish(draftId);
@@ -807,6 +856,19 @@ public final class McpDraftDomain {
                         "mcp.draft.stale_state"));
             }
 
+            if (geometryRejectedRef.get() != null) {
+                final McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected = geometryRejectedRef.get();
+                return envelope(publishError(
+                        result.outcome().name(),
+                        McpPreCommitGeometryGate.ERROR_CODE,
+                        rejected.getMessage(),
+                        draft,
+                        executed,
+                        result.receipt().orElse(null),
+                        result.diagnosticId().orElse("mcp.draft.geometry_safety_rejected"),
+                        rejected.report().toMap()));
+            }
+
             if (result.successful()) {
                 drafts.removeIfPublished(draftId, sessionId);
                 final McpExpectedState.Snapshot postState = capturePostState(draft.baseState(), result.receipt());
@@ -820,6 +882,14 @@ public final class McpDraftDomain {
                 output.put("steps", List.copyOf(executed));
                 result.receipt()
                         .ifPresent(receipt -> output.put("receipt", McpTransactionDomain.receiptPayload(receipt)));
+                if (safetyReportRef.get() != null) {
+                    final McpPreCommitGeometryGate.SafetyReport report = safetyReportRef.get();
+                    output.put(
+                            "safetyReport",
+                            policy == McpPreCommitGeometryGate.Policy.WARN_ONLY && !report.safe()
+                                    ? report.toMap()
+                                    : report.toSummaryMap());
+                }
                 return envelope(Collections.unmodifiableMap(output));
             }
 
@@ -1286,6 +1356,18 @@ public final class McpDraftDomain {
             final List<Map<String, Object>> steps,
             final AuthoringTransactionReceipt receipt,
             final String diagnosticId) {
+        return publishError(outcome, code, message, draft, steps, receipt, diagnosticId, null);
+    }
+
+    private static Map<String, Object> publishError(
+            final String outcome,
+            final String code,
+            final String message,
+            final McpDraftStore.Draft draft,
+            final List<Map<String, Object>> steps,
+            final AuthoringTransactionReceipt receipt,
+            final String diagnosticId,
+            final Map<String, Object> safetyReport) {
         final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
         payload.put("ok", false);
         payload.put("outcome", outcome);
@@ -1302,6 +1384,9 @@ public final class McpDraftDomain {
         }
         if (diagnosticId != null && !diagnosticId.isBlank()) {
             payload.put("diagnosticId", diagnosticId);
+        }
+        if (safetyReport != null) {
+            payload.put("safetyReport", safetyReport);
         }
         return Collections.unmodifiableMap(payload);
     }
@@ -1560,7 +1645,8 @@ public final class McpDraftDomain {
                                                                 entry("type", "array"),
                                                                 entry("minItems", 0),
                                                                 entry("maxItems", McpDraftStore.MAX_STEPS_PER_DRAFT),
-                                                                entry("items", step))))),
+                                                                entry("items", step))),
+                                                entry("geometrySafety", McpPreCommitGeometryGate.policyInputSchema()))),
                                 entry("required", List.of("draftId")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", previewOutputSchema()),
@@ -1604,8 +1690,8 @@ public final class McpDraftDomain {
                                                                 entry("minLength", 1),
                                                                 entry(
                                                                         "maxLength",
-                                                                        AuthoringTransactionOptions
-                                                                                .MAX_LABEL_LENGTH))))),
+                                                                        AuthoringTransactionOptions.MAX_LABEL_LENGTH))),
+                                                entry("geometrySafety", McpPreCommitGeometryGate.policyInputSchema()))),
                                 entry("required", List.of("draftId")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", publishOutputSchema()),
@@ -1804,6 +1890,7 @@ public final class McpDraftDomain {
                                         immutableMap(entry("type", "array"), entry("items", executedStep))),
                                 entry("readSteps", immutableMap(entry("type", "array"), entry("items", executedStep))),
                                 entry("receipt", receipt),
+                                entry("safetyReport", McpPreCommitGeometryGate.safetyReportSchema()),
                                 entry("diagnosticId", immutableMap(entry("type", "string"))),
                                 entry("code", immutableMap(entry("type", "string"))),
                                 entry("message", immutableMap(entry("type", "string"))))),
@@ -1832,6 +1919,7 @@ public final class McpDraftDomain {
                                                 entry("type", "array"),
                                                 entry("items", McpTransactionDomain.executedStepOutputSchema()))),
                                 entry("receipt", McpTransactionDomain.receiptOutputSchema()),
+                                entry("safetyReport", McpPreCommitGeometryGate.safetyReportSchema()),
                                 entry("diagnosticId", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("ok", "outcome", "steps")),
                 entry("additionalProperties", false));

@@ -624,6 +624,17 @@ public final class McpSoftwarePoseEvaluator {
     }
 
     /**
+     * Captures a lightweight geometry-only immutable snapshot directly from {@code model} for
+     * synchronous pre-commit geometry safety evaluation without requiring a render context.
+     *
+     * @param model active Cubism model
+     * @return immutable geometry-ready model pose snapshot
+     */
+    public static ModelPoseSnapshot captureGeometrySnapshot(final dev.turboism.sdk.cubism.model.CubismModel model) {
+        return McpPoseSnapshotCapture.captureGeometrySnapshot(model);
+    }
+
+    /**
      * Handles compile.
      *
      * @param snapshot snapshot

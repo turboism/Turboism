@@ -11,6 +11,9 @@ import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -73,6 +76,7 @@ public final class McpKeyformWriteDomain {
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final McpHead3dLibrary head3d;
     private final McpKeyformHead3dProjector head3dProjector;
+    private final McpPreCommitGeometryGate geometryGate = new McpPreCommitGeometryGate();
     private final Map<OperationKey, Operation> operations = new HashMap<>();
 
     /**
@@ -352,6 +356,21 @@ public final class McpKeyformWriteDomain {
         }
     }
 
+    static McpPreCommitGeometryGate.SafetyReport applyWithGeometryGate(
+            final CubismModel model,
+            final List<McpKeyformWritePlan.Plan> plans,
+            final McpPreCommitGeometryGate gate,
+            final McpPreCommitGeometryGate.Policy policy) {
+        final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline = McpPreCommitGeometryGate.captureBaseline(model);
+        for (final McpKeyformWritePlan.Plan plan : plans) {
+            apply(model, plan);
+        }
+        final McpPreCommitGeometryGate.Scope scope = McpGeometryScopeResolver.fromWritePlans(plans);
+        final McpPreCommitGeometryGate.SafetyReport report = gate.evaluate(baseline, model, scope, policy);
+        McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
+        return report;
+    }
+
     static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {
         return targets.stream()
                 .map(t -> Map.<String, Object>of(
@@ -494,6 +513,9 @@ public final class McpKeyformWriteDomain {
     }
 
     static String classify(RuntimeException e) {
+        if (e instanceof McpPreCommitGeometryGate.GeometrySafetyRejectedException) {
+            return McpPreCommitGeometryGate.ERROR_CODE;
+        }
         return McpDomainSupport.errorCode(e, "PREFLIGHT_FAILED");
     }
 
@@ -521,6 +543,8 @@ public final class McpKeyformWriteDomain {
                     || rawOps.size() > MAX_MANAGE_OPERATIONS) {
                 throw new IllegalArgumentException("operations must contain 1.." + MAX_MANAGE_OPERATIONS + " items");
             }
+            final McpPreCommitGeometryGate.Policy policy =
+                    McpPreCommitGeometryGate.Policy.parse(args.get("geometrySafety"));
             final List<Map<String, Object>> ops = new ArrayList<>(rawOps.size());
             for (final Object item : rawOps) {
                 if (!(item instanceof Map<?, ?> raw)) {
@@ -536,9 +560,14 @@ public final class McpKeyformWriteDomain {
             final var transactions = cubism.authoringTransactions();
             final int[] applied = new int[1];
             final RuntimeException[] innerFailure = new RuntimeException[1];
+            final McpPreCommitGeometryGate.SafetyReport[] safetyReportRef =
+                    new McpPreCommitGeometryGate.SafetyReport[1];
             final var tx = McpTransactionDomain.executeOrJoin(
                     transactions, AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
                         try {
+                            final boolean runLocalGate = !McpTransactionDomain.isOuterGeometryGateActive();
+                            final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline =
+                                    runLocalGate ? McpPreCommitGeometryGate.captureBaseline(model) : null;
                             int index = 0;
                             while (index < ops.size()) {
                                 final Map<String, Object> first = ops.get(index);
@@ -590,6 +619,14 @@ public final class McpKeyformWriteDomain {
                                     index++;
                                 }
                             }
+                            if (runLocalGate && baseline != null) {
+                                final McpPreCommitGeometryGate.Scope scope =
+                                        McpGeometryScopeResolver.fromManageOperations(ops);
+                                final McpPreCommitGeometryGate.SafetyReport report =
+                                        geometryGate.evaluate(baseline, model, scope, policy);
+                                safetyReportRef[0] = report;
+                                McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
+                            }
                             return Boolean.TRUE;
                         } catch (RuntimeException failure) {
                             innerFailure[0] = failure;
@@ -597,6 +634,14 @@ public final class McpKeyformWriteDomain {
                         }
                     });
             if (!tx.successful()) {
+                if (innerFailure[0] instanceof McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
+                    final Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("ok", false);
+                    err.put("error", McpPreCommitGeometryGate.ERROR_CODE);
+                    err.put("message", rejected.getMessage());
+                    err.put("safetyReport", rejected.report().toMap());
+                    return envelope(Collections.unmodifiableMap(err));
+                }
                 final String code = innerFailure[0] != null
                         ? classify(innerFailure[0])
                         : tx.outcome().name();
@@ -605,7 +650,18 @@ public final class McpKeyformWriteDomain {
                         : "Keyform manage transaction failed: " + tx.outcome().name();
                 return envelope(Map.of("ok", false, "error", code, "message", message));
             }
-            return envelope(Map.of("ok", true, "appliedCount", applied[0]));
+            final Map<String, Object> okOut = new LinkedHashMap<>();
+            okOut.put("ok", true);
+            okOut.put("appliedCount", applied[0]);
+            if (safetyReportRef[0] != null) {
+                final McpPreCommitGeometryGate.SafetyReport report = safetyReportRef[0];
+                okOut.put(
+                        "safetyReport",
+                        policy == McpPreCommitGeometryGate.Policy.WARN_ONLY && !report.safe()
+                                ? report.toMap()
+                                : report.toSummaryMap());
+            }
+            return envelope(Collections.unmodifiableMap(okOut));
         } catch (RuntimeException failure) {
             final String message =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
@@ -1021,7 +1077,8 @@ public final class McpKeyformWriteDomain {
     }
 
     static void requireWriteArgs(final Map<String, Object> args) {
-        final var allowed = Set.of("documentId", "modelId", "operationId", "targets", "allowHistoryAdvance");
+        final var allowed =
+                Set.of("documentId", "modelId", "operationId", "targets", "allowHistoryAdvance", "geometrySafety");
         final var required = Set.of("documentId", "modelId", "operationId", "targets");
         if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
             throw new IllegalArgumentException("Closed request required");
@@ -1029,6 +1086,7 @@ public final class McpKeyformWriteDomain {
         if (args.containsKey("allowHistoryAdvance") && !(args.get("allowHistoryAdvance") instanceof Boolean)) {
             throw new IllegalArgumentException("allowHistoryAdvance must be a boolean");
         }
+        McpPreCommitGeometryGate.Policy.parse(args.get("geometrySafety"));
     }
 
     record Prepared(
