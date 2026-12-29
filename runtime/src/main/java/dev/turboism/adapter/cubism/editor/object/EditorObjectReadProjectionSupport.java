@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathDefaultBrushSelectorContract;
@@ -644,22 +645,12 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
     }
 
     /**
-     * Art path source.
+     * Returns the prebound composition read helper for ArtMesh and ArtPath sources.
      *
-     * @param artPathSource the art path source
-     * @return the art path blend mode
+     * @return the composition read helper
      */
-    public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
-        final Object composition = handles().artPathSourceColorComposition().invoke(artPathSource);
-        if (!(composition instanceof Enum<?> mode)) {
-            return dev.turboism.sdk.cubism.model.BlendMode.UNKNOWN;
-        }
-        return switch (mode.name()) {
-            case "NORMAL" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
-            case "ADD" -> dev.turboism.sdk.cubism.model.BlendMode.ADDITIVE;
-            case "MULTIPLY" -> dev.turboism.sdk.cubism.model.BlendMode.MULTIPLICATIVE;
-            default -> dev.turboism.sdk.cubism.model.BlendMode.ADVANCED;
-        };
+    public EditorCompositionReadSupport compositionReads() {
+        return handles().composition;
     }
 
     /**

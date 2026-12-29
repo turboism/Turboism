@@ -176,19 +176,29 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
         facade.requireModelWrite("artMesh.setColorComposition");
+        final dev.turboism.sdk.cubism.model.ColorComposition checked =
+                Objects.requireNonNull(composition, "composition");
+        if (checked == dev.turboism.sdk.cubism.model.ColorComposition.UNKNOWN) {
+            throw new IllegalArgumentException("color composition must be a concrete mode");
+        }
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
                 delegate.id().value(),
-                () -> delegate.setColorComposition(composition));
+                () -> delegate.setColorComposition(checked));
     }
 
     @Override
     public void setAlphaComposition(final dev.turboism.sdk.cubism.model.AlphaComposition composition) {
         facade.requireModelWrite("artMesh.setAlphaComposition");
+        final dev.turboism.sdk.cubism.model.AlphaComposition checked =
+                Objects.requireNonNull(composition, "composition");
+        if (checked == dev.turboism.sdk.cubism.model.AlphaComposition.UNKNOWN) {
+            throw new IllegalArgumentException("alpha composition must be a concrete mode");
+        }
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
                 delegate.id().value(),
-                () -> delegate.setAlphaComposition(composition));
+                () -> delegate.setAlphaComposition(checked));
     }
 
     @Override
@@ -291,6 +301,18 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     public dev.turboism.sdk.cubism.model.BlendMode blendMode() {
         facade.requireModelRead("artMesh.blendMode");
         return delegate.blendMode();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ColorComposition colorComposition() {
+        facade.requireModelRead("artMesh.colorComposition");
+        return delegate.colorComposition();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.AlphaComposition alphaComposition() {
+        facade.requireModelRead("artMesh.alphaComposition");
+        return delegate.alphaComposition();
     }
 
     @Override

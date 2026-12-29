@@ -107,6 +107,7 @@ class CompleteCubismModelReadApiContractTest {
                 "brushGuid",
                 "clippingMaskIds",
                 "closed",
+                "colorComposition",
                 "controlPointCount",
                 "controlPoints",
                 "curveType",
@@ -163,6 +164,7 @@ class CompleteCubismModelReadApiContractTest {
                 "authoringSnapshot",
                 "blendMode",
                 "childIds",
+                "colorComposition",
                 "defaultOrder",
                 "editColor",
                 "enableDrawOrderGroup",
@@ -210,10 +212,12 @@ class CompleteCubismModelReadApiContractTest {
                 "visibleInHierarchy");
         assertMethods(
                 Drawable.class,
+                "alphaComposition",
                 "authoringSnapshot",
                 "autoConnectMesh",
                 "autoGenerateMesh",
                 "blendMode",
+                "colorComposition",
                 "constantFlag",
                 "createMorphKeyform",
                 "culling",

@@ -2706,6 +2706,140 @@ class EditorDocumentReadAccessTest {
         assertEquals(java.util.Optional.of(true), key40.forceFixSmoothHandle());
     }
 
+    @Test
+    void pointKeyframeCornerReadWriteUndoTransformCopyAndTemplatePreservation() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+        final var modelTrack = scene.tracks().get(0);
+        final var spriteTrack = scene.tracks().get(1).children().get(0);
+
+        final AnimationAttribute pointAttr = spriteTrack.attributes().stream()
+                .filter(a -> a.kind() == AnimationAttributeKind.POINT)
+                .findFirst()
+                .orElseThrow();
+        final AnimationAttribute floatAttr = modelTrack.attributes().stream()
+                .filter(a -> a.kind() == AnimationAttributeKind.FLOAT)
+                .findFirst()
+                .orElseThrow();
+        final AnimationAttribute intAttr = modelTrack.attributes().stream()
+                .filter(a -> a.kind() == AnimationAttributeKind.INTEGER)
+                .findFirst()
+                .orElseThrow();
+
+        // 1. Read: POINT keyframes expose pointCorner(), scalar keyframes return Optional.empty()
+        assertTrue(floatAttr.keyframes().get(0).pointCorner().isEmpty());
+        assertTrue(intAttr.keyframes().get(0).pointCorner().isEmpty());
+        final int initialFrame = pointAttr.keyframes().get(0).frame();
+        assertEquals(java.util.Optional.of(false), pointAttr.keyframes().get(0).pointCorner());
+
+        // 2. 4-arg setKeyframe(frame, x, y, true) writes point + corner + setDirty in 1 Undo step; Undo rolls back both
+        final AttrPt rawPt = (AttrPt)
+                ((GroupTrack) sceneDoc.sceneSource.rootTrack().childTracks().get(1))
+                        .childTracks()
+                        .get(0)
+                        .effectManager
+                        .effects
+                        .get(0)
+                        .attrList[0];
+        final int dirtyBefore4Arg = rawPt.valueData.dirtyCalls;
+        final int undoBefore4Arg = sceneDoc.editMode.began;
+        pointAttr.setKeyframe(12, 3.5F, -4.25F, true);
+        assertEquals(undoBefore4Arg + 1, sceneDoc.editMode.began);
+        assertTrue(rawPt.valueData.dirtyCalls > dirtyBefore4Arg);
+
+        final java.util.function.IntFunction<AnimationKeyframe> refreshedPointKey = frame -> model
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(1)
+                .children()
+                .get(0)
+                .attributes()
+                .stream()
+                .filter(a -> a.guid().equals(pointAttr.guid()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .filter(k -> k.frame() == frame)
+                .findFirst()
+                .orElseThrow();
+
+        final AnimationKeyframe kf12 = refreshedPointKey.apply(12);
+        assertEquals(java.util.Optional.of(true), kf12.pointCorner());
+        assertEquals(3.5F, kf12.pointValue().orElseThrow().x());
+        assertEquals(-4.25F, kf12.pointValue().orElseThrow().y());
+
+        // 3-arg setKeyframe on existing frame preserves corner=true
+        pointAttr.setKeyframe(12, 7.0F, 8.0F);
+        final AnimationKeyframe kf12Updated = refreshedPointKey.apply(12);
+        assertEquals(java.util.Optional.of(true), kf12Updated.pointCorner());
+        assertEquals(7.0F, kf12Updated.pointValue().orElseThrow().x());
+
+        // Undo 3-arg setKeyframe
+        sceneDoc.currentEditMode().lastCommitted.undo();
+
+        // 3. setPointCorner toggles corner + setDirty + Undo rolls back
+        final int dirtyBeforeToggle = rawPt.valueData.dirtyCalls;
+        final int undoBeforeToggle = sceneDoc.editMode.began;
+        pointAttr.setPointCorner(initialFrame, true);
+        assertEquals(undoBeforeToggle + 1, sceneDoc.editMode.began);
+        assertTrue(rawPt.valueData.dirtyCalls > dirtyBeforeToggle);
+        assertEquals(
+                java.util.Optional.of(true),
+                refreshedPointKey.apply(initialFrame).pointCorner());
+        sceneDoc.currentEditMode().lastCommitted.undo();
+        assertEquals(
+                java.util.Optional.of(false),
+                refreshedPointKey.apply(initialFrame).pointCorner());
+
+        // 4. Error cases: missing frame, non-POINT attribute, read-only attribute
+        assertThrows(IllegalArgumentException.class, () -> pointAttr.setPointCorner(9999, true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> floatAttr.setPointCorner(floatAttr.keyframes().get(0).frame(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> intAttr.setPointCorner(intAttr.keyframes().get(0).frame(), true));
+        pointAttr.setEditable(false);
+        try {
+            assertThrows(IllegalStateException.class, () -> pointAttr.setPointCorner(initialFrame, true));
+        } finally {
+            pointAttr.setEditable(true);
+        }
+
+        // 5. Transform & template preservation: setKeyframe(10, 1, 2, true), offset -> 15, scale -> 20, quantize -> 24,
+        // template -> 40
+        pointAttr.setKeyframe(10, 1.0F, 2.0F, true);
+        pointAttr.offsetKeyframes(5);
+        assertEquals(java.util.Optional.of(true), refreshedPointKey.apply(15).pointCorner());
+
+        pointAttr.scaleKeyframeTimes(2.0, 10);
+        assertEquals(java.util.Optional.of(true), refreshedPointKey.apply(20).pointCorner());
+
+        pointAttr.quantizeKeyframes(8);
+        assertEquals(java.util.Optional.of(true), refreshedPointKey.apply(24).pointCorner());
+
+        final var template = scene.captureTemplate(spriteTrack.guid(), 24, 24);
+        assertEquals(
+                java.util.Optional.of(true),
+                template.rows().stream()
+                        .filter(r -> r.attributeId().equals(pointAttr.id()))
+                        .findFirst()
+                        .orElseThrow()
+                        .keyframes()
+                        .get(0)
+                        .pointCorner());
+
+        scene.applyTemplate(template, spriteTrack.guid(), 40, false);
+        assertEquals(java.util.Optional.of(true), refreshedPointKey.apply(40).pointCorner());
+    }
+
     private static TrackSource findChildByGuid(final GroupTrack root, final String guid) {
         return root.childTracks().stream()
                 .filter(t -> t.guid().value().equals(guid))
@@ -3505,6 +3639,18 @@ class EditorDocumentReadAccessTest {
                 "()L" + internal(MutableSequence.class) + ";"));
         values.add(StaticSelector.classSelector("cubism.editor-model.attr-i.class", internal(AttrI.class)));
         values.add(StaticSelector.classSelector("cubism.editor-model.attr-pt.class", internal(AttrPt.class)));
+        values.add(method(
+                "cubism.editor-model.attr-pt.value-data",
+                AttrPt.class,
+                "valueData",
+                "()L" + internal(XyTnsSequence.class) + ";"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.xy-tns-sequence.class", internal(XyTnsSequence.class)));
+        values.add(method(
+                "cubism.editor-model.xy-tns-sequence.points", XyTnsSequence.class, "points", "()Ljava/util/List;"));
+        values.add(StaticSelector.classSelector("cubism.editor-model.pt-tns.class", internal(PtTns.class)));
+        values.add(method("cubism.editor-model.pt-tns.pos", PtTns.class, "frame", "()I"));
+        values.add(method("cubism.editor-model.pt-tns.corner", PtTns.class, "isCorner", "()Z"));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.mutable-sequence.class", internal(MutableSequence.class)));
         values.add(method(
@@ -3774,6 +3920,8 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.attr-f.read-only", AttrF.class, "isReadOnly", "()Z"));
         values.add(method("cubism.editor-model.attr-i.set-value-auto", AttrI.class, "setValueAuto", "(ID)V"));
         values.add(method("cubism.editor-model.attr-pt.set-value-auto", AttrPt.class, "setValueAuto", "(IFF)V"));
+        values.add(method("cubism.editor-model.xy-tns-sequence.set-dirty", XyTnsSequence.class, "setDirty", "()V"));
+        values.add(method("cubism.editor-model.pt-tns.set-corner", PtTns.class, "setCorner", "(Z)V"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-pos", CtrlPt.class, "setPos", "(F)V"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-value", CtrlPt.class, "setValue", "(D)V"));
         values.add(method("cubism.editor-model.bezier-ctrl-point.set-corner", CtrlPt.class, "setCorner", "(Z)V"));

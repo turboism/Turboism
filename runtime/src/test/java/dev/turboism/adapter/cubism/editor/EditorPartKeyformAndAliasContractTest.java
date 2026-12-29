@@ -57,7 +57,9 @@ public final class EditorPartKeyformAndAliasContractTest {
         final Part part = access.active().parts().find(new PartId("PartClip"));
 
         assertThrows(UnsupportedOperationException.class, part::blendMode);
+        assertThrows(UnsupportedOperationException.class, part::colorComposition);
         assertThrows(UnsupportedOperationException.class, () -> part.setColorComposition(ColorComposition.MULTIPLY));
+        assertThrows(IllegalArgumentException.class, () -> part.setColorComposition(ColorComposition.UNKNOWN));
         assertThrows(UnsupportedOperationException.class, part::authoringSnapshot);
         assertThrows(UnsupportedOperationException.class, () -> part.ordinaryKeyform(List.of()));
         assertEquals(

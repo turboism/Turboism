@@ -5,9 +5,11 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
@@ -38,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** Alias read snapshot and projection helpers for {@link EditorAliasAccess}. */
@@ -546,33 +549,27 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public BlendMode blendMode() {
+            return EditorCompositionCodec.toBlendMode(colorComposition());
+        }
+
+        @Override
+        public ColorComposition colorComposition() {
             final Object host =
                     handles().aliasSourceColorComposition().invoke(current().source());
-            return EditorAliasAccess.blendModeOf(host);
+            return EditorAliasAccess.colorCompositionOf(host);
         }
 
         @Override
         public void setColorComposition(final ColorComposition composition) {
-            final ColorComposition checked = Objects.requireNonNull(composition, "composition");
-            EditorHostThread.dispatch("Cubism Alias colorComposition write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object targetHost = resolveHostEnum(
-                        "cubism.editor-model.color-composition.values", checked.name(), "ColorComposition");
-                final Object prevHost = handles().aliasSourceColorComposition().invoke(cur.source());
-                if (prevHost == targetHost) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Color Composition",
-                        () -> handles().aliasSourceSetColorComposition().invoke(cur.source(), targetHost),
-                        () -> handles().aliasSourceColorComposition().invoke(cur.source()) == targetHost,
-                        () -> handles().aliasSourceSetColorComposition().invoke(cur.source(), prevHost),
-                        () -> handles().aliasSourceColorComposition().invoke(cur.source()) == prevHost);
-                return null;
-            });
+            final ColorComposition checked = EditorCompositionCodec.requireWritableColorComposition(composition);
+            setEnumProperty(
+                    "Cubism Alias colorComposition write",
+                    "cubism.editor-model.color-composition.values",
+                    checked.name(),
+                    "ColorComposition",
+                    () -> handles().aliasSourceColorComposition(),
+                    () -> handles().aliasSourceSetColorComposition(),
+                    "Turboism: Set Alias Color Composition");
         }
 
         @Override
@@ -584,27 +581,43 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public void setAlphaComposition(final AlphaComposition composition) {
-            final AlphaComposition checked = Objects.requireNonNull(composition, "composition");
-            if (checked == AlphaComposition.UNKNOWN) {
-                throw new IllegalArgumentException("alpha composition must be a concrete mode");
-            }
-            EditorHostThread.dispatch("Cubism Alias alphaComposition write", () -> {
+            final AlphaComposition checked = EditorCompositionCodec.requireWritableAlphaComposition(composition);
+            setEnumProperty(
+                    "Cubism Alias alphaComposition write",
+                    "cubism.editor-model.alpha-composition.values",
+                    checked.name(),
+                    "AlphaComposition",
+                    () -> handles().aliasSourceAlphaComposition(),
+                    () -> handles().aliasSourceSetAlphaComposition(),
+                    "Turboism: Set Alias Alpha Composition");
+        }
+
+        private void setEnumProperty(
+                final String dispatchName,
+                final String valuesAlias,
+                final String enumName,
+                final String label,
+                final Supplier<VerifiedMethodCallSite> readSite,
+                final Supplier<VerifiedMethodCallSite> writeSite,
+                final String actionName) {
+            EditorHostThread.dispatch(dispatchName, () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
-                final Object targetHost = resolveHostEnum(
-                        "cubism.editor-model.alpha-composition.values", checked.name(), "AlphaComposition");
-                final Object prevHost = handles().aliasSourceAlphaComposition().invoke(cur.source());
+                final Object targetHost = resolveHostEnum(valuesAlias, enumName, label);
+                final VerifiedMethodCallSite getter = readSite.get();
+                final VerifiedMethodCallSite setter = writeSite.get();
+                final Object prevHost = getter.invoke(cur.source());
                 if (prevHost == targetHost) {
                     return null;
                 }
                 writeAlias(
                         source,
                         cur,
-                        "Turboism: Set Alias Alpha Composition",
-                        () -> handles().aliasSourceSetAlphaComposition().invoke(cur.source(), targetHost),
-                        () -> handles().aliasSourceAlphaComposition().invoke(cur.source()) == targetHost,
-                        () -> handles().aliasSourceSetAlphaComposition().invoke(cur.source(), prevHost),
-                        () -> handles().aliasSourceAlphaComposition().invoke(cur.source()) == prevHost);
+                        actionName,
+                        () -> setter.invoke(cur.source(), targetHost),
+                        () -> getter.invoke(cur.source()) == targetHost,
+                        () -> setter.invoke(cur.source(), prevHost),
+                        () -> getter.invoke(cur.source()) == prevHost);
                 return null;
             });
         }

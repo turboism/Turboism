@@ -162,6 +162,12 @@ final class PermissionCheckedArtPath implements ArtPath {
     }
 
     @Override
+    public ColorComposition colorComposition() {
+        facade.requireModelRead("artPath.colorComposition");
+        return delegate.colorComposition();
+    }
+
+    @Override
     public Color multiplyColor() {
         facade.requireModelRead("artPath.multiplyColor");
         return delegate.multiplyColor();
@@ -349,6 +355,9 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setColorComposition(final ColorComposition composition) {
         facade.requireModelWrite("artPath.setColorComposition");
         final ColorComposition target = Objects.requireNonNull(composition, "composition");
+        if (target == ColorComposition.UNKNOWN) {
+            throw new IllegalArgumentException("color composition must be a concrete mode");
+        }
         facade.runSemantic(
                 CubismOperation.SET_ART_PATH_COLOR_COMPOSITION,
                 delegate.id().value(),

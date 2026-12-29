@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
@@ -495,10 +496,10 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
             return;
         }
         requireArtPathInspectorAuthorization();
-        Objects.requireNonNull(composition, "composition");
+        final ColorComposition requested = EditorCompositionCodec.requireWritableColorComposition(composition);
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         final Object hostValue =
-                hostEnumValue("cubism.editor-model.color-composition.values", "Color composition", composition.name());
+                hostEnumValue("cubism.editor-model.color-composition.values", "Color composition", requested.name());
         final Object current = handles().artPathSourceColorComposition().invoke(value.source());
         if (current == hostValue) return;
         writeInspector(

@@ -234,6 +234,23 @@ final class ProjectedAttributeKeyframeSupport {
                 return false;
             }
         }
+        if (kind == AnimationAttributeKind.POINT && expectedKeys.stream().anyMatch(KeyData::hasPointCorner)) {
+            final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
+            if (sequence == null) {
+                return false;
+            }
+            final java.util.Map<Integer, Boolean> expectedCorners = new java.util.HashMap<>();
+            for (final KeyData key : expectedKeys) {
+                if (key.hasPointCorner()) {
+                    expectedCorners.put(key.frame(), key.pointCorner());
+                }
+            }
+            for (final Map.Entry<Integer, Boolean> entry : expectedCorners.entrySet()) {
+                if (!matchesPointCorner(sequence, entry.getKey(), entry.getValue())) {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
@@ -279,6 +296,17 @@ final class ProjectedAttributeKeyframeSupport {
                 == expected;
     }
 
+    boolean matchesPointCorner(final Object sequence, final int frame, final boolean expected) {
+        final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
+        if (point == null) {
+            return false;
+        }
+        return core.flag(
+                        core.handles().pointCurve().ptTnsCorner().invoke(point),
+                        "Editor animation point keyframe corner")
+                == expected;
+    }
+
     private static boolean matchesHandle(final HandleData actual, final AnimationBezierHandle expected) {
         return actual != null
                 && Float.compare(actual.frame(), expected.frame()) == 0
@@ -298,12 +326,21 @@ final class ProjectedAttributeKeyframeSupport {
     private void insertKeys(final List<KeyData> keys) {
         final boolean bezierState =
                 kind == AnimationAttributeKind.FLOAT && keys.stream().anyMatch(KeyData::hasBezierState);
+        final boolean pointCornerState =
+                kind == AnimationAttributeKind.POINT && keys.stream().anyMatch(KeyData::hasPointCorner);
         for (KeyData key : keys) {
             insertKey(key);
         }
         if (bezierState) {
             restoreHandles(keys);
             core.handles().trackCurve().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
+        }
+        if (pointCornerState) {
+            restorePointCorners(keys);
+            final Object pointSequence = EditorTimelinePointSupport.pointSequence(core, attribute);
+            if (pointSequence != null) {
+                core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
+            }
         }
     }
 
@@ -356,6 +393,24 @@ final class ProjectedAttributeKeyframeSupport {
         }
     }
 
+    /** Re-applies stored spatial corner flags onto freshly inserted point keys. */
+    void restorePointCorners(final List<KeyData> keys) {
+        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
+        if (sequence == null) {
+            return;
+        }
+        for (final KeyData key : keys) {
+            if (!key.hasPointCorner()) {
+                continue;
+            }
+            final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, key.frame());
+            if (point == null) {
+                continue;
+            }
+            core.handles().pointCurve().ptTnsSetCorner().invoke(point, key.pointCorner());
+        }
+    }
+
     void restoreHandle(final Object controlPoint, final HandleData handle) {
         if (controlPoint == null || handle == null) {
             return;
@@ -372,6 +427,10 @@ final class ProjectedAttributeKeyframeSupport {
     /** Snapshots this attribute's live keys for move/copy transforms. */
     List<KeyData> captureKeys() {
         final Object sequence = kind == AnimationAttributeKind.FLOAT ? core.mutableSequence(attribute) : null;
+        final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
+                ? EditorTimelinePointSupport.pointCornersByFrame(
+                        core, EditorTimelinePointSupport.pointSequence(core, attribute))
+                : Map.of();
         final List<KeyData> keys = new ArrayList<>();
         for (int frame : core.keyframeFrames(attribute)) {
             final double value;
@@ -426,7 +485,8 @@ final class ProjectedAttributeKeyframeSupport {
                     curveType,
                     inHandle,
                     outHandle,
-                    forceFixSmoothHandle));
+                    forceFixSmoothHandle,
+                    kind == AnimationAttributeKind.POINT ? pointCorners.get(frame) : null));
         }
         return keys;
     }

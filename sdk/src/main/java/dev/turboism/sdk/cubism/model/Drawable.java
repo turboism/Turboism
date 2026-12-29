@@ -297,6 +297,27 @@ public interface Drawable {
     BlendMode blendMode();
 
     /**
+     * Returns this ArtMesh's color-composition mode (Inspector {@code colorComposition} entry), or
+     * {@link ColorComposition#UNKNOWN} when the backend does not expose it.
+     *
+     * @return the color composition
+     */
+    default ColorComposition colorComposition() {
+        return ColorComposition.UNKNOWN;
+    }
+
+    /**
+     * Returns this ArtMesh's alpha-composition mode (Inspector {@code alphaComposition} entry), or
+     * {@link AlphaComposition#UNKNOWN} when the backend does not expose it.
+     *
+     * @return the alpha composition
+     */
+    @CubismEditor(from = "5.3.00")
+    default AlphaComposition alphaComposition() {
+        return AlphaComposition.UNKNOWN;
+    }
+
+    /**
      * Returns the index of the texture this ArtMesh samples.
      *
      * @return the texture index

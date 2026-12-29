@@ -2,7 +2,10 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /** Value records and Bezier handle projection helpers shared across timeline projections. */
 final class TimelineProjectionValues {
@@ -50,13 +53,18 @@ final class TimelineProjectionValues {
             AnimationCurveType curveType,
             HandleData inHandle,
             HandleData outHandle,
-            Boolean forceFixSmoothHandle) {
+            Boolean forceFixSmoothHandle,
+            Boolean pointCorner) {
         boolean hasHandles() {
             return inHandle != null || outHandle != null;
         }
 
         boolean hasBezierState() {
             return hasHandles() || forceFixSmoothHandle != null;
+        }
+
+        boolean hasPointCorner() {
+            return pointCorner != null;
         }
 
         /** Translates the key and its handles by the same frame delta. */
@@ -70,7 +78,8 @@ final class TimelineProjectionValues {
                     curveType,
                     inHandle == null ? null : inHandle.shifted(delta),
                     outHandle == null ? null : outHandle.shifted(delta),
-                    forceFixSmoothHandle);
+                    forceFixSmoothHandle,
+                    pointCorner);
         }
 
         /** Scales the key position and its handle times around the origin. */
@@ -83,15 +92,29 @@ final class TimelineProjectionValues {
                     curveType,
                     inHandle == null ? null : inHandle.scaled(originFrame, factor),
                     outHandle == null ? null : outHandle.scaled(originFrame, factor),
-                    forceFixSmoothHandle);
+                    forceFixSmoothHandle,
+                    pointCorner);
         }
     }
 
-    /** Stored bezier handle pair and smooth-handle lock used by template capture/decode. */
-    record TemplateBezierState(HandleData inHandle, HandleData outHandle, Boolean forceFixSmoothHandle) {}
+    /** Stored bezier handle pair, smooth-handle lock, and point corner flag used by template capture/decode. */
+    record TemplateBezierState(
+            HandleData inHandle, HandleData outHandle, Boolean forceFixSmoothHandle, Boolean pointCorner) {}
 
     /** Buffered sample captured during phase 1 of {@code bakeEvaluatedOnEdt}. */
     record BakedSample(int frame, double value) {}
+
+    /** Projected immutable {@link AnimationKeyframe} view returned by timeline read access. */
+    record ProjectedKeyframe(
+            int frame,
+            OptionalDouble value,
+            Optional<Point2> pointValue,
+            Optional<AnimationCurveType> curveType,
+            Optional<AnimationBezierHandle> inHandle,
+            Optional<AnimationBezierHandle> outHandle,
+            Optional<Boolean> forceFixSmoothHandle,
+            Optional<Boolean> pointCorner)
+            implements AnimationKeyframe {}
 
     /** Stored bezier control point values used to rebuild handles. */
     record HandleData(float frame, double value, boolean corner) {

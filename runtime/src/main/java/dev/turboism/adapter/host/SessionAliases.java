@@ -227,6 +227,11 @@ final class SessionAlias
     }
 
     @Override
+    public ColorComposition colorComposition() {
+        return host.guarded(generation, delegate::colorComposition);
+    }
+
+    @Override
     public void setColorComposition(final ColorComposition composition) {
         host.guardedVoid(generation, () -> delegate.setColorComposition(composition));
     }

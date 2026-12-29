@@ -233,9 +233,18 @@ final class PermissionCheckedAlias implements Alias {
     }
 
     @Override
+    public ColorComposition colorComposition() {
+        facade.requireModelRead("alias.colorComposition");
+        return delegate.colorComposition();
+    }
+
+    @Override
     public void setColorComposition(final ColorComposition composition) {
         facade.requireModelWrite("alias.setColorComposition");
         final ColorComposition checked = Objects.requireNonNull(composition, "composition");
+        if (checked == ColorComposition.UNKNOWN) {
+            throw new IllegalArgumentException("color composition must be a concrete mode");
+        }
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),

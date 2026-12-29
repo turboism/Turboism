@@ -117,6 +117,8 @@ class CoreBackedCubismModelAccessTest {
             assertEquals(0.75F, part.getOpacity());
             assertEquals(-1, part.parentIndex());
             assertEquals(BlendMode.ADDITIVE, drawable.blendMode());
+            assertEquals(dev.turboism.sdk.cubism.model.ColorComposition.ADD, drawable.colorComposition());
+            assertEquals(dev.turboism.sdk.cubism.model.AlphaComposition.UNKNOWN, drawable.alphaComposition());
             assertEquals(7, drawable.renderOrder());
             assertEquals(new Color(1.0F, 0.5F, 0.25F, 1.0F), drawable.multiplyColor());
             assertEquals(6, drawable.vertexPositions().size());

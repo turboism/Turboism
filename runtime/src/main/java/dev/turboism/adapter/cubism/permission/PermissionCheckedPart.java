@@ -321,10 +321,19 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ColorComposition colorComposition() {
+        facade.requireModelRead("part.colorComposition");
+        return delegate.colorComposition();
+    }
+
+    @Override
     public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
         facade.requireModelWrite("part.setColorComposition");
         final dev.turboism.sdk.cubism.model.ColorComposition checked =
                 Objects.requireNonNull(composition, "composition");
+        if (checked == dev.turboism.sdk.cubism.model.ColorComposition.UNKNOWN) {
+            throw new IllegalArgumentException("color composition must be a concrete mode");
+        }
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_PART_COMPOSITING,
                 delegate.id().value(),

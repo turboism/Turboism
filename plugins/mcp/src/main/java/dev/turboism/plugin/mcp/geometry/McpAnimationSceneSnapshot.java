@@ -369,6 +369,7 @@ public final class McpAnimationSceneSnapshot {
      * @param inHandle optional incoming Bezier handle
      * @param outHandle optional outgoing Bezier handle
      * @param forceFixSmoothHandle optional Bezier smooth-handle lock flag
+     * @param pointCorner optional 2D point spatial corner flag
      */
     public record KeyframeSnapshot(
             int frame,
@@ -376,7 +377,8 @@ public final class McpAnimationSceneSnapshot {
             Optional<AnimationCurveType> curveType,
             Optional<AnimationBezierHandle> inHandle,
             Optional<AnimationBezierHandle> outHandle,
-            Optional<Boolean> forceFixSmoothHandle) {
+            Optional<Boolean> forceFixSmoothHandle,
+            Optional<Boolean> pointCorner) {
 
         /**
          * Validates the keyframe snapshot fields.
@@ -387,6 +389,7 @@ public final class McpAnimationSceneSnapshot {
          * @param inHandle optional incoming Bezier handle
          * @param outHandle optional outgoing Bezier handle
          * @param forceFixSmoothHandle optional Bezier smooth-handle lock flag
+         * @param pointCorner optional 2D point spatial corner flag
          */
         public KeyframeSnapshot {
             Objects.requireNonNull(value, "value");
@@ -394,10 +397,31 @@ public final class McpAnimationSceneSnapshot {
             Objects.requireNonNull(inHandle, "inHandle");
             Objects.requireNonNull(outHandle, "outHandle");
             Objects.requireNonNull(forceFixSmoothHandle, "forceFixSmoothHandle");
+            Objects.requireNonNull(pointCorner, "pointCorner");
         }
 
         /**
-         * Backward-compatible constructor defaulting {@code forceFixSmoothHandle} to {@link Optional#empty()}.
+         * Backward-compatible constructor defaulting {@code pointCorner} to {@link Optional#empty()}.
+         *
+         * @param frame timeline frame index
+         * @param value optional scalar value
+         * @param curveType optional curve type
+         * @param inHandle optional incoming Bezier handle
+         * @param outHandle optional outgoing Bezier handle
+         * @param forceFixSmoothHandle optional Bezier smooth-handle lock flag
+         */
+        public KeyframeSnapshot(
+                final int frame,
+                final OptionalDouble value,
+                final Optional<AnimationCurveType> curveType,
+                final Optional<AnimationBezierHandle> inHandle,
+                final Optional<AnimationBezierHandle> outHandle,
+                final Optional<Boolean> forceFixSmoothHandle) {
+            this(frame, value, curveType, inHandle, outHandle, forceFixSmoothHandle, Optional.empty());
+        }
+
+        /**
+         * Backward-compatible constructor defaulting {@code forceFixSmoothHandle} and {@code pointCorner} to {@link Optional#empty()}.
          *
          * @param frame timeline frame index
          * @param value optional scalar value
@@ -411,7 +435,7 @@ public final class McpAnimationSceneSnapshot {
                 final Optional<AnimationCurveType> curveType,
                 final Optional<AnimationBezierHandle> inHandle,
                 final Optional<AnimationBezierHandle> outHandle) {
-            this(frame, value, curveType, inHandle, outHandle, Optional.empty());
+            this(frame, value, curveType, inHandle, outHandle, Optional.empty(), Optional.empty());
         }
     }
 
@@ -702,7 +726,8 @@ public final class McpAnimationSceneSnapshot {
                     kf.curveType(),
                     kf.inHandle(),
                     kf.outHandle(),
-                    safeCall(kf::forceFixSmoothHandle, Optional.empty())));
+                    safeCall(kf::forceFixSmoothHandle, Optional.empty()),
+                    safeCall(kf::pointCorner, Optional.empty())));
         }
         keyframes.sort(Comparator.comparingInt(KeyframeSnapshot::frame));
         return new AttributeSnapshot(

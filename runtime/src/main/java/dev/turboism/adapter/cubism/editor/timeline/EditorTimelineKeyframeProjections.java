@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 
@@ -26,9 +27,13 @@ final class EditorTimelineKeyframeProjections {
                 : null;
         final boolean mutableSequence = sequence != null
                 && core.handles().trackCurve().mutableSequenceClass().isInstance(sequence);
+        final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
+                ? EditorTimelinePointSupport.pointCornersByFrame(
+                        core, EditorTimelinePointSupport.pointSequence(core, attribute))
+                : Map.of();
         final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
         for (int frame : keyFrames) {
-            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, kind, frame));
+            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, pointCorners, kind, frame));
         }
         return keyframes;
     }
@@ -51,6 +56,7 @@ final class EditorTimelineKeyframeProjections {
             final Object attribute,
             final Object sequence,
             final boolean mutableSequence,
+            final Map<Integer, Boolean> pointCorners,
             final AnimationAttributeKind kind,
             final int frame) {
         final Object rawValue = core.handles().trackCurve().attrValue().invoke(attribute, frame);
@@ -102,41 +108,9 @@ final class EditorTimelineKeyframeProjections {
             outHandle = Optional.empty();
             forceFixSmoothHandle = Optional.empty();
         }
-        return new AnimationKeyframe() {
-            @Override
-            public int frame() {
-                return frame;
-            }
-
-            @Override
-            public OptionalDouble value() {
-                return value;
-            }
-
-            @Override
-            public Optional<Point2> pointValue() {
-                return pointValue;
-            }
-
-            @Override
-            public Optional<AnimationCurveType> curveType() {
-                return curveType;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> inHandle() {
-                return inHandle;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> outHandle() {
-                return outHandle;
-            }
-
-            @Override
-            public Optional<Boolean> forceFixSmoothHandle() {
-                return forceFixSmoothHandle;
-            }
-        };
+        final Optional<Boolean> pointCorner =
+                kind == AnimationAttributeKind.POINT ? Optional.ofNullable(pointCorners.get(frame)) : Optional.empty();
+        return new TimelineProjectionValues.ProjectedKeyframe(
+                frame, value, pointValue, curveType, inHandle, outHandle, forceFixSmoothHandle, pointCorner);
     }
 }
