@@ -80,6 +80,8 @@ final class RotationChainTestFixtures {
         final FakeTransactionService tx = new FakeTransactionService(this);
         final CubismModel model;
         final RotationChainPoseService poseService;
+        final AtomicInteger modelUpdateCount = new AtomicInteger();
+        final AtomicInteger replaceFormCount = new AtomicInteger();
         boolean modelDefaultKeyformLocked;
 
         RigHarness() {
@@ -238,7 +240,10 @@ final class RotationChainTestFixtures {
                         case "rotationDeformers" -> rotations;
                         case "parameters" -> params;
                         case "defaultKeyformLocked" -> modelDefaultKeyformLocked;
-                        case "update" -> null;
+                        case "update" -> {
+                            modelUpdateCount.incrementAndGet();
+                            yield null;
+                        }
                         default -> throw new UnsupportedOperationException("CubismModel." + method.getName());
                     });
         }
@@ -367,6 +372,7 @@ final class RotationChainTestFixtures {
                         case "baseAngle" -> this.baseAngle;
                         case "form" -> this.form;
                         case "replaceForm" -> {
+                            rig.replaceFormCount.incrementAndGet();
                             this.form = (RotationDeformerForm) a[0];
                             yield null;
                         }
