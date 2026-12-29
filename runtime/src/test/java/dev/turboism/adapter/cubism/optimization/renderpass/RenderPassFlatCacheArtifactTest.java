@@ -123,17 +123,24 @@ final class RenderPassFlatCacheArtifactTest {
                             Class.forName("com.live2d.graphics3d.entity.GEntity", true, verifyLoader);
                     final Object entity = newGEntity(entityClass);
                     final Method setEnabled = entityClass.getMethod("setEnabled", boolean.class);
-                    final long beforeNoOp =
+                    bridge.runtimeCache().tryFillFromCache(entity, 0, new ArrayList<>());
+                    final long globalBefore =
                             bridge.runtimeCache().topologyEpoch().get();
+                    final long beforeNoOp = bridge.runtimeCache().rootTopologyEpoch(entity);
+                    assertTrue(beforeNoOp > 0L, target.version() + ": root entry must be tracked");
                     setEnabled.invoke(entity, true);
                     assertEquals(
                             beforeNoOp,
-                            bridge.runtimeCache().topologyEpoch().get(),
+                            bridge.runtimeCache().rootTopologyEpoch(entity),
                             target.version() + ": no-op setEnabled(true)");
                     setEnabled.invoke(entity, false);
                     assertTrue(
-                            bridge.runtimeCache().topologyEpoch().get() > beforeNoOp,
-                            target.version() + ": setEnabled(false) must bump topologyEpoch");
+                            bridge.runtimeCache().rootTopologyEpoch(entity) > beforeNoOp,
+                            target.version() + ": setEnabled(false) must bump rootTopologyEpoch");
+                    assertEquals(
+                            globalBefore,
+                            bridge.runtimeCache().topologyEpoch().get(),
+                            target.version() + ": attached entity mutation must not bump global topologyEpoch");
                 }
             }
         }
@@ -188,11 +195,16 @@ final class RenderPassFlatCacheArtifactTest {
             final Class<?> cameraClass = Class.forName("com.live2d.graphics3d.GCamera", true, hostLoader);
 
             final Object root = newGEntity(entityClass);
+            final Object overlayRoot = newGEntity(entityClass);
+            final Object rootB = newGEntity(entityClass);
             final Object childA = newGEntity(entityClass);
             final Object childB = newGEntity(entityClass);
+            final Object absentChild = newGEntity(entityClass);
 
             final Object rendererA = meshRendererClass.getDeclaredConstructor().newInstance();
             final Object rendererB = meshRendererClass.getDeclaredConstructor().newInstance();
+            final Object overlayRenderer =
+                    meshRendererClass.getDeclaredConstructor().newInstance();
 
             final Method setEnabled = entityClass.getMethod("setEnabled", boolean.class);
             final Method getChildren = entityClass.getMethod("getChildren");
@@ -200,73 +212,165 @@ final class RenderPassFlatCacheArtifactTest {
                     "setRenderer", Class.forName("com.live2d.graphics3d.component.AGRenderer", true, hostLoader));
             final Method internalSetRendererChanged = entityClass.getMethod("internal_setRendererChanged");
             final Object rootChildren = getChildren.invoke(root);
+            final Object rootBChildren = getChildren.invoke(rootB);
+            final Object childAChildren = getChildren.invoke(childA);
             final Method entitiesAdd = rootChildren.getClass().getMethod("add", entityClass, int.class);
             final Method entitiesRemove = rootChildren.getClass().getMethod("remove", entityClass);
+            final Method entitiesRemoveAll = rootChildren.getClass().getMethod("removeAll");
+            final Method entitiesRemoveAt = rootChildren.getClass().getMethod("removeAt", int.class);
+            final Method entitiesSetParent = rootChildren.getClass().getMethod("internal_setParent$core", entityClass);
 
-            final long e0 = cache.topologyEpoch().get();
+            // Prime flatCache entries for root, overlayRoot, and rootB so per-root epochs are tracked.
+            final ArrayList<Object> overlayOut = new ArrayList<>();
+            final long overlayMiss = cache.tryFillFromCache(overlayRoot, 0, overlayOut);
+            assertTrue(overlayMiss < 0L);
+            overlayOut.add(overlayRenderer);
+            final long overlaySnapVersion = cache.storeSnapshot(overlayRoot, 0, -overlayMiss, overlayOut);
+            assertTrue(overlaySnapVersion > 0L);
+
+            assertTrue(cache.tryFillFromCache(root, 0, new ArrayList<>()) < 0L);
+            assertTrue(cache.tryFillFromCache(rootB, 0, new ArrayList<>()) < 0L);
+
+            final long globalBeforeAll = cache.topologyEpoch().get();
+            final long overlayEpochInitial = cache.rootTopologyEpoch(overlayRoot);
+
+            // No-op Entities.removeAll() on empty list must NOT bump rootTopologyEpoch.
+            final long e0 = cache.rootTopologyEpoch(root);
+            entitiesRemoveAll.invoke(rootChildren);
+            assertEquals(e0, cache.rootTopologyEpoch(root), version + ": empty Entities.removeAll() must be a no-op");
+
+            // No-op Entities.remove(absentChild) must NOT bump rootTopologyEpoch.
+            entitiesRemove.invoke(rootChildren, absentChild);
+            assertEquals(e0, cache.rootTopologyEpoch(root), version + ": absent Entities.remove() must be a no-op");
+
             entitiesAdd.invoke(rootChildren, childA, -1);
-            final long e1 = cache.topologyEpoch().get();
-            assertTrue(e1 > e0, version + ": Entities.add must bump topologyEpoch");
+            final long e1 = cache.rootTopologyEpoch(root);
+            assertTrue(e1 > e0, version + ": Entities.add must bump rootTopologyEpoch");
+
+            // Re-adding childA at the same end position must be a no-op.
+            entitiesAdd.invoke(rootChildren, childA, -1);
+            assertEquals(e1, cache.rootTopologyEpoch(root), version + ": same-position Entities.add must be a no-op");
+
+            // No-op internal_setParent$core(sameParent) must NOT bump rootTopologyEpoch.
+            entitiesSetParent.invoke(childAChildren, root);
+            assertEquals(
+                    e1,
+                    cache.rootTopologyEpoch(root),
+                    version + ": no-op internal_setParent$core(sameParent) must not bump rootTopologyEpoch");
 
             entitiesAdd.invoke(rootChildren, childB, -1);
-            final long e2 = cache.topologyEpoch().get();
-            assertTrue(e2 > e1, version + ": second Entities.add must bump topologyEpoch");
+            final long e2 = cache.rootTopologyEpoch(root);
+            assertTrue(e2 > e1, version + ": second Entities.add must bump rootTopologyEpoch");
 
-            // No-op setEnabled(true) when already enabled must NOT bump topologyEpoch.
+            // No-op setEnabled(true) when already enabled must NOT bump rootTopologyEpoch.
             setEnabled.invoke(childA, true);
             assertEquals(
-                    e2, cache.topologyEpoch().get(), version + ": no-op setEnabled(true) must not bump topologyEpoch");
+                    e2,
+                    cache.rootTopologyEpoch(root),
+                    version + ": no-op setEnabled(true) must not bump rootTopologyEpoch");
 
-            // Actual visibility change MUST bump topologyEpoch.
+            // Actual visibility change MUST bump rootTopologyEpoch.
             setEnabled.invoke(childA, false);
-            final long e3 = cache.topologyEpoch().get();
-            assertTrue(e3 > e2, version + ": GEntity.setEnabled(false) must bump topologyEpoch");
+            final long e3 = cache.rootTopologyEpoch(root);
+            assertTrue(e3 > e2, version + ": GEntity.setEnabled(false) must bump rootTopologyEpoch");
 
             setEnabled.invoke(childA, true);
-            final long e4 = cache.topologyEpoch().get();
-            assertTrue(e4 > e3, version + ": GEntity.setEnabled(true) must bump topologyEpoch");
+            final long e4 = cache.rootTopologyEpoch(root);
+            assertTrue(e4 > e3, version + ": GEntity.setEnabled(true) must bump rootTopologyEpoch");
 
-            // setRenderer and internal_setRendererChanged MUST bump topologyEpoch.
+            // No-op setRenderer(null) when already null must NOT bump rootTopologyEpoch.
+            setRenderer.invoke(childA, new Object[] {null});
+            assertEquals(
+                    e4,
+                    cache.rootTopologyEpoch(root),
+                    version + ": no-op setRenderer(null) must not bump rootTopologyEpoch");
+
+            // Real setRenderer change MUST bump rootTopologyEpoch.
             setRenderer.invoke(childA, rendererA);
-            final long e5 = cache.topologyEpoch().get();
-            assertTrue(e5 > e4, version + ": GEntity.setRenderer must bump topologyEpoch");
+            final long e5 = cache.rootTopologyEpoch(root);
+            assertTrue(e5 > e4, version + ": GEntity.setRenderer must bump rootTopologyEpoch");
 
+            // No-op setRenderer(sameRenderer) must NOT bump rootTopologyEpoch (including nested
+            // internal_setRendererChanged).
+            setRenderer.invoke(childA, rendererA);
+            assertEquals(
+                    e5,
+                    cache.rootTopologyEpoch(root),
+                    version + ": no-op GEntity.setRenderer(sameRenderer) must not bump rootTopologyEpoch");
+
+            // Explicit internal_setRendererChanged outside no-op setRenderer MUST bump rootTopologyEpoch.
             internalSetRendererChanged.invoke(childA);
-            final long e6 = cache.topologyEpoch().get();
-            assertTrue(e6 > e5, version + ": GEntity.internal_setRendererChanged must bump topologyEpoch");
+            final long e6 = cache.rootTopologyEpoch(root);
+            assertTrue(e6 > e5, version + ": GEntity.internal_setRendererChanged must bump rootTopologyEpoch");
 
             // GComponent.setEnabled no-op vs real change.
             final Method compSetEnabled = rendererA.getClass().getMethod("setEnabled", boolean.class);
             compSetEnabled.invoke(rendererA, true);
             assertEquals(
-                    e6, cache.topologyEpoch().get(), version + ": no-op GComponent.setEnabled(true) must not bump");
+                    e6, cache.rootTopologyEpoch(root), version + ": no-op GComponent.setEnabled(true) must not bump");
             compSetEnabled.invoke(rendererA, false);
-            final long e7 = cache.topologyEpoch().get();
-            assertTrue(e7 > e6, version + ": GComponent.setEnabled(false) must bump topologyEpoch");
+            final long e7 = cache.rootTopologyEpoch(root);
+            assertTrue(e7 > e6, version + ": GComponent.setEnabled(false) must bump rootTopologyEpoch");
             compSetEnabled.invoke(rendererA, true);
 
             // Cubism 5.3.x: setIgnoreGroupRenderer no-op vs real change.
             if (target.hasIgnoreGroupRenderer()) {
                 final Method setIgnoreGroup = entityClass.getMethod("setIgnoreGroupRenderer", boolean.class);
-                final long beforeIgnore = cache.topologyEpoch().get();
+                final long beforeIgnore = cache.rootTopologyEpoch(root);
                 setIgnoreGroup.invoke(childA, false);
                 assertEquals(
-                        beforeIgnore, cache.topologyEpoch().get(), version + ": no-op setIgnoreGroupRenderer(false)");
+                        beforeIgnore, cache.rootTopologyEpoch(root), version + ": no-op setIgnoreGroupRenderer(false)");
                 setIgnoreGroup.invoke(childA, true);
                 assertTrue(
-                        cache.topologyEpoch().get() > beforeIgnore,
+                        cache.rootTopologyEpoch(root) > beforeIgnore,
                         version + ": setIgnoreGroupRenderer(true) must bump");
                 setIgnoreGroup.invoke(childA, false);
             }
 
-            // Entities.remove MUST bump topologyEpoch.
-            final long beforeRemove = cache.topologyEpoch().get();
-            entitiesRemove.invoke(rootChildren, childB);
+            // Cross-parent reparenting: moving childB from root -> rootB MUST invalidate BOTH root and rootB
+            // while leaving overlayRoot completely untouched!
+            final long rootEpochBeforeMove = cache.rootTopologyEpoch(root);
+            final long rootBEpochBeforeMove = cache.rootTopologyEpoch(rootB);
+            entitiesAdd.invoke(rootBChildren, childB, -1);
             assertTrue(
-                    cache.topologyEpoch().get() > beforeRemove, version + ": Entities.remove must bump topologyEpoch");
+                    cache.rootTopologyEpoch(root) > rootEpochBeforeMove,
+                    version + ": cross-parent move must invalidate old root");
+            assertTrue(
+                    cache.rootTopologyEpoch(rootB) > rootBEpochBeforeMove,
+                    version + ": cross-parent move must invalidate new root");
 
-            // Draw-order mutations bump drawOrderEpoch WITHOUT bumping topologyEpoch.
-            final long topoBeforeOrder = cache.topologyEpoch().get();
+            // Entities.remove and Entities.removeAt on rootB MUST bump rootB's epoch.
+            final long beforeRemoveB = cache.rootTopologyEpoch(rootB);
+            entitiesRemove.invoke(rootBChildren, childB);
+            assertTrue(
+                    cache.rootTopologyEpoch(rootB) > beforeRemoveB,
+                    version + ": Entities.remove must bump rootTopologyEpoch");
+            entitiesAdd.invoke(rootBChildren, childB, -1);
+            final long beforeRemoveAt = cache.rootTopologyEpoch(rootB);
+            entitiesRemoveAt.invoke(rootBChildren, 0);
+            assertTrue(
+                    cache.rootTopologyEpoch(rootB) > beforeRemoveAt,
+                    version + ": Entities.removeAt must bump rootTopologyEpoch");
+
+            // Independent overlayRoot MUST STILL HIT flatCache and have unchanged epoch & global epoch!
+            assertEquals(
+                    globalBeforeAll,
+                    cache.topologyEpoch().get(),
+                    version + ": targeted root mutations must not bump global topologyEpoch");
+            assertEquals(
+                    overlayEpochInitial,
+                    cache.rootTopologyEpoch(overlayRoot),
+                    version + ": unrelated root mutations must not bump overlayRoot epoch");
+            final ArrayList<Object> overlayHit = new ArrayList<>();
+            assertEquals(
+                    overlaySnapVersion,
+                    cache.tryFillFromCache(overlayRoot, 0, overlayHit),
+                    version + ": unrelated root mutations must keep overlayRoot flatCache hitting");
+            assertEquals(List.of(overlayRenderer), overlayHit);
+
+            // Draw-order mutations bump drawOrderEpoch WITHOUT bumping rootTopologyEpoch or topologyEpoch.
+            final long topoBeforeOrder = cache.rootTopologyEpoch(root);
+            final long globalBeforeOrder = cache.topologyEpoch().get();
             final long drawBeforeOrder = cache.drawOrderEpoch().get();
             final Method setOrderInLayer = rendererA.getClass().getMethod("setOrderInLayer", int.class);
             setOrderInLayer.invoke(rendererA, 0); // default is 0 -> no-op
@@ -276,8 +380,12 @@ final class RenderPassFlatCacheArtifactTest {
             assertTrue(drawAfterOrder > drawBeforeOrder, version + ": setOrderInLayer(42) must bump drawOrderEpoch");
             assertEquals(
                     topoBeforeOrder,
+                    cache.rootTopologyEpoch(root),
+                    version + ": setOrderInLayer must not bump rootTopologyEpoch");
+            assertEquals(
+                    globalBeforeOrder,
                     cache.topologyEpoch().get(),
-                    version + ": setOrderInLayer must not bump topologyEpoch");
+                    version + ": setOrderInLayer must not bump global topologyEpoch");
 
             // Verify sort-prep is fail-closed by default (never skips when entity transforms move!).
             final Object camera = cameraClass.getDeclaredConstructor().newInstance();
@@ -312,6 +420,7 @@ final class RenderPassFlatCacheArtifactTest {
             final String prevSortProp = System.getProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY);
             try {
                 System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, "true");
+                cache.refreshConfig();
                 assertFalse(cache.beginSortPrepCheck(snapVersion, camera, renderers));
                 cache.finishSortPrep();
                 assertTrue(
@@ -345,21 +454,61 @@ final class RenderPassFlatCacheArtifactTest {
                 } else {
                     System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, prevSortProp);
                 }
+                cache.refreshConfig();
             }
 
             // Flat cache STILL hits because topology didn't change!
             final ArrayList<Object> hitOut = new ArrayList<>();
             assertEquals(snapVersion, cache.tryFillFromCache(root, 0, hitOut));
             assertEquals(List.of(rendererA, rendererB), hitOut);
-            assertEquals(1, cache.flatCacheSize(), version + ": root should be cached before dispose");
+            assertEquals(3, cache.flatCacheSize(), version + ": root, overlayRoot, and rootB should be cached");
 
-            // Calling GEntity.dispose() on root MUST immediately evict its flatCache entry AND bump topologyEpoch.
-            final long topoBeforeDispose = cache.topologyEpoch().get();
-            entityClass.getMethod("dispose").invoke(root);
-            assertEquals(0, cache.flatCacheSize(), version + ": GEntity.dispose() must evict root from flatCache");
-            assertTrue(
-                    cache.topologyEpoch().get() > topoBeforeDispose,
-                    version + ": GEntity.dispose() must bump topologyEpoch");
+            // Ensure overlayRoot snapshot is present right before disposing root (in case a minor GC
+            // cleared its WeakReference<Object[]> during GCamera/sort-prep above), while asserting
+            // its per-root epoch has never changed.
+            assertEquals(
+                    overlayEpochInitial,
+                    cache.rootTopologyEpoch(overlayRoot),
+                    version + ": overlayRoot epoch must remain unchanged before root dispose");
+            final ArrayList<Object> overlayPreDispose = new ArrayList<>();
+            long overlayVersionBeforeDispose = cache.tryFillFromCache(overlayRoot, 0, overlayPreDispose);
+            if (overlayVersionBeforeDispose < 0L) {
+                overlayPreDispose.add(overlayRenderer);
+                overlayVersionBeforeDispose =
+                        cache.storeSnapshot(overlayRoot, 0, -overlayVersionBeforeDispose, overlayPreDispose);
+                assertTrue(overlayVersionBeforeDispose > 0L);
+            }
+
+            // Calling GEntity.dispose() on root MUST immediately evict its flatCache entry
+            // without invalidating overlayRoot or bumping global topologyEpoch.
+            final Method disposeMethod = entityClass.getMethod("dispose");
+            final long globalBeforeDispose = cache.topologyEpoch().get();
+            disposeMethod.invoke(root);
+            assertEquals(2, cache.flatCacheSize(), version + ": GEntity.dispose() must evict root from flatCache");
+            assertEquals(0L, cache.rootTopologyEpoch(root), version + ": evicted root must no longer be tracked");
+            assertEquals(
+                    globalBeforeDispose,
+                    cache.topologyEpoch().get(),
+                    version + ": GEntity.dispose() on root must not bump global topologyEpoch");
+
+            // Repeat dispose() on already-disposed root must be a no-op.
+            disposeMethod.invoke(root);
+            assertEquals(
+                    globalBeforeDispose,
+                    cache.topologyEpoch().get(),
+                    version + ": repeat GEntity.dispose() must be a no-op");
+
+            // overlayRoot STILL hits flatCache after root disposal!
+            assertEquals(
+                    overlayEpochInitial,
+                    cache.rootTopologyEpoch(overlayRoot),
+                    version + ": disposing root must not bump overlayRoot epoch");
+            final ArrayList<Object> overlayAfterDispose = new ArrayList<>();
+            assertEquals(
+                    overlayVersionBeforeDispose,
+                    cache.tryFillFromCache(overlayRoot, 0, overlayAfterDispose),
+                    version + ": disposing root must not invalidate overlayRoot");
+            assertEquals(List.of(overlayRenderer), overlayAfterDispose);
         }
     }
 
