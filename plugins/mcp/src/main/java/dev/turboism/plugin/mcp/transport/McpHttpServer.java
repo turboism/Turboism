@@ -36,6 +36,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -150,7 +151,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile McpToolDispatcher tools;
     private final java.util.concurrent.CountDownLatch graphReady = new java.util.concurrent.CountDownLatch(1);
     private volatile String graphFailure = "";
-    private final McpAccessToken accessToken;
+    private final AtomicReference<McpAccessToken> accessToken;
     private final Path stateDir;
     private final Path connectionFile;
     private final Path bridgeFile;
@@ -216,7 +217,7 @@ public final class McpHttpServer implements AutoCloseable {
         this.sseExecutor = sseExecutor;
         this.awaitExecutor = awaitExecutor;
         this.logger = logger;
-        this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
+        this.accessToken = new AtomicReference<>(Objects.requireNonNull(accessToken, "accessToken"));
         this.stateDir = Objects.requireNonNull(stateDir, "stateDir");
         this.connectionFile = connectionFile;
         this.bridgeFile = bridgeFile;
@@ -759,6 +760,45 @@ public final class McpHttpServer implements AutoCloseable {
 
     Path connectionFile() {
         return connectionFile;
+    }
+
+    /**
+     * Returns the persistent MCP state directory containing {@code mcp.token} and the stdio bridge.
+     *
+     * @return the state directory path
+     */
+    public Path stateDir() {
+        return stateDir;
+    }
+
+    /**
+     * Returns the active bearer access token value for masked UI display and explicit user copy.
+     * Callers must never log or persist this value outside the owner-only {@code mcp.token} file.
+     *
+     * @return the current 64-character hexadecimal bearer token
+     */
+    public String accessTokenValue() {
+        return accessToken.get().value();
+    }
+
+    /**
+     * Rotates the bearer access token in place without restarting the HTTP server.
+     *
+     * <p>The new 256-bit token is atomically published to {@code mcp.token} before replacing the
+     * active in-memory token so existing requests never observe an unpersisted credential, and
+     * untrusted target files are rejected without modifying the active token.</p>
+     *
+     * @return the newly active 64-character hexadecimal bearer token
+     * @throws IOException if publishing {@code mcp.token} fails or the target path is untrusted
+     */
+    public String rotateAccessToken() throws IOException {
+        if (closed.get()) {
+            throw new IllegalStateException("MCP server is closed");
+        }
+        final McpAccessToken rotated = McpAccessToken.rotate(stateDir, logger::warn);
+        accessToken.set(rotated);
+        logger.info("Turboism MCP access token rotated by explicit user action");
+        return rotated.value();
     }
 
     /**
@@ -1461,7 +1501,7 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     private boolean authorized(final HttpExchange exchange) {
-        return accessToken.accepts(exchange.getRequestHeaders().getFirst("Authorization"));
+        return accessToken.get().accepts(exchange.getRequestHeaders().getFirst("Authorization"));
     }
 
     private static void unauthorized(final HttpExchange exchange) throws IOException {
