@@ -2873,6 +2873,126 @@ final class HostTableJarVerifierTest {
                 summary);
     }
 
+    @Test
+    void verifiesDefaultPackageHostClassesInDescriptorsCompoundSpecsAndClassValuesWithoutFalsePositivesOnMethodNames()
+            throws Exception {
+        final byte[] tBytes = generateClassBytes("T", Map.of("f", "LR;", "count", "I"), Map.of("a", "()V"));
+        final byte[] rBytes = generateClassBytes("R", Map.of(), Map.of("b", "()V"));
+        final byte[] dBytes = generateClassBytes("d", Map.of(), Map.of());
+        final byte[] eBytes = generateClassBytes("e", Map.of(), Map.of());
+        final byte[] holderBytes =
+                generateClassBytes("com/live2d/cubism/Holder", Map.of(), Map.of("d", "()V", "e", "()V"));
+        final byte[] jpLive2dBytes = generateClassBytes("jp/live2d/util/Legacy", Map.of(), Map.of());
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("T", "R", "d", "e", "com/live2d/cubism/Holder", "jp/live2d/util/Legacy"),
+                        Map.of(
+                                "T", tBytes,
+                                "R", rBytes,
+                                "d", dBytes,
+                                "e", eBytes,
+                                "com/live2d/cubism/Holder", holderBytes,
+                                "jp/live2d/util/Legacy", jpLive2dBytes)));
+
+        final Path catalog = writeFile("dp-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v2",
+                  "schemaVersion": 2,
+                  "symbols": {}
+                }
+                """);
+        final Path hostSymbols = writeFile("dp-symbols.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": { "default": {} }
+                }
+                """);
+        final Path sidecar = writeFile("dp-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {},
+                  "tables": {
+                    "dp-symbols.json": {},
+                    "dp-table.json": {
+                      "toolDetailInternalName": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object",
+                        "requiredMembers": [
+                          { "memberKind": "method", "name": "a", "descriptor": "()V" }
+                        ]
+                      },
+                      "lockMethodName": {
+                        "owner": "com/live2d/cubism/Holder",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      },
+                      "unlockMethodName": {
+                        "owner": "com/live2d/cubism/Holder",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        // Valid case: default-package descriptor (LT;Ljava/lang/String;)LR;, compound T#f#LR; and T#count#I,
+        // jp/live2d/ reference, kind:class T, and single-letter method names d/e (no false positive!).
+        final Path validTable = writeFile("dp-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [ "com/live2d/cubism/Holder" ],
+                  "values": {
+                    "default": {
+                      "toolDetailInternalName": "T",
+                      "defaultPkgDescriptor": "(LT;Ljava/lang/String;Ljp/live2d/util/Legacy;)LR;",
+                      "compoundObjSpec": "T#f#LR;",
+                      "compoundPrimSpec": "T#count#I",
+                      "lockMethodName": "d",
+                      "unlockMethodName": "e"
+                    }
+                  }
+                }
+                """);
+        final var validResult =
+                HostTableJarVerifier.verifyInventories(jars, catalog, hostSymbols, List.of(validTable), sidecar);
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+
+        // Negative case: missing default-package class ZZ in descriptor, compound spec, and kind:class value
+        final Path invalidTable = writeFile("dp-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [ "com/live2d/cubism/Holder" ],
+                  "values": {
+                    "default": {
+                      "toolDetailInternalName": "ZZ",
+                      "defaultPkgDescriptor": "(LZZ;)LR;",
+                      "compoundObjSpec": "ZZ#f#LYY;",
+                      "lockMethodName": "d",
+                      "unlockMethodName": "e"
+                    }
+                  }
+                }
+                """);
+        final var invalidResult =
+                HostTableJarVerifier.verifyInventories(jars, catalog, hostSymbols, List.of(invalidTable), sidecar);
+        assertFalse(invalidResult.isSuccess(), "Expected missing default-package classes to fail");
+        final String summary = invalidResult.formatFailureSummary();
+        assertTrue(summary.contains("[values.toolDetailInternalName] -> ZZ"), summary);
+        assertTrue(summary.contains("[values.defaultPkgDescriptor] -> ZZ"), summary);
+        assertTrue(summary.contains("[values.compoundObjSpec] -> ZZ"), summary);
+        assertTrue(summary.contains("[values.compoundObjSpec] -> YY"), summary);
+        assertFalse(summary.contains("values.lockMethodName"), summary);
+        assertFalse(summary.contains("values.unlockMethodName"), summary);
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {

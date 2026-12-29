@@ -1355,6 +1355,9 @@ final class SaveOptimizationParityTest {
             assertNull(callerFailure.get(), "Interrupted large-atlas pre-encode must not throw");
             assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
             assertEquals(0, fallbackCalls.get(), "Interrupted large-atlas encode must not fall back to getPngBytes");
+
+            testPool.shutdown();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
             assertEquals(
                     0L,
                     ImageSavePreEncoder.currentInFlightPixels(),
@@ -1364,11 +1367,234 @@ final class SaveOptimizationParityTest {
                     .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
             assertNull(
                     getImageFileBuf.invoke(null, resources.get(1)),
-                    "Second large atlas must not be encoded after interruption");
+                    "Second large atlas must not be written back after interruption");
         } finally {
             releaseAtlas.countDown();
             testPool.shutdownNow();
             assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderEncodesMultipleLargeAtlasesInParallelWithinBudget() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final int atlasCount = ImageSavePreEncoder.MAX_LARGE_ATLAS_CONCURRENCY;
+        final CountDownLatch allEntered = new CountDownLatch(atlasCount);
+        final AtomicInteger active = new AtomicInteger();
+        final AtomicInteger maxConcurrent = new AtomicInteger();
+
+        final List<Object> resources = new ArrayList<>(atlasCount);
+        final List<byte[]> expectedPayloads = new ArrayList<>(atlasCount);
+        for (int i = 0; i < atlasCount; i++) {
+            final byte[] payload = new byte[] {(byte) (0x40 + i), (byte) (0x50 + i), (byte) (0x60 + i)};
+            expectedPayloads.add(payload);
+            // 4096x4096 TYPE_BYTE_BINARY has 16,777,216 pixels (>= LARGE_ATLAS_PIXEL_THRESHOLD) with ~2 MiB heap.
+            final BufferedImage atlas = new BufferedImage(4096, 4096, BufferedImage.TYPE_BYTE_BINARY);
+            resources.add(newSyntheticImageResource(loader, atlas, () -> {
+                final int concurrent = active.incrementAndGet();
+                maxConcurrent.accumulateAndGet(concurrent, Math::max);
+                try {
+                    allEntered.countDown();
+                    assertTrue(
+                            allEntered.await(10, TimeUnit.SECONDS),
+                            "Expected all " + atlasCount + " large atlases to encode concurrently within budget");
+                    return payload;
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                } finally {
+                    active.decrementAndGet();
+                }
+            }));
+        }
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(atlasCount, 16, RuntimeThreads.daemonThreads("test-preencode-atlas-par"));
+        try {
+            final long ampleHeapBytes = 1024L * 1024L * 1024L;
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool, () -> ampleHeapBytes);
+            assertEquals(
+                    atlasCount,
+                    maxConcurrent.get(),
+                    "Large atlases must run concurrently up to MAX_LARGE_ATLAS_CONCURRENCY when heap budget permits");
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+
+            final Method getImageFileBuf = loader.loadClass("com.live2d.graphics.CImageResource")
+                    .getMethod("access$getImageFileBuf$p", loader.loadClass("com.live2d.graphics.CImageResource"));
+            for (int i = 0; i < atlasCount; i++) {
+                assertArrayEquals(
+                        expectedPayloads.get(i),
+                        (byte[]) getImageFileBuf.invoke(null, resources.get(i)),
+                        "Large atlas " + i + " must be written back in order");
+            }
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderThrottlesLargeAtlasConcurrencyUnderTightHeapAndReleasesOnFailure() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader();
+        final long tightHeapBytes = 192L * 1024L * 1024L;
+        assertTrue(
+                ImageSavePreEncoder.effectiveLargeAtlasPixelBudget(tightHeapBytes)
+                        < ImageSavePreEncoder.LARGE_ATLAS_PIXEL_THRESHOLD,
+                "Tight heap budget must fall below a single 4K atlas to force concurrency=1");
+
+        final AtomicInteger active = new AtomicInteger();
+        final AtomicInteger maxConcurrent = new AtomicInteger();
+        final List<Object> tightResources = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            final byte[] payload = new byte[] {(byte) (i + 1)};
+            final BufferedImage atlas = new BufferedImage(4096, 4096, BufferedImage.TYPE_BYTE_BINARY);
+            tightResources.add(newSyntheticImageResource(loader, atlas, () -> {
+                final int concurrent = active.incrementAndGet();
+                maxConcurrent.accumulateAndGet(concurrent, Math::max);
+                try {
+                    long checksum = 0L;
+                    for (int k = 0; k < 200_000; k++) {
+                        checksum += (k ^ concurrent);
+                    }
+                    if (checksum == Long.MIN_VALUE) {
+                        return null;
+                    }
+                    return payload;
+                } finally {
+                    active.decrementAndGet();
+                }
+            }));
+        }
+
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(3, 16, RuntimeThreads.daemonThreads("test-preencode-atlas-tight"));
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(
+                    newSyntheticModelSource(loader, tightResources), testPool, () -> tightHeapBytes);
+            assertEquals(1, maxConcurrent.get(), "Tight heap must contract large-atlas concurrency to 1");
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+
+            // Verify fatal error in a large-atlas task cancels siblings and releases budget cleanly.
+            final CountDownLatch secondStarted = new CountDownLatch(1);
+            final CountDownLatch releaseSecond = new CountDownLatch(1);
+            final AtomicBoolean secondInterrupted = new AtomicBoolean();
+            final List<Object> fatalResources = new ArrayList<>();
+            fatalResources.add(newSyntheticImageResource(
+                    loader, new BufferedImage(4096, 4096, BufferedImage.TYPE_BYTE_BINARY), () -> {
+                        try {
+                            assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
+                        } catch (final InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        throw new OutOfMemoryError("simulated large-atlas fatal error");
+                    }));
+            fatalResources.add(newSyntheticImageResource(
+                    loader, new BufferedImage(4096, 4096, BufferedImage.TYPE_BYTE_BINARY), () -> {
+                        secondStarted.countDown();
+                        try {
+                            releaseSecond.await(10, TimeUnit.SECONDS);
+                        } catch (final InterruptedException interrupted) {
+                            secondInterrupted.set(true);
+                            Thread.currentThread().interrupt();
+                        }
+                        return null;
+                    }));
+
+            final long ampleHeapBytes = 1024L * 1024L * 1024L;
+            final OutOfMemoryError fatal = assertThrows(
+                    OutOfMemoryError.class,
+                    () -> ImageSavePreEncoder.preEncodeBeforeSerialize(
+                            newSyntheticModelSource(loader, fatalResources), testPool, () -> ampleHeapBytes));
+            assertEquals("simulated large-atlas fatal error", fatal.getMessage());
+
+            testPool.shutdown();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+            assertTrue(secondInterrupted.get(), "Sibling large-atlas task must be interrupted on fatal error");
+            assertEquals(
+                    0L,
+                    ImageSavePreEncoder.currentInFlightPixels(),
+                    "inFlightPixels must return to zero after large-atlas fatal error");
+            releaseSecond.countDown();
+
+            // Verify subsequent save with ample heap can still run 2 large atlases concurrently (no leaked permits).
+            final CountDownLatch recoveredBoth = new CountDownLatch(2);
+            final List<Object> recoveryResources = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                final byte[] payload = new byte[] {(byte) (0x70 + i)};
+                recoveryResources.add(newSyntheticImageResource(
+                        loader, new BufferedImage(4096, 4096, BufferedImage.TYPE_BYTE_BINARY), () -> {
+                            recoveredBoth.countDown();
+                            try {
+                                assertTrue(recoveredBoth.await(10, TimeUnit.SECONDS));
+                            } catch (final InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                return null;
+                            }
+                            return payload;
+                        }));
+            }
+            final ThreadPoolExecutor recoveryPool =
+                    RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-atlas-recover"));
+            try {
+                ImageSavePreEncoder.preEncodeBeforeSerialize(
+                        newSyntheticModelSource(loader, recoveryResources), recoveryPool, () -> ampleHeapBytes);
+                assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels());
+            } finally {
+                recoveryPool.shutdownNow();
+                assertTrue(recoveryPool.awaitTermination(10, TimeUnit.SECONDS));
+            }
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void bufferedRandomAccessWriterWordXorMatchesScalarReferenceAcrossOffsetsLengthsKeysAndBufferBoundaries(
+            @TempDir final Path tempDir) throws IOException {
+        final byte[] source = new byte[524_320];
+        new Random(0x64B17A0AL).nextBytes(source);
+        final byte[] snapshot = source.clone();
+
+        final int[] offsets = {0, 1, 3, 7, 8, 9, 15};
+        final int[] lengths = {
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 262_143, 262_144, 262_145, 524_295
+        };
+        final int[] keys = {0, 1, 0x5A, 0x7F, 0x80, 0xFF, -1, 0x80123456, 0xFFFFFF00};
+
+        for (final int key : keys) {
+            final Path actualPath = tempDir.resolve("xor-actual-" + Integer.toUnsignedString(key) + ".bin");
+            final ByteArrayOutputStream expectedOut = new ByteArrayOutputStream();
+            try (RandomAccessFile raf = new RandomAccessFile(actualPath.toFile(), "rw")) {
+                final BufferedRandomAccessWriter writer = new BufferedRandomAccessWriter(raf);
+                int prefixLen = 1;
+                for (final int off : offsets) {
+                    // Misalign internal bufferPos before each batch so 8-byte writes cross buffer boundaries unaligned.
+                    for (int p = 0; p < prefixLen; p++) {
+                        final byte b = (byte) (0xA0 + p);
+                        writer.writeByte(b, key);
+                        expectedOut.write((byte) (b ^ key));
+                    }
+                    prefixLen = (prefixLen % 7) + 1;
+
+                    for (final int len : lengths) {
+                        if (off + len > source.length) {
+                            continue;
+                        }
+                        writer.writeBytes(source, off, len, key, false);
+                        for (int i = 0; i < len; i++) {
+                            expectedOut.write((byte) (source[off + i] ^ key));
+                        }
+                    }
+                }
+                writer.close();
+            }
+            assertArrayEquals(snapshot, source, "Source array must remain immutable for key=" + key);
+            assertArrayEquals(
+                    expectedOut.toByteArray(),
+                    Files.readAllBytes(actualPath),
+                    "64-bit VarHandle XOR output must match scalar reference byte-for-byte for key=" + key);
         }
     }
 
