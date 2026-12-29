@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
@@ -35,7 +36,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
-final class ProjectedTrack implements AnimationTrack {
+final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleScope.VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final EditorAnimationTimelineAccess projector;
