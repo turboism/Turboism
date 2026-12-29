@@ -77,7 +77,7 @@ final class CubismJvmSettingsContribution {
                         PATH_CONTRIBUTION_ID,
                         i18n.text("settings.cubism-jvm.graalvm-path"),
                         36,
-                        SettingsBinding.of(settings::graalVmPath, settings::saveGraalVmPath),
+                        SettingsBinding.of(settings::graalVmPath, settings::saveGraalVmPath, ""),
                         (current, proposed) -> settings.graalVmPathCompatible(proposed)
                                 ? SettingsChangeDecision.allow()
                                 : SettingsChangeDecision.rejected(
@@ -104,7 +104,8 @@ final class CubismJvmSettingsContribution {
                                         i18n.text("settings.cubism-jvm.graalvm"))),
                         SettingsBinding.of(
                                 () -> acceptedInitial(settings).configValue(),
-                                value -> settings.save(CubismJvmSettingsService.CubismJvm.fromConfig(value))),
+                                value -> settings.save(CubismJvmSettingsService.CubismJvm.fromConfig(value)),
+                                CubismJvmSettingsService.CubismJvm.BUNDLED.configValue()),
                         (current, proposed) -> {
                             if (!CubismJvmSettingsService.CubismJvm.GRAALVM
                                             .configValue()
@@ -147,9 +148,12 @@ final class CubismJvmSettingsContribution {
                 new SettingsControl.Toggle(
                         "cubism-disable-auto-backup",
                         i18n.text("settings.cubism-jvm.disable-auto-backup"),
-                        SettingsBinding.of(settings::reduceAutoBackup, value -> {
-                            settings.saveReduceAutoBackup(value);
-                        })));
+                        SettingsBinding.of(
+                                settings::reduceAutoBackup,
+                                value -> {
+                                    settings.saveReduceAutoBackup(value);
+                                },
+                                Boolean.FALSE)));
     }
 
     /**
@@ -179,7 +183,8 @@ final class CubismJvmSettingsContribution {
                                         i18n.text("settings.cubism-jvm.gc.shenandoah"))),
                         SettingsBinding.of(
                                 () -> settings.gcMode().configValue(),
-                                value -> settings.saveGcMode(CubismJvmSettingsService.GcMode.fromConfig(value)))));
+                                value -> settings.saveGcMode(CubismJvmSettingsService.GcMode.fromConfig(value)),
+                                CubismJvmSettingsService.GcMode.G1.configValue())));
     }
 
     /**
@@ -216,7 +221,8 @@ final class CubismJvmSettingsContribution {
                         SettingsBinding.of(
                                 () -> settings.memoryProfile().configValue(),
                                 value -> settings.saveMemoryProfile(
-                                        CubismJvmSettingsService.MemoryProfile.fromConfig(value)))));
+                                        CubismJvmSettingsService.MemoryProfile.fromConfig(value)),
+                                CubismJvmSettingsService.MemoryProfile.SYSTEM.configValue())));
     }
 
     /** Memory-profile semantics note under the selector; no binding, display only. */
