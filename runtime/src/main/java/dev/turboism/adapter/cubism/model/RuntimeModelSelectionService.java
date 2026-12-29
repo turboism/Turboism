@@ -5,6 +5,8 @@ import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -15,7 +17,9 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Permission-checked, fail-closed runtime implementation of {@link ModelSelectionService}.
@@ -35,6 +39,7 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
     private final SelectionQueryService selectionQuery;
     private final PermissionChecker permissions;
     private final BooleanSupplier activeScope;
+    private final ModelSelectionLifecyclePort semanticLifecycle;
 
     /**
      * Creates a permission-checked runtime model selection service.
@@ -51,11 +56,33 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
             final SelectionQueryService selectionQuery,
             final PermissionChecker permissions,
             final BooleanSupplier activeScope) {
+        this(writeAccess, editorCommands, selectionQuery, permissions, activeScope, null);
+    }
+
+    /**
+     * Creates a permission-checked runtime model selection service with optional semantic operation
+     * lifecycle publication.
+     *
+     * @param writeAccess host-thread selection write port
+     * @param editorCommands host editor command service for viewport focus and parameter palette fallback
+     * @param selectionQuery selection query service refreshed after mutations
+     * @param permissions plugin permission checker
+     * @param activeScope supplier returning {@code true} while the plugin scope is live
+     * @param semanticLifecycle optional semantic operation lifecycle port ({@code null} executes directly)
+     */
+    public RuntimeModelSelectionService(
+            final ModelSelectionWritePort writeAccess,
+            final EditorCommandService editorCommands,
+            final SelectionQueryService selectionQuery,
+            final PermissionChecker permissions,
+            final BooleanSupplier activeScope,
+            final ModelSelectionLifecyclePort semanticLifecycle) {
         this.writeAccess = Objects.requireNonNull(writeAccess, "writeAccess");
         this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
         this.selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
+        this.semanticLifecycle = semanticLifecycle;
     }
 
     @Override
@@ -73,7 +100,13 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (denied != null) {
             return denied;
         }
-        final ModelSelectionResult selected = writeAccess.selectObject(target);
+        final ModelSelectionResult selected = runSemanticSelection(target.id(), () -> {
+            final ModelSelectionResult result = writeAccess.selectObject(target);
+            if (result != null && result.isSuccess()) {
+                refreshSelectionObservation();
+            }
+            return result;
+        });
         return finalizeObjectSelection(selected, focusViewport);
     }
 
@@ -91,7 +124,14 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (denied != null) {
             return denied;
         }
-        final ModelSelectionResult selected = writeAccess.selectObjects(copy);
+        final String subjectId = copy.size() == 1 ? copy.get(0).id() : null;
+        final ModelSelectionResult selected = runSemanticSelection(subjectId, () -> {
+            final ModelSelectionResult result = writeAccess.selectObjects(copy);
+            if (result != null && result.isSuccess()) {
+                refreshSelectionObservation();
+            }
+            return result;
+        });
         return finalizeObjectSelection(selected, focusViewport);
     }
 
@@ -104,12 +144,13 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (denied != null) {
             return denied;
         }
-        final ModelSelectionResult cleared = writeAccess.clearSelection();
-        if (!cleared.isSuccess()) {
-            return cleared;
-        }
-        refreshSelectionObservation();
-        return cleared;
+        return runSemanticSelection(null, () -> {
+            final ModelSelectionResult result = writeAccess.clearSelection();
+            if (result != null && result.isSuccess()) {
+                refreshSelectionObservation();
+            }
+            return result;
+        });
     }
 
     @Override
@@ -122,9 +163,14 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (denied != null) {
             return denied;
         }
-        final ModelSelectionResult selected = writeAccess.selectParameter(parameterId);
+        final ModelSelectionResult selected = runSemanticSelection(parameterId.value(), () -> {
+            final ModelSelectionResult result = writeAccess.selectParameter(parameterId);
+            if (result != null && result.isSuccess()) {
+                refreshSelectionObservation();
+            }
+            return result;
+        });
         if (selected.isSuccess()) {
-            refreshSelectionObservation();
             return selected;
         }
         if (selected.status() == ModelSelectionResult.SelectionStatus.UNAVAILABLE && editorCommands.isAvailable()) {
@@ -145,7 +191,6 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (!selected.isSuccess()) {
             return selected;
         }
-        refreshSelectionObservation();
         if (focusViewport && editorCommands.isAvailable()) {
             try {
                 final EditorCommandResult focusResult = editorCommands.execute(EditorCommand.FOCUS_ON_SELECTED_OBJECTS);
@@ -157,6 +202,21 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
             }
         }
         return ModelSelectionResult.selected();
+    }
+
+    private ModelSelectionResult runSemanticSelection(
+            final String subjectId, final Supplier<ModelSelectionResult> action) {
+        if (semanticLifecycle == null) {
+            return action.get();
+        }
+        final Optional<String> subject =
+                subjectId == null || subjectId.isBlank() ? Optional.empty() : Optional.of(subjectId);
+        return semanticLifecycle.runWithOutcome(
+                CubismOperation.CHANGE_SELECTION,
+                CubismOperationOrigin.TURBOISM_API,
+                subject,
+                action,
+                result -> result != null && result.isSuccess());
     }
 
     private ModelSelectionResult checkObjectPermissions(
