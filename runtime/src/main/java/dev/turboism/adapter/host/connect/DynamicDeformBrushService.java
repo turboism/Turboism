@@ -22,13 +22,36 @@ public final class DynamicDeformBrushService implements DeformBrushService {
      *
      * @param service the active host-backed service
      */
-    public synchronized void connect(final DeformBrushService service) {
-        current = Objects.requireNonNull(service, "service");
+    public void connect(final DeformBrushService service) {
+        Objects.requireNonNull(service, "service");
+        final DeformBrushService previous;
+        synchronized (this) {
+            previous = current;
+            current = service;
+        }
+        if (previous != service) {
+            closeQuietly(previous);
+        }
     }
 
     /** Deactivates this proxy, reverting to {@link DeformBrushService#unavailable()}. */
-    public synchronized void deactivate() {
-        current = DeformBrushService.unavailable();
+    public void deactivate() {
+        final DeformBrushService previous;
+        synchronized (this) {
+            previous = current;
+            current = DeformBrushService.unavailable();
+        }
+        closeQuietly(previous);
+    }
+
+    private static void closeQuietly(final DeformBrushService service) {
+        if (service instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (final Exception ignored) {
+                // Best-effort cleanup of prebound host handles on rebind/disconnect.
+            }
+        }
     }
 
     private synchronized DeformBrushService active() {
