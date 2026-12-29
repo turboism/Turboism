@@ -2,6 +2,7 @@ package dev.turboism.plugin.commandpalette;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -215,6 +216,9 @@ final class CommandCatalog {
         final String self = context.descriptor().id();
         final List<CommandMatcher.Entry> entries = new ArrayList<>(descriptors.size());
         for (final ActionDescriptor descriptor : descriptors) {
+            if (descriptor.scope() != ActionScope.GLOBAL_COMMAND) {
+                continue;
+            }
             final String owner = descriptor.pluginId();
             if (self.equals(owner)) {
                 continue;
