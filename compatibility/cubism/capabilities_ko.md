@@ -150,6 +150,7 @@
 | `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Drawable#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic` | type | 5.3.00–5.3.05 |
@@ -190,6 +191,7 @@
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#authoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#blendMode()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#colorComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#getParameterBindings()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#maskIds()` | method | 5.3.00–5.3.05 |
