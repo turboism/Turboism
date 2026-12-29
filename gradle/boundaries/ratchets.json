@@ -180,9 +180,8 @@
       "legacyFileLimits": {
         "dev/turboism/plugin/mcp/TurboismMcpBridge.java": 1542,
         "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1498,
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationDomain.java": 2878,
+        "dev/turboism/plugin/mcp/domain/animation/McpAnimationDomain.java": 2732,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationExportDomain.java": 2083,
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationSchemas.java": 1002,
         "dev/turboism/plugin/mcp/domain/animation/McpMotionSyncDomain.java": 1643,
         "dev/turboism/plugin/mcp/domain/animation/McpPhysicsDomain.java": 1561,
         "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1722,
