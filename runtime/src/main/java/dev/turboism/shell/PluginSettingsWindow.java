@@ -5,11 +5,11 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.shell.settings.SettingsSearchSupport;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -23,9 +23,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,7 +33,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -54,7 +51,6 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -97,7 +93,7 @@ final class PluginSettingsWindow {
 
     static final String SINGLE_PLUGIN_DIALOG_NAME = "turboism.plugin-settings.single-plugin";
     static final String SEARCH_FIELD_NAME = "plugin-settings.search";
-    static final String SEARCH_HIGHLIGHT_PROPERTY = "turboism.plugin-settings.search-highlighted";
+    static final String SEARCH_HIGHLIGHT_PROPERTY = SettingsSearchSupport.HIGHLIGHT_PROPERTY;
 
     private static final String SECTION_ID_PREFIX = "section.";
     private static final String SECTION_ID_INFIX = ".section.";
@@ -274,8 +270,15 @@ final class PluginSettingsWindow {
         };
         final BooleanSupplier isDirty = () -> anyDirty(allSaves);
         final Runnable dismiss = modal::dispose;
+        final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
+                () -> activeModalScopeName(fallbackName, tabbedPanes.get(pluginId)),
+                () -> canResetScope(allSaves, pluginId, activeTabIndex(tabbedPanes.get(pluginId))),
+                () -> {
+                    resetScope(allSaves, pluginId, activeTabIndex(tabbedPanes.get(pluginId)));
+                    refreshDirty[0].run();
+                });
         final SettingsFooterPanel footer =
-                createFooterPanel(modal, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty);
+                createFooterPanel(modal, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty, resetPage);
 
         modal.add(pluginPanel, BorderLayout.CENTER);
         modal.add(footer, BorderLayout.SOUTH);
@@ -354,7 +357,8 @@ final class PluginSettingsWindow {
             final FailureFocus focusFailure,
             final BooleanSupplier isDirty,
             final Runnable dismiss,
-            final Runnable[] refreshDirty) {
+            final Runnable[] refreshDirty,
+            final SettingsFooterPanel.ResetPageConfig resetPage) {
         final BooleanSupplier saveAction = () -> {
             for (SaveBinding binding : saves) {
                 try {
@@ -386,15 +390,58 @@ final class PluginSettingsWindow {
             return true;
         };
         final Runnable guardedClose = SettingsCloseGuard.install(target, i18n, isDirty, saveAction, dismiss);
-        final SettingsFooterPanel footer =
-                new SettingsFooterPanel(target, i18n, feedback, saveAction, saveAction, dismiss, guardedClose);
+        final SettingsFooterPanel footer = new SettingsFooterPanel(
+                target, i18n, feedback, saveAction, saveAction, dismiss, guardedClose, resetPage);
         if (controlRenderer.tracksDirtyState()) {
             refreshDirty[0] = () -> footer.setDirty(isDirty.getAsBoolean());
             refreshDirty[0].run();
         } else {
+            refreshDirty[0] = footer::refreshResetState;
             footer.applyButton().setEnabled(true);
+            footer.refreshResetState();
         }
         return footer;
+    }
+
+    private static int activeTabIndex(final JTabbedPane tabbed) {
+        return tabbed != null ? tabbed.getSelectedIndex() : -1;
+    }
+
+    private static String activeModalScopeName(final String pluginName, final JTabbedPane tabbed) {
+        if (tabbed != null && tabbed.getSelectedIndex() >= 0 && tabbed.getSelectedIndex() < tabbed.getTabCount()) {
+            return pluginName + TITLE_SEPARATOR + tabbed.getTitleAt(tabbed.getSelectedIndex());
+        }
+        return pluginName;
+    }
+
+    private static boolean canResetScope(final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return false;
+        }
+        for (SaveBinding binding : saves) {
+            if (matchesResetScope(binding, pluginId, tabIndex)
+                    && binding.saver().hasDefault()
+                    && !binding.saver().isDefault()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void resetScope(final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return;
+        }
+        for (SaveBinding binding : saves) {
+            if (matchesResetScope(binding, pluginId, tabIndex)
+                    && binding.saver().hasDefault()) {
+                binding.saver().resetToDefault();
+            }
+        }
+    }
+
+    private static boolean matchesResetScope(final SaveBinding binding, final String pluginId, final int tabIndex) {
+        return pluginId.equals(binding.pluginId()) && (tabIndex < 0 || binding.tabIndex() == tabIndex);
     }
 
     private static boolean anyDirty(final List<SaveBinding> saves) {
@@ -467,9 +514,15 @@ final class PluginSettingsWindow {
         searchField.setToolTipText(i18n.text("plugin-settings.search.tooltip"));
         searchField.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, i18n.text("plugin-settings.search"));
 
-        final SearchHighlightState highlightState = new SearchHighlightState();
+        final SettingsSearchSupport.SearchHighlightState highlightState =
+                new SettingsSearchSupport.SearchHighlightState(component -> {
+                    final ShellThemeTokens.BadgeColors badge =
+                            ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(component));
+                    return new SettingsSearchSupport.HighlightColors(badge.background(), badge.border());
+                });
         final AtomicBoolean updatingFilter = new AtomicBoolean();
         final String[] lastAppliedSelection = {null, ""};
+        final Runnable[] refreshResetState = {() -> {}};
 
         final JList<PluginEntry> pluginList = new JList<>(listModel);
         pluginList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -501,6 +554,7 @@ final class PluginSettingsWindow {
                     lastAppliedSelection[0] = null;
                     lastAppliedSelection[1] = query;
                 }
+                refreshResetState[0].run();
             }
         });
 
@@ -562,6 +616,7 @@ final class PluginSettingsWindow {
             } finally {
                 updatingFilter.set(false);
             }
+            refreshResetState[0].run();
         };
 
         searchField.getDocument().addDocumentListener(new DocumentListener() {
@@ -627,8 +682,33 @@ final class PluginSettingsWindow {
                 activePluginSelector = null;
             }
         };
+        final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
+                () -> {
+                    final PluginEntry selected = pluginList.getSelectedValue();
+                    if (selected == null) {
+                        return "";
+                    }
+                    return activeModalScopeName(selected.name(), pluginTabbedPanes.get(selected.id()));
+                },
+                () -> {
+                    final PluginEntry selected = pluginList.getSelectedValue();
+                    if (selected == null) {
+                        return false;
+                    }
+                    return canResetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
+                },
+                () -> {
+                    final PluginEntry selected = pluginList.getSelectedValue();
+                    if (selected == null) {
+                        return;
+                    }
+                    resetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
+                    refreshDirty[0].run();
+                });
         final SettingsFooterPanel footer =
-                createFooterPanel(win, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty);
+                createFooterPanel(win, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty, resetPage);
+        refreshResetState[0] = footer::refreshResetState;
+        footer.refreshResetState();
 
         win.add(splitPane, BorderLayout.CENTER);
         win.add(footer, BorderLayout.SOUTH);
@@ -712,7 +792,7 @@ final class PluginSettingsWindow {
     }
 
     private static String normalizeQuery(final String raw) {
-        return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        return SettingsSearchSupport.normalizeQuery(raw);
     }
 
     private static boolean matchesPluginEntry(final PluginEntry entry, final String normalizedQuery) {
@@ -739,9 +819,7 @@ final class PluginSettingsWindow {
     }
 
     private static boolean containsIgnoreCase(final String value, final String normalizedQuery) {
-        return value != null
-                && !value.isBlank()
-                && value.toLowerCase(Locale.ROOT).contains(normalizedQuery);
+        return SettingsSearchSupport.containsIgnoreCase(value, normalizedQuery);
     }
 
     private static int findFirstMatchingTabIndex(final List<String> tabTitles, final String normalizedQuery) {
@@ -757,7 +835,7 @@ final class PluginSettingsWindow {
             final PluginEntry selected,
             final String normalizedQuery,
             final Map<String, JTabbedPane> pluginTabbedPanes,
-            final SearchHighlightState highlightState) {
+            final SettingsSearchSupport.SearchHighlightState highlightState) {
         highlightState.clear();
         if (selected == null || normalizedQuery == null || normalizedQuery.isEmpty()) {
             return;
@@ -786,30 +864,10 @@ final class PluginSettingsWindow {
             }
             highlightState.highlight(match.components());
         }
-        final JComponent scrollTarget = firstScrollTarget(firstMatch.components());
+        final JComponent scrollTarget = SettingsSearchSupport.firstScrollTarget(firstMatch.components());
         if (scrollTarget != null) {
-            scrollSettingIntoView(scrollTarget);
+            SettingsSearchSupport.scrollSettingIntoView(scrollTarget);
         }
-    }
-
-    private static JComponent firstScrollTarget(final List<JComponent> components) {
-        for (JComponent component : components) {
-            if (SearchHighlightState.isHighlightable(component)) {
-                return component;
-            }
-        }
-        return components.isEmpty() ? null : components.get(0);
-    }
-
-    private static void scrollSettingIntoView(final JComponent target) {
-        final Runnable scroll = () -> {
-            if (target.isShowing() || target.getWidth() > 0 || target.getHeight() > 0) {
-                target.scrollRectToVisible(
-                        new Rectangle(0, 0, Math.max(1, target.getWidth()), Math.max(1, target.getHeight())));
-            }
-        };
-        scroll.run();
-        SwingUtilities.invokeLater(scroll);
     }
 
     private static int findIndexByPluginId(final DefaultListModel<PluginEntry> model, final String pluginId) {
@@ -906,6 +964,9 @@ final class PluginSettingsWindow {
             tabbedPane.addTab(
                     tab.title(),
                     renderTabScrollPane(owner, pluginId, tabIndex, tab, saves, indexedSettings, onDirtyStateChanged));
+        }
+        if (onDirtyStateChanged != null) {
+            tabbedPane.addChangeListener(ignored -> onDirtyStateChanged.run());
         }
         if (pluginId != null && !pluginId.isBlank()) {
             tabbedPanes.put(pluginId, tabbedPane);
@@ -1089,76 +1150,4 @@ final class PluginSettingsWindow {
     private record SaveBinding(String pluginId, int tabIndex, SettingsControlRenderer.ControlSaver saver) {}
 
     private record PendingSection(int tabIndex, String title, JPanel content, List<PendingIndexedSetting> items) {}
-
-    private record OriginalStyle(boolean opaque, Color background, Border border, boolean borderPainted) {}
-
-    private static final class SearchHighlightState {
-        private final Map<JComponent, OriginalStyle> originals = new IdentityHashMap<>();
-
-        void highlight(final List<JComponent> components) {
-            if (components == null || components.isEmpty()) {
-                return;
-            }
-            for (JComponent component : components) {
-                if (!isHighlightable(component) || originals.containsKey(component)) {
-                    continue;
-                }
-                final boolean originalBorderPainted =
-                        component instanceof AbstractButton button && button.isBorderPainted();
-                originals.put(
-                        component,
-                        new OriginalStyle(
-                                component.isOpaque(),
-                                component.getBackground(),
-                                component.getBorder(),
-                                originalBorderPainted));
-                final ShellThemeTokens.BadgeColors badge =
-                        ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(component));
-                component.setOpaque(true);
-                component.setBackground(badge.background());
-                final Border highlightLine = BorderFactory.createLineBorder(badge.border(), 1);
-                final Border originalBorder = component.getBorder();
-                component.setBorder(
-                        originalBorder != null
-                                ? BorderFactory.createCompoundBorder(highlightLine, originalBorder)
-                                : BorderFactory.createCompoundBorder(
-                                        highlightLine, BorderFactory.createEmptyBorder(1, 4, 1, 4)));
-                if (component instanceof AbstractButton button) {
-                    button.setBorderPainted(true);
-                }
-                component.putClientProperty(SEARCH_HIGHLIGHT_PROPERTY, Boolean.TRUE);
-                component.repaint();
-            }
-        }
-
-        void clear() {
-            if (originals.isEmpty()) {
-                return;
-            }
-            for (Map.Entry<JComponent, OriginalStyle> entry : originals.entrySet()) {
-                final JComponent component = entry.getKey();
-                final OriginalStyle style = entry.getValue();
-                component.setOpaque(style.opaque());
-                component.setBackground(style.background());
-                component.setBorder(style.border());
-                if (component instanceof AbstractButton button) {
-                    button.setBorderPainted(style.borderPainted());
-                }
-                component.putClientProperty(SEARCH_HIGHLIGHT_PROPERTY, null);
-                component.repaint();
-            }
-            originals.clear();
-        }
-
-        private static boolean isHighlightable(final JComponent component) {
-            if (component == null) {
-                return false;
-            }
-            if (component instanceof JLabel label) {
-                final String text = label.getText();
-                return (text != null && !text.isEmpty()) || label.getIcon() != null;
-            }
-            return true;
-        }
-    }
 }

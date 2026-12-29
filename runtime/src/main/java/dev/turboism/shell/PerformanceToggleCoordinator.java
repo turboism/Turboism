@@ -27,6 +27,7 @@ final class PerformanceToggleCoordinator {
     private JComboBox<SettingsControl.Option> presetCombo;
     private String[] presetAccepted;
     private boolean[] presetChanging;
+    private Runnable presetStateChanged = () -> {};
     private final Map<String, MemberTarget> optimizationTargets = new LinkedHashMap<>();
     private final List<ToggleEntry> allToggles = new ArrayList<>();
     private final List<GroupBinding> groups = new ArrayList<>();
@@ -41,10 +42,19 @@ final class PerformanceToggleCoordinator {
     }
 
     void registerPreset(
-            final JComboBox<SettingsControl.Option> combo, final String[] accepted, final boolean[] changing) {
+            final JComboBox<SettingsControl.Option> combo,
+            final String[] accepted,
+            final boolean[] changing,
+            final Runnable onStateChanged) {
         this.presetCombo = combo;
         this.presetAccepted = accepted;
         this.presetChanging = changing;
+        this.presetStateChanged = onStateChanged != null ? onStateChanged : () -> {};
+    }
+
+    void registerPreset(
+            final JComboBox<SettingsControl.Option> combo, final String[] accepted, final boolean[] changing) {
+        registerPreset(combo, accepted, changing, () -> {});
     }
 
     ToggleEntry registerToggle(
@@ -112,6 +122,7 @@ final class PerformanceToggleCoordinator {
             applyingBatch = false;
         }
         syncGroupStates();
+        presetStateChanged.run();
         onDirtyStateChanged.run();
     }
 
@@ -171,6 +182,7 @@ final class PerformanceToggleCoordinator {
         } finally {
             presetChanging[0] = false;
         }
+        presetStateChanged.run();
     }
 
     private void onGroupHeaderClicked(final GroupBinding group) {
@@ -329,6 +341,7 @@ final class PerformanceToggleCoordinator {
         private final Map<Optimization, Boolean> memberStates;
         private final boolean[] accepted;
         private final boolean[] changing;
+        private Runnable onStateChanged = () -> {};
 
         private ToggleEntry(
                 final String id,
@@ -420,6 +433,10 @@ final class PerformanceToggleCoordinator {
             return true;
         }
 
+        void setOnStateChanged(final Runnable onStateChanged) {
+            this.onStateChanged = onStateChanged != null ? onStateChanged : () -> {};
+        }
+
         void syncCheckBox() {
             final boolean all = allAccepted();
             final boolean any = anyAccepted();
@@ -433,6 +450,7 @@ final class PerformanceToggleCoordinator {
             } finally {
                 changing[0] = false;
             }
+            onStateChanged.run();
         }
     }
 }

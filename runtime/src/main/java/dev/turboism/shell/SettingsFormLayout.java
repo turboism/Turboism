@@ -17,6 +17,8 @@ import javax.swing.text.View;
 /** Width-aware settings rows; narrow pages place inputs below their captions. */
 final class SettingsFormLayout extends GridBagLayout {
     private static final int GAP = 12;
+    private static final int TRAILING_GAP = 6;
+    private static final int MAX_COLUMNS = 3;
     private static final int SIDE_BY_SIDE_MIN_WIDTH = 480;
     private static final int CAPTION_WIDTH_NUMERATOR = 2;
     private static final int CAPTION_WIDTH_DENOMINATOR = 5;
@@ -90,45 +92,58 @@ final class SettingsFormLayout extends GridBagLayout {
         for (Component child : parent.getComponents()) {
             final var constraints = getConstraints(child);
             if (constraints.weighty > 0 || !child.isVisible()) continue;
-            rows.computeIfAbsent(constraints.gridy, ignored -> new Component[2])[constraints.gridx == 0 ? 0 : 1] =
-                    child;
+            final int column = Math.min(MAX_COLUMNS - 1, Math.max(0, constraints.gridx));
+            rows.computeIfAbsent(constraints.gridy, ignored -> new Component[MAX_COLUMNS])[column] = child;
         }
         int y = insets.top + GAP / 2;
         for (Component[] row : rows.values()) {
             final Component caption = row[0];
             final Component input = row[1];
+            final Component trailing = row[2];
             final boolean hasInput = input != null
                     && !(input instanceof JLabel label
                             && (label.getText() == null || label.getText().isEmpty()));
-            final boolean sideBySide = hasInput && available >= SIDE_BY_SIDE_MIN_WIDTH;
+            final boolean hasTrailing = trailing != null;
+            final boolean hasRight = hasInput || hasTrailing;
+            final boolean sideBySide = hasRight && available >= SIDE_BY_SIDE_MIN_WIDTH;
+            final int trailingWidth = hasTrailing ? Math.max(1, trailing.getPreferredSize().width) : 0;
+            final int trailingReserve = hasTrailing ? trailingWidth + (hasInput ? TRAILING_GAP : 0) : 0;
             final int captionWidth;
             final int inputWidth;
             if (!sideBySide) {
                 captionWidth = available;
-                inputWidth = available;
+                inputWidth = hasInput ? Math.max(1, available - trailingReserve) : 0;
             } else if (caption instanceof JCheckBox) {
                 final int maxAccessoryWidth = available * CAPTION_WIDTH_NUMERATOR / CAPTION_WIDTH_DENOMINATOR;
-                inputWidth = Math.min(Math.max(1, input.getPreferredSize().width), maxAccessoryWidth);
-                captionWidth = Math.max(1, available - inputWidth - GAP);
+                final int rawInputWidth = hasInput ? Math.max(1, input.getPreferredSize().width) : 0;
+                final int rightWidth = Math.min(rawInputWidth + trailingReserve, maxAccessoryWidth);
+                inputWidth = hasInput ? Math.max(1, rightWidth - trailingReserve) : 0;
+                captionWidth = Math.max(1, available - rightWidth - GAP);
             } else {
                 captionWidth = available * CAPTION_WIDTH_NUMERATOR / CAPTION_WIDTH_DENOMINATOR;
-                inputWidth = available - captionWidth - GAP;
+                final int rightArea = Math.max(1, available - captionWidth - GAP);
+                inputWidth = hasInput ? Math.max(1, rightArea - trailingReserve) : 0;
             }
             final int captionHeight = heightAtWidth(caption, captionWidth);
             final int inputHeight = hasInput ? heightAtWidth(input, inputWidth) : 0;
+            final int trailingHeight = hasTrailing ? trailing.getPreferredSize().height : 0;
+            final int rightHeight = Math.max(inputHeight, trailingHeight);
             final int rowHeight = sideBySide
-                    ? Math.max(captionHeight, inputHeight)
-                    : captionHeight + (hasInput ? GAP / 2 + inputHeight : 0);
+                    ? Math.max(captionHeight, rightHeight)
+                    : captionHeight + (hasRight ? GAP / 2 + rightHeight : 0);
             if (place) {
                 if (caption != null) caption.setBounds(insets.left + GAP / 2, y, captionWidth, captionHeight);
+                final int rightStartX = insets.left + GAP / 2 + (sideBySide ? captionWidth + GAP : 0);
+                final int rightY = y + (sideBySide ? 0 : captionHeight + GAP / 2);
                 if (hasInput) {
-                    input.setBounds(
-                            insets.left + GAP / 2 + (sideBySide ? captionWidth + GAP : 0),
-                            y + (sideBySide ? 0 : captionHeight + GAP / 2),
-                            inputWidth,
-                            inputHeight);
+                    input.setBounds(rightStartX, rightY, inputWidth, inputHeight);
                 } else if (input != null) {
                     input.setBounds(0, y, 0, 0);
+                }
+                if (hasTrailing) {
+                    final int trailingX = hasInput ? rightStartX + inputWidth + TRAILING_GAP : rightStartX;
+                    final int trailingY = rightY + Math.max(0, (rightHeight - trailingHeight) / 2);
+                    trailing.setBounds(trailingX, trailingY, trailingWidth, trailingHeight);
                 }
             }
             y += rowHeight + GAP;
