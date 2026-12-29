@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -232,6 +233,58 @@ class CommandPaletteDialogTest {
             SwingUtilities.invokeAndWait(() -> {
                 assertFalse(holder[0].isShowing());
                 assertEquals(List.of("copy"), store.snapshot());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void internalWidgetActionsAreExcludedAndRejectedInvocationDoesNotPolluteRecentStore() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY),
+                List.of(
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.rotation-chain-ik-fk",
+                                "ik.bend.auto",
+                                "Toggle Auto Bend",
+                                Optional.empty(),
+                                ActionScope.INTERNAL_WIDGET),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other",
+                                "other.refused",
+                                "Refused Action",
+                                Optional.empty(),
+                                ActionScope.GLOBAL_COMMAND)),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                new IllegalArgumentException("Action is an internal panel widget callback"));
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicReference<CompletableFuture<Void>> execution = new AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+                palette.inputField().setText("Toggle Auto Bend");
+                assertEquals(0, palette.listModel().getSize());
+
+                palette.inputField().setText("other.refused");
+                execution.set(palette.executeSelection());
+            });
+            execution.get().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(holder[0].isShowing());
+                assertTrue(holder[0].errorBanner().isVisible());
+                assertTrue(holder[0].errorMessage().contains("internal panel widget callback"));
+                assertTrue(store.snapshot().isEmpty());
             });
         } finally {
             if (holder[0] != null) {
