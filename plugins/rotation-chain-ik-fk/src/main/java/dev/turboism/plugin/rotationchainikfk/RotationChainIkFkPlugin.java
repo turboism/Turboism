@@ -647,19 +647,19 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleBendAuto(final ActionContext ctx) {
-        RotationChainActionValues.extractToggle(ctx)
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
                 .ifPresent(value -> updatePreferences(preferences.withBendAuto(value)));
     }
 
     private void handleBendDirection(final ActionContext ctx) {
-        RotationChainActionValues.extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             final boolean positive = RotationChainPosePanelView.BEND_OPTION_POSITIVE.equalsIgnoreCase(value);
             updatePreferences(preferences.withBendPositive(positive));
         });
     }
 
     private void handleSoftness(final ActionContext ctx) {
-        RotationChainActionValues.extractText(ctx)
+        RotationChainActionValues.extractText(ctx.uiEvent())
                 .flatMap(RotationChainActionValues::parseFloat)
                 .ifPresent(value -> {
                     if (value >= 0.0f) {
@@ -669,17 +669,17 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleStretch(final ActionContext ctx) {
-        RotationChainActionValues.extractToggle(ctx)
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
                 .ifPresent(value -> updatePreferences(preferences.withStretch(value)));
     }
 
     private void handleCompress(final ActionContext ctx) {
-        RotationChainActionValues.extractToggle(ctx)
+        RotationChainActionValues.extractToggle(ctx.uiEvent())
                 .ifPresent(value -> updatePreferences(preferences.withCompress(value)));
     }
 
     private void handleMix(final ActionContext ctx) {
-        RotationChainActionValues.extractText(ctx)
+        RotationChainActionValues.extractText(ctx.uiEvent())
                 .flatMap(RotationChainActionValues::parseFloat)
                 .ifPresent(value -> {
                     final float clamped = Math.max(0.0f, Math.min(1.0f, value));
@@ -688,7 +688,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleWriteTarget(final ActionContext ctx) {
-        RotationChainActionValues.extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 updatePreferences(preferences.withWriteTargetKind(WriteTargetKind.valueOf(value)));
             } catch (final IllegalArgumentException ignored) {
@@ -698,7 +698,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleFkSpace(final ActionContext ctx) {
-        RotationChainActionValues.extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 final CoordinateSpace nextSpace = CoordinateSpace.valueOf(value);
                 updatePreferences(preferences.withFkSpace(nextSpace));
@@ -778,7 +778,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     private void handleStorageBackend(final ActionContext ctx) {
-        RotationChainActionValues.extractSelection(ctx).ifPresent(value -> {
+        RotationChainActionValues.extractSelection(ctx.uiEvent()).ifPresent(value -> {
             try {
                 final StorageBackend target = StorageBackend.valueOf(value);
                 if (preferenceStore != null) {

@@ -1,6 +1,5 @@
 package dev.turboism.plugin.rotationchainikfk.ui;
 
-import dev.turboism.sdk.action.ActionRegistry.ActionContext;
 import dev.turboism.sdk.action.UiActionEvent;
 import java.util.Optional;
 
@@ -10,40 +9,37 @@ public final class RotationChainActionValues {
     private RotationChainActionValues() {}
 
     /**
-     * Extracts a boolean toggle value from {@code ctx}, if present.
+     * Extracts a boolean toggle value from {@code event}, if present.
      *
-     * @param ctx action context
+     * @param event UI action event
      * @return toggle value when present
      */
-    public static Optional<Boolean> extractToggle(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
+    public static Optional<Boolean> extractToggle(final Optional<UiActionEvent> event) {
+        return event.map(UiActionEvent::value)
                 .filter(UiActionEvent.ToggleValue.class::isInstance)
                 .map(v -> ((UiActionEvent.ToggleValue) v).value());
     }
 
     /**
-     * Extracts a string selection value from {@code ctx}, if present.
+     * Extracts a string selection value from {@code event}, if present.
      *
-     * @param ctx action context
+     * @param event UI action event
      * @return selection value when present
      */
-    public static Optional<String> extractSelection(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
+    public static Optional<String> extractSelection(final Optional<UiActionEvent> event) {
+        return event.map(UiActionEvent::value)
                 .filter(UiActionEvent.SelectionValue.class::isInstance)
                 .map(v -> ((UiActionEvent.SelectionValue) v).value());
     }
 
     /**
-     * Extracts a string text value from {@code ctx}, if present.
+     * Extracts a string text value from {@code event}, if present.
      *
-     * @param ctx action context
+     * @param event UI action event
      * @return text value when present
      */
-    public static Optional<String> extractText(final ActionContext ctx) {
-        return ctx.uiEvent()
-                .map(UiActionEvent::value)
+    public static Optional<String> extractText(final Optional<UiActionEvent> event) {
+        return event.map(UiActionEvent::value)
                 .filter(UiActionEvent.TextValue.class::isInstance)
                 .map(v -> ((UiActionEvent.TextValue) v).value());
     }
