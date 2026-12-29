@@ -98,12 +98,16 @@ public final class VerifiedWarpDeformEditAccelerationInstaller implements Verifi
         this.projectFileLifecycle = projectFileLifecycle;
     }
 
+    WeavePlan<WarpDeformEditTarget> plan() {
+        return WeavePlan.parallelPrepare(this::targets, VerifiedWarpDeformEditAccelerationInstaller::sitesProven);
+    }
+
     private WeaveSpec<WarpDeformEditTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedWarpDeformEditAccelerationInstaller::resolve,
-                new WeavePlan<>(this::targets, VerifiedWarpDeformEditAccelerationInstaller::sitesProven),
+                plan(),
                 (target, launch) -> {
                     final WarpDeformEditBridge created = new WarpDeformEditBridge(
                             launch.hostLoader(),

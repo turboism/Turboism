@@ -20,7 +20,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 
 /**
  * Concurrently pre-encodes dirty {@code CImageResource} buffers before {@code UUSerialize}
@@ -46,12 +46,17 @@ public final class ImageSavePreEncoder {
     private static final int MAX_POOL_THREADS = 6;
     private static final int MAX_QUEUE_CAPACITY = 4096;
     static final long LARGE_ATLAS_PIXEL_THRESHOLD = 16_777_216L;
+    static final int MAX_LARGE_ATLAS_CONCURRENCY = 3;
+    static final long MAX_LARGE_ATLAS_IN_FLIGHT_PIXELS = 67_108_864L;
     private static final long MAX_REGULAR_IN_FLIGHT_PIXELS = 64_000_000L;
+    private static final long HEAP_RESERVE_BYTES = 128L * 1024L * 1024L;
+    private static final long BYTES_PER_IN_FLIGHT_PIXEL = 8L;
     private static final String WORKER_THREAD_PREFIX = "save-png-encode";
 
-    private static final Object REGULAR_BUDGET_LOCK = new Object();
+    private static final Object BUDGET_LOCK = new Object();
     private static long regularInFlightPixels;
-    private static final ReentrantLock LARGE_ATLAS_SLOT = new ReentrantLock();
+    private static long largeAtlasInFlightPixels;
+    private static int largeAtlasInFlightCount;
     private static final AtomicLong IN_FLIGHT_PIXELS = new AtomicLong();
     private static volatile SaveHandles cachedHandles;
     private static volatile ExecutorService encodePool;
@@ -65,10 +70,15 @@ public final class ImageSavePreEncoder {
      * @param rootObject serialized model or document root passed into {@code UUSerialize.serialize_exe}
      */
     public static void preEncodeBeforeSerialize(final Object rootObject) {
-        preEncodeBeforeSerialize(rootObject, null);
+        preEncodeBeforeSerialize(rootObject, null, ImageSavePreEncoder::defaultAvailableHeapBytes);
     }
 
     static void preEncodeBeforeSerialize(final Object rootObject, final ExecutorService overridePool) {
+        preEncodeBeforeSerialize(rootObject, overridePool, ImageSavePreEncoder::defaultAvailableHeapBytes);
+    }
+
+    static void preEncodeBeforeSerialize(
+            final Object rootObject, final ExecutorService overridePool, final LongSupplier availableHeapBytes) {
         if (rootObject == null
                 || !MODEL_SOURCE_CLASS.equals(rootObject.getClass().getName())) {
             return;
@@ -90,27 +100,29 @@ public final class ImageSavePreEncoder {
                 regularCandidates.add(candidate);
             }
         }
+        final LongSupplier heapSupplier =
+                availableHeapBytes != null ? availableHeapBytes : ImageSavePreEncoder::defaultAvailableHeapBytes;
         final List<Future<byte[]>> regularFutures = new ArrayList<>(regularCandidates.size());
+        final List<Future<byte[]>> largeAtlasFutures = new ArrayList<>(largeAtlasCandidates.size());
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         long addedByteCount = 0L;
         try {
-            if (!regularCandidates.isEmpty()) {
-                final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
-                for (final PendingEncode task : regularCandidates) {
+            final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
+            for (final PendingEncode task : regularCandidates) {
+                if (isCancelledOrInterrupted(cancelled)) {
+                    cancelled.set(true);
+                    break;
+                }
+                try {
+                    regularFutures.add(
+                            pool.submit(() -> encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
+                } catch (final RejectedExecutionException saturated) {
                     if (isCancelledOrInterrupted(cancelled)) {
                         cancelled.set(true);
                         break;
                     }
-                    try {
-                        regularFutures.add(pool.submit(() -> encodeRegularCandidate(task, handles, cancelled)));
-                    } catch (final RejectedExecutionException saturated) {
-                        if (isCancelledOrInterrupted(cancelled)) {
-                            cancelled.set(true);
-                            break;
-                        }
-                        regularFutures.add(
-                                CompletableFuture.completedFuture(encodeRegularCandidate(task, handles, cancelled)));
-                    }
+                    regularFutures.add(CompletableFuture.completedFuture(
+                            encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
                 }
             }
             for (final PendingEncode largeTask : largeAtlasCandidates) {
@@ -118,42 +130,23 @@ public final class ImageSavePreEncoder {
                     cancelled.set(true);
                     break;
                 }
-                final byte[] encoded = encodeLargeAtlasCandidate(largeTask, handles, cancelled);
-                if (Thread.currentThread().isInterrupted()) {
-                    cancelled.set(true);
-                    break;
-                }
-                if (encoded != null && !cancelled.get()) {
-                    addedByteCount += writeBackEncoded(largeTask.resource, encoded, handles);
-                }
-            }
-            for (int i = 0; i < regularFutures.size(); i++) {
-                if (cancelled.get()) {
-                    break;
-                }
-                final byte[] encoded;
                 try {
-                    encoded = regularFutures.get(i).get();
-                } catch (final InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    cancelled.set(true);
-                    break;
-                } catch (final ExecutionException failed) {
-                    if (failed.getCause() != null) {
-                        FatalErrors.rethrowIfFatal(failed.getCause());
+                    largeAtlasFutures.add(
+                            pool.submit(() -> encodeLargeAtlasCandidate(largeTask, handles, cancelled, heapSupplier)));
+                } catch (final RejectedExecutionException saturated) {
+                    if (isCancelledOrInterrupted(cancelled)) {
+                        cancelled.set(true);
+                        break;
                     }
-                    continue;
-                } catch (final CancellationException ignored) {
-                    continue;
+                    largeAtlasFutures.add(CompletableFuture.completedFuture(
+                            encodeLargeAtlasCandidate(largeTask, handles, cancelled, heapSupplier)));
                 }
-                if (encoded == null) {
-                    continue;
-                }
-                addedByteCount += writeBackEncoded(regularCandidates.get(i).resource, encoded, handles);
             }
+            addedByteCount += collectAndWriteBack(largeAtlasCandidates, largeAtlasFutures, handles, cancelled);
+            addedByteCount += collectAndWriteBack(regularCandidates, regularFutures, handles, cancelled);
         } finally {
             cancelled.set(true);
-            cancelPendingFutures(regularFutures);
+            cancelPendingFutures(regularFutures, largeAtlasFutures);
         }
         if (addedByteCount > 0L && handles.getByteDataBytes != null && handles.setByteDataBytes != null) {
             try {
@@ -163,6 +156,39 @@ public final class ImageSavePreEncoder {
                 FatalErrors.rethrowIfFatal(failure);
             }
         }
+    }
+
+    private static long collectAndWriteBack(
+            final List<PendingEncode> candidates,
+            final List<Future<byte[]>> futures,
+            final SaveHandles handles,
+            final AtomicBoolean cancelled) {
+        long addedByteCount = 0L;
+        for (int i = 0; i < futures.size(); i++) {
+            if (cancelled.get()) {
+                break;
+            }
+            final byte[] encoded;
+            try {
+                encoded = futures.get(i).get();
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                cancelled.set(true);
+                break;
+            } catch (final ExecutionException failed) {
+                if (failed.getCause() != null) {
+                    FatalErrors.rethrowIfFatal(failed.getCause());
+                }
+                continue;
+            } catch (final CancellationException ignored) {
+                continue;
+            }
+            if (encoded == null || cancelled.get()) {
+                continue;
+            }
+            addedByteCount += writeBackEncoded(candidates.get(i).resource, encoded, handles);
+        }
+        return addedByteCount;
     }
 
     private static long writeBackEncoded(final Object resource, final byte[] encoded, final SaveHandles handles) {
@@ -180,7 +206,18 @@ public final class ImageSavePreEncoder {
         return 0L;
     }
 
-    private static void cancelPendingFutures(final List<Future<byte[]>> futures) {
+    private static void cancelPendingFutures(
+            final List<Future<byte[]>> regularFutures, final List<Future<byte[]>> largeAtlasFutures) {
+        boolean cancelledAny = cancelFutureList(regularFutures);
+        cancelledAny |= cancelFutureList(largeAtlasFutures);
+        if (cancelledAny) {
+            synchronized (BUDGET_LOCK) {
+                BUDGET_LOCK.notifyAll();
+            }
+        }
+    }
+
+    private static boolean cancelFutureList(final List<Future<byte[]>> futures) {
         boolean cancelledAny = false;
         for (final Future<byte[]> future : futures) {
             if (!future.isDone()) {
@@ -188,11 +225,7 @@ public final class ImageSavePreEncoder {
                 cancelledAny = true;
             }
         }
-        if (cancelledAny) {
-            synchronized (REGULAR_BUDGET_LOCK) {
-                REGULAR_BUDGET_LOCK.notifyAll();
-            }
-        }
+        return cancelledAny;
     }
 
     private static boolean isCancelledOrInterrupted(final AtomicBoolean cancelled) {
@@ -200,12 +233,15 @@ public final class ImageSavePreEncoder {
     }
 
     private static byte[] encodeRegularCandidate(
-            final PendingEncode candidate, final SaveHandles handles, final AtomicBoolean cancelled) {
+            final PendingEncode candidate,
+            final SaveHandles handles,
+            final AtomicBoolean cancelled,
+            final LongSupplier availableHeapBytes) {
         if (isCancelledOrInterrupted(cancelled)) {
             return null;
         }
         final long pixels = candidate.pixels;
-        if (!acquireRegularPixelBudget(pixels, cancelled)) {
+        if (!acquireRegularPixelBudget(pixels, cancelled, availableHeapBytes)) {
             return null;
         }
         IN_FLIGHT_PIXELS.addAndGet(pixels);
@@ -231,43 +267,36 @@ public final class ImageSavePreEncoder {
     }
 
     private static byte[] encodeLargeAtlasCandidate(
-            final PendingEncode candidate, final SaveHandles handles, final AtomicBoolean cancelled) {
+            final PendingEncode candidate,
+            final SaveHandles handles,
+            final AtomicBoolean cancelled,
+            final LongSupplier availableHeapBytes) {
         if (isCancelledOrInterrupted(cancelled)) {
             return null;
         }
-        try {
-            LARGE_ATLAS_SLOT.lockInterruptibly();
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            cancelled.set(true);
+        final long pixels = candidate.pixels;
+        if (!acquireLargeAtlasBudget(pixels, cancelled, availableHeapBytes)) {
             return null;
         }
+        IN_FLIGHT_PIXELS.addAndGet(pixels);
         try {
             if (isCancelledOrInterrupted(cancelled)) {
                 return null;
             }
-            final long pixels = candidate.pixels;
-            IN_FLIGHT_PIXELS.addAndGet(pixels);
-            try {
-                if (isCancelledOrInterrupted(cancelled)) {
-                    return null;
-                }
-                final byte[] fast = ImageSaveFastPngSupport.encodePngInterruptibleIfSupported(candidate.bufferedImage);
-                if (fast != null) {
-                    return fast;
-                }
-                if (isCancelledOrInterrupted(cancelled)) {
-                    return null;
-                }
-                return (byte[]) handles.getPngBytes.invoke(candidate.writableImage);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                return null;
-            } finally {
-                IN_FLIGHT_PIXELS.addAndGet(-pixels);
+            final byte[] fast = ImageSaveFastPngSupport.encodePngInterruptibleIfSupported(candidate.bufferedImage);
+            if (fast != null) {
+                return fast;
             }
+            if (isCancelledOrInterrupted(cancelled)) {
+                return null;
+            }
+            return (byte[]) handles.getPngBytes.invoke(candidate.writableImage);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
         } finally {
-            LARGE_ATLAS_SLOT.unlock();
+            IN_FLIGHT_PIXELS.addAndGet(-pixels);
+            releaseLargeAtlasBudget(pixels);
         }
     }
 
@@ -392,13 +421,14 @@ public final class ImageSavePreEncoder {
         }
     }
 
-    private static boolean acquireRegularPixelBudget(final long pixels, final AtomicBoolean cancelled) {
-        synchronized (REGULAR_BUDGET_LOCK) {
+    private static boolean acquireRegularPixelBudget(
+            final long pixels, final AtomicBoolean cancelled, final LongSupplier availableHeapBytes) {
+        synchronized (BUDGET_LOCK) {
             while (!isCancelledOrInterrupted(cancelled)
                     && regularInFlightPixels > 0L
-                    && regularInFlightPixels + pixels > MAX_REGULAR_IN_FLIGHT_PIXELS) {
+                    && regularInFlightPixels + pixels > effectiveRegularPixelBudget(availableHeapBytes.getAsLong())) {
                 try {
-                    REGULAR_BUDGET_LOCK.wait();
+                    BUDGET_LOCK.wait();
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return false;
@@ -413,10 +443,65 @@ public final class ImageSavePreEncoder {
     }
 
     private static void releaseRegularPixelBudget(final long pixels) {
-        synchronized (REGULAR_BUDGET_LOCK) {
+        synchronized (BUDGET_LOCK) {
             regularInFlightPixels = Math.max(0L, regularInFlightPixels - pixels);
-            REGULAR_BUDGET_LOCK.notifyAll();
+            BUDGET_LOCK.notifyAll();
         }
+    }
+
+    private static boolean acquireLargeAtlasBudget(
+            final long pixels, final AtomicBoolean cancelled, final LongSupplier availableHeapBytes) {
+        synchronized (BUDGET_LOCK) {
+            while (!isCancelledOrInterrupted(cancelled)
+                    && largeAtlasInFlightCount > 0
+                    && (largeAtlasInFlightCount >= MAX_LARGE_ATLAS_CONCURRENCY
+                            || largeAtlasInFlightPixels + pixels
+                                    > effectiveLargeAtlasPixelBudget(availableHeapBytes.getAsLong()))) {
+                try {
+                    BUDGET_LOCK.wait();
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            if (isCancelledOrInterrupted(cancelled)) {
+                return false;
+            }
+            largeAtlasInFlightCount++;
+            largeAtlasInFlightPixels += pixels;
+            return true;
+        }
+    }
+
+    private static void releaseLargeAtlasBudget(final long pixels) {
+        synchronized (BUDGET_LOCK) {
+            largeAtlasInFlightCount = Math.max(0, largeAtlasInFlightCount - 1);
+            largeAtlasInFlightPixels = Math.max(0L, largeAtlasInFlightPixels - pixels);
+            BUDGET_LOCK.notifyAll();
+        }
+    }
+
+    static long effectiveRegularPixelBudget(final long availableHeapBytes) {
+        return Math.min(MAX_REGULAR_IN_FLIGHT_PIXELS, dynamicHeapPixelBudget(availableHeapBytes));
+    }
+
+    static long effectiveLargeAtlasPixelBudget(final long availableHeapBytes) {
+        return Math.min(MAX_LARGE_ATLAS_IN_FLIGHT_PIXELS, dynamicHeapPixelBudget(availableHeapBytes));
+    }
+
+    private static long dynamicHeapPixelBudget(final long availableHeapBytes) {
+        final long usableBytes = Math.max(0L, availableHeapBytes - HEAP_RESERVE_BYTES);
+        return usableBytes / BYTES_PER_IN_FLIGHT_PIXEL;
+    }
+
+    private static long defaultAvailableHeapBytes() {
+        final Runtime runtime = Runtime.getRuntime();
+        final long maxMemory = runtime.maxMemory();
+        if (maxMemory == Long.MAX_VALUE) {
+            return runtime.freeMemory();
+        }
+        final long usedMemory = runtime.totalMemory() - runtime.freeMemory();
+        return Math.max(0L, maxMemory - usedMemory);
     }
 
     static long currentInFlightPixels() {
