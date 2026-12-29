@@ -46,6 +46,32 @@ public final class McpAccessToken {
         final Path file = Objects.requireNonNull(stateDir, "stateDir").resolve(FILE_NAME);
         final String existing = readTrusted(file);
         if (existing != null) return new McpAccessToken(existing, file);
+        return publishFreshToken(file, warning);
+    }
+
+    /**
+     * Generates a fresh 256-bit random hex token and atomically replaces {@code mcp.token}.
+     * Unsafe existing files (symlinks, non-regular files, or foreign owners) are rejected rather
+     * than overwritten.
+     */
+    static McpAccessToken rotate(final Path stateDir) throws IOException {
+        return rotate(stateDir, warning -> {});
+    }
+
+    static McpAccessToken rotate(final Path stateDir, final java.util.function.Consumer<String> warning)
+            throws IOException {
+        final Path file = Objects.requireNonNull(stateDir, "stateDir").resolve(FILE_NAME);
+        return publishFreshToken(file, warning);
+    }
+
+    private static McpAccessToken publishFreshToken(final Path file, final java.util.function.Consumer<String> warning)
+            throws IOException {
+        final String token = generateHexToken();
+        McpStateFiles.publish(file, ".mcp-token-", (token + "\n").getBytes(StandardCharsets.UTF_8), warning);
+        return new McpAccessToken(token, file);
+    }
+
+    private static String generateHexToken() {
         final byte[] generated = new byte[32];
         new SecureRandom().nextBytes(generated);
         final StringBuilder hex = new StringBuilder(64);
@@ -53,9 +79,7 @@ public final class McpAccessToken {
             hex.append(Character.forDigit((value >> 4) & 0xF, 16));
             hex.append(Character.forDigit(value & 0xF, 16));
         }
-        final String token = hex.toString();
-        McpStateFiles.publish(file, ".mcp-token-", (token + "\n").getBytes(StandardCharsets.UTF_8), warning);
-        return new McpAccessToken(token, file);
+        return hex.toString();
     }
 
     private static String readTrusted(final Path file) throws IOException {
@@ -75,6 +99,11 @@ public final class McpAccessToken {
                 authorizationHeader.substring(BEARER_PREFIX.length()).strip();
         return MessageDigest.isEqual(
                 value.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Package-private read-only accessor for connection snapshot display and explicit user copy. */
+    String value() {
+        return value;
     }
 
     Path file() {

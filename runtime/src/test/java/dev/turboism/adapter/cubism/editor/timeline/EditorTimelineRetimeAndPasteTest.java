@@ -353,6 +353,71 @@ class EditorTimelineRetimeAndPasteTest {
                 Optional.empty());
     }
 
+    @Test
+    void pasteKeysWithCurvesVerifiesLargeTrackWithSingleKeyframeFramesScan() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+        host.track1.duration = 5_000;
+
+        final FakeAttr attr1 = host.createAttr("attr-large", host.track1, true, true, true, -100.0, 100.0);
+        for (int i = 0; i < 1_500; i++) {
+            attr1.setValueAuto(i * 2, (i % 50) * 0.5);
+        }
+
+        final ProjectedScene scene = new ProjectedScene(
+                core,
+                null,
+                host.sceneSource,
+                host.fileContent,
+                "Scene1",
+                "scene-1",
+                Optional.empty(),
+                Map.of(),
+                0,
+                5_000,
+                30.0,
+                1920,
+                1080,
+                false,
+                0,
+                5_000,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                core,
+                                host,
+                                attr1,
+                                host.track1,
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final List<AnimationPasteKeyEntry> entries = new ArrayList<>();
+        for (int i = 0; i < 500; i++) {
+            final AnimationIncomingSegment incoming = i == 0
+                    ? null
+                    : AnimationIncomingSegment.freeBezier(
+                            new AnimationBezierHandle(i - 0.7f, (i - 1) * 0.1, false),
+                            new AnimationBezierHandle(i - 0.3f, i * 0.1, false));
+            entries.add(scalarAttrEntry("track-1", "attr-large", i, i * 0.1, incoming));
+        }
+
+        final int keyFramesBefore = attr1.keyFramesCalls;
+        final AnimationBezierKeyPasteResult result = scene.pasteKeysWithCurves(new AnimationBezierKeyPasteRequest(
+                entries, 3_000, true, AnimationPasteMissingParameterPolicy.FAIL_ON_MISSING_ATTRIBUTE));
+
+        assertEquals(1, result.affectedAttributes());
+        assertEquals(500, result.writtenKeyframes());
+        assertEquals(0.0, attr1.scalarValues.get(3_000), 1e-4);
+        assertEquals(49.9, attr1.scalarValues.get(3_499), 1e-4);
+        // 1 call in computePlan(captureKeys) + 1 call in verifyApplied = 2
+        assertEquals(2, attr1.keyFramesCalls - keyFramesBefore);
+    }
+
     private static AnimationPasteKeyEntry scalarAttrEntry(
             final String trackGuid,
             final String attrGuid,
@@ -850,6 +915,7 @@ class EditorTimelineRetimeAndPasteTest {
         final FakeMutableSequence sequence;
         final Map<Integer, Double> scalarValues = new TreeMap<>();
         final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
+        int keyFramesCalls;
 
         FakeAttr(
                 final String guid,
@@ -901,6 +967,7 @@ class EditorTimelineRetimeAndPasteTest {
         }
 
         public int[] keyFrames() {
+            keyFramesCalls++;
             final Set<Integer> all = new TreeSet<>();
             all.addAll(scalarValues.keySet());
             all.addAll(pointValues.keySet());

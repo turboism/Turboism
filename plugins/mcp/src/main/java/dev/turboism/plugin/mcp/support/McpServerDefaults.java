@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.support;
 
+import java.util.List;
+
 /** Default configuration bounds and values for the loopback MCP HTTP server. */
 public final class McpServerDefaults {
 
@@ -44,6 +46,21 @@ public final class McpServerDefaults {
 
     /** Maximum allowed number of consecutive fallback ports to probe. */
     public static final int MAX_MAX_PORT_PROBE_COUNT = 1024;
+
+    /** Default MCP tool exposure shape wire name. */
+    public static final String DEFAULT_TOOL_SHAPE = "flat";
+
+    /** Valid MCP tool exposure shape wire names in canonical display order. */
+    public static final List<String> TOOL_SHAPES = List.of("flat", "grouped", "minimal");
+
+    /** Default MCP capability scope wire name. */
+    public static final String DEFAULT_TOOL_SCOPE = "all";
+
+    /** Valid MCP capability scope wire names in canonical display order. */
+    public static final List<String> TOOL_SCOPES = List.of("all", "read_only", "modeling", "animation", "authoring");
+
+    /** Default strict capability-scope enforcement setting. */
+    public static final boolean DEFAULT_STRICT_SCOPE = false;
 
     private McpServerDefaults() {}
 }

@@ -875,6 +875,10 @@ final class ProjectedAttribute implements AnimationAttribute {
         return ProjectedAttributeKeyframeSupport.of(this).matchesPointCorner(sequence, frame, expected);
     }
 
+    boolean matchesPointCorner(final Map<Integer, Object> pointTnsByFrame, final int frame, final boolean expected) {
+        return ProjectedAttributeKeyframeSupport.of(this).matchesPointCorner(pointTnsByFrame, frame, expected);
+    }
+
     private void replaceKeys(final List<KeyData> keys, final boolean replace) {
         ProjectedAttributeKeyframeSupport.of(this).replaceKeys(keys, replace);
     }

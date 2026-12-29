@@ -1,11 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import java.lang.ref.WeakReference;
 
 /**
  * Coordinates safe per-thread handoff between {@code CModelSource$a.a(File, boolean)} and
- * {@code com/live2d/cubism/doc/a/b/b.b(File)} so background PNG pre-decoding runs before setup and
- * an unmutated immediate duplicate {@code setup()} call is elided.
+ * {@code com/live2d/cubism/doc/a/b/b.b(File)} so background PNG pre-decoding runs before setup,
+ * an unmutated immediate duplicate {@code setup()} call is elided, and pre-packed RGBA textures
+ * remain available through the first JOGL render frame before event-driven release.
  */
 public final class ModelOpenFlowBridge {
 
@@ -14,14 +16,23 @@ public final class ModelOpenFlowBridge {
     private static final Object SESSION_LOCK = new Object();
     private static volatile long loadSessionGeneration;
     private static volatile boolean loadSessionActive;
+    private static volatile boolean awaitingFirstFrame;
+    private static volatile boolean firstFrameUploadObserved;
+    private static int scheduledPrepackCount;
+    private static int consumedPrepackCount;
     private static final ThreadLocal<WeakReference<Object>> COMPLETED_FACTORY_SETUP = new ThreadLocal<>();
+
+    static {
+        GlFrameLifecycleHooks.registerRenderFrameEndListener(ModelOpenFlowBridge::onGlFrameCompleted);
+    }
 
     private ModelOpenFlowBridge() {}
 
     /**
      * Opens a new load session generation, cancels any stale queued pre-decode tasks from prior
      * sessions, and clears setup tokens, extended-interpolation markers, transient fallback buffer,
-     * and stale pre-packed RGBA cache entries before opening a model.
+     * and stale pre-packed RGBA cache entries (recycling evicted direct buffers into the bounded
+     * direct buffer pool) before opening a model.
      */
     public static void beginFactoryOpen() {
         final long previousGeneration;
@@ -29,6 +40,10 @@ public final class ModelOpenFlowBridge {
             previousGeneration = loadSessionGeneration;
             loadSessionGeneration = previousGeneration + 1L;
             loadSessionActive = true;
+            awaitingFirstFrame = false;
+            firstFrameUploadObserved = false;
+            scheduledPrepackCount = 0;
+            consumedPrepackCount = 0;
         }
         COMPLETED_FACTORY_SETUP.remove();
         ImageDecodeBridge.cancelLoadSessionTasks(previousGeneration);
@@ -39,22 +54,130 @@ public final class ModelOpenFlowBridge {
     }
 
     /**
-     * Marks the active load session closed, advances the session generation so late background
-     * tasks cannot write to off-heap caches, purges queued pre-decode tasks belonging to the closed
-     * session, wakes blocked budget waiters, and releases all retained off-heap texture buffers.
+     * Marks normal completion of {@code DOCUMENT_LOADER.b(File)}, clears per-load setup and
+     * extended-interpolation markers, and transitions the active load session into the
+     * awaiting-first-frame phase so pre-packed RGBA buffers survive until the first JOGL render
+     * frame consumes them.
      */
     public static void endDocumentLoad() {
+        COMPLETED_FACTORY_SETUP.remove();
+        ExtendedInterpolationParallelBridge.clearPrecomputed();
         final long closedGeneration;
         synchronized (SESSION_LOCK) {
-            closedGeneration = loadSessionGeneration;
-            loadSessionActive = false;
-            loadSessionGeneration = closedGeneration + 1L;
+            if (!loadSessionActive) {
+                return;
+            }
+            awaitingFirstFrame = true;
+            if (scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
         }
+        releaseSessionResources(closedGeneration);
+    }
+
+    /**
+     * Immediately aborts the active load session on an exceptional exit from
+     * {@code DOCUMENT_LOADER.b(File)}, advancing the session generation, cancelling queued
+     * pre-decode tasks, waking blocked budget waiters, and releasing all retained off-heap texture
+     * state.
+     */
+    public static void abortDocumentLoad() {
+        closeActiveSessionAndRelease();
+    }
+
+    /**
+     * Completes an awaiting-first-frame load session after the first JOGL render frame finishes
+     * uploading textures, advancing the session generation, cancelling stale queued pre-decode
+     * tasks, waking blocked budget waiters, and releasing all retained off-heap texture state.
+     */
+    public static void onFirstFrameRenderCompleted() {
+        closeActiveSessionAndRelease();
+    }
+
+    /**
+     * Event-driven cleanup triggered when a modeling document closes, ensuring any active or
+     * awaiting-first-frame load session is closed, stale background pre-decode tasks are cancelled,
+     * and retained off-heap texture state is released.
+     */
+    public static void onDocumentClosed() {
+        closeActiveSessionAndRelease();
+    }
+
+    private static void closeActiveSessionAndRelease() {
+        final long closedGeneration;
+        synchronized (SESSION_LOCK) {
+            closedGeneration = closeSessionLocked();
+        }
+        releaseSessionResources(closedGeneration);
+    }
+
+    private static long closeSessionLocked() {
+        final long closedGeneration = loadSessionGeneration;
+        loadSessionActive = false;
+        awaitingFirstFrame = false;
+        firstFrameUploadObserved = false;
+        scheduledPrepackCount = 0;
+        consumedPrepackCount = 0;
+        loadSessionGeneration = closedGeneration + 1L;
+        return closedGeneration;
+    }
+
+    private static void releaseSessionResources(final long closedGeneration) {
         COMPLETED_FACTORY_SETUP.remove();
         ImageDecodeBridge.cancelLoadSessionTasks(closedGeneration);
         ModelOpenMemoryBudget.shared().signalAll();
         ExtendedInterpolationParallelBridge.clearPrecomputed();
         DirectTextureUploadBridge.releaseRetainedState();
+    }
+
+    static void recordScheduledPrepackCount(final long sessionId, final int count) {
+        if (count <= 0) {
+            return;
+        }
+        synchronized (SESSION_LOCK) {
+            if (loadSessionActive && loadSessionGeneration == sessionId) {
+                scheduledPrepackCount += count;
+            }
+        }
+    }
+
+    static void onTextureUploadCompleted(final boolean consumedPrepacked) {
+        if (!loadSessionActive) {
+            return;
+        }
+        final long closedGeneration;
+        synchronized (SESSION_LOCK) {
+            if (!loadSessionActive) {
+                return;
+            }
+            firstFrameUploadObserved = true;
+            if (consumedPrepacked) {
+                consumedPrepackCount++;
+            }
+            if (awaitingFirstFrame && scheduledPrepackCount > 0 && consumedPrepackCount >= scheduledPrepackCount) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
+        }
+        releaseSessionResources(closedGeneration);
+    }
+
+    static void onGlFrameCompleted() {
+        if (!awaitingFirstFrame) {
+            return;
+        }
+        final long closedGeneration;
+        synchronized (SESSION_LOCK) {
+            if (loadSessionActive && awaitingFirstFrame && (firstFrameUploadObserved || scheduledPrepackCount == 0)) {
+                closedGeneration = closeSessionLocked();
+            } else {
+                return;
+            }
+        }
+        releaseSessionResources(closedGeneration);
     }
 
     /**
@@ -108,6 +231,10 @@ public final class ModelOpenFlowBridge {
         return loadSessionActive;
     }
 
+    static boolean isAwaitingFirstFrame() {
+        return loadSessionActive && awaitingFirstFrame;
+    }
+
     static boolean isLoadSessionActive(final long sessionId) {
         if (sessionId <= NO_LOAD_SESSION) {
             return true;
@@ -120,6 +247,10 @@ public final class ModelOpenFlowBridge {
             if (!loadSessionActive || loadSessionGeneration <= NO_LOAD_SESSION) {
                 loadSessionGeneration++;
                 loadSessionActive = true;
+                awaitingFirstFrame = false;
+                firstFrameUploadObserved = false;
+                scheduledPrepackCount = 0;
+                consumedPrepackCount = 0;
             }
             return loadSessionGeneration;
         }
