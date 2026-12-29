@@ -155,12 +155,14 @@ public final class RotationChainDiscovery {
         // 5. Validate via SDK RotationChainPoseService and check defaultKeyformLocked.
         final ChainValidationResult fkValidation = poseService.validateChain(fkIds);
         final ChainValidationResult ikValidation = poseService.validateChain(ikIds);
-        final List<ValidationIssue> extraIssues = inspectDefaultKeyformLocks(model, fkChain, writeTargetKind);
+        final boolean modelDefaultLocked = isModelDefaultKeyformLocked(model);
+        final List<ValidationIssue> extraIssues =
+                inspectDefaultKeyformLocks(modelDefaultLocked, fkChain, writeTargetKind);
 
         // 6. Build parent-first node snapshots with world-space pivots & orientations.
         final List<DiscoveredChainState.ChainNodeSnapshot> nodeSnapshots = new ArrayList<>(fkChain.size());
         for (final RotationDeformer node : fkChain) {
-            nodeSnapshots.add(snapshotNode(model, node));
+            nodeSnapshots.add(snapshotNode(modelDefaultLocked, node));
         }
 
         return new DiscoveredChainState(
@@ -175,6 +177,62 @@ public final class RotationChainDiscovery {
                 fkValidation,
                 ikValidation,
                 extraIssues);
+    }
+
+    /**
+     * Refreshes pose snapshots and default-keyform lock diagnostics for an already-discovered
+     * active rotation chain without enumerating {@code model.deformers().all()} or re-validating
+     * chain topology.
+     *
+     * <p>Returns {@link Optional#empty()} if any previously discovered chain node can no longer be
+     * resolved in {@code model}, signaling callers to fall back to a full {@link #discover} pass.</p>
+     *
+     * @param model active Cubism model
+     * @param currentState previously discovered chain state
+     * @param writeTargetKind active write target plane (checked for {@code defaultKeyformLocked})
+     * @return refreshed chain state preserving discovered topology, or empty if topology is stale
+     */
+    public static Optional<DiscoveredChainState> refreshPoseSnapshots(
+            final CubismModel model, final DiscoveredChainState currentState, final WriteTargetKind writeTargetKind) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(currentState, "currentState");
+        Objects.requireNonNull(writeTargetKind, "writeTargetKind");
+
+        if (currentState.mode() != DiscoveredChainState.Mode.ACTIVE_CHAIN
+                || currentState.fkNodes().isEmpty()) {
+            return Optional.of(currentState);
+        }
+
+        final List<RotationDeformer> fkChain =
+                new ArrayList<>(currentState.fkNodes().size());
+        for (final DiscoveredChainState.ChainNodeSnapshot existing : currentState.fkNodes()) {
+            final Optional<RotationDeformer> resolved = findRotationDeformer(model, existing.deformerId());
+            if (resolved.isEmpty()) {
+                return Optional.empty();
+            }
+            fkChain.add(resolved.get());
+        }
+
+        final boolean modelDefaultLocked = isModelDefaultKeyformLocked(model);
+        final List<ValidationIssue> extraIssues =
+                inspectDefaultKeyformLocks(modelDefaultLocked, fkChain, writeTargetKind);
+        final List<DiscoveredChainState.ChainNodeSnapshot> nodeSnapshots = new ArrayList<>(fkChain.size());
+        for (final RotationDeformer node : fkChain) {
+            nodeSnapshots.add(snapshotNode(modelDefaultLocked, node));
+        }
+
+        return Optional.of(new DiscoveredChainState(
+                currentState.mode(),
+                currentState.yieldedBoneDeformerId(),
+                currentState.virtualBoneAncestorId(),
+                currentState.selectedDeformerId(),
+                nodeSnapshots,
+                currentState.ikChainIds(),
+                currentState.effectorDeformerId(),
+                currentState.fallbackEffectorLocalOffset(),
+                currentState.fkValidation(),
+                currentState.ikValidation(),
+                extraIssues));
     }
 
     /**
@@ -197,8 +255,16 @@ public final class RotationChainDiscovery {
         return List.copyOf(coords);
     }
 
+    private static Optional<RotationDeformer> findRotationDeformer(final CubismModel model, final DeformerId id) {
+        try {
+            return Optional.of(model.rotationDeformers().find(id));
+        } catch (final RuntimeException missing) {
+            return Optional.empty();
+        }
+    }
+
     private static DiscoveredChainState.ChainNodeSnapshot snapshotNode(
-            final CubismModel model, final RotationDeformer node) {
+            final boolean modelDefaultLocked, final RotationDeformer node) {
         final RotationDeformerForm form = safeForm(node);
         final float baseAngle = safeBaseAngle(node);
         final float localAngle = form.angle();
@@ -213,7 +279,7 @@ public final class RotationChainDiscovery {
         final float worldAngle =
                 (float) Math.toDegrees(Math.atan2(worldUnitX.y() - worldPivot.y(), worldUnitX.x() - worldPivot.x()));
         final boolean locked = safeLockedInHierarchy(node);
-        final boolean defaultLocked = isDefaultKeyformLocked(model, node);
+        final boolean defaultLocked = isDefaultKeyformLocked(modelDefaultLocked, node, WriteTargetKind.CURRENT_POSE);
         return new DiscoveredChainState.ChainNodeSnapshot(
                 node.id(),
                 safeName(node),
@@ -228,9 +294,10 @@ public final class RotationChainDiscovery {
     }
 
     private static List<ValidationIssue> inspectDefaultKeyformLocks(
-            final CubismModel model, final List<RotationDeformer> chain, final WriteTargetKind writeTargetKind) {
+            final boolean modelDefaultLocked,
+            final List<RotationDeformer> chain,
+            final WriteTargetKind writeTargetKind) {
         final List<ValidationIssue> issues = new ArrayList<>();
-        final boolean modelDefaultLocked = isModelDefaultKeyformLocked(model);
         for (final RotationDeformer node : chain) {
             if (isDefaultKeyformLocked(modelDefaultLocked, node, writeTargetKind)) {
                 issues.add(new ValidationIssue(
@@ -250,10 +317,6 @@ public final class RotationChainDiscovery {
         } catch (final RuntimeException ignored) {
             return false;
         }
-    }
-
-    private static boolean isDefaultKeyformLocked(final CubismModel model, final RotationDeformer node) {
-        return isDefaultKeyformLocked(isModelDefaultKeyformLocked(model), node, WriteTargetKind.CURRENT_POSE);
     }
 
     private static boolean isDefaultKeyformLocked(

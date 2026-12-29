@@ -26,8 +26,10 @@ import java.util.Set;
  */
 public final class EditorAnimationTimelineEditSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.animation-timeline.write";
 
     /** Optional 5.2+ single-call value+curve-type fast-path alias. */
@@ -206,6 +208,7 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.float-color.set-blue",
             "cubism.editor-model.float-color.set-alpha");
 
+    /** Required selector aliases for {@code WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> WRITE_REQUIRED_ALIASES =
             union(union(EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES, RECORD_ALIASES), SHARED_ALIASES);
 

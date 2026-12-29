@@ -5,8 +5,11 @@ import java.util.Set;
 /** Exact additive selectors for atomic parameter-binding inversion and GUID transfer. */
 public final class EditorParameterBindingBatchWriteSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier constant {@code INVERT_CAPABILITY_ID}. */
     public static final String INVERT_CAPABILITY_ID = "cubism.editor-model.parameter-bindings.invert";
+    /** Capability identifier constant {@code TRANSFER_CAPABILITY_ID}. */
     public static final String TRANSFER_CAPABILITY_ID = "cubism.editor-model.parameter-bindings.transfer";
 
     /** Exact selectors used by whole-binding GUID transfer. */
@@ -76,6 +79,7 @@ public final class EditorParameterBindingBatchWriteSelectorContract {
     public static final Set<String> INVERT_REQUIRED_ALIASES =
             union(INVERT_MUTATION_REQUIRED_ALIASES, INVERT_VALIDATION_OBSERVATION_ALIASES);
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.app-controller.instance",
             "cubism.editor-model.app-controller.current-document",

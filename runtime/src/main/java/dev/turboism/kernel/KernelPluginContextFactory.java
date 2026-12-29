@@ -37,6 +37,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
     private final PythonHostManager pythonHost;
     private final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
     private volatile dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement;
+    private volatile dev.turboism.internal.core.KeybindingService keybindingService;
+    private volatile java.util.function.BiPredicate<String, String> keybindingsOpener;
     /**
      * Session-wide auto-mesh catalog shared by every plugin generation. The native selection lives
      * here, so reloading a plugin never resets which algorithm the Auto Mesh Generate entry runs.
@@ -258,6 +260,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
                     .pluginDevReloadService(pluginDevReloadService)
                     .recentPreviewCacheRegistry(servicesFactory.recentPreviewCacheRegistry())
                     .screenshotCaptureEngine(servicesFactory.screenshotCaptureEngine())
+                    .keybindingService(keybindingService)
+                    .keybindingsOpener(keybindingsOpener)
                     .build();
             final CorePluginContext context =
                     new CorePluginContext(services.dependencies().withConfig(services.typedConfig()), environment);
@@ -406,6 +410,14 @@ final class KernelPluginContextFactory implements AutoCloseable {
     /** Binds the runtime plugin management service for per-plugin catalog and dev reload facades. */
     void bindPluginManagement(final dev.turboism.pluginmanagement.RuntimePluginManagementService management) {
         this.pluginManagement = Objects.requireNonNull(management, "management");
+    }
+
+    /** Binds the runtime keybinding service and controlled Keybindings window opener. */
+    void bindKeybindings(
+            final dev.turboism.internal.core.KeybindingService keybindingService,
+            final java.util.function.BiPredicate<String, String> keybindingsOpener) {
+        this.keybindingService = Objects.requireNonNull(keybindingService, "keybindingService");
+        this.keybindingsOpener = Objects.requireNonNull(keybindingsOpener, "keybindingsOpener");
     }
 
     /**

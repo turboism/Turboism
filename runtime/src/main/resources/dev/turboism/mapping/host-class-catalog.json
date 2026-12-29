@@ -2246,6 +2246,9 @@
         "5.0.00..5.3.03": null
       }
     },
+    "cubism.view.context.boundingBox.BoundingBoxDrawEntity": {
+      "default": "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity"
+    },
     "cubism.view.context.canvasController": {
       "default": "com/live2d/cubism/view/context/K",
       "overrides": {

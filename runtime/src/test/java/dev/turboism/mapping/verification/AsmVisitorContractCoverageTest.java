@@ -80,6 +80,8 @@ final class AsmVisitorContractCoverageTest {
      * production class initialization.
      */
     private static final Map<String, Set<String>> COMPANION_EMITTER_UNIT_CONTRACTS = Map.of(
+            "customtree/CustomTreeBytecodeWeaver.java",
+                    Set.of("deformer-tree-custom-object", "parts-tree-custom-object"),
             "optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache"),
             "optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch"),
             "optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration"),

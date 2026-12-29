@@ -39,6 +39,8 @@ public final class PluginContextEnvironment {
     private final PluginDevReloadService pluginDevReloadService;
     private final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry;
     private final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
+    private final dev.turboism.internal.core.KeybindingService keybindingService;
+    private final java.util.function.BiPredicate<String, String> keybindingsOpener;
     private final java.util.function.BooleanSupplier generationAdmission;
     private final BoundaryPolicy.GenerationGate generationGate;
 
@@ -60,6 +62,8 @@ public final class PluginContextEnvironment {
             final PluginDevReloadService pluginDevReloadService,
             final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry,
             final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine,
+            final dev.turboism.internal.core.KeybindingService keybindingService,
+            final java.util.function.BiPredicate<String, String> keybindingsOpener,
             final java.util.function.BooleanSupplier generationAdmission,
             final BoundaryPolicy.GenerationGate generationGate) {
         this.hostAccess = hostAccess;
@@ -79,6 +83,8 @@ public final class PluginContextEnvironment {
         this.pluginDevReloadService = pluginDevReloadService;
         this.recentPreviewCacheRegistry = recentPreviewCacheRegistry;
         this.screenshotCaptureEngine = screenshotCaptureEngine;
+        this.keybindingService = keybindingService;
+        this.keybindingsOpener = keybindingsOpener;
         this.generationAdmission = Objects.requireNonNull(generationAdmission, "generationAdmission");
         this.generationGate = generationGate;
     }
@@ -266,6 +272,24 @@ public final class PluginContextEnvironment {
     }
 
     /**
+     * Returns the runtime keybinding service, or {@code null} if omitted.
+     *
+     * @return keybinding service or {@code null}
+     */
+    public dev.turboism.internal.core.KeybindingService keybindingService() {
+        return keybindingService;
+    }
+
+    /**
+     * Returns the controlled keybindings window opener callback, or {@code null} if omitted.
+     *
+     * @return keybindings opener callback or {@code null}
+     */
+    public java.util.function.BiPredicate<String, String> keybindingsOpener() {
+        return keybindingsOpener;
+    }
+
+    /**
      * Returns the generation admission gate supplier.
      *
      * @return generation admission supplier
@@ -312,6 +336,8 @@ public final class PluginContextEnvironment {
         private dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry =
                 new dev.turboism.recentpreview.RecentPreviewCacheRegistry();
         private dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
+        private dev.turboism.internal.core.KeybindingService keybindingService;
+        private java.util.function.BiPredicate<String, String> keybindingsOpener;
         private java.util.function.BooleanSupplier generationAdmission = () -> true;
         private BoundaryPolicy.GenerationGate generationGate;
 
@@ -492,6 +518,28 @@ public final class PluginContextEnvironment {
         }
 
         /**
+         * Sets the runtime keybinding service.
+         *
+         * @param keybindingService runtime keybinding authority, or {@code null}
+         * @return this builder
+         */
+        public Builder keybindingService(final dev.turboism.internal.core.KeybindingService keybindingService) {
+            this.keybindingService = keybindingService;
+            return this;
+        }
+
+        /**
+         * Sets the controlled Keybindings window opener callback.
+         *
+         * @param keybindingsOpener opener callback {@code (rowId, fallbackQuery) -> opened}, or {@code null}
+         * @return this builder
+         */
+        public Builder keybindingsOpener(final java.util.function.BiPredicate<String, String> keybindingsOpener) {
+            this.keybindingsOpener = keybindingsOpener;
+            return this;
+        }
+
+        /**
          * Sets the generation admission gate supplier.
          *
          * @param generationAdmission generation admission supplier
@@ -542,6 +590,8 @@ public final class PluginContextEnvironment {
                     pluginDevReloadService,
                     recentPreviewCacheRegistry,
                     screenshotCaptureEngine,
+                    keybindingService,
+                    keybindingsOpener,
                     generationAdmission,
                     generationGate);
         }

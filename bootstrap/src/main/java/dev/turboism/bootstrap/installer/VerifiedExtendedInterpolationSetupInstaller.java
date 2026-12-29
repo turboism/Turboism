@@ -66,12 +66,15 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    static final WeavePlan<String> PLAN =
+            WeavePlan.parallelPrepare(VerifiedExtendedInterpolationSetupInstaller::targets, WeavePlan.PostCheck.NONE);
+
     private WeaveSpec<String> spec() {
         return new WeaveSpec<String>(
                 ADMISSION,
                 "incremental setup",
                 VerifiedExtendedInterpolationSetupInstaller::resolve,
-                new WeavePlan<>(VerifiedExtendedInterpolationSetupInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (version, launch) -> {
                     bridge = new ExtendedInterpolationSetupBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);

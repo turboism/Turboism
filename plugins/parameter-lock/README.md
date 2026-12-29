@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Protects Cubism parameter values from accidental editing, with cross-session per
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.parameter-lock` |
 | Category | `workflow` |
 | Tags | parameter, lock, palette, safety |
@@ -66,7 +66,7 @@ See [host acceptance](../../validation/parameter-lock/ROW-UI-ACCEPTANCE.md).
 
 ## Install and enable
 
-This preview plugin is published through **Plugin Market** and is not bundled with the Turboism installer. Install it directly from the Plugin Market or build a JAR with `./gradlew :plugins:parameter-lock:jar`, then enable it in **Plugin Management**. Disable it there to release write interception while retaining saved locks.
+This preview plugin is bundled with the Turboism installer and published through **Plugin Market**. Install it from the Plugin Market or enable the bundled copy in **Plugin Management**; build a JAR with `./gradlew :plugins:parameter-lock:jar` only for local development. Disable it there to release write interception while retaining saved locks.
 
 ## How to use
 
@@ -133,6 +133,10 @@ No telemetry is sent by this plugin.
 | Locks not restored after reopening | Ensure the model was saved and that the `.cmo3` file's native GUID has not been manually altered. |
 
 ## Changelog
+
+### 0.68.8
+
+- Ship the plugin in the standard installer archive alongside Plugin Market publication.
 
 ### 0.68.7
 
