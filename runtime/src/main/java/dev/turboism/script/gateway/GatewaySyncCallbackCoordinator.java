@@ -135,7 +135,7 @@ final class GatewaySyncCallbackCoordinator {
     }
 
     Object invokeHookCallback(final Method method, final int callbackId, final Object[] methodArgs) throws Exception {
-        final List<Object> encodedArgs = session.wireCodec().encodeArgs(methodArgs);
+        final List<Object> encodedArgs = session.components().wireCodec.encodeArgs(methodArgs);
         final CubismHookDispatchCatalog.HookDispatchMetadata metadata = CubismHookDispatchCatalog.metadata(method);
         if (metadata != null) {
             return switch (metadata.mode()) {
@@ -201,7 +201,7 @@ final class GatewaySyncCallbackCoordinator {
         final Object[] rawArgs = new Object[] {event};
         final List<Object> encodedArgs = session.withCapabilityScope(
                 GatewayPermissionPolicy.eventSubscriberCapabilityScope(),
-                () -> session.wireCodec().encodeArgs(rawArgs));
+                () -> session.components().wireCodec.encodeArgs(rawArgs));
         dispatchVoidCallback(label, callbackId, "accept", null, rawArgs, encodedArgs, false);
     }
 
@@ -330,12 +330,12 @@ final class GatewaySyncCallbackCoordinator {
     private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
         final Boolean previousUiTurn = activeUiTurn.get();
         final HandleCapabilityScope previousScope =
-                session.invocationPermissions().currentCapabilityScope();
+                session.components().invocationPermissions.currentCapabilityScope();
         final GatewayCallbackLifecycle.CallCallbackContext previousCallbackContext =
-                session.callbackLifecycle().currentContext();
+                session.components().callbackLifecycle.currentContext();
         activeUiTurn.remove();
-        session.invocationPermissions().clearCapabilityScope();
-        session.callbackLifecycle().clearContext();
+        session.components().invocationPermissions.clearCapabilityScope();
+        session.components().callbackLifecycle.clearContext();
         try {
             rpcTask.run();
         } finally {
@@ -344,8 +344,8 @@ final class GatewaySyncCallbackCoordinator {
             } else {
                 activeUiTurn.remove();
             }
-            session.invocationPermissions().restoreCapabilityScope(previousScope);
-            session.callbackLifecycle().restoreContext(previousCallbackContext);
+            session.components().invocationPermissions.restoreCapabilityScope(previousScope);
+            session.components().callbackLifecycle.restoreContext(previousCallbackContext);
         }
     }
 

@@ -65,9 +65,10 @@ final class GatewayTransactionBatchExecutor {
                 throw new IllegalArgumentException("Transaction batch exceeds "
                         + PythonSdkGatewaySession.MAX_TRANSACTION_BATCH_OPS + " operations");
             }
-            session.invocationPermissions().requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-            session.syncCoordinator().rejectIfEdtCallbackActive("authoringTransaction");
-            return (PythonSdkGatewaySession.InvokeResponse) session.syncCoordinator()
+            session.components().invocationPermissions.requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            session.components().syncCoordinator.rejectIfEdtCallbackActive("authoringTransaction");
+            return (PythonSdkGatewaySession.InvokeResponse) session.components()
+                    .syncCoordinator
                     .runOnUiThread(null, () -> {
                         final AuthoringTransactionService txService = resolveAuthoringTransactionService();
                         final AuthoringTransactionResult<List<Object>> txResult = txService.execute(
@@ -94,7 +95,7 @@ final class GatewayTransactionBatchExecutor {
                 return new PythonSdkGatewaySession.InvokeResponse(session.toWire(txResult), releasedCallbacks);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
-                session.sessionRegistrations().notifyReleaseCallbacks(releasedCallbacks);
+                session.components().sessionRegistrations.notifyReleaseCallbacks(releasedCallbacks);
                 throw failure;
             }
         }
@@ -127,10 +128,13 @@ final class GatewayTransactionBatchExecutor {
                     i < batchResultList.callbackContexts().size()
                             ? batchResultList.callbackContexts().get(i)
                             : null;
-            final PythonSdkGatewaySession.InvokeResponse itemResponse = session.callbackLifecycle()
+            final PythonSdkGatewaySession.InvokeResponse itemResponse = session.components()
+                    .callbackLifecycle
                     .withExecutionContext(
                             new GatewayCallbackLifecycle.CallExecutionContext(itemScope, itemCallbackContext),
-                            () -> session.invocationDispatcher().finalizeInvokeResponse(item, itemCallbackContext));
+                            () -> session.components()
+                                    .invocationDispatcher
+                                    .finalizeInvokeResponse(item, itemCallbackContext));
             out.add(itemResponse.wireValue());
             batchResultList.releasedCallbackIds().addAll(itemResponse.releasedCallbackIds());
         }
@@ -148,7 +152,7 @@ final class GatewayTransactionBatchExecutor {
         }
         cleanupBatchIntermediateHandles(batch.results);
         if (sendReleaseNotification) {
-            session.sessionRegistrations().notifyReleaseCallbacks(batchCallbackIds);
+            session.components().sessionRegistrations.notifyReleaseCallbacks(batchCallbackIds);
         }
         return batchCallbackIds;
     }
@@ -169,8 +173,8 @@ final class GatewayTransactionBatchExecutor {
         }
         if (GatewaySessionRegistrations.isSessionOwnedCloseable(value)) {
             final AutoCloseable closeable = (AutoCloseable) value;
-            session.sessionRegistrations().tracker().untrackEntry(closeable);
-            session.sessionRegistrations().closeTrackedHandleDeterministically(closeable);
+            session.components().sessionRegistrations.tracker().untrackEntry(closeable);
+            session.components().sessionRegistrations.closeTrackedHandleDeterministically(closeable);
         }
     }
 
@@ -257,23 +261,26 @@ final class GatewayTransactionBatchExecutor {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }
                 final HandleCapabilityScope callScope = receiver == null
-                        ? session.invocationPermissions()
+                        ? session.components()
+                                .invocationPermissions
                                 .checkStaticCallPermissions(
                                         ownerBinaryName, member, arr, dispatcher.isStaticCall(methodId))
-                        : session.invocationPermissions()
+                        : session.components()
+                                .invocationPermissions
                                 .checkReceiverPermissions(
                                         receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
-                session.invocationPermissions()
+                session.components()
+                        .invocationPermissions
                         .enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 final Object effectiveReceiver = receiver instanceof EventBus bus
-                        ? session.eventBusBridge().effectiveEventBus(bus)
+                        ? session.components().eventBusBridge.effectiveEventBus(bus)
                         : receiver;
                 if (effectiveReceiver instanceof EventBus bus) {
                     if ("subscribe".equals(member) && arr.length >= 2) {
-                        session.eventBusBridge().enforceEventBusSubscribeType(arr[0]);
+                        session.components().eventBusBridge.enforceEventBusSubscribeType(arr[0]);
                     }
                     if ("publishCustom".equals(member) && arr.length == 2) {
-                        session.invocationDispatcher().invokePublishCustomEvent(bus, callScope, arr);
+                        session.components().invocationDispatcher.invokePublishCustomEvent(bus, callScope, arr);
                         batch.results.add(null);
                         batch.resultScopes.add(callScope);
                         batch.resultCallbackContexts.add(opCallbackContext);
@@ -282,11 +289,12 @@ final class GatewayTransactionBatchExecutor {
                 }
                 final GatewayCallbackLifecycle.CallExecutionContext opExecutionContext =
                         new GatewayCallbackLifecycle.CallExecutionContext(callScope, opCallbackContext);
-                batch.results.add(session.callbackLifecycle()
+                batch.results.add(session.components()
+                        .callbackLifecycle
                         .withExecutionContext(
                                 opExecutionContext,
                                 () -> dispatcher.invoke(methodId, effectiveReceiver, arr, session)));
-                session.sessionRegistrations().untrackIfExplicitClose(receiver, member);
+                session.components().sessionRegistrations.untrackIfExplicitClose(receiver, member);
                 batch.resultScopes.add(callScope);
                 batch.resultCallbackContexts.add(opCallbackContext);
             } else if ("ov".equals(kind)) {
@@ -295,24 +303,31 @@ final class GatewayTransactionBatchExecutor {
                 final GatewayCallbackLifecycle.LazyCallbackIds opCallbackIds =
                         arr.length == 0 ? null : new GatewayCallbackLifecycle.LazyCallbackIds(arr);
                 if (receiver instanceof EventBus bus && "publishCustom".equals(member) && arr.length == 2) {
-                    final HandleCapabilityScope callScope = session.invocationPermissions()
+                    final HandleCapabilityScope callScope = session.components()
+                            .invocationPermissions
                             .checkReceiverPermissions(receiver, receiverScope, member, arr.length, false);
-                    session.invocationDispatcher()
-                            .invokePublishCustomEvent(session.eventBusBridge().effectiveEventBus(bus), callScope, arr);
+                    session.components()
+                            .invocationDispatcher
+                            .invokePublishCustomEvent(
+                                    session.components().eventBusBridge.effectiveEventBus(bus), callScope, arr);
                     batch.results.add(null);
                     batch.resultScopes.add(callScope);
                     batch.resultCallbackContexts.add(null);
                     continue;
                 }
-                final int methodId = session.invocationDispatcher().resolveTargetMethodId(owner, member, receiver, arr);
+                final int methodId =
+                        session.components().invocationDispatcher.resolveTargetMethodId(owner, member, receiver, arr);
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
                 final HandleCapabilityScope callScope = receiver == null
-                        ? session.invocationPermissions()
+                        ? session.components()
+                                .invocationPermissions
                                 .checkStaticCallPermissions(
                                         owner, member, arr, methodId < 0 || dispatcher.isStaticCall(methodId))
-                        : session.invocationPermissions()
+                        : session.components()
+                                .invocationPermissions
                                 .checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
-                session.invocationPermissions()
+                session.components()
+                        .invocationPermissions
                         .enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 if (methodId < 0) {
                     if (CLOSE_MEMBER_NAME.equals(member)
@@ -322,7 +337,7 @@ final class GatewayTransactionBatchExecutor {
                             closeable.close();
                             return null;
                         }));
-                        session.sessionRegistrations().untrackAndReleaseCallbacks(closeable);
+                        session.components().sessionRegistrations.untrackAndReleaseCallbacks(closeable);
                         batch.resultScopes.add(callScope);
                         batch.resultCallbackContexts.add(null);
                         continue;
@@ -334,7 +349,7 @@ final class GatewayTransactionBatchExecutor {
                             registration.unregister();
                             return null;
                         }));
-                        session.sessionRegistrations().untrackAndReleaseCallbacks(registration);
+                        session.components().sessionRegistrations.untrackAndReleaseCallbacks(registration);
                         batch.resultScopes.add(callScope);
                         batch.resultCallbackContexts.add(null);
                         continue;
@@ -351,7 +366,7 @@ final class GatewayTransactionBatchExecutor {
                             }
                             return null;
                         }));
-                        session.sessionRegistrations().untrackAndReleaseCallbacks(dismissable);
+                        session.components().sessionRegistrations.untrackAndReleaseCallbacks(dismissable);
                         batch.resultScopes.add(callScope);
                         batch.resultCallbackContexts.add(null);
                         continue;
@@ -369,18 +384,19 @@ final class GatewayTransactionBatchExecutor {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }
                 final Object effectiveReceiver = receiver instanceof EventBus bus
-                        ? session.eventBusBridge().effectiveEventBus(bus)
+                        ? session.components().eventBusBridge.effectiveEventBus(bus)
                         : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
-                    session.eventBusBridge().enforceEventBusSubscribeType(arr[0]);
+                    session.components().eventBusBridge.enforceEventBusSubscribeType(arr[0]);
                 }
                 final GatewayCallbackLifecycle.CallExecutionContext opExecutionContext =
                         new GatewayCallbackLifecycle.CallExecutionContext(callScope, opCallbackContext);
-                batch.results.add(session.callbackLifecycle()
+                batch.results.add(session.components()
+                        .callbackLifecycle
                         .withExecutionContext(
                                 opExecutionContext,
                                 () -> dispatcher.invoke(methodId, effectiveReceiver, arr, session)));
-                session.sessionRegistrations().untrackIfExplicitClose(receiver, member);
+                session.components().sessionRegistrations.untrackIfExplicitClose(receiver, member);
                 batch.resultScopes.add(callScope);
                 batch.resultCallbackContexts.add(opCallbackContext);
             } else {
@@ -419,7 +435,7 @@ final class GatewayTransactionBatchExecutor {
             if (m.get("$r") instanceof String || m.get("$e") instanceof String) {
                 final Object resolvedWire = resolveBatchValue(m, batch);
                 return new ObjectHandleRegistry.ResolvedHandle(
-                        session.wireCodec().decodeDynamicWire(resolvedWire), null);
+                        session.components().wireCodec.decodeDynamicWire(resolvedWire), null);
             }
         }
         throw new IllegalArgumentException("Malformed transaction batch receiver handle: " + rawHandle);
@@ -448,7 +464,8 @@ final class GatewayTransactionBatchExecutor {
                         refIdx < batch.resultScopes.size() ? batch.resultScopes.get(refIdx) : null;
                 final GatewayCallbackLifecycle.CallCallbackContext cbContext =
                         refIdx < batch.resultCallbackContexts.size() ? batch.resultCallbackContexts.get(refIdx) : null;
-                return session.callbackLifecycle()
+                return session.components()
+                        .callbackLifecycle
                         .withExecutionContext(
                                 new GatewayCallbackLifecycle.CallExecutionContext(scope, cbContext),
                                 () -> session.toWire(batch.results.get(refIdx)));

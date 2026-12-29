@@ -280,7 +280,8 @@ final class McpAnimationRetimePasteSupport {
         if (dryRun) {
             try {
                 final AnimationDocument document = domain.requireAnimationDocument();
-                final AnimationScene scene = domain.resolveScene(document, optionalText(args.get("sceneGuid")));
+                final AnimationScene scene =
+                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
                 final AnimationSelectionRetimeRequest request = parseRetimeRequest(args);
                 final AnimationSelectionRetimePlan plan = scene.planSelectionRetime(request);
                 return McpWriteResults.envelope(encodeRetimePlan(plan));
@@ -290,7 +291,8 @@ final class McpAnimationRetimePasteSupport {
         }
         return domain.idempotentWrite(McpAnimationDomain.SELECTION_RETIME, args, () -> {
             final AnimationDocument document = domain.requireAnimationDocument();
-            final AnimationScene scene = domain.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
             final AnimationSelectionRetimeRequest request = parseRetimeRequest(args);
             try {
                 final AnimationSelectionRetimeResult result = scene.retimeSelection(request);
@@ -323,7 +325,8 @@ final class McpAnimationRetimePasteSupport {
         if (dryRun) {
             try {
                 final AnimationDocument document = domain.requireAnimationDocument();
-                final AnimationScene scene = domain.resolveScene(document, optionalText(args.get("sceneGuid")));
+                final AnimationScene scene =
+                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
                 final AnimationBezierKeyPasteRequest request = parsePasteRequest(args);
                 final AnimationBezierKeyPastePlan plan = scene.planBezierKeyPaste(request);
                 return McpWriteResults.envelope(encodePastePlan(plan));
@@ -333,7 +336,8 @@ final class McpAnimationRetimePasteSupport {
         }
         return domain.idempotentWrite(McpAnimationDomain.KEYFRAME_PASTE, args, () -> {
             final AnimationDocument document = domain.requireAnimationDocument();
-            final AnimationScene scene = domain.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
             final AnimationBezierKeyPasteRequest request = parsePasteRequest(args);
             try {
                 final AnimationBezierKeyPasteResult result = scene.pasteKeysWithCurves(request);

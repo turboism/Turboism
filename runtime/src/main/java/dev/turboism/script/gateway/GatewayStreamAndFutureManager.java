@@ -157,7 +157,7 @@ final class GatewayStreamAndFutureManager {
 
     Map<String, Object> wrapCompletionStage(final CompletionStage<?> stage) throws Exception {
         final HandleCapabilityScope capturedScope =
-                session.invocationPermissions().currentCapabilityScope();
+                session.components().invocationPermissions.currentCapabilityScope();
         final CompletableFuture<?> cf = stage.toCompletableFuture();
         final long futureHandleId = handles.register(ownerId, cf, CompletionStage.class.getName());
         if (cf.isDone()) {

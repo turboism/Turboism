@@ -2,6 +2,7 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.planner.ModelTextureAtlasPlanner;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import java.util.*;
 import org.junit.jupiter.api.Test;
