@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
+import dev.turboism.sdk.cubism.command.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAsset;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
@@ -375,7 +376,8 @@ final class McpAnimationExportSupport {
                                 boolOpt(map, "transparentBackground", d.transparentBackground()),
                                 intOpt(map, "quality", d.quality()),
                                 boolOpt(map, "includeAudio", d.includeAudio()),
-                                format);
+                                format,
+                                parseSceneScope(map.get("sceneScope"), d.sceneScope()));
                     }
                     case "ANIMATED_GIF" -> {
                         final var d = EditorAnimatedGifExportOptions.defaults();
@@ -389,7 +391,8 @@ final class McpAnimationExportSupport {
                                 endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
                                 boolOpt(map, "transparentBackground", d.transparentBackground()),
                                 boolOpt(map, "loop", d.loop()),
-                                intOpt(map, "quality", d.quality()));
+                                intOpt(map, "quality", d.quality()),
+                                parseSceneScope(map.get("sceneScope"), d.sceneScope()));
                     }
                     case "PNG_SEQUENCE" -> {
                         final var d = EditorPngSequenceExportOptions.defaults();
@@ -403,7 +406,8 @@ final class McpAnimationExportSupport {
                                 endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
                                 boolOpt(map, "transparentBackground", d.transparentBackground()),
                                 intOpt(map, "quality", d.quality()),
-                                intOpt(map, "zeroPadDigits", d.zeroPadDigits()));
+                                intOpt(map, "zeroPadDigits", d.zeroPadDigits()),
+                                parseSceneScope(map.get("sceneScope"), d.sceneScope()));
                     }
                     default -> throw new IllegalArgumentException("Unsupported mediaKind: " + mediaKind);
                 };
@@ -423,6 +427,45 @@ final class McpAnimationExportSupport {
             }
         }
         return List.copyOf(candidates);
+    }
+
+    static EditorSceneExportScope parseSceneScope(final Object raw, final EditorSceneExportScope defaultScope) {
+        if (raw == null) {
+            return defaultScope;
+        }
+        if (raw instanceof String modeText) {
+            final var mode = EditorSceneExportScope.SelectionMode.valueOf(modeText);
+            return switch (mode) {
+                case ACTIVE_SCENE -> EditorSceneExportScope.activeScene();
+                case EXPORT_FLAGGED_SCENES -> EditorSceneExportScope.exportFlaggedScenes();
+                case EXPLICIT_SCENES ->
+                    throw new IllegalArgumentException(
+                            "sceneScope EXPLICIT_SCENES requires an object with non-empty sceneIdentifiers");
+            };
+        }
+        if (raw instanceof Map<?, ?> map) {
+            final Object rawMode = map.get("mode");
+            if (!(rawMode instanceof String modeText)) {
+                throw new IllegalArgumentException("sceneScope.mode must be a string");
+            }
+            final var mode = EditorSceneExportScope.SelectionMode.valueOf(modeText);
+            List<String> identifiers = List.of();
+            if (map.get("sceneIdentifiers") != null) {
+                if (!(map.get("sceneIdentifiers") instanceof List<?> list)) {
+                    throw new IllegalArgumentException("sceneScope.sceneIdentifiers must be a list of strings");
+                }
+                final List<String> parsed = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    if (!(item instanceof String text)) {
+                        throw new IllegalArgumentException("sceneScope.sceneIdentifiers entries must be strings");
+                    }
+                    parsed.add(text);
+                }
+                identifiers = List.copyOf(parsed);
+            }
+            return new EditorSceneExportScope(mode, identifiers);
+        }
+        throw new IllegalArgumentException("sceneScope must be a string mode name or object");
     }
 
     static int intOpt(final Map<?, ?> map, final String key, final int defaultValue) {

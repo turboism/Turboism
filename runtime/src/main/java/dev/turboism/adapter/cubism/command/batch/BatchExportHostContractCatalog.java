@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.command;
+package dev.turboism.adapter.cubism.command.batch;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -18,7 +18,9 @@ import java.util.Optional;
  */
 public final class BatchExportHostContractCatalog {
 
+    /** Classpath resource path for the bundled batch export host contract JSON catalog. */
     public static final String RESOURCE_PATH = "/dev/turboism/adapter/cubism/batch-export-host-contracts.json";
+
     private static final String EXPECTED_FORMAT = "turboism.batch-export-host-contracts/v1";
     private static final int EXPECTED_SCHEMA_VERSION = 1;
     private static final BatchExportHostContractCatalog INSTANCE = load();
@@ -36,22 +38,39 @@ public final class BatchExportHostContractCatalog {
         this.profiles = List.copyOf(profiles);
     }
 
-    /** Returns the singleton catalog loaded from the bundled JSON resource. */
+    /**
+     * Returns the singleton catalog loaded from the bundled JSON resource.
+     *
+     * @return the loaded catalog, or an empty catalog if loading failed closed
+     */
     public static BatchExportHostContractCatalog instance() {
         return INSTANCE;
     }
 
-    /** Returns the scene-enumeration host contract, or empty if the catalog failed closed. */
+    /**
+     * Returns the scene-enumeration host contract, or empty if the catalog failed closed.
+     *
+     * @return the scene-enumeration contract when available
+     */
     public Optional<SceneEnumerationContract> sceneEnumeration() {
         return Optional.ofNullable(sceneEnumeration);
     }
 
-    /** Returns the batch motion export host contract, or empty if the catalog failed closed. */
+    /**
+     * Returns the batch motion export host contract, or empty if the catalog failed closed.
+     *
+     * @return the batch motion export contract when available
+     */
     public Optional<BatchMotionExportContract> batchMotionExport() {
         return Optional.ofNullable(batchMotionExport);
     }
 
-    /** Returns the version-matched batch media export overload contract, or empty when unsupported. */
+    /**
+     * Returns the version-matched batch media export overload contract, or empty when unsupported.
+     *
+     * @param cubismVersion Cubism Editor version string in {@code major.minor.patch} format
+     * @return the matching batch media export contract when available
+     */
     public Optional<BatchMediaExportContract> batchMediaExportForVersion(final String cubismVersion) {
         if (cubismVersion == null || cubismVersion.isBlank()) {
             return Optional.empty();
@@ -68,7 +87,19 @@ public final class BatchExportHostContractCatalog {
         return Optional.empty();
     }
 
-    /** Externalized scene enumeration method contracts on Cubism animation/scene types. */
+    /**
+     * Externalized scene enumeration method contracts on Cubism animation and scene types.
+     *
+     * @param animationContentOwner internal JVM name of {@code CAnimationFileContent}
+     * @param getSceneDocsMethod method name returning scene documents
+     * @param getSceneDocsDescriptor JVM descriptor of {@code getSceneDocs}
+     * @param sceneDocumentOwner internal JVM name of {@code CSceneDocument}
+     * @param getSceneSourceMethod method name returning the scene source
+     * @param getSceneSourceDescriptor JVM descriptor of {@code getSceneSource}
+     * @param sceneSourceOwner internal JVM name of {@code CSceneSource}
+     * @param isExportMotionFileMethod method name checking the export flag
+     * @param isExportMotionFileDescriptor JVM descriptor of {@code isExportMotionFile}
+     */
     public record SceneEnumerationContract(
             String animationContentOwner,
             String getSceneDocsMethod,
@@ -79,6 +110,19 @@ public final class BatchExportHostContractCatalog {
             String sceneSourceOwner,
             String isExportMotionFileMethod,
             String isExportMotionFileDescriptor) {
+        /**
+         * Validates that all contract identifiers and descriptors are non-null.
+         *
+         * @param animationContentOwner internal JVM name of {@code CAnimationFileContent}
+         * @param getSceneDocsMethod method name returning scene documents
+         * @param getSceneDocsDescriptor JVM descriptor of {@code getSceneDocs}
+         * @param sceneDocumentOwner internal JVM name of {@code CSceneDocument}
+         * @param getSceneSourceMethod method name returning the scene source
+         * @param getSceneSourceDescriptor JVM descriptor of {@code getSceneSource}
+         * @param sceneSourceOwner internal JVM name of {@code CSceneSource}
+         * @param isExportMotionFileMethod method name checking the export flag
+         * @param isExportMotionFileDescriptor JVM descriptor of {@code isExportMotionFile}
+         */
         public SceneEnumerationContract {
             Objects.requireNonNull(animationContentOwner, "animationContentOwner");
             Objects.requireNonNull(getSceneDocsMethod, "getSceneDocsMethod");
@@ -92,9 +136,22 @@ public final class BatchExportHostContractCatalog {
         }
     }
 
-    /** Externalized batch motion export host entry point contract. */
+    /**
+     * Externalized batch motion export host entry point contract.
+     *
+     * @param ownerInternalName internal JVM name of the host batch motion exporter class
+     * @param entryMethodName entry method name
+     * @param entryMethodDescriptor JVM descriptor of the entry method
+     */
     public record BatchMotionExportContract(
             String ownerInternalName, String entryMethodName, String entryMethodDescriptor) {
+        /**
+         * Validates that all contract identifiers and descriptors are non-null.
+         *
+         * @param ownerInternalName internal JVM name of the host batch motion exporter class
+         * @param entryMethodName entry method name
+         * @param entryMethodDescriptor JVM descriptor of the entry method
+         */
         public BatchMotionExportContract {
             Objects.requireNonNull(ownerInternalName, "ownerInternalName");
             Objects.requireNonNull(entryMethodName, "entryMethodName");
@@ -102,7 +159,19 @@ public final class BatchExportHostContractCatalog {
         }
     }
 
-    /** Externalized version-branched batch media export {@code List<CSceneSource>} overload contracts. */
+    /**
+     * Externalized version-branched batch media export {@code List<CSceneSource>} overload contracts.
+     *
+     * @param ownerInternalName internal JVM name of the host media export controller
+     * @param sceneNameListIndexedMethod indexed scene-name list helper method name
+     * @param sceneNameListIndexedDescriptor JVM descriptor of the indexed scene-name list helper
+     * @param sceneNameListMethod scene-name list helper method name
+     * @param sceneNameListDescriptor JVM descriptor of the scene-name list helper
+     * @param batchVideoListMethod batch video export overload method name
+     * @param batchVideoListDescriptor JVM descriptor of the batch video export overload
+     * @param batchGifListMethod batch animated GIF export overload method name
+     * @param batchGifListDescriptor JVM descriptor of the batch animated GIF export overload
+     */
     public record BatchMediaExportContract(
             String ownerInternalName,
             String sceneNameListIndexedMethod,
@@ -113,6 +182,19 @@ public final class BatchExportHostContractCatalog {
             String batchVideoListDescriptor,
             String batchGifListMethod,
             String batchGifListDescriptor) {
+        /**
+         * Validates that all contract identifiers and descriptors are non-null.
+         *
+         * @param ownerInternalName internal JVM name of the host media export controller
+         * @param sceneNameListIndexedMethod indexed scene-name list helper method name
+         * @param sceneNameListIndexedDescriptor JVM descriptor of the indexed scene-name list helper
+         * @param sceneNameListMethod scene-name list helper method name
+         * @param sceneNameListDescriptor JVM descriptor of the scene-name list helper
+         * @param batchVideoListMethod batch video export overload method name
+         * @param batchVideoListDescriptor JVM descriptor of the batch video export overload
+         * @param batchGifListMethod batch animated GIF export overload method name
+         * @param batchGifListDescriptor JVM descriptor of the batch animated GIF export overload
+         */
         public BatchMediaExportContract {
             Objects.requireNonNull(ownerInternalName, "ownerInternalName");
             Objects.requireNonNull(sceneNameListIndexedMethod, "sceneNameListIndexedMethod");
@@ -152,7 +234,12 @@ public final class BatchExportHostContractCatalog {
         return new BatchExportHostContractCatalog(null, null, List.of());
     }
 
-    /** Parses a batch export host contract catalog stream, failing closed to an empty catalog on error. */
+    /**
+     * Parses a batch export host contract catalog stream, failing closed to an empty catalog on error.
+     *
+     * @param stream JSON input stream containing the batch export host contract catalog
+     * @return parsed catalog, or an empty catalog if parsing or validation fails
+     */
     public static BatchExportHostContractCatalog parse(final InputStream stream) {
         try {
             final JsonNode root = RuntimeJson.strict().readTree(stream);

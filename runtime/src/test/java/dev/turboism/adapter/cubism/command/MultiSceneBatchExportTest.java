@@ -1,14 +1,18 @@
 package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
+import static dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner.SCENE_DOC_SCENE_SOURCE;
+import static dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner.SCENE_SOURCE_IS_EXPORT_MOTION_FILE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.StagedVideoScene;
+import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoRenderStaging;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.batch.BatchExportHostContractCatalog;
+import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -252,8 +256,10 @@ final class MultiSceneBatchExportTest {
             final VideoRenderStaging staging = ops.renderVideoFramesOnEdt(videoCmd);
             assertEquals(null, staging.immediateResult());
             assertEquals(2, staging.batchScenes().size());
-            final StagedVideoScene first = staging.batchScenes().get(0);
-            final StagedVideoScene second = staging.batchScenes().get(1);
+            final StagedVideoScene<VideoAudioTrackSnapshot> first =
+                    staging.batchScenes().get(0);
+            final StagedVideoScene<VideoAudioTrackSnapshot> second =
+                    staging.batchScenes().get(1);
             assertEquals(videoDir.resolve("Alpha.mp4").toAbsolutePath().normalize(), first.outputFile());
             assertEquals(videoDir.resolve("Beta.mp4").toAbsolutePath().normalize(), second.outputFile());
             assertNotNull(first.tempDir());

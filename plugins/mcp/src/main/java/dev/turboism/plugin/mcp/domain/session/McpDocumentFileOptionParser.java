@@ -38,7 +38,8 @@ final class McpDocumentFileOptionParser {
                         || args.containsKey("eyeBlinkExportMode")
                         || args.containsKey("exportEvents")
                         || args.containsKey("bakeLipSyncAndEyeBlink")
-                        || args.containsKey("applyFrameStepping");
+                        || args.containsKey("applyFrameStepping")
+                        || args.containsKey("sceneScope");
                 if (!hasAny) {
                     yield Optional.empty();
                 }
@@ -46,6 +47,7 @@ final class McpDocumentFileOptionParser {
                 var track = args.containsKey("targetTrack")
                         ? parseTrackTarget((Map<String, Object>) args.get("targetTrack"))
                         : defaults.targetTrack();
+                var sceneScope = parseSceneScope(args.get("sceneScope"), defaults.sceneScope());
                 yield Optional.of(new EditorMotionExportOptions(
                         track,
                         booleanArg(args, "outputWorkArea", defaults.outputWorkArea()),
@@ -76,7 +78,8 @@ final class McpDocumentFileOptionParser {
                                 defaults.eyeBlinkExportMode()),
                         booleanArg(args, "exportEvents", defaults.exportEvents()),
                         booleanArg(args, "bakeLipSyncAndEyeBlink", defaults.bakeLipSyncAndEyeBlink()),
-                        booleanArg(args, "applyFrameStepping", defaults.applyFrameStepping())));
+                        booleanArg(args, "applyFrameStepping", defaults.applyFrameStepping()),
+                        sceneScope));
             }
             case IMPORT_MOTION -> {
                 boolean hasAny = args.containsKey("targetTrack")
@@ -207,6 +210,46 @@ final class McpDocumentFileOptionParser {
                 targetFormat,
                 includeModelJson,
                 includePhysicsJson);
+    }
+
+    private static EditorSceneExportScope parseSceneScope(Object raw, EditorSceneExportScope defaultScope) {
+        if (raw == null) {
+            return defaultScope;
+        }
+        if (raw instanceof String modeText) {
+            var mode = EditorSceneExportScope.SelectionMode.valueOf(modeText);
+            return switch (mode) {
+                case ACTIVE_SCENE -> EditorSceneExportScope.activeScene();
+                case EXPORT_FLAGGED_SCENES -> EditorSceneExportScope.exportFlaggedScenes();
+                case EXPLICIT_SCENES ->
+                    throw new IllegalArgumentException(
+                            "sceneScope EXPLICIT_SCENES requires an object with non-empty sceneIdentifiers");
+            };
+        }
+        if (raw instanceof Map<?, ?> map) {
+            Object rawMode = map.get("mode");
+            if (!(rawMode instanceof String modeText)) {
+                throw new IllegalArgumentException("sceneScope.mode must be a string");
+            }
+            var mode = EditorSceneExportScope.SelectionMode.valueOf(modeText);
+            List<String> identifiers = List.of();
+            if (map.containsKey("sceneIdentifiers") && map.get("sceneIdentifiers") != null) {
+                Object rawIds = map.get("sceneIdentifiers");
+                if (!(rawIds instanceof List<?> list)) {
+                    throw new IllegalArgumentException("sceneScope.sceneIdentifiers must be a list of strings");
+                }
+                List<String> parsed = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    if (!(item instanceof String text)) {
+                        throw new IllegalArgumentException("sceneScope.sceneIdentifiers entries must be strings");
+                    }
+                    parsed.add(text);
+                }
+                identifiers = List.copyOf(parsed);
+            }
+            return new EditorSceneExportScope(mode, identifiers);
+        }
+        throw new IllegalArgumentException("sceneScope must be a string mode name or object");
     }
 
     private static EditorModelTrackTarget parseTrackTarget(Map<String, Object> raw) {

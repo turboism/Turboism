@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.turboism.adapter.cubism.command.BatchExportHostContractCatalog;
+import dev.turboism.adapter.cubism.command.batch.BatchExportHostContractCatalog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
