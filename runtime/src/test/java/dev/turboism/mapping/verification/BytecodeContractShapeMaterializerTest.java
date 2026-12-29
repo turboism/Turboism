@@ -167,6 +167,78 @@ final class BytecodeContractShapeMaterializerTest {
         assertFalse(materializedJson.isBlank());
     }
 
+    @Test
+    void materializesDefaultPackageAndJpLive2dHostMethodsAndSkipsExternalDependencies() throws Exception {
+        final byte[] tBytes = buildClass("T", Opcodes.ICONST_1);
+        final byte[] jpLive2dBytes = buildClass("jp/live2d/util/Helper", Opcodes.ICONST_2);
+        final Map<String, HostTableJarVerifier.JarInventory> inventories = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("T", "jp/live2d/util/Helper"),
+                        Map.of("T", tBytes, "jp/live2d/util/Helper", jpLive2dBytes)));
+
+        final Path contractsDir = tempDir.resolve("dp-contracts");
+        Files.createDirectories(contractsDir);
+        final Path contractFile = contractsDir.resolve("dp-shape.json");
+        Files.writeString(contractFile, """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "dp-shape",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "defaultPkg": {
+                      "owner": "T",
+                      "method": "compute",
+                      "descriptor": "()I"
+                    },
+                    "jpLive2d": {
+                      "owner": "jp/live2d/util/Helper",
+                      "method": "compute",
+                      "descriptor": "()I"
+                    },
+                    "externalSkipped": {
+                      "owner": "com/jogamp/opengl/GL2",
+                      "method": "glFlush",
+                      "descriptor": "()V"
+                    }
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.05");
+            }
+        };
+
+        final Path shapesDir = tempDir.resolve("dp-shapes");
+        final var report =
+                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, shapesDir, inventories, resolver);
+        assertEquals(1, report.contractsUpdated());
+        assertEquals(2, report.methodsMaterialized());
+        assertEquals(1, report.methodsSkipped());
+
+        final BytecodeContractTable.BytecodeContract parsed =
+                BytecodeContractTable.parse(Files.readString(contractFile, StandardCharsets.UTF_8), "dp-shape.json");
+        assertTrue(parsed.method("defaultPkg").hasExpectedShape());
+        assertTrue(parsed.method("jpLive2d").hasExpectedShape());
+        assertFalse(parsed.method("externalSkipped").hasExpectedShape());
+    }
+
     private static byte[] buildClass(final String owner, final int constOpcode) {
         final ClassWriter cw = new ClassWriter(0);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);

@@ -112,14 +112,34 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
         final BridgeFactory<DeferredGlErrorCheckTarget> bridges = standaloneMode
                 ? (target, launch) -> {
                     final DeferredGlErrorCheckBridge bridge = new DeferredGlErrorCheckBridge(launch.hostLoader());
-                    return BridgeLayer.of(bridge::install, bridge);
+                    return BridgeLayer.of(
+                            () -> {
+                                if (GlGetErrorElisionTransformer.isInstalled(
+                                        launch.hostLoader(), target.errorOwner())) {
+                                    throw new IllegalStateException(
+                                            "deferred error check excludes the test-only elision");
+                                }
+                                bridge.install();
+                            },
+                            bridge);
                 }
-                : BridgeFactory.none();
+                : (target, launch) -> BridgeLayer.of(
+                        () -> {
+                            final String seamFailure = NativeOptimizationPolicy.uniformSeamPrepareFailure();
+                            if (seamFailure != null) {
+                                throw new SeamRefusalException(seamFailure);
+                            }
+                            if (GlGetErrorElisionTransformer.isInstalled(launch.hostLoader(), target.errorOwner())) {
+                                throw new IllegalStateException("deferred error check excludes the test-only elision");
+                            }
+                        },
+                        () -> {});
         return new WeaveSpec<>(
                 ADMISSION,
                 "deferred error check",
                 VerifiedDeferredGlErrorCheckInstaller::resolve,
-                new WeavePlan<>((target, source) -> targets(target, source, standaloneMode), WeavePlan.PostCheck.NONE),
+                WeavePlan.parallelPrepare(
+                        (target, source) -> targets(target, source, standaloneMode), WeavePlan.PostCheck.NONE),
                 bridges,
                 WeaveEffects.none());
     }
@@ -227,12 +247,6 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
     private static List<WeaveTarget> targets(
             final DeferredGlErrorCheckTarget target, final WeaveSource source, final boolean standaloneMode)
             throws Exception {
-        if (!standaloneMode) {
-            final String seamFailure = NativeOptimizationPolicy.uniformSeamPrepareFailure();
-            if (seamFailure != null) {
-                throw new SeamRefusalException(seamFailure);
-            }
-        }
         final Class<?> errorType = source.load(target.errorOwner());
         final Class<?> frameType = source.load(target.frameOwner());
         if (GlGetErrorElisionTransformer.isInstalled(source.loader(), target.errorOwner())) {
@@ -331,7 +345,9 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
                     null,
                     type.getProtectionDomain(),
                     reference);
-            return output == null ? null : ReviewedMethodShape.read(output, owner, method, descriptor);
+            return output == null
+                    ? null
+                    : ReviewedMethodShape.inspectClass(output, owner).read(method, descriptor);
         } catch (Exception | LinkageError failure) {
             return null;
         }
@@ -348,8 +364,10 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
         if (actual == null) {
             throw new IllegalStateException("deferred-check capture absent: " + type.getName());
         }
-        final List<String> official = ReviewedMethodShape.read(reference, owner, method, descriptor);
-        final List<String> observed = ReviewedMethodShape.read(actual, owner, method, descriptor);
+        final ReviewedMethodShape.ClassShapes officialShapes = ReviewedMethodShape.inspectClass(reference, owner);
+        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+        final List<String> official = officialShapes.read(method, descriptor);
+        final List<String> observed = observedShapes.read(method, descriptor);
         if (official == null || observed == null || (!official.equals(observed) && !observed.equals(composed))) {
             throw new IllegalStateException("deferred-check body mismatch: " + owner);
         }

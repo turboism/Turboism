@@ -663,7 +663,7 @@ def validate_selection(repo_root: Path, manifest_path: Path) -> list:
     verify_release_roster_sync(repo_root, manifest_path, entries)
     projects = plugin_projects(repo_root)
     prepared = []
-    seen_ids = {}
+    seen_ids: dict[str, str] = {}
     for entry in entries:
         if entry["project"] == ":plugins:core":
             raise MarketError(f"{manifest_path}: :plugins:core is not selectable for publication")

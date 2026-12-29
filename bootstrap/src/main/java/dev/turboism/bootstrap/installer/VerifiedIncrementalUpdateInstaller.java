@@ -141,6 +141,9 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
         return targets;
     }
 
+    static final WeavePlan<ReviewedHostContract.Bound<IncrementalUpdateTarget>> PLAN = WeavePlan.parallelPrepare(
+            VerifiedIncrementalUpdateInstaller::targets, VerifiedIncrementalUpdateInstaller::everyClassTouched);
+
     /**
      * @return the hook's spec, whose side effects report the glue-affecter sub-mode from the point where
      *     this installer decides it: the incremental weave owns it, so the bridge's host glue class and
@@ -151,9 +154,7 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
                 ADMISSION,
                 "incremental update",
                 VerifiedIncrementalUpdateInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedIncrementalUpdateInstaller::targets,
-                        VerifiedIncrementalUpdateInstaller::everyClassTouched),
+                PLAN,
                 (contract, launch) -> {
                     bridge = new IncrementalUpdateBridge(contract.contract(), launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);
@@ -185,9 +186,12 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             source.load(IncrementalUpdateTarget.REINIT_SOURCE),
         };
         final Map<Class<?>, byte[]> observed = new HashMap<>();
+        final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
         final List<byte[]> references = new ArrayList<>(entries.length);
         for (final Class<?> entry : entries) {
-            references.add(source.referenceBytes(entry));
+            final byte[] referenceBytes = source.referenceBytes(entry);
+            references.add(referenceBytes);
+            referenceBytesByType.put(entry, referenceBytes);
         }
         final IncrementalUpdateTransformer transformer =
                 new IncrementalUpdateTransformer(source.loader(), source.artifact(), references, target);
@@ -202,9 +206,19 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
                 "incremental-update class unmodifiable",
                 "incremental-update inspection absent",
                 null));
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
         for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
             final Class<?> owner = source.load(dep.owner());
-            verifyMethod(source, owner, dep.name(), dep.descriptor(), observed);
+            verifyMethod(
+                    source,
+                    owner,
+                    dep.name(),
+                    dep.descriptor(),
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
         }
         contract.requireUnchanged(source.artifact());
         final List<String> owners = transformer.classNames();
@@ -221,7 +235,10 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             final Class<?> type,
             final String name,
             final String descriptor,
-            final Map<Class<?>, byte[]> observed)
+            final Map<Class<?>, byte[]> observed,
+            final Map<Class<?>, byte[]> referenceBytesByType,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
             throws Exception {
         byte[] actual = observed.get(type);
         if (actual == null) {
@@ -233,12 +250,27 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             observed.put(type, actual);
         }
         final String owner = WeaveTarget.internalName(type);
-        final var expected = ReviewedMethodShape.read(source.referenceBytes(type), owner, name, descriptor);
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        if (referenceShapes == null) {
+            byte[] referenceBytes = referenceBytesByType.get(type);
+            if (referenceBytes == null) {
+                referenceBytes = source.referenceBytes(type);
+                referenceBytesByType.put(type, referenceBytes);
+            }
+            referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+            referenceShapesByType.put(type, referenceShapes);
+        }
+        final var expected = referenceShapes.read(name, descriptor);
         if (expected == null) {
             verifyAbstract(type, name, descriptor);
             return;
         }
-        if (!expected.equals(ReviewedMethodShape.read(actual, owner, name, descriptor))) {
+        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
+        if (observedShapes == null) {
+            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+            observedShapesByType.put(type, observedShapes);
+        }
+        if (!expected.equals(observedShapes.read(name, descriptor))) {
             throw new IllegalStateException("incremental-update dependency body changed: " + owner + "." + name);
         }
     }
