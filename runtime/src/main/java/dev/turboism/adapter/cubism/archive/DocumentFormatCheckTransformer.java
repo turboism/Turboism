@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -12,6 +13,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -30,6 +32,9 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load(DocumentArchiveHostProfile.TABLE);
+    private static final String PROJECT_CONTRACT_KEY = "isProjectFile";
+    private static final String MODEL_CONTRACT_KEY = "isModelFile";
+    private static final String ANIMATION_CONTRACT_KEY = "isAnimationFile";
     private static final String BRIDGE = "dev/turboism/adapter/cubism/archive/NativeDocumentArchiveBridge";
     private static final String FILE_BRIDGE_DESCRIPTOR = "(Ljava/io/File;)Z";
 
@@ -138,13 +143,53 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
             return reject(Outcome.ARTIFACT_MISMATCH, "DOCUMENT_ARCHIVE_FORMAT_ARTIFACT_MISMATCH owner=" + className);
         }
         try {
-            final ResolvedFormatContracts resolved = resolveContracts();
-            if (resolved == null) {
+            final String version = profile.editorVersion();
+            if (!CONTRACT.supportsVersion(version)) {
                 return reject(
                         Outcome.CONTRACT_MISMATCH,
-                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_MISMATCH version=" + profile.editorVersion() + " owner="
-                                + className);
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_UNSUPPORTED_VERSION version=" + version);
             }
+            final String projectMethod = profile.formatCheckProjectMethod();
+            final String modelMethod = profile.formatCheckModelMethod();
+            final String animationMethod = profile.formatCheckAnimationMethod();
+            final String expectedDescriptor = profile.formatCheckDescriptor();
+
+            final BytecodeContractTable.MethodContract projectContract = CONTRACT.method(PROJECT_CONTRACT_KEY, version);
+            final BytecodeContractTable.MethodContract modelContract = CONTRACT.method(MODEL_CONTRACT_KEY, version);
+            final BytecodeContractTable.MethodContract animationContract =
+                    CONTRACT.method(ANIMATION_CONTRACT_KEY, version);
+
+            if (!matchesContractSignature(projectContract, className, projectMethod, expectedDescriptor)
+                    || !matchesContractSignature(modelContract, className, modelMethod, expectedDescriptor)
+                    || !matchesContractSignature(animationContract, className, animationMethod, expectedDescriptor)) {
+                return reject(
+                        Outcome.CONTRACT_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SIGNATURE_MISMATCH owner=" + className);
+            }
+
+            if (!matchesContractAccess(
+                    classfileBuffer,
+                    expectedDescriptor,
+                    projectMethod,
+                    projectContract,
+                    modelMethod,
+                    modelContract,
+                    animationMethod,
+                    animationContract)) {
+                return reject(
+                        Outcome.METHOD_SHAPE_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_ACCESS_MISMATCH owner=" + className);
+            }
+
+            final ReviewedMethodShape.ClassShapes shapes = ReviewedMethodShape.inspectClass(classfileBuffer, className);
+            if (shapes.resolveExpected(projectContract, projectMethod, expectedDescriptor) == null
+                    || shapes.resolveExpected(modelContract, modelMethod, expectedDescriptor) == null
+                    || shapes.resolveExpected(animationContract, animationMethod, expectedDescriptor) == null) {
+                return reject(
+                        Outcome.METHOD_SHAPE_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SHAPE_MISMATCH owner=" + className);
+            }
+
             final int[] patchedA = {0};
             final int[] patchedB = {0};
             final int[] patchedC = {0};
@@ -163,20 +208,20 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
                                     super.visitMethod(access, name, descriptor, signature, exceptions);
                             final BytecodeContractTable.MethodContract matched;
                             final String bridgeMethod;
-                            if (resolved.project.matchesSignature(className, name, descriptor)
-                                    && resolved.project.matchesAccess(access)) {
+                            if (projectContract.matchesSignature(className, name, descriptor)
+                                    && projectContract.matchesAccess(access)) {
                                 patchedA[0]++;
-                                matched = resolved.project;
+                                matched = projectContract;
                                 bridgeMethod = "isStandaloneProjectFile";
-                            } else if (resolved.model.matchesSignature(className, name, descriptor)
-                                    && resolved.model.matchesAccess(access)) {
+                            } else if (modelContract.matchesSignature(className, name, descriptor)
+                                    && modelContract.matchesAccess(access)) {
                                 patchedB[0]++;
-                                matched = resolved.model;
+                                matched = modelContract;
                                 bridgeMethod = "isStandaloneModelFile";
-                            } else if (resolved.animation.matchesSignature(className, name, descriptor)
-                                    && resolved.animation.matchesAccess(access)) {
+                            } else if (animationContract.matchesSignature(className, name, descriptor)
+                                    && animationContract.matchesAccess(access)) {
                                 patchedC[0]++;
-                                matched = resolved.animation;
+                                matched = animationContract;
                                 bridgeMethod = "isStandaloneAnimationFile";
                             } else {
                                 matched = null;
@@ -218,49 +263,60 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
         }
     }
 
-    private ResolvedFormatContracts resolveContracts() {
-        final String version = profile.editorVersion();
-        if (!CONTRACT.supportsVersion(version)) {
-            return null;
-        }
-        final BytecodeContractTable.MethodContract projectRaw =
-                CONTRACT.methods().get("isProjectFile");
-        final BytecodeContractTable.MethodContract modelRaw = CONTRACT.methods().get("isModelFile");
-        final BytecodeContractTable.MethodContract animationRaw =
-                CONTRACT.methods().get("isAnimationFile");
-        if (projectRaw == null
-                || modelRaw == null
-                || animationRaw == null
-                || !projectRaw.supportsVersion(version)
-                || !modelRaw.supportsVersion(version)
-                || !animationRaw.supportsVersion(version)) {
-            return null;
-        }
-        final BytecodeContractTable.MethodContract project = projectRaw.forVersion(version);
-        final BytecodeContractTable.MethodContract model = modelRaw.forVersion(version);
-        final BytecodeContractTable.MethodContract animation = animationRaw.forVersion(version);
-        if (!matchesProfile(project, profile.formatCheckProjectMethod())
-                || !matchesProfile(model, profile.formatCheckModelMethod())
-                || !matchesProfile(animation, profile.formatCheckAnimationMethod())) {
-            return null;
-        }
-        return new ResolvedFormatContracts(project, model, animation);
-    }
-
-    private boolean matchesProfile(
-            final BytecodeContractTable.MethodContract contract, final String expectedMethodName) {
-        return contract.matchesSignature(
-                profile.formatCheckOwner(), expectedMethodName, profile.formatCheckDescriptor());
-    }
-
     private byte[] reject(final Outcome failureOutcome, final String message) {
         outcome.set(failureOutcome);
         diagnostic.accept(message);
         return null;
     }
 
-    private record ResolvedFormatContracts(
-            BytecodeContractTable.MethodContract project,
-            BytecodeContractTable.MethodContract model,
-            BytecodeContractTable.MethodContract animation) {}
+    private static boolean matchesContractSignature(
+            final BytecodeContractTable.MethodContract contract,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        return owner.equals(contract.owner())
+                && methodName.equals(contract.method())
+                && descriptor.equals(contract.descriptor());
+    }
+
+    private static boolean matchesContractAccess(
+            final byte[] classfileBuffer,
+            final String expectedDescriptor,
+            final String projectMethod,
+            final BytecodeContractTable.MethodContract projectContract,
+            final String modelMethod,
+            final BytecodeContractTable.MethodContract modelContract,
+            final String animationMethod,
+            final BytecodeContractTable.MethodContract animationContract) {
+        final int[] counts = new int[3];
+        final boolean[] accessOk = {false, false, false};
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!expectedDescriptor.equals(descriptor)) {
+                            return null;
+                        }
+                        if (projectMethod.equals(name)) {
+                            counts[0]++;
+                            accessOk[0] = projectContract.matchesAccess(access);
+                        } else if (modelMethod.equals(name)) {
+                            counts[1]++;
+                            accessOk[1] = modelContract.matchesAccess(access);
+                        } else if (animationMethod.equals(name)) {
+                            counts[2]++;
+                            accessOk[2] = animationContract.matchesAccess(access);
+                        }
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return counts[0] == 1 && counts[1] == 1 && counts[2] == 1 && accessOk[0] && accessOk[1] && accessOk[2];
+    }
 }
