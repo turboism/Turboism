@@ -2,6 +2,7 @@ package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
@@ -862,7 +863,7 @@ public class CoordinatedPluginUpdateService {
 
             final CatalogArtifact artifact = update.release().artifact();
             final boolean isZip = artifact.isZip();
-            tempDownload = Files.createTempFile(stagingPackages, "coord-download-", isZip ? ".zip" : ".jar");
+            tempDownload = TempFiles.createPathIn(stagingPackages, "coord-download-", isZip ? ".zip" : ".jar");
             tempDownloadFiles.add(tempDownload);
 
             try {

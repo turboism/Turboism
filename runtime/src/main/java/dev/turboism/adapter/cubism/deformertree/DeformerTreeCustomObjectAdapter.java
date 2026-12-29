@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.deformertree;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeParentTarget;
 import dev.turboism.ui.deformertree.DeformerTreeSyntheticEntry;
 import dev.turboism.ui.deformertree.NativeDeformerTreeCustomObjectBridge;
@@ -133,22 +134,22 @@ final class DeformerTreeCustomObjectAdapter {
     DeformerTreeCustomObjectAdapter(final ClassLoader loader, final DeformerTreeCustomObjectHostProfile profile)
             throws ReflectiveOperationException {
         Objects.requireNonNull(profile, "profile");
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
         final Class<?> appCtrlClass = binder.loadClass("appCtrl");
         final Class<?> panelClass = binder.loadClass("deformerPanel");
         final Class<?> modelSourceClass = binder.loadClass("modelSource");
         final Class<?> cModelClass = binder.loadClass("model");
         this.controllableSourceClass = binder.loadClass("controllableSource");
         final Class<?> deformerGuidClass = binder.loadClass("deformerGuid");
-        this.deformerGuidUuidCtor =
-                dev.turboism.core.reflect.HostHandleBinder.publicConstructor(deformerGuidClass, UUID.class);
+        this.deformerGuidUuidCtor = HostHandleBinder.publicConstructor(deformerGuidClass, UUID.class);
         final Class<?> packClass = binder.loadClass("completePack");
         final Class<?> treeTableClass = binder.loadClass("treeTable");
         this.treeNodeBaseClass = binder.loadClass("treeNodeBase");
         final Class<?> textFieldClass = binder.loadClass("textField");
 
-        appCtrlInstance = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        appCtrlClass, hostSymbol("appCtrl.accessGetInstanceCp")))
+        appCtrlInstance = HostHandles.unreflect(
+                        HostHandleBinder.publicMethod(appCtrlClass, hostSymbol("appCtrl.accessGetInstanceCp")))
                 .asType(MethodType.methodType(Object.class));
         appCtrlGetCompletePack =
                 binder.virtual("appCtrlGetCompletePack", MethodType.methodType(Object.class, Object.class));
@@ -158,13 +159,13 @@ final class DeformerTreeCustomObjectAdapter {
         panelGetTreeTable = unreflectByReturn(panelClass, treeTableClass);
         panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
         searchFieldGetText = binder.virtual("searchFieldGetText", MethodType.methodType(String.class, Object.class));
-        modelSourceGetGuid = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        modelSourceClass, hostSymbol("modelSource.getGuid")))
+        modelSourceGetGuid = HostHandles.unreflect(
+                        HostHandleBinder.publicMethod(modelSourceClass, hostSymbol("modelSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        modelSourceGetRootPart = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        modelSourceClass, hostSymbol("modelSource.getRootPart")))
+        modelSourceGetRootPart = HostHandles.unreflect(
+                        HostHandleBinder.publicMethod(modelSourceClass, hostSymbol("modelSource.getRootPart")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        controllableGetGuid = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+        controllableGetGuid = HostHandles.unreflect(HostHandleBinder.publicMethod(
                         controllableSourceClass, hostSymbol("controllableSource.getGuid")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         guidGetUuidString = binder.virtual("guidGetUuidString", MethodType.methodType(String.class, Object.class));
@@ -712,7 +713,7 @@ final class DeformerTreeCustomObjectAdapter {
             final Object model,
             final Object fallbackSource)
             throws Throwable {
-        final Object node = dev.turboism.core.reflect.HostHandleBinder.newInstance(nodeCtor, entry, List.of(), model);
+        final Object node = HostHandleBinder.newInstance(nodeCtor, entry, List.of(), model);
         nodeSetName.invokeExact(node, entry.formattedLabel());
         nodeSetVisible.invokeExact(node, Boolean.valueOf(entry.object().visible()));
         nodeSetLocked.invokeExact(node, Boolean.valueOf(entry.object().locked()));
@@ -722,8 +723,7 @@ final class DeformerTreeCustomObjectAdapter {
                         + ":"
                         + entry.object().objectId())
                 .getBytes(StandardCharsets.UTF_8));
-        nodeSetGuid.invokeExact(
-                node, dev.turboism.core.reflect.HostHandleBinder.newInstance(deformerGuidUuidCtor, syntheticUuid));
+        nodeSetGuid.invokeExact(node, HostHandleBinder.newInstance(deformerGuidUuidCtor, syntheticUuid));
         nodeSetId.invokeExact(node, (Object) entry.object().objectId());
         // Initialize host lateinit controllable source slot so native renderers never throw.
         final MethodHandle controllableSetter = cachedSetControllableSource;
@@ -1378,7 +1378,7 @@ final class DeformerTreeCustomObjectAdapter {
     private static Field openUniqueFieldByType(final Class<?> owner, final Class<?> fieldType)
             throws ReflectiveOperationException {
         Field found = null;
-        for (final Field field : dev.turboism.core.reflect.HostHandleBinder.declaredFields(owner)) {
+        for (final Field field : HostHandleBinder.declaredFields(owner)) {
             if (!Modifier.isStatic(field.getModifiers()) && field.getType() == fieldType) {
                 if (found != null) {
                     throw new NoSuchFieldException(
@@ -1390,14 +1390,14 @@ final class DeformerTreeCustomObjectAdapter {
         if (found == null) {
             throw new NoSuchFieldException("Missing field of type " + fieldType.getName() + " on " + owner.getName());
         }
-        dev.turboism.core.reflect.HostHandleBinder.open(found);
+        HostHandleBinder.open(found);
         return found;
     }
 
     private static MethodHandle unreflectByReturn(final Class<?> owner, final Class<?> returnType)
             throws ReflectiveOperationException {
         Method found = null;
-        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(owner)) {
+        for (final Method method : HostHandleBinder.declaredMethods(owner)) {
             if (!Modifier.isStatic(method.getModifiers())
                     && method.getParameterCount() == 0
                     && method.getReturnType() == returnType) {
@@ -1416,7 +1416,7 @@ final class DeformerTreeCustomObjectAdapter {
 
     private static MethodHandle unreflectOptionalByReturn(final Class<?> owner, final Class<?> returnType)
             throws ReflectiveOperationException {
-        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(owner)) {
+        for (final Method method : HostHandleBinder.declaredMethods(owner)) {
             if (!Modifier.isStatic(method.getModifiers())
                     && method.getParameterCount() == 0
                     && method.getReturnType() == returnType) {
@@ -1428,7 +1428,7 @@ final class DeformerTreeCustomObjectAdapter {
 
     private static MethodHandle unreflectNoArg(final Class<?> owner, final String name, final Class<?> expectedReturn)
             throws ReflectiveOperationException {
-        final Method method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, name);
+        final Method method = HostHandleBinder.publicMethod(owner, name);
         return HostHandles.unreflect(method).asType(MethodType.methodType(expectedReturn, Object.class));
     }
 }

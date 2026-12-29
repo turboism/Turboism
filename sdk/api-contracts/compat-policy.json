@@ -752,5 +752,12 @@
   }, {
     "symbol": "turboism.cubism.command.EditorBlendShapeRequest.to_string",
     "rationale": "Promoted EditorBlendShapeRequest from a zero-component marker record to a component-bearing SdkRecord dataclass (source_mode, blend_weight, properties), replacing Java proxy to_string() with native Python dataclass __repr__."
+  } ],
+  "python_param_narrowing_exceptions": [ {
+    "symbol": "turboism.cubism.model.CubismExportTexture.PngEncoder.encode_argb_to_stream",
+    "rationale": "Mapped java.io.OutputStream parameter from untyped Any fallback to structural SdkWritableStream protocol matching GatewayCallbackOutputStream."
+  }, {
+    "symbol": "turboism.cubism.model.CubismExportTexture.write_png",
+    "rationale": "Mapped java.io.OutputStream parameter from untyped Any fallback to structural SdkWritableStream protocol matching GatewayCallbackOutputStream."
   } ]
 }

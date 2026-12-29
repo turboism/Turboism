@@ -485,8 +485,12 @@ final class RotationChainPoseSolverTest {
         assertEquals(Status.SOLVED_DRY_RUN, dry.status());
         assertFalse(dry.applied());
         assertTrue(dry.effectorResidualPx() <= EPS_PX);
-        assertEquals(1, rig.tx.dryRunCount);
+        assertEquals(0, rig.tx.dryRunCount);
         assertEquals(0, rig.tx.undoStack.size());
+        assertEquals(0, rig.replaceFormCount);
+        assertEquals(0, rig.setOrdinaryKeyformCount);
+        assertEquals(0, rig.modelUpdateCount);
+        assertEquals(0, rig.deformersAllCount);
         assertEquals(12f, upper.form.angle(), 1e-6f);
         assertEquals(22f, lower.form.angle(), 1e-6f);
 
@@ -540,6 +544,302 @@ final class RotationChainPoseSolverTest {
         assertEquals(42.5f, bone.ordinarySnapshot.forms().get(2).value().angle(), 1e-3f);
     }
 
+    @Test
+    void dryRunIkAndFkSkipHostMutationsUpdatesAndTransactionsAcrossWriteTargets() {
+        final RigFixture rig = new RigFixture();
+        final FakeRotation upper = rig.addRotation("upper", null, 15f, 10f, -5f, 1.0f, false, false, false);
+        final FakeRotation lower = rig.addRotation("lower", "upper", 25f, 90f, 0f, 1.0f, false, false, false);
+        final FakeRotation hand = rig.addRotation("hand", "lower", 0f, 70f, 0f, 1.0f, false, false, false);
+        upper.installOrdinaryKeyforms("param-guid-1", "ParamArm", List.of(-1f, 0f, 1f));
+        lower.installOrdinaryKeyforms("param-guid-1", "ParamArm", List.of(-1f, 0f, 1f));
+        final List<ParameterCoordinate> coords = List.of(new ParameterCoordinate("param-guid-1", 1.0f));
+
+        // IK DRY_RUN in CURRENT_POSE
+        final PoseSolveResult ikCurrent = rig.service()
+                .solveIk(new IkPoseRequest(
+                        List.of(upper.id, lower.id),
+                        new Point2(120f, 55f),
+                        Optional.of(hand.id),
+                        Optional.empty(),
+                        Optional.of(true),
+                        0.0f,
+                        false,
+                        false,
+                        1.0f,
+                        ExecutionMode.DRY_RUN,
+                        WriteTargetKind.CURRENT_POSE,
+                        List.of(),
+                        "ik-dry-current"));
+        assertEquals(Status.SOLVED_DRY_RUN, ikCurrent.status(), ikCurrent.detail());
+        assertFalse(ikCurrent.applied());
+        assertTrue(ikCurrent.effectorResidualPx() <= EPS_PX);
+
+        // IK DRY_RUN in ORDINARY_KEYFORM
+        final PoseSolveResult ikOrdinary = rig.service()
+                .solveIk(new IkPoseRequest(
+                        List.of(upper.id, lower.id),
+                        new Point2(120f, 55f),
+                        Optional.of(hand.id),
+                        Optional.empty(),
+                        Optional.of(true),
+                        0.0f,
+                        false,
+                        false,
+                        1.0f,
+                        ExecutionMode.DRY_RUN,
+                        WriteTargetKind.ORDINARY_KEYFORM,
+                        coords,
+                        "ik-dry-ordinary"));
+        assertEquals(Status.SOLVED_DRY_RUN, ikOrdinary.status(), ikOrdinary.detail());
+        assertFalse(ikOrdinary.applied());
+        assertTrue(ikOrdinary.effectorResidualPx() <= EPS_PX);
+
+        // FK DRY_RUN in CURRENT_POSE
+        final PoseSolveResult fkCurrent = rig.service()
+                .solveFk(new FkPoseRequest(
+                        List.of(upper.id, lower.id),
+                        List.of(
+                                new FkNodeTarget(upper.id, CoordinateSpace.WORLD, 40f),
+                                new FkNodeTarget(lower.id, CoordinateSpace.WORLD, 75f)),
+                        ExecutionMode.DRY_RUN,
+                        WriteTargetKind.CURRENT_POSE,
+                        List.of(),
+                        "fk-dry-current"));
+        assertEquals(Status.SOLVED_DRY_RUN, fkCurrent.status(), fkCurrent.detail());
+        assertFalse(fkCurrent.applied());
+        assertEquals(40.0, normalizeAngle(fkCurrent.nodes().get(0).worldAngleDegrees()), EPS_DEG);
+        assertEquals(75.0, normalizeAngle(fkCurrent.nodes().get(1).worldAngleDegrees()), EPS_DEG);
+
+        // FK DRY_RUN in ORDINARY_KEYFORM
+        final PoseSolveResult fkOrdinary = rig.service()
+                .solveFk(new FkPoseRequest(
+                        List.of(upper.id, lower.id),
+                        List.of(
+                                new FkNodeTarget(upper.id, CoordinateSpace.WORLD, 40f),
+                                new FkNodeTarget(lower.id, CoordinateSpace.WORLD, 75f)),
+                        ExecutionMode.DRY_RUN,
+                        WriteTargetKind.ORDINARY_KEYFORM,
+                        coords,
+                        "fk-dry-ordinary"));
+        assertEquals(Status.SOLVED_DRY_RUN, fkOrdinary.status(), fkOrdinary.detail());
+        assertFalse(fkOrdinary.applied());
+        assertEquals(40.0, normalizeAngle(fkOrdinary.nodes().get(0).worldAngleDegrees()), EPS_DEG);
+        assertEquals(75.0, normalizeAngle(fkOrdinary.nodes().get(1).worldAngleDegrees()), EPS_DEG);
+
+        // Zero host writes, zero updates, zero transaction dry-runs, zero full-model enumerations.
+        assertEquals(0, rig.tx.dryRunCount);
+        assertEquals(0, rig.tx.undoStack.size());
+        assertEquals(0, rig.replaceFormCount);
+        assertEquals(0, rig.setOrdinaryKeyformCount);
+        assertEquals(0, rig.modelUpdateCount);
+        assertEquals(0, rig.deformersAllCount);
+        assertEquals(15f, upper.form.angle(), 1e-6f);
+        assertEquals(25f, lower.form.angle(), 1e-6f);
+        assertEquals(15f, upper.ordinarySnapshot.forms().get(2).value().angle(), 1e-6f);
+        assertEquals(25f, lower.ordinarySnapshot.forms().get(2).value().angle(), 1e-6f);
+
+        // Read-only preconditions still fail closed in DRY_RUN.
+        upper.defaultKeyformLocked = true;
+        final PoseSolveResult lockedDry = rig.service()
+                .solveIk(new IkPoseRequest(
+                        List.of(upper.id, lower.id),
+                        new Point2(120f, 55f),
+                        Optional.of(hand.id),
+                        Optional.empty(),
+                        Optional.of(true),
+                        0.0f,
+                        false,
+                        false,
+                        1.0f,
+                        ExecutionMode.DRY_RUN,
+                        WriteTargetKind.CURRENT_POSE,
+                        List.of(),
+                        "ik-dry-locked"));
+        assertEquals(Status.VALIDATION_FAILED, lockedDry.status());
+        assertTrue(
+                lockedDry.validation().issues().stream().anyMatch(i -> i.code() == IssueCode.DEFAULT_KEYFORM_LOCKED));
+        assertEquals(0, rig.tx.dryRunCount);
+        assertEquals(0, rig.deformersAllCount);
+    }
+
+    @Test
+    void dryRunMatchesCommitHostReadbackAcrossScaleReflectionBaseAngleAndMultiLevelAncestors() {
+        final double tol = 1e-3;
+
+        // 1-bone chain with multi-level rotated/scaled/reflected ancestors and non-zero baseAngle.
+        final boolean[][] reflectionCombos = {
+            {false, false},
+            {true, false},
+            {false, true},
+            {true, true}
+        };
+        for (final boolean[] refl : reflectionCombos) {
+            final RigFixture rig = new RigFixture();
+            final FakeRotation grand = rig.addRotation("grand", null, 22f, 35f, -15f, 1.25f, false, false, false);
+            grand.baseAngle = 8f;
+            final FakeRotation parent = rig.addRotation("parent", "grand", -18f, 40f, 12f, 0.85f, true, false, false);
+            parent.baseAngle = -12f;
+            final FakeRotation bone0 =
+                    rig.addRotation("bone0", "parent", 15f, 20f, -8f, 1.15f, refl[0], refl[1], false);
+            bone0.baseAngle = 14f;
+            final FakeRotation tip = rig.addRotation("tip", "bone0", 0f, 75f, 10f, 1.0f, false, false, false);
+
+            final Point2 shoulderCanvas = rig.localToCanvas(bone0, new Point2(0f, 0f));
+            final Point2 target = new Point2(shoulderCanvas.x() + 50f, shoulderCanvas.y() - 45f);
+
+            final PoseSolveResult dry = rig.service()
+                    .solveIk(new IkPoseRequest(
+                            List.of(bone0.id),
+                            target,
+                            Optional.of(tip.id),
+                            Optional.empty(),
+                            Optional.empty(),
+                            0.0f,
+                            true,
+                            false,
+                            1.0f,
+                            ExecutionMode.DRY_RUN,
+                            WriteTargetKind.CURRENT_POSE,
+                            List.of(),
+                            "1-bone-dry"));
+            final PoseSolveResult commit = rig.service()
+                    .solveIk(new IkPoseRequest(
+                            List.of(bone0.id),
+                            target,
+                            Optional.of(tip.id),
+                            Optional.empty(),
+                            Optional.empty(),
+                            0.0f,
+                            true,
+                            false,
+                            1.0f,
+                            ExecutionMode.COMMIT,
+                            WriteTargetKind.CURRENT_POSE,
+                            List.of(),
+                            "1-bone-commit"));
+
+            assertPoseParity(dry, commit, tol);
+        }
+
+        // 2-bone chain with multi-level rotated/scaled/reflected ancestors, baseAngles, and reflections.
+        for (final boolean[] refl : reflectionCombos) {
+            final RigFixture rig = new RigFixture();
+            final FakeRotation rootAnc = rig.addRotation("anc0", null, -25f, 50f, 30f, 1.1f, false, true, false);
+            rootAnc.baseAngle = 5f;
+            final FakeRotation midAnc = rig.addRotation("anc1", "anc0", 33f, -20f, 18f, 0.9f, true, false, false);
+            midAnc.baseAngle = 11f;
+            final FakeRotation upper = rig.addRotation("upper", "anc1", 12f, 15f, 5f, 1.2f, refl[0], refl[1], false);
+            upper.baseAngle = -7f;
+            final FakeRotation lower =
+                    rig.addRotation("lower", "upper", 20f, 85f, -6f, 0.95f, !refl[0], refl[1], false);
+            lower.baseAngle = 9f;
+            final FakeRotation hand = rig.addRotation("hand", "lower", 0f, 65f, 8f, 1.0f, false, false, false);
+
+            final Point2 shoulderCanvas = rig.localToCanvas(upper, new Point2(0f, 0f));
+            final Point2 target = new Point2(shoulderCanvas.x() + 75f, shoulderCanvas.y() + 55f);
+
+            final PoseSolveResult dry = rig.service()
+                    .solveIk(new IkPoseRequest(
+                            List.of(upper.id, lower.id),
+                            target,
+                            Optional.of(hand.id),
+                            Optional.empty(),
+                            Optional.of(true),
+                            0.0f,
+                            false,
+                            false,
+                            1.0f,
+                            ExecutionMode.DRY_RUN,
+                            WriteTargetKind.CURRENT_POSE,
+                            List.of(),
+                            "2-bone-dry"));
+            final PoseSolveResult commit = rig.service()
+                    .solveIk(new IkPoseRequest(
+                            List.of(upper.id, lower.id),
+                            target,
+                            Optional.of(hand.id),
+                            Optional.empty(),
+                            Optional.of(true),
+                            0.0f,
+                            false,
+                            false,
+                            1.0f,
+                            ExecutionMode.COMMIT,
+                            WriteTargetKind.CURRENT_POSE,
+                            List.of(),
+                            "2-bone-commit"));
+
+            assertPoseParity(dry, commit, tol);
+        }
+    }
+
+    @Test
+    void dryRunOnLargeModelWithFiveHundredPlusDeformersNeverEnumeratesAllDeformers() {
+        final RigFixture rig = new RigFixture();
+        for (int i = 0; i < 520; i++) {
+            rig.addRotation("bg_def_" + i, null, i % 45, i * 2.0f, -i * 1.5f, 1.0f, false, false, false);
+        }
+        final FakeRotation parent = rig.addRotation("torso", null, 5f, 10f, 20f, 1.0f, false, false, false);
+        final FakeRotation upper =
+                rig.addRotation("arm_upper", parent.id.value(), 15f, 0f, 0f, 1.0f, false, false, false);
+        final FakeRotation lower =
+                rig.addRotation("arm_lower", upper.id.value(), 25f, 100f, 0f, 1.0f, false, false, false);
+        final FakeRotation hand = rig.addRotation("arm_hand", lower.id.value(), 0f, 80f, 0f, 1.0f, false, false, false);
+
+        final RotationChainPoseService service = rig.service();
+        for (int frame = 0; frame < 120; frame++) {
+            final double angle = Math.toRadians(frame * 3.0);
+            final Point2 target =
+                    new Point2((float) (110.0 + 40.0 * Math.cos(angle)), (float) (50.0 + 40.0 * Math.sin(angle)));
+            final PoseSolveResult res = service.solveIk(new IkPoseRequest(
+                    List.of(upper.id, lower.id),
+                    target,
+                    Optional.of(hand.id),
+                    Optional.empty(),
+                    Optional.of(true),
+                    0.0f,
+                    false,
+                    false,
+                    1.0f,
+                    ExecutionMode.DRY_RUN,
+                    WriteTargetKind.CURRENT_POSE,
+                    List.of(),
+                    "drag-frame-" + frame));
+            assertEquals(Status.SOLVED_DRY_RUN, res.status(), res.detail());
+            assertFalse(res.applied());
+            assertTrue(res.effectorResidualPx() <= EPS_PX, "frame=" + frame + " residual=" + res.effectorResidualPx());
+        }
+
+        assertEquals(0, rig.deformersAllCount, "DRY_RUN must never enumerate model.deformers().all()");
+        assertEquals(0, rig.modelUpdateCount, "DRY_RUN must never call model.update()");
+        assertEquals(0, rig.replaceFormCount, "DRY_RUN must never call replaceForm()");
+        assertEquals(0, rig.tx.dryRunCount, "DRY_RUN must never call transactions.executeDryRun()");
+        assertEquals(0, rig.tx.undoStack.size());
+    }
+
+    private static void assertPoseParity(
+            final PoseSolveResult dry, final PoseSolveResult commit, final double tolerance) {
+        assertEquals(Status.SOLVED_DRY_RUN, dry.status(), dry.detail());
+        assertEquals(Status.APPLIED, commit.status(), commit.detail());
+        assertEquals(commit.nodes().size(), dry.nodes().size());
+        for (int i = 0; i < commit.nodes().size(); i++) {
+            final SolvedNodePose d = dry.nodes().get(i);
+            final SolvedNodePose c = commit.nodes().get(i);
+            assertEquals(c.deformerId(), d.deformerId());
+            assertEquals(c.solvedAngleDegrees(), d.solvedAngleDegrees(), tolerance, "angle node " + i);
+            assertEquals(c.solvedScale(), d.solvedScale(), tolerance, "scale node " + i);
+            assertEquals(c.worldPivot().x(), d.worldPivot().x(), tolerance, "pivot.x node " + i);
+            assertEquals(c.worldPivot().y(), d.worldPivot().y(), tolerance, "pivot.y node " + i);
+            final double angleDiff = Math.abs(normalizeAngle(c.worldAngleDegrees() - d.worldAngleDegrees()));
+            assertTrue(angleDiff <= tolerance, "worldAngle diff=" + angleDiff + " for node " + i);
+        }
+        final Point2 dryEff = dry.solvedEffectorCanvas().orElseThrow();
+        final Point2 commitEff = commit.solvedEffectorCanvas().orElseThrow();
+        assertEquals(commitEff.x(), dryEff.x(), tolerance, "effector.x");
+        assertEquals(commitEff.y(), dryEff.y(), tolerance, "effector.y");
+        assertEquals(commit.effectorResidualPx(), dry.effectorResidualPx(), tolerance, "residual");
+    }
+
     // ---- Helpers & In-Memory Rig Fixture ------------------------------------
 
     private static void assertIssue(final ChainValidationResult validation, final IssueCode expected) {
@@ -565,6 +865,10 @@ final class RotationChainPoseSolverTest {
         final Map<DeformerId, FakeNode> nodes = new LinkedHashMap<>();
         final FakeTxService tx = new FakeTxService(this);
         final CubismModel model;
+        int deformersAllCount;
+        int modelUpdateCount;
+        int replaceFormCount;
+        int setOrdinaryKeyformCount;
 
         RigFixture() {
             this.model = createModelProxy();
@@ -658,9 +962,17 @@ final class RotationChainPoseSolverTest {
                     Deformers.class.getClassLoader(),
                     new Class<?>[] {Deformers.class},
                     (proxy, method, args) -> switch (method.getName()) {
-                        case "all" ->
-                            nodes.values().stream().map(FakeNode::proxy).toList();
-                        case "find" -> Optional.ofNullable(nodes.get(args[0])).map(FakeNode::proxy);
+                        case "all" -> {
+                            deformersAllCount++;
+                            yield nodes.values().stream().map(FakeNode::proxy).toList();
+                        }
+                        case "find" -> {
+                            final FakeNode found = nodes.get(args[0]);
+                            if (found == null) {
+                                throw new NoSuchElementException("Deformer not found: " + args[0]);
+                            }
+                            yield found.proxy();
+                        }
                         case "count" -> nodes.size();
                         default -> throw new UnsupportedOperationException("Deformers." + method.getName());
                     });
@@ -673,10 +985,13 @@ final class RotationChainPoseSolverTest {
                                     .filter(FakeRotation.class::isInstance)
                                     .map(FakeNode::proxy)
                                     .toList();
-                        case "find" ->
-                            Optional.ofNullable(nodes.get(args[0]))
-                                    .filter(FakeRotation.class::isInstance)
-                                    .map(FakeNode::proxy);
+                        case "find" -> {
+                            final FakeNode found = nodes.get(args[0]);
+                            if (!(found instanceof FakeRotation)) {
+                                throw new NoSuchElementException("RotationDeformer not found: " + args[0]);
+                            }
+                            yield found.proxy();
+                        }
                         default -> throw new UnsupportedOperationException("RotationDeformers." + method.getName());
                     });
             return (CubismModel) Proxy.newProxyInstance(
@@ -685,7 +1000,10 @@ final class RotationChainPoseSolverTest {
                     (proxy, method, args) -> switch (method.getName()) {
                         case "deformers" -> deformers;
                         case "rotationDeformers" -> rotations;
-                        case "update" -> null;
+                        case "update" -> {
+                            modelUpdateCount++;
+                            yield null;
+                        }
                         default -> throw new UnsupportedOperationException("CubismModel." + method.getName());
                     });
         }
@@ -751,6 +1069,7 @@ final class RotationChainPoseSolverTest {
 
     static final class FakeRotation extends FakeNode {
         RotationDeformerForm form;
+        float baseAngle;
         boolean defaultKeyformLocked;
         RotationAuthoringSnapshot ordinarySnapshot;
         final RotationDeformer proxy;
@@ -773,8 +1092,9 @@ final class RotationChainPoseSolverTest {
                         case "locked", "isLocked" -> locked;
                         case "defaultKeyformLocked", "isDefaultKeyformLocked" -> defaultKeyformLocked;
                         case "form", "getForm" -> this.form;
-                        case "baseAngle", "getBaseAngle" -> 0f;
+                        case "baseAngle", "getBaseAngle" -> this.baseAngle;
                         case "replaceForm" -> {
+                            rig.replaceFormCount++;
                             this.form = (RotationDeformerForm) a[0];
                             yield null;
                         }
@@ -798,6 +1118,7 @@ final class RotationChainPoseSolverTest {
                                     defaultKeyformLocked,
                                     false);
                         case "setOrdinaryKeyformForms" -> {
+                            rig.setOrdinaryKeyformCount++;
                             final RotationAuthoringSnapshot expected = (RotationAuthoringSnapshot) a[0];
                             if (!Objects.equals(expected, ordinarySnapshot)) {
                                 throw new IllegalStateException("CAS mismatch");
@@ -852,7 +1173,7 @@ final class RotationChainPoseSolverTest {
 
         @Override
         Point2 applySelf(final Point2 local) {
-            final double rad = Math.toRadians(form.angle());
+            final double rad = Math.toRadians(baseAngle + form.angle());
             final double cos = Math.cos(rad);
             final double sin = Math.sin(rad);
             final double sx = form.reflectedX() ? -form.scale() : form.scale();

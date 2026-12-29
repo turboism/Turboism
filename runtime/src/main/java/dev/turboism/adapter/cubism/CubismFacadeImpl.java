@@ -233,9 +233,6 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     final BooleanSupplier pluginSealed;
     final CubismEditorBridgePort editorBridgeServices;
 
-    private static final SelectionSnapshot EMPTY_RUNTIME_SELECTION =
-            new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
-
     final Object animationGraphOwner = new Object();
     private final CubismFacadePhysicsAndSkinningDelegate physicsAndSkinningDelegate =
             new CubismFacadePhysicsAndSkinningDelegate(this);

@@ -65,7 +65,7 @@ final class HostTableJarVerifier {
     /**
      * Sidecar member entries on shared {@code target-classes} / {@code host-bindings} tables that
      * are exclusively ASM bytecode-instrumentation targets and have no runtime
-     * {@link HostHandleBinder} counterpart. Any other unmatched sidecar member entry on a shared
+     * {@link HostTableHandleBinder} counterpart. Any other unmatched sidecar member entry on a shared
      * table fails closed.
      */
     private static final Map<String, Set<String>> TRANSFORMER_ONLY_SHARED_SIDECAR_KEYS = Map.of(

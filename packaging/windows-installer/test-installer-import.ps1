@@ -82,7 +82,7 @@ try {
     [IO.File]::WriteAllBytes($request, [Text.Encoding]::Unicode.GetBytes($unknown))
     $workerReport = Join-Path $homePath 'worker.result'
     $powershell = (Get-Process -Id $PID).Path
-    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'configure_turboism.ps1') -Home $homePath -InstallerDiscoveryOutput $workerReport -InstallerImportRequest $request -InstallerDiscoverySnapshot ($again + '.json') -InstallerDiscoverySnapshotSha256 (Get-CubismSha256 ($again + '.json')) -InstallerLanguage 1042
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'configure_turboism.ps1') -Home $homePath -InstalledHome $homePath -InstallerDiscoveryOutput $workerReport -InstallerImportRequest $request -InstallerDiscoverySnapshot ($again + '.json') -InstallerDiscoverySnapshotSha256 (Get-CubismSha256 ($again + '.json')) -InstallerLanguage 1042
     Assert-Import ($LASTEXITCODE -eq 0) 'configurator wrapper and worker complete the import'
     $rows = Read-ImportReport $workerReport
     Assert-Import ($rows -contains 'RESULT|OK|2|1') 'worker preserves previous installations and imports the Unicode request'
