@@ -275,7 +275,7 @@
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
-        "HostVerificationEvidence.java": 1082,
+        "HostVerificationEvidence.java": 1076,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedCommandBaseCallSites.java": 1852,
         "cubism/command/VerifiedCommandCallSites.java": 1795,
@@ -396,10 +396,10 @@
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1180,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1085,
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1810,
-        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
+        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1420,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1307,
-        "host/VerifiedHostAdapterConnector.java": 1865
+        "host/VerifiedHostAdapterConnector.java": 1860
       }
     },
     "automesh": {
@@ -580,7 +580,7 @@
       "maxFileLines": 1000,
       "legacyFileLimits": {
         "dev/turboism/plugin/mcp/TurboismMcpBridge.java": 1534,
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1498,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1497,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationDomain.java": 1716,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationExportDomain.java": 1637,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1106,
