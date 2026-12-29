@@ -88,8 +88,11 @@ final class CommandCatalog {
 
     /**
      * Returns searchable entities from the active modeling document (ArtMesh, WarpDeformer,
-     * RotationDeformer, Part, and Parameter). Fails closed: absent services, denied permissions,
-     * or no active modeling document yield an empty list without affecting other entries.
+     * RotationDeformer, Part, and Parameter). Uses a single pass over
+     * {@link ModelHierarchyQueryService#currentHierarchy()} when available, falling back to
+     * {@link ModelObjectService#list()} only when the hierarchy service is unavailable or fails.
+     * Fails closed: absent services, denied permissions, or no active modeling document yield an
+     * empty list without affecting other entries.
      */
     static List<CommandMatcher.Entry> modelEntities(final PluginContext context) {
         Objects.requireNonNull(context, "context");
@@ -97,11 +100,31 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         final Set<String> seenIds = new HashSet<>();
 
+        final ModelHierarchyQueryService hierarchyService = modelHierarchyService(context);
+        if (hierarchyService != null) {
+            try {
+                final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
+                if (hierarchy != null) {
+                    if (hierarchy.isPresent()) {
+                        collectFromHierarchy(hierarchy.get(), localization, seenIds, entries);
+                    }
+                    entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+                    return List.copyOf(entries);
+                }
+            } catch (CubismServiceException | RuntimeException ignored) {
+                // Fall back to ModelObjectService when hierarchy query is unavailable or fails.
+            }
+        }
+
         final ModelObjectService objectService = modelObjectService(context);
         if (objectService != null) {
             try {
                 final List<ModelObjectDescriptor> descriptors = objectService.list();
                 if (descriptors != null) {
+                    final String artMeshBadge = entityBadge(ModelObjectKind.ART_MESH, localization);
+                    final String warpBadge = entityBadge(ModelObjectKind.WARP_DEFORMER, localization);
+                    final String rotationBadge = entityBadge(ModelObjectKind.ROTATION_DEFORMER, localization);
+                    final String partBadge = entityBadge(ModelObjectKind.PART, localization);
                     for (final ModelObjectDescriptor descriptor : descriptors) {
                         if (descriptor == null) {
                             continue;
@@ -110,8 +133,16 @@ final class CommandCatalog {
                         if (CommandMatcher.EntityKind.fromModelObjectKind(kind) == null) {
                             continue;
                         }
-                        final CommandMatcher.Entry entry = CommandMatcher.Entry.modelObject(
-                                descriptor.reference(), descriptor.name(), entityBadge(kind, localization));
+                        final String badge =
+                                switch (kind) {
+                                    case ART_MESH -> artMeshBadge;
+                                    case WARP_DEFORMER -> warpBadge;
+                                    case ROTATION_DEFORMER -> rotationBadge;
+                                    case PART -> partBadge;
+                                    case GLUE, ART_PATH, ALIAS -> "";
+                                };
+                        final CommandMatcher.Entry entry =
+                                CommandMatcher.Entry.modelObject(descriptor.reference(), descriptor.name(), badge);
                         if (seenIds.add(entry.id())) {
                             entries.add(entry);
                         }
@@ -122,32 +153,52 @@ final class CommandCatalog {
             }
         }
 
-        final ModelHierarchyQueryService hierarchyService = modelHierarchyService(context);
-        if (hierarchyService != null) {
-            try {
-                final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
-                if (hierarchy != null && hierarchy.isPresent()) {
-                    final String paramBadge = localization.text("palette.badge.parameter", "Param");
-                    for (final HierarchyNode node : hierarchy.get().nodes()) {
-                        if (node == null || node.kind() != HierarchyNode.Kind.PARAMETER) {
-                            continue;
-                        }
-                        final String rawId = node.id().value();
-                        final String displayName = node.name().isBlank() ? rawId : node.name();
-                        final CommandMatcher.Entry entry =
-                                CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
-                        if (seenIds.add(entry.id())) {
-                            entries.add(entry);
-                        }
-                    }
-                }
-            } catch (CubismServiceException | RuntimeException ignored) {
-                // Fail closed when hierarchy query is unavailable.
-            }
-        }
-
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
+    }
+
+    private static void collectFromHierarchy(
+            final ModelHierarchy hierarchy,
+            final PluginLocalization localization,
+            final Set<String> seenIds,
+            final List<CommandMatcher.Entry> entries) {
+        final String artMeshBadge = entityBadge(ModelObjectKind.ART_MESH, localization);
+        final String deformerBadge = entityBadge(ModelObjectKind.WARP_DEFORMER, localization);
+        final String partBadge = entityBadge(ModelObjectKind.PART, localization);
+        final String paramBadge = localization.text("palette.badge.parameter", "Param");
+        for (final HierarchyNode node : hierarchy.nodes()) {
+            if (node == null) {
+                continue;
+            }
+            final String rawId = node.id().value();
+            final String displayName = node.name().isBlank() ? rawId : node.name();
+            final CommandMatcher.Entry entry =
+                    switch (node.kind()) {
+                        case ART_MESH ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                            ModelObjectKind.ART_MESH, rawId),
+                                    displayName,
+                                    artMeshBadge);
+                        case DEFORMER ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                            ModelObjectKind.WARP_DEFORMER, rawId),
+                                    displayName,
+                                    deformerBadge);
+                        case PART ->
+                            CommandMatcher.Entry.modelObject(
+                                    new dev.turboism.sdk.cubism.model.ModelObjectReference(ModelObjectKind.PART, rawId),
+                                    displayName,
+                                    partBadge);
+                        case PARAMETER ->
+                            CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
+                        case MODEL, GROUP, UNKNOWN -> null;
+                    };
+            if (entry != null && seenIds.add(entry.id())) {
+                entries.add(entry);
+            }
+        }
     }
 
     private static String entityBadge(final ModelObjectKind kind, final PluginLocalization localization) {

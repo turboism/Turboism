@@ -524,6 +524,89 @@ class CommandPaletteDialogTest {
         }
     }
 
+    @Test
+    void queryTypingEmitsSingleListDataEventAndHandlesThousandsOfEntriesOnEdt() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final List<ActionDescriptor> actions = new ArrayList<>(3_000);
+        for (int i = 0; i < 3_000; i++) {
+            actions.add(new ActionDescriptor(
+                    "bench.plugin", "bench.action." + i, "Mesh Layer Part " + i, Optional.empty()));
+        }
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY),
+                actions,
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null);
+        final RecentCommandStore recentStore = new RecentCommandStore(storage, context.logger());
+        final PinnedCommandStore pinnedStore = new PinnedCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = new CommandPaletteDialog(
+                        context, recentStore, pinnedStore, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                final int[] eventCount = {0};
+                palette.listModel().addListDataListener(new javax.swing.event.ListDataListener() {
+                    @Override
+                    public void intervalAdded(final javax.swing.event.ListDataEvent e) {
+                        eventCount[0]++;
+                    }
+
+                    @Override
+                    public void intervalRemoved(final javax.swing.event.ListDataEvent e) {
+                        eventCount[0]++;
+                    }
+
+                    @Override
+                    public void contentsChanged(final javax.swing.event.ListDataEvent e) {
+                        eventCount[0]++;
+                    }
+                });
+
+                // Simulate single keystrokes (insert/backspace) and verify each triggers exactly 1 ListDataEvent
+                // (not 2 from DefaultListModel.clear() + addAll()).
+                final javax.swing.text.Document doc = palette.inputField().getDocument();
+                try {
+                    for (final char ch : new char[] {'m', 'e', 's', 'h', ' ', '1', '2', '3', '4'}) {
+                        eventCount[0] = 0;
+                        doc.insertString(doc.getLength(), String.valueOf(ch), null);
+                        assertEquals(
+                                1,
+                                eventCount[0],
+                                "Expected exactly 1 ListDataEvent when typing '" + ch + "', got " + eventCount[0]);
+                    }
+                    assertEquals("bench.action.1234", palette.selectedEntry().id());
+
+                    // Backspace single character
+                    eventCount[0] = 0;
+                    doc.remove(doc.getLength() - 1, 1);
+                    assertEquals(1, eventCount[0], "Expected exactly 1 ListDataEvent on backspace");
+
+                    // Clear all text at once
+                    eventCount[0] = 0;
+                    doc.remove(0, doc.getLength());
+                    assertEquals(1, eventCount[0], "Expected exactly 1 ListDataEvent on clearing query");
+
+                    // Insert non-matching query
+                    eventCount[0] = 0;
+                    doc.insertString(0, "zzznomatch", null);
+                    assertEquals(1, eventCount[0], "Expected exactly 1 ListDataEvent on zero-match query");
+                } catch (javax.swing.text.BadLocationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
     private static final class TestContext extends FakePluginContext {
         private final PluginStorage storage;
         private final EditorCommandService commandService;
