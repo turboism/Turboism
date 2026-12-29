@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Summarize top execution samples, stacks, and threads from a Cubism JFR recording."""
+
 import collections
 import datetime as dt
 import json
