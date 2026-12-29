@@ -7,7 +7,9 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
@@ -31,24 +33,48 @@ import javax.swing.KeyStroke;
  */
 final class NativeShortcutCatalog {
 
+    private static final Function<String, String> NO_EDITOR_COMMAND_RESOLVER = nativeId -> "";
+
     private NativeShortcutCatalog() {}
 
     /** Scans the menu bar of every known frame. Must be called on the EDT. */
     static List<KeybindingTable.NativeRow> scan() {
-        return collect(Arrays.stream(Frame.getFrames())
-                .filter(frame -> frame instanceof JFrame)
-                .map(frame -> ((JFrame) frame).getJMenuBar())
-                .filter(java.util.Objects::nonNull)
-                .toArray(JMenuBar[]::new));
+        return scan(NO_EDITOR_COMMAND_RESOLVER);
+    }
+
+    /**
+     * Scans the menu bar of every known frame, resolving each menu item's action command to a
+     * canonical {@code EditorCommand} identifier via {@code editorCommandIdResolver}. Must be
+     * called on the EDT.
+     */
+    static List<KeybindingTable.NativeRow> scan(final Function<String, String> editorCommandIdResolver) {
+        return collect(
+                editorCommandIdResolver,
+                Arrays.stream(Frame.getFrames())
+                        .filter(frame -> frame instanceof JFrame)
+                        .map(frame -> ((JFrame) frame).getJMenuBar())
+                        .filter(Objects::nonNull)
+                        .toArray(JMenuBar[]::new));
     }
 
     /** Collects shared commands once across menu bars; also usable in headless tests. */
     static List<KeybindingTable.NativeRow> collect(final JMenuBar... bars) {
+        return collect(NO_EDITOR_COMMAND_RESOLVER, bars);
+    }
+
+    /**
+     * Collects shared commands once across menu bars, resolving each menu item's action command
+     * to a canonical {@code EditorCommand} identifier via {@code editorCommandIdResolver}.
+     */
+    static List<KeybindingTable.NativeRow> collect(
+            final Function<String, String> editorCommandIdResolver, final JMenuBar... bars) {
+        final Function<String, String> resolver =
+                Objects.requireNonNull(editorCommandIdResolver, "editorCommandIdResolver");
         final List<KeybindingTable.NativeRow> rows = new ArrayList<>();
         final Set<String> seen = new LinkedHashSet<>();
         final Set<Command> commands = new LinkedHashSet<>();
         for (JMenuBar bar : bars) {
-            collect(bar, rows, seen, commands);
+            collect(bar, resolver, rows, seen, commands);
         }
         return rows;
     }
@@ -58,18 +84,20 @@ final class NativeShortcutCatalog {
 
     private static void collect(
             final JMenuBar bar,
+            final Function<String, String> editorCommandIdResolver,
             final List<KeybindingTable.NativeRow> rows,
             final Set<String> seen,
             final Set<Command> commands) {
         for (Component component : bar.getComponents()) {
             if (component instanceof JMenu menu) {
-                walk(menu, new ArrayList<>(), rows, seen, commands);
+                walk(menu, editorCommandIdResolver, new ArrayList<>(), rows, seen, commands);
             }
         }
     }
 
     private static void walk(
             final JMenu menu,
+            final Function<String, String> editorCommandIdResolver,
             final List<String> path,
             final List<KeybindingTable.NativeRow> rows,
             final Set<String> seen,
@@ -78,7 +106,7 @@ final class NativeShortcutCatalog {
         deeper.add(text(menu));
         for (Component component : menu.getMenuComponents()) {
             if (component instanceof JMenu submenu) {
-                walk(submenu, deeper, rows, seen, commands);
+                walk(submenu, editorCommandIdResolver, deeper, rows, seen, commands);
             } else if (component instanceof JMenuItem item) {
                 final KeyStroke accelerator = item.getAccelerator();
                 if (accelerator == null) {
@@ -92,8 +120,10 @@ final class NativeShortcutCatalog {
                 }
                 final String label = String.join(" › ", full);
                 final String id = uniqueId(full, seen);
+                final String resolved = editorCommandIdResolver.apply(item.getActionCommand());
+                final String editorCommandId = resolved == null ? "" : resolved;
                 rows.add(new KeybindingTable.NativeRow(
-                        id, label, stroke, KeybindingTable.State.UNSET, "", false, rows.size()));
+                        id, label, stroke, KeybindingTable.State.UNSET, "", false, rows.size(), editorCommandId));
             }
         }
     }
@@ -117,6 +147,47 @@ final class NativeShortcutCatalog {
         }
         seen.add(id);
         return id;
+    }
+
+    /**
+     * Merges a scanned native catalog into {@code table}, preserving user-set bindings and
+     * forward-target overrides while updating labels, native strokes, and {@code editorCommandId}.
+     *
+     * @return {@code true} if any native row was added or modified
+     */
+    static boolean mergeRows(
+            final KeybindingTable table,
+            final List<KeybindingTable.NativeRow> catalog,
+            final java.util.Map<String, String> catalogStrokes,
+            final Set<String> nativeOverrides) {
+        boolean changed = false;
+        for (KeybindingTable.NativeRow row : catalog) {
+            catalogStrokes.put(row.id(), row.nativeStroke());
+            final KeybindingTable.NativeRow existing = table.nativeRows().get(row.id());
+            if (existing == null) {
+                table.putNativeRow(row);
+                changed = true;
+            } else if (!existing.custom()) {
+                final String stroke = nativeOverrides.contains(row.id()) ? existing.nativeStroke() : row.nativeStroke();
+                final String commandId =
+                        row.editorCommandId().isBlank() ? existing.editorCommandId() : row.editorCommandId();
+                if (!existing.label().equals(row.label())
+                        || !existing.nativeStroke().equals(stroke)
+                        || !existing.editorCommandId().equals(commandId)) {
+                    table.putNativeRow(new KeybindingTable.NativeRow(
+                            row.id(),
+                            row.label(),
+                            stroke,
+                            existing.state(),
+                            existing.boundStroke(),
+                            false,
+                            existing.order(),
+                            commandId));
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     /** Menu text minus mnemonic markers; empty labels fall back to an em dash. */
