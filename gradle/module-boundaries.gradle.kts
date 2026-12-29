@@ -350,6 +350,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
     checkSourceRatchets(project, state)
+    checkCoreModulePackageAcyclicity(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -419,6 +420,54 @@ private fun checkSourceRatchets(root: Project, state: BoundaryState) {
                 )
                 .forEach(state::reject)
         }
+    }
+}
+
+private fun checkCoreModulePackageAcyclicity(root: Project, state: BoundaryState) {
+    val enforceExactEntries = root.name == "turboism-root"
+    val coreModules =
+        root.subprojects
+            .filter { it.path == ":runtime" || isGovernedProductionModule(it) }
+            .sortedBy { it.path }
+    val coreModulePaths = coreModules.map { it.path }.toSet()
+    val baselines = ratchetsConfig.packageCycleBaselines()
+    if (enforceExactEntries) {
+        baselines.keys
+            .filterNot { it in coreModulePaths }
+            .sorted()
+            .forEach { staleModule ->
+                state.reject(
+                    "Stale packageCycleBaselines entry in gradle/boundaries/ratchets.json: " +
+                        "$staleModule is not a governed core module"
+                )
+            }
+    }
+    coreModules.forEach { module ->
+        val mainJavaDir = module.file("src/main/java")
+        val moduleSources =
+            if (mainJavaDir.isDirectory) {
+                mainJavaDir
+                    .walkTopDown()
+                    .filter { it.isFile && it.name.endsWith(".java") }
+                    .sortedBy { it.path }
+                    .map { file ->
+                        JavaSourceScan.SourceFile(
+                            file.relativeTo(root.projectDir).path.replace('\\', '/'),
+                            file.readLines(),
+                        )
+                    }
+                    .toList()
+            } else {
+                emptyList()
+            }
+        val baseline = baselines[module.path].orEmpty()
+        PackageAcyclicityChecker.checkModuleSources(
+                module.path,
+                moduleSources,
+                baseline,
+                enforceExactEntries,
+            )
+            .forEach(state::reject)
     }
 }
 

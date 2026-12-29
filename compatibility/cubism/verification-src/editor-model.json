@@ -100019,6 +100019,546 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_set-corner"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.box-action.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/f$a",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.class.gesture_box_action_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.box-action.kind",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/f$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox$a;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_box_action_kind"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.box-action.undo",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/f$a",
+        "memberName": "q",
+        "descriptor": "Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_box_action_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/K$e",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.class.gesture_mesh_point_action_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.hit",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/K$e",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/doc/selection/m;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.field.gesture_mesh_point_action_hit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.undo",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/K$e",
+        "memberName": "d",
+        "descriptor": "Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.field.gesture_mesh_point_action_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/L$b",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.class.gesture_rotation_point_action_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.hit",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/L$b",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/doc/selection/m;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.field.gesture_rotation_point_action_hit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.undo",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/L$b",
+        "memberName": "e",
+        "descriptor": "Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.v5_1_03.editor_history.field.gesture_rotation_point_action_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/N$e",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.class.gesture_mesh_point_action_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.hit",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/N$e",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/doc/selection/m;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_mesh_point_action_hit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.mesh-point-action.undo",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/N$e",
+        "memberName": "d",
+        "descriptor": "Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_mesh_point_action_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/O$b",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.class.gesture_rotation_point_action_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.hit",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/O$b",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/doc/selection/m;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_rotation_point_action_hit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.gesture.rotation-point-action.undo",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/context/action/O$b",
+        "memberName": "e",
+        "descriptor": "Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.field.gesture_rotation_point_action_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.form-animation.form-animation-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo",
+        "memberName": "getFormAnimationSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.form_animation_form_animation_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames",
+        "memberName": "getFormAnimationSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.form_animation_all_form_animation_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.undoable.can-redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/ACSimpleUndoable",
+        "memberName": "getCanRedo",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.undoable_can_redo"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -101474,6 +102014,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -102179,7 +102728,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -103636,6 +104188,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -104341,7 +104902,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -105799,6 +106363,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -106504,7 +107077,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -107962,6 +108538,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -108668,7 +109253,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -110297,6 +110885,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -110928,7 +111525,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -112557,6 +113157,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -113193,7 +113802,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -114822,6 +115434,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2710,
+        2711,
+        2712,
+        2713,
+        2714,
+        2715,
         1895,
         1896,
         1897,
@@ -115458,7 +116079,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -117154,6 +117778,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2716,
+        2717,
+        2718,
+        2719,
+        2720,
+        2721,
         1895,
         1896,
         1897,
@@ -117863,7 +118496,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -119559,6 +120195,15 @@
         1874,
         1875,
         1876,
+        2707,
+        2708,
+        2709,
+        2716,
+        2717,
+        2718,
+        2719,
+        2720,
+        2721,
         1895,
         1896,
         1897,
@@ -120268,7 +120913,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -122767,7 +123415,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -125274,7 +125925,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -127781,7 +128435,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -130288,7 +130945,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     },
     {
@@ -132795,7 +133455,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2722,
+        2723,
+        2724
       ]
     }
   ],

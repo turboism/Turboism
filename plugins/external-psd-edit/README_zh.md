@@ -88,6 +88,7 @@ interface: embedded
 - `turboism.action.register` — 注册由右键菜单调用的操作。
 - `turboism.ui.context-menu.contribute` — 向支持 ArtMesh 的右键菜单提供菜单项。
 - `turboism.ui.context-source.read` — 读取触发编辑时捕获的右键菜单选区。
+- `turboism.event.subscribe` — 订阅历史与纹理图集生命周期事件以刷新原图关系。
 
 ## 隐私与数据
 

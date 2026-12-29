@@ -380,38 +380,37 @@ public final class McpServerLauncher {
                 logger,
                 execution);
         final McpProductionDomainCatalog production = new McpProductionDomainCatalog(legacyTools);
-        final McpParameterDomain parameters = new McpParameterDomain(checked.cubism(), execution, labelStyles);
+        final var cubism = checked.cubism();
+        final McpParameterDomain parameters = new McpParameterDomain(cubism, execution, labelStyles);
         final McpResourceCatalog parameterResources = parameters.resourceCatalog();
-        final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
-        final McpArtPathDomain artPaths = new McpArtPathDomain(checked.cubism(), execution);
-        final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
+        final McpGlueDomain glues = new McpGlueDomain(cubism, execution);
+        final McpArtPathDomain artPaths = new McpArtPathDomain(cubism, execution);
+        final McpTextureDomain textures = new McpTextureDomain(cubism);
         final McpPsdRoundTripDomain psdRoundTrip =
-                new McpPsdRoundTripDomain(checked.cubism(), execution, eventBroker::publishJobCompleted);
-        final McpDrawableDomain drawables = new McpDrawableDomain(checked.cubism(), execution);
+                new McpPsdRoundTripDomain(cubism, execution, eventBroker::publishJobCompleted);
+        final McpDrawableDomain drawables = new McpDrawableDomain(cubism, execution);
         final McpFileGrantDomain fileGrants =
                 new McpFileGrantDomain(checked.userFiles(), execution, eventBroker::publishJobCompleted);
         final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
-        final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
+        final McpRenderDomain render = new McpRenderDomain(cubism, execution);
         final McpCaptureStore captureStore = new McpCaptureStore();
         final McpVisualInspectDomain visualInspect =
-                new McpVisualInspectDomain(checked.cubism(), execution, render, captureStore);
+                new McpVisualInspectDomain(cubism, execution, render, captureStore);
         final McpPoseGridDomain poses = new McpPoseGridDomain(
-                checked.cubism(), execution, render, head3d, eventBroker::publishJobCompleted, captureStore);
+                cubism, execution, render, head3d, eventBroker::publishJobCompleted, captureStore);
         final McpCaptureCompareDomain captureCompare = new McpCaptureCompareDomain(execution, captureStore);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
-                new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
+                new McpStoredAuthoringDomain(cubism, execution, authoringSnapshots);
         final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
-        final McpPhysicsDomain physics = new McpPhysicsDomain(
-                checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
-        final McpExpressionPoseTools expressionPose =
-                new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
-        final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(checked.cubism(), execution);
-        final McpShapeCopyPasteTools shapeCopyPaste = new McpShapeCopyPasteTools(checked.cubism(), execution);
-        final McpOwMotionTools owMotions = new McpOwMotionTools(checked.cubism(), fileGrants, execution);
-        final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
-        final McpOwModelSettingsTools owModelSettings =
-                new McpOwModelSettingsTools(checked.cubism(), fileGrants, execution);
+        final McpPhysicsDomain physics =
+                new McpPhysicsDomain(cubism, checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpExpressionPoseTools expressionPose = new McpExpressionPoseTools(cubism, fileGrants, execution);
+        final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(cubism, execution);
+        final McpShapeCopyPasteTools shapeCopyPaste = new McpShapeCopyPasteTools(cubism, execution);
+        final McpOwMotionTools owMotions = new McpOwMotionTools(cubism, fileGrants, execution);
+        final McpOwUserDataTools owUserData = new McpOwUserDataTools(cubism, fileGrants, execution);
+        final McpOwModelSettingsTools owModelSettings = new McpOwModelSettingsTools(cubism, fileGrants, execution);
         final McpOwPreviewTools owPreview = new McpOwPreviewTools(checked.cubism(), execution);
         final McpOwProjectTools owProject = new McpOwProjectTools(checked.cubism(), fileGrants, execution);
         final McpOwDiagnosticsTools owDiagnostics = new McpOwDiagnosticsTools(checked.cubism(), execution);
@@ -587,9 +586,9 @@ public final class McpServerLauncher {
                 execution,
                 catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
                         catalog, new McpReferenceTransfers(references, catalog, execution).tools()))),
-                toolSource -> new McpDraftDomain(
-                                toolSource, authoringTransactions, checked.cubism(), drafts, authoringSnapshots)
-                        .tools(execution));
+                toolSource -> new McpDraftDomain(toolSource, authoringTransactions, cubism, drafts, authoringSnapshots)
+                        .tools(execution),
+                cubism);
         final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
                 production.resourceCatalog(),
                 diagnostics.resourceCatalog(),

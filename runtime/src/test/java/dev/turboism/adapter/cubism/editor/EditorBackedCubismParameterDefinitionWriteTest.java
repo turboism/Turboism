@@ -15,11 +15,14 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -247,6 +250,77 @@ class EditorBackedCubismParameterDefinitionWriteTest {
         assertEquals(0, fixture.propertyEditor.definitionUpdates);
     }
 
+    @Test
+    void combinedDefinitionAndMetadataUpdateCommitsSingleNativeUndoWithUndoRedo() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var parameter = access.active().parameters().find(new ParameterId("ParamAngleX"));
+
+        parameter.updateDefinition(
+                new ParameterDefinition(
+                        new ParameterId("ParamAngleX"),
+                        "Angle X Fine",
+                        -45.0F,
+                        5.0F,
+                        45.0F,
+                        ParameterType.NORMAL,
+                        true),
+                new ParameterMetadata(OptionalInt.of(4), Optional.of("Fine head yaw")));
+
+        assertDefinition(access, "ParamAngleX", "Angle X Fine", -45.0F, 5.0F, 45.0F, ParameterType.NORMAL, true);
+        assertEquals(4, fixture.source.decimalPlaces);
+        assertEquals((float) Math.pow(0.1, 4), fixture.source.snapEpsilon);
+        assertEquals("Fine head yaw", fixture.source.description);
+        assertEquals(1, fixture.propertyEditor.definitionUpdates);
+        assertEquals(1, fixture.editMode.beginCalls, "combined definition + metadata must open exactly one Undo");
+        assertEquals(1, fixture.editMode.endCalls);
+        assertEquals(1, fixture.editMode.committedEdits);
+        assertEquals(1, fixture.propertyEditor.keepValueRebuilds);
+        assertEquals(1, fixture.operation.refreshes);
+
+        fixture.editMode.undo();
+        assertDefinition(access, "ParamAngleX", "Angle X", -30.0F, 0.0F, 30.0F, ParameterType.NORMAL, false);
+        assertEquals(1, fixture.source.decimalPlaces);
+        assertEquals(0.1F, fixture.source.snapEpsilon);
+        assertEquals("", fixture.source.description);
+
+        fixture.editMode.redo();
+        assertDefinition(access, "ParamAngleX", "Angle X Fine", -45.0F, 5.0F, 45.0F, ParameterType.NORMAL, true);
+        assertEquals(4, fixture.source.decimalPlaces);
+        assertEquals((float) Math.pow(0.1, 4), fixture.source.snapEpsilon);
+        assertEquals("Fine head yaw", fixture.source.description);
+        assertEquals(2, fixture.propertyEditor.undoRedoRebuilds);
+        assertEquals(3, fixture.operation.refreshes);
+    }
+
+    @Test
+    void combinedDefinitionAndMetadataUpdateCompensatesOnReadbackMismatch() {
+        final Fixture fixture = new Fixture();
+        fixture.source.ignoreDescriptionWrite = true;
+        Host.install(fixture);
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        final var parameter = access.active().parameters().find(new ParameterId("ParamAngleX"));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> parameter.updateDefinition(
+                        new ParameterDefinition(
+                                new ParameterId("ParamAngleX"),
+                                "Angle X Broken",
+                                -20.0F,
+                                0.0F,
+                                20.0F,
+                                ParameterType.NORMAL,
+                                true),
+                        new ParameterMetadata(OptionalInt.of(3), Optional.of("Should not stick"))));
+
+        assertDefinition(access, "ParamAngleX", "Angle X", -30.0F, 0.0F, 30.0F, ParameterType.NORMAL, false);
+        assertEquals(1, fixture.source.decimalPlaces);
+        assertEquals(0.1F, fixture.source.snapEpsilon);
+        assertEquals("", fixture.source.description);
+    }
+
     private static void assertDefinition(
             final EditorBackedCubismModelAccess access,
             final String id,
@@ -375,6 +449,36 @@ class EditorBackedCubismParameterDefinitionWriteTest {
                                 ParameterSource.class,
                                 "guid",
                                 desc(Id.class)),
+                        method(
+                                "cubism.editor-model.parameter-source.decimal-places",
+                                ParameterSource.class,
+                                "decimalPlaces",
+                                "()I"),
+                        method(
+                                "cubism.editor-model.parameter-source.snap-epsilon",
+                                ParameterSource.class,
+                                "snapEpsilon",
+                                "()F"),
+                        method(
+                                "cubism.editor-model.parameter-source.interpolation-epsilon",
+                                ParameterSource.class,
+                                "interpolationEpsilon",
+                                "()F"),
+                        method(
+                                "cubism.editor-model.parameter-source.description",
+                                ParameterSource.class,
+                                "description",
+                                "()Ljava/lang/String;"),
+                        method(
+                                "cubism.editor-model.parameter-source.set-decimal-places",
+                                ParameterSource.class,
+                                "setDecimalPlaces",
+                                "(I)V"),
+                        method(
+                                "cubism.editor-model.parameter-source.set-description",
+                                ParameterSource.class,
+                                "setDescription",
+                                "(Ljava/lang/String;)V"),
                         StaticSelector.classSelector("cubism.editor-model.id.class", id),
                         method("cubism.editor-model.id.value", Id.class, "value", "()Ljava/lang/String;"),
                         StaticSelector.classSelector("cubism.editor-model.guid.class", id),
@@ -719,6 +823,10 @@ class EditorBackedCubismParameterDefinitionWriteTest {
         float maximum = 30.0F;
         HostParameterType type = HostParameterType.NORMAL;
         boolean repeat;
+        int decimalPlaces = 1;
+        float snapEpsilon = 0.1F;
+        String description = "";
+        boolean ignoreDescriptionWrite;
 
         public float minimum() {
             return minimum;
@@ -752,12 +860,41 @@ class EditorBackedCubismParameterDefinitionWriteTest {
             return guid;
         }
 
+        public int decimalPlaces() {
+            return decimalPlaces;
+        }
+
+        public float snapEpsilon() {
+            return snapEpsilon;
+        }
+
+        public float interpolationEpsilon() {
+            return snapEpsilon / 10.0F;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public void setDecimalPlaces(final int value) {
+            decimalPlaces = value;
+            snapEpsilon = (float) Math.pow(0.1, value);
+        }
+
+        public void setDescription(final String value) {
+            if (ignoreDescriptionWrite) {
+                return;
+            }
+            description = value;
+        }
+
         public ModelSource modelSource() {
             return Host.currentDocument.modelSource();
         }
 
         Snapshot snapshot() {
-            return new Snapshot(id, name, minimum, defaultValue, maximum, type, repeat);
+            return new Snapshot(
+                    id, name, minimum, defaultValue, maximum, type, repeat, decimalPlaces, snapEpsilon, description);
         }
 
         void restore(final Snapshot snapshot) {
@@ -768,6 +905,9 @@ class EditorBackedCubismParameterDefinitionWriteTest {
             maximum = snapshot.maximum;
             type = snapshot.type;
             repeat = snapshot.repeat;
+            decimalPlaces = snapshot.decimalPlaces;
+            snapEpsilon = snapshot.snapEpsilon;
+            description = snapshot.description;
         }
     }
 
@@ -778,7 +918,10 @@ class EditorBackedCubismParameterDefinitionWriteTest {
             float defaultValue,
             float maximum,
             HostParameterType type,
-            boolean repeat) {}
+            boolean repeat,
+            int decimalPlaces,
+            float snapEpsilon,
+            String description) {}
 
     public static final class ParameterControllable {
         final KeyformGrid keyformGrid = new KeyformGrid();

@@ -4,6 +4,7 @@ import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
 import dev.turboism.sdk.ui.CanvasOverlayScene;
 import dev.turboism.sdk.ui.OverlayContribution;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -14,6 +15,7 @@ public final class CanvasOverlayEntry {
 
     private final OverlayContribution contribution;
     private final AtomicReference<CanvasOverlayScene> scene = new AtomicReference<>(CanvasOverlayScene.EMPTY);
+    private final AtomicLong sceneRevision = new AtomicLong();
     private final AtomicReference<CanvasOverlayPointerListener> pointerListener = new AtomicReference<>();
     private final AtomicReference<Runnable> repaintCallback = new AtomicReference<>();
     private final AtomicReference<Runnable> cancelActiveDragCallback = new AtomicReference<>();
@@ -65,12 +67,23 @@ public final class CanvasOverlayEntry {
     }
 
     /**
+     * Returns the monotonic revision incremented on every {@link #updateScene(CanvasOverlayScene)}
+     * and {@link #clear()} call.
+     *
+     * @return monotonic scene revision
+     */
+    public long sceneRevision() {
+        return sceneRevision.get();
+    }
+
+    /**
      * Updates the scene and triggers an event-driven canvas repaint when attached.
      *
      * @param nextScene next declarative overlay scene
      */
     public void updateScene(final CanvasOverlayScene nextScene) {
         scene.set(Objects.requireNonNull(nextScene, "nextScene"));
+        sceneRevision.incrementAndGet();
         requestRepaint();
     }
 
@@ -89,10 +102,19 @@ public final class CanvasOverlayEntry {
      * @param nextListener replacement pointer listener, or {@code null} to detach
      */
     public void setPointerListener(final CanvasOverlayPointerListener nextListener) {
-        final CanvasOverlayPointerListener previous = pointerListener.getAndSet(nextListener);
-        if (previous != null && previous != nextListener) {
-            cancelActiveDrag();
+        final CanvasOverlayPointerListener previous = pointerListener.get();
+        if (previous == nextListener) {
+            return;
         }
+        if (previous != null) {
+            try {
+                cancelActiveDrag();
+            } finally {
+                pointerListener.compareAndSet(previous, nextListener);
+            }
+            return;
+        }
+        pointerListener.set(nextListener);
     }
 
     /** Clears scene and pointer listener on surface close and triggers a repaint. */
@@ -100,6 +122,7 @@ public final class CanvasOverlayEntry {
         cancelActiveDrag();
         pointerListener.set(null);
         scene.set(CanvasOverlayScene.EMPTY);
+        sceneRevision.incrementAndGet();
         requestRepaint();
     }
 
