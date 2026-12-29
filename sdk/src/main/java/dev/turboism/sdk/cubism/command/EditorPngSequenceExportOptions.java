@@ -1,10 +1,11 @@
 package dev.turboism.sdk.cubism.command;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.Objects;
 
 /**
  * Typed options for {@link EditorFileCommand#EXPORT_PNG_SEQUENCE}, configuring canvas
- * dimensions, frame rate, frame range, transparency, quality, and sequence numbering.
+ * dimensions, frame rate, frame range, transparency, quality, sequence numbering, and scene scope.
  *
  * @param width output image width in pixels ({@code 0} uses scene width)
  * @param height output image height in pixels ({@code 0} uses scene height)
@@ -14,6 +15,7 @@ import dev.turboism.sdk.CubismEditor;
  * @param transparentBackground whether to preserve transparent background alpha
  * @param quality compression quality hint in {@code [1, 100]}
  * @param zeroPadDigits number of digits for frame sequence numbering in {@code [1, 8]}
+ * @param sceneScope target scene selection scope (defaults to {@link EditorSceneExportScope#activeScene()})
  */
 @CubismEditor
 public record EditorPngSequenceExportOptions(
@@ -24,11 +26,12 @@ public record EditorPngSequenceExportOptions(
         int endFrame,
         boolean transparentBackground,
         int quality,
-        int zeroPadDigits)
+        int zeroPadDigits,
+        EditorSceneExportScope sceneScope)
         implements EditorFileCommandOptions {
 
     /**
-     * Validates PNG sequence export dimensions, frame range, quality, and digit padding.
+     * Creates PNG sequence export options targeting the currently active scene.
      *
      * @param width output image width in pixels
      * @param height output image height in pixels
@@ -39,7 +42,42 @@ public record EditorPngSequenceExportOptions(
      * @param quality compression quality hint in {@code [1, 100]}
      * @param zeroPadDigits number of digits for frame sequence numbering in {@code [1, 8]}
      */
+    public EditorPngSequenceExportOptions(
+            final int width,
+            final int height,
+            final double fps,
+            final int startFrame,
+            final int endFrame,
+            final boolean transparentBackground,
+            final int quality,
+            final int zeroPadDigits) {
+        this(
+                width,
+                height,
+                fps,
+                startFrame,
+                endFrame,
+                transparentBackground,
+                quality,
+                zeroPadDigits,
+                EditorSceneExportScope.activeScene());
+    }
+
+    /**
+     * Validates PNG sequence export dimensions, frame range, quality, digit padding, and scene scope.
+     *
+     * @param width output image width in pixels
+     * @param height output image height in pixels
+     * @param fps output frames per second
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @param transparentBackground whether to preserve transparent background alpha
+     * @param quality compression quality hint in {@code [1, 100]}
+     * @param zeroPadDigits number of digits for frame sequence numbering in {@code [1, 8]}
+     * @param sceneScope target scene selection scope
+     */
     public EditorPngSequenceExportOptions {
+        sceneScope = Objects.requireNonNull(sceneScope, "sceneScope");
         if (width < 0) {
             throw new IllegalArgumentException("width must be >= 0");
         }

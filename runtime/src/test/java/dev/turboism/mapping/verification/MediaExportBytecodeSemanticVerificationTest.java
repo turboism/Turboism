@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.adapter.cubism.command.BatchExportHostContractCatalog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -235,6 +236,123 @@ final class MediaExportBytecodeSemanticVerificationTest {
         assertTrue(
                 failures.isEmpty(),
                 "Media export bytecode semantic verification failed (" + failures.size() + " issue(s)):\n  - "
+                        + String.join("\n  - ", failures));
+    }
+
+    @Test
+    void allReviewedCubismJarsSatisfyBatchExportHostBytecodeContracts() throws Exception {
+        final List<String> reviewedVersions = loadReviewedVersions();
+        assertEquals(21, reviewedVersions.size(), "Expected 21 reviewed Cubism releases");
+
+        final BatchExportHostContractCatalog catalog = BatchExportHostContractCatalog.instance();
+        final BatchExportHostContractCatalog.SceneEnumerationContract sceneEnum =
+                catalog.sceneEnumeration().orElseThrow(() -> new AssertionError("Missing sceneEnumeration contract"));
+        final BatchExportHostContractCatalog.BatchMotionExportContract batchMotion =
+                catalog.batchMotionExport().orElseThrow(() -> new AssertionError("Missing batchMotionExport contract"));
+        for (final String version : reviewedVersions) {
+            assertTrue(
+                    catalog.batchMediaExportForVersion(version).isPresent(),
+                    "Missing batch-export-host-contracts.json profile for Cubism " + version);
+        }
+
+        final Path refRoot = resolveCubismRefRoot();
+        assumeTrue(
+                refRoot != null && Files.isDirectory(refRoot),
+                "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to run 21-JAR batch export bytecode verification");
+
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final List<String> failures = new ArrayList<>();
+        final Set<String> batchAliases = Set.of(
+                "cubism.editor-command.file.animation-content.scene-docs",
+                "cubism.editor-command.file.scene-doc.scene-source",
+                "cubism.editor-command.file.scene-source.is-export-motion-file");
+
+        for (final String version : reviewedVersions) {
+            final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
+            if (!Files.isRegularFile(jarPath)) {
+                failures.add(version + ": missing host JAR " + jarPath);
+                continue;
+            }
+            final Path recordPath = projectRoot.resolve(
+                    "build/generated/verification/cubism-" + version + "-editor-file-commands.json");
+            if (!Files.isRegularFile(recordPath)) {
+                failures.add(version + ": missing materialized verification record " + recordPath);
+                continue;
+            }
+            final Map<String, JsonNode> selectorsByAlias = loadSelectorsByAlias(recordPath);
+            final BatchExportHostContractCatalog.BatchMediaExportContract batchMedia =
+                    catalog.batchMediaExportForVersion(version).orElse(null);
+            if (batchMedia == null) {
+                failures.add(version + ": missing batchMediaExport contract");
+                continue;
+            }
+
+            final Map<String, ParsedClass> classCache = new LinkedHashMap<>();
+            try (JarFile jar = new JarFile(jarPath.toFile())) {
+                for (final String alias : batchAliases) {
+                    final JsonNode sel = selectorsByAlias.get(alias);
+                    if (sel == null) {
+                        failures.add(version + ": missing batch selector alias " + alias);
+                        continue;
+                    }
+                    verifySelectorInJar(version, jar, classCache, sel, failures);
+                }
+
+                // Verify batch motion exporter entry point exists and invokes getSceneDocs + isExportMotionFile.
+                final ParsedClass motionBatchClass = readParsedClass(jar, classCache, batchMotion.ownerInternalName());
+                if (motionBatchClass == null) {
+                    failures.add(version + ": missing batch motion owner " + batchMotion.ownerInternalName());
+                } else {
+                    final String key = batchMotion.entryMethodName() + ":" + batchMotion.entryMethodDescriptor();
+                    final List<InsnEvent> insns =
+                            motionBatchClass.methodInsnsByKey().get(key);
+                    if (insns == null) {
+                        failures.add(version + ": missing batch motion method " + batchMotion.ownerInternalName() + "#"
+                                + key);
+                    } else {
+                        final boolean callsGetSceneDocs = insns.stream()
+                                .anyMatch(e -> sceneEnum.animationContentOwner().equals(e.owner())
+                                        && sceneEnum.getSceneDocsMethod().equals(e.name())
+                                        && sceneEnum.getSceneDocsDescriptor().equals(e.desc()));
+                        final boolean callsIsExportMotionFile = insns.stream()
+                                .anyMatch(e -> sceneEnum.sceneSourceOwner().equals(e.owner())
+                                        && sceneEnum.isExportMotionFileMethod().equals(e.name())
+                                        && sceneEnum
+                                                .isExportMotionFileDescriptor()
+                                                .equals(e.desc()));
+                        if (!callsGetSceneDocs) {
+                            failures.add(version + ": batch motion entry " + batchMotion.ownerInternalName() + "#" + key
+                                    + " does not invoke getSceneDocs()");
+                        }
+                        if (!callsIsExportMotionFile) {
+                            failures.add(version + ": batch motion entry " + batchMotion.ownerInternalName() + "#" + key
+                                    + " does not invoke isExportMotionFile()");
+                        }
+                    }
+                }
+
+                // Verify version-branched List<CSceneSource> batch media export overloads.
+                final ParsedClass mediaBatchClass = readParsedClass(jar, classCache, batchMedia.ownerInternalName());
+                if (mediaBatchClass == null) {
+                    failures.add(version + ": missing batch media owner " + batchMedia.ownerInternalName());
+                } else {
+                    for (final String key : List.of(
+                            batchMedia.sceneNameListIndexedMethod() + ":" + batchMedia.sceneNameListIndexedDescriptor(),
+                            batchMedia.sceneNameListMethod() + ":" + batchMedia.sceneNameListDescriptor(),
+                            batchMedia.batchVideoListMethod() + ":" + batchMedia.batchVideoListDescriptor(),
+                            batchMedia.batchGifListMethod() + ":" + batchMedia.batchGifListDescriptor())) {
+                        if (!mediaBatchClass.methodAccessByKey().containsKey(key)) {
+                            failures.add(version + ": missing batch media overload " + batchMedia.ownerInternalName()
+                                    + "#" + key);
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+                failures.isEmpty(),
+                "Batch export host bytecode verification failed (" + failures.size() + " issue(s)):\n  - "
                         + String.join("\n  - ", failures));
     }
 

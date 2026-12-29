@@ -1,10 +1,11 @@
 package dev.turboism.sdk.cubism.command;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.Objects;
 
 /**
  * Typed options for {@link EditorFileCommand#EXPORT_ANIMATED_GIF}, configuring canvas
- * dimensions, frame rate, frame range, transparency, looping, and quality.
+ * dimensions, frame rate, frame range, transparency, looping, quality, and scene scope.
  *
  * @param width output GIF width in pixels ({@code 0} uses scene width)
  * @param height output GIF height in pixels ({@code 0} uses scene height)
@@ -14,6 +15,7 @@ import dev.turboism.sdk.CubismEditor;
  * @param transparentBackground whether to export with transparent background
  * @param loop whether the exported GIF loops infinitely
  * @param quality palette/dithering quality in {@code [1, 100]}
+ * @param sceneScope target scene selection scope (defaults to {@link EditorSceneExportScope#activeScene()})
  */
 @CubismEditor
 public record EditorAnimatedGifExportOptions(
@@ -24,11 +26,12 @@ public record EditorAnimatedGifExportOptions(
         int endFrame,
         boolean transparentBackground,
         boolean loop,
-        int quality)
+        int quality,
+        EditorSceneExportScope sceneScope)
         implements EditorFileCommandOptions {
 
     /**
-     * Validates animated GIF export dimensions, frame range, and quality.
+     * Creates animated GIF export options targeting the currently active scene.
      *
      * @param width output GIF width in pixels
      * @param height output GIF height in pixels
@@ -39,7 +42,42 @@ public record EditorAnimatedGifExportOptions(
      * @param loop whether the exported GIF loops infinitely
      * @param quality palette/dithering quality in {@code [1, 100]}
      */
+    public EditorAnimatedGifExportOptions(
+            final int width,
+            final int height,
+            final double fps,
+            final int startFrame,
+            final int endFrame,
+            final boolean transparentBackground,
+            final boolean loop,
+            final int quality) {
+        this(
+                width,
+                height,
+                fps,
+                startFrame,
+                endFrame,
+                transparentBackground,
+                loop,
+                quality,
+                EditorSceneExportScope.activeScene());
+    }
+
+    /**
+     * Validates animated GIF export dimensions, frame range, quality, and scene scope.
+     *
+     * @param width output GIF width in pixels
+     * @param height output GIF height in pixels
+     * @param fps output frames per second
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @param transparentBackground whether to export with transparent background
+     * @param loop whether the exported GIF loops infinitely
+     * @param quality palette/dithering quality in {@code [1, 100]}
+     * @param sceneScope target scene selection scope
+     */
     public EditorAnimatedGifExportOptions {
+        sceneScope = Objects.requireNonNull(sceneScope, "sceneScope");
         if (width < 0) {
             throw new IllegalArgumentException("width must be >= 0");
         }

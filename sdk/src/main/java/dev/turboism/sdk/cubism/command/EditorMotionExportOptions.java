@@ -18,6 +18,7 @@ import java.util.Objects;
  * @param exportEvents {@code true} to include scene events (user data) in the exported motion
  * @param bakeLipSyncAndEyeBlink {@code true} to bake lip-sync and eye-blinking into motion curves
  * @param applyFrameStepping {@code true} to apply scene frame stepping during export
+ * @param sceneScope target scene selection scope (defaults to {@link EditorSceneExportScope#activeScene()})
  */
 @CubismEditor
 public record EditorMotionExportOptions(
@@ -30,11 +31,12 @@ public record EditorMotionExportOptions(
         CurveExportMode eyeBlinkExportMode,
         boolean exportEvents,
         boolean bakeLipSyncAndEyeBlink,
-        boolean applyFrameStepping)
+        boolean applyFrameStepping,
+        EditorSceneExportScope sceneScope)
         implements EditorFileCommandOptions {
 
     /**
-     * Validates track target and required curve export mode enums.
+     * Creates motion export options targeting the currently active scene.
      *
      * @param targetTrack target Live2D model track inside the active animation scene
      * @param outputWorkArea whether to export only the scene work area
@@ -46,7 +48,47 @@ public record EditorMotionExportOptions(
      * @param exportEvents whether to export scene events
      * @param bakeLipSyncAndEyeBlink whether to bake lip-sync and eye-blinking into motion curves
      * @param applyFrameStepping whether to apply frame stepping during export
-     * @throws NullPointerException when {@code targetTrack} or any export mode enum is {@code null}
+     */
+    public EditorMotionExportOptions(
+            final EditorModelTrackTarget targetTrack,
+            final boolean outputWorkArea,
+            final ParameterExportMode parameterExportMode,
+            final PartOpacityExportMode partOpacityExportMode,
+            final CurveExportMode modelOpacityExportMode,
+            final CurveExportMode lipSyncExportMode,
+            final CurveExportMode eyeBlinkExportMode,
+            final boolean exportEvents,
+            final boolean bakeLipSyncAndEyeBlink,
+            final boolean applyFrameStepping) {
+        this(
+                targetTrack,
+                outputWorkArea,
+                parameterExportMode,
+                partOpacityExportMode,
+                modelOpacityExportMode,
+                lipSyncExportMode,
+                eyeBlinkExportMode,
+                exportEvents,
+                bakeLipSyncAndEyeBlink,
+                applyFrameStepping,
+                EditorSceneExportScope.activeScene());
+    }
+
+    /**
+     * Validates track target, required curve export mode enums, and scene export scope.
+     *
+     * @param targetTrack target Live2D model track inside the active animation scene
+     * @param outputWorkArea whether to export only the scene work area
+     * @param parameterExportMode curve export filter for Live2D model parameters
+     * @param partOpacityExportMode curve export filter for Live2D part opacity tracks
+     * @param modelOpacityExportMode curve export filter for model opacity
+     * @param lipSyncExportMode curve export filter for lip-sync tracks
+     * @param eyeBlinkExportMode curve export filter for eye-blink tracks
+     * @param exportEvents whether to export scene events
+     * @param bakeLipSyncAndEyeBlink whether to bake lip-sync and eye-blinking into motion curves
+     * @param applyFrameStepping whether to apply frame stepping during export
+     * @param sceneScope target scene selection scope
+     * @throws NullPointerException when {@code targetTrack}, {@code sceneScope}, or any export mode enum is {@code null}
      */
     public EditorMotionExportOptions {
         targetTrack = Objects.requireNonNull(targetTrack, "targetTrack");
@@ -55,6 +97,7 @@ public record EditorMotionExportOptions(
         modelOpacityExportMode = Objects.requireNonNull(modelOpacityExportMode, "modelOpacityExportMode");
         lipSyncExportMode = Objects.requireNonNull(lipSyncExportMode, "lipSyncExportMode");
         eyeBlinkExportMode = Objects.requireNonNull(eyeBlinkExportMode, "eyeBlinkExportMode");
+        sceneScope = Objects.requireNonNull(sceneScope, "sceneScope");
     }
 
     /**

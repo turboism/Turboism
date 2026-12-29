@@ -17,6 +17,7 @@ import java.util.Objects;
  * @param quality video encoding quality in {@code [1, 100]}
  * @param includeAudio whether to mix and mux active unmuted audio tracks into the exported video
  * @param format target video container format
+ * @param sceneScope target scene selection scope (defaults to {@link EditorSceneExportScope#activeScene()})
  */
 @CubismEditor
 public record EditorVideoExportOptions(
@@ -28,7 +29,8 @@ public record EditorVideoExportOptions(
         boolean transparentBackground,
         int quality,
         boolean includeAudio,
-        VideoFormat format)
+        VideoFormat format,
+        EditorSceneExportScope sceneScope)
         implements EditorFileCommandOptions {
 
     /** Supported native Cubism video output container formats. */
@@ -43,7 +45,7 @@ public record EditorVideoExportOptions(
     }
 
     /**
-     * Validates video export dimensions, frame range, quality, and container format.
+     * Creates video export options targeting the currently active scene.
      *
      * @param width output video width in pixels
      * @param height output video height in pixels
@@ -55,8 +57,46 @@ public record EditorVideoExportOptions(
      * @param includeAudio whether to mux active unmuted audio tracks
      * @param format target video container format
      */
+    public EditorVideoExportOptions(
+            final int width,
+            final int height,
+            final double fps,
+            final int startFrame,
+            final int endFrame,
+            final boolean transparentBackground,
+            final int quality,
+            final boolean includeAudio,
+            final VideoFormat format) {
+        this(
+                width,
+                height,
+                fps,
+                startFrame,
+                endFrame,
+                transparentBackground,
+                quality,
+                includeAudio,
+                format,
+                EditorSceneExportScope.activeScene());
+    }
+
+    /**
+     * Validates video export dimensions, frame range, quality, container format, and scene scope.
+     *
+     * @param width output video width in pixels
+     * @param height output video height in pixels
+     * @param fps output frames per second
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @param transparentBackground whether to preserve transparent background
+     * @param quality video encoding quality in {@code [1, 100]}
+     * @param includeAudio whether to mux active unmuted audio tracks
+     * @param format target video container format
+     * @param sceneScope target scene selection scope
+     */
     public EditorVideoExportOptions {
         format = Objects.requireNonNull(format, "format");
+        sceneScope = Objects.requireNonNull(sceneScope, "sceneScope");
         if (width < 0) {
             throw new IllegalArgumentException("width must be >= 0");
         }

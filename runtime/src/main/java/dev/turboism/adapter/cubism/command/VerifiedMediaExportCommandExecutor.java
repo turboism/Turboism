@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.StagedVideoScene;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoRenderStaging;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VolumeEnvelopePoint;
@@ -49,6 +50,9 @@ final class VerifiedMediaExportCommandExecutor {
             options = typed;
         } else {
             options = EditorPngSequenceExportOptions.defaults();
+        }
+        if (options.sceneScope().isMultiScene()) {
+            return exportSceneAsPngSequenceBatch(command, options);
         }
         if (!ops.sceneContext.hasSceneDocumentAliases()
                 || !ops.hasAll(
@@ -145,6 +149,114 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
+    private EditorCommandResult exportSceneAsPngSequenceBatch(
+            final ResolvedEditorFileCommand command, final EditorPngSequenceExportOptions options) {
+        if (!BatchSceneExportPlanner.hasRequiredAliases(ops)
+                || !ops.hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_FRAME_TIME_CREATE,
+                        MEDIA_FRAME_TIME_SET,
+                        MEDIA_RENDER_CTX_CREATE,
+                        MEDIA_RENDER_CTX_DISPOSE,
+                        MEDIA_RENDER_CTX_RENDER_FRAME,
+                        MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+                        MEDIA_WRITABLE_IMAGE_WRITE_IMAGE)) {
+            return unavailable(command);
+        }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(ops.resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return unavailable(command);
+        final BatchSceneExportPlanner.PlanResult plan =
+                BatchSceneExportPlanner.resolveTargets(ops, command, options.sceneScope(), null);
+        if (!plan.ok()) {
+            return plan.failureResult();
+        }
+        final Object imageUnpremultiply = ops.callSites(ops.resolver)
+                .fileMediaImageUnpremultiplyInstanceStaticField()
+                .readStatic();
+        if (imageUnpremultiply == null) return unavailable(command);
+
+        final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
+        final List<SceneExportBounds> allBounds = new ArrayList<>(scenes.size());
+        final String format = "%s_%0" + options.zeroPadDigits() + "d.png";
+        for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            final SceneExportBounds bounds = resolveSceneExportBounds(
+                    scene.sceneDoc(),
+                    options.width(),
+                    options.height(),
+                    options.fps(),
+                    options.startFrame(),
+                    options.endFrame());
+            if (bounds == null) {
+                return invalidState(command);
+            }
+            final int outputFrameCount =
+                    computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
+            for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
+                final int fileNumber = bounds.startFrame() + outputIndex;
+                final Path frameFile = scene.outputPath()
+                        .resolve(String.format(Locale.ROOT, format, scene.sanitizedBaseName(), fileNumber));
+                if (!EditorFileUsePointGuard.admitBundleWrite(plan.bundleRoot(), frameFile, command.overwritePolicy())
+                        .allowed()) {
+                    return rejected(command);
+                }
+            }
+            allBounds.add(bounds);
+        }
+
+        for (int i = 0; i < scenes.size(); i++) {
+            final BatchSceneExportPlanner.PlannedScene scene = scenes.get(i);
+            final SceneExportBounds bounds = allBounds.get(i);
+            Object renderCtx = null;
+            try {
+                Files.createDirectories(scene.outputPath());
+                renderCtx = createRenderContext(
+                        scene.sceneDoc(),
+                        bounds.width(),
+                        bounds.height(),
+                        options.transparentBackground(),
+                        mediaProfile.renderContext());
+                if (renderCtx == null) return failed(command);
+                final Object frameTime = ops.callSites(ops.resolver)
+                        .newFileMediaFrameTimeCreate()
+                        .construct(bounds.startFrame());
+                final int outputFrameCount =
+                        computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
+                int lastSceneFrame = Integer.MIN_VALUE;
+                Path lastFrameFile = null;
+                for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
+                    final int sceneFrame = mapOutputFrameToSceneFrame(
+                            outputIndex, bounds.startFrame(), bounds.endFrame(), bounds.sceneFps(), bounds.outputFps());
+                    final int fileNumber = bounds.startFrame() + outputIndex;
+                    final Path frameFile = scene.outputPath()
+                            .resolve(String.format(Locale.ROOT, format, scene.sanitizedBaseName(), fileNumber));
+                    if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
+                        Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } else {
+                        ops.callSites(ops.resolver).fileMediaFrameTimeSet().invoke(frameTime, sceneFrame);
+                        renderAndWriteFramePngWithQuality(
+                                renderCtx, frameTime, imageUnpremultiply, frameFile, options.quality());
+                        lastSceneFrame = sceneFrame;
+                        lastFrameFile = frameFile;
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                return failed(command);
+            } finally {
+                if (renderCtx != null) {
+                    ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
+                }
+            }
+        }
+        return executed(command);
+    }
+
     EditorCommandResult exportSceneAsAnimatedGif(final ResolvedEditorFileCommand command) {
         if (!ops.admit(command)) return rejected(command);
         final EditorAnimatedGifExportOptions options;
@@ -155,6 +267,9 @@ final class VerifiedMediaExportCommandExecutor {
             options = typed;
         } else {
             options = EditorAnimatedGifExportOptions.defaults();
+        }
+        if (options.sceneScope().isMultiScene()) {
+            return exportSceneAsAnimatedGifBatch(command, options);
         }
         if (!ops.sceneContext.hasSceneDocumentAliases()
                 || !ops.hasAll(
@@ -240,6 +355,114 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
+    private EditorCommandResult exportSceneAsAnimatedGifBatch(
+            final ResolvedEditorFileCommand command, final EditorAnimatedGifExportOptions options) {
+        if (!command.bundleScoped()) return rejected(command);
+        if (!BatchSceneExportPlanner.hasRequiredAliases(ops)
+                || !ops.hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_FPS,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_APP_CTRL_INSTANCE,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_CANVAS_CREATE,
+                        MEDIA_ARRAY_LIST_CREATE,
+                        MEDIA_PROGRESS_MONITOR_DEFAULT,
+                        MEDIA_EXPORT_GIF)) {
+            return unavailable(command);
+        }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(ops.resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return unavailable(command);
+        final Object appCtrlImpl = ops.callSites(ops.resolver)
+                .fileMediaAppCtrlInstanceStaticField()
+                .readStatic();
+        if (appCtrlImpl == null) return unavailable(command);
+
+        final BatchSceneExportPlanner.PlanResult plan =
+                BatchSceneExportPlanner.resolveTargets(ops, command, options.sceneScope(), ".gif");
+        if (!plan.ok()) {
+            return plan.failureResult();
+        }
+        final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
+        final List<SceneExportBounds> allBounds = new ArrayList<>(scenes.size());
+        for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            final SceneExportBounds bounds = resolveSceneExportBounds(
+                    scene.sceneDoc(),
+                    options.width(),
+                    options.height(),
+                    options.fps(),
+                    options.startFrame(),
+                    options.endFrame());
+            if (bounds == null
+                    || bounds.width() <= 0
+                    || bounds.height() <= 0
+                    || bounds.startFrame() < 0
+                    || bounds.endFrame() < bounds.startFrame()) {
+                return invalidState(command);
+            }
+            allBounds.add(bounds);
+        }
+
+        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
+        try {
+            for (int i = 0; i < scenes.size(); i++) {
+                final BatchSceneExportPlanner.PlannedScene scene = scenes.get(i);
+                final SceneExportBounds bounds = allBounds.get(i);
+                if (!EditorFileUsePointGuard.admitBundleWrite(
+                                plan.bundleRoot(), scene.outputPath(), command.overwritePolicy())
+                        .allowed()) {
+                    return rejected(command);
+                }
+                final Object progressMonitor = ops.callSites(ops.resolver)
+                        .fileMediaProgressMonitorDefaultStatic()
+                        .invokeStatic();
+                if (progressMonitor == null) {
+                    return failed(command);
+                }
+                final Object canvas = ops.callSites(ops.resolver)
+                        .newFileMediaCanvasCreate()
+                        .construct(bounds.width(), bounds.height());
+                final Object list1 = ops.callSites(ops.resolver)
+                        .newFileMediaArrayListCreate()
+                        .construct();
+                final Object list2 = ops.callSites(ops.resolver)
+                        .newFileMediaArrayListCreate()
+                        .construct();
+                final Object[] gifArgs = new Object[gifContract.parameterCount()];
+                gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
+                gifArgs[gifContract.sceneDocArgIndex()] = scene.sceneDoc();
+                gifArgs[gifContract.startFrameArgIndex()] = bounds.startFrame();
+                gifArgs[gifContract.endFrameArgIndex()] = bounds.endFrame();
+                gifArgs[gifContract.canvasArgIndex()] = canvas;
+                gifArgs[gifContract.widthArgIndex()] = bounds.width();
+                gifArgs[gifContract.heightArgIndex()] = bounds.height();
+                gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.outputFps()));
+                gifArgs[gifContract.outputFileArgIndex()] = scene.outputPath().toFile();
+                gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
+                gifArgs[gifContract.qualityArgIndex()] = options.quality();
+                for (final int falseFlagIndex : gifContract.falseFlagArgIndices()) {
+                    gifArgs[falseFlagIndex] = Boolean.FALSE;
+                }
+                gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
+                gifArgs[gifContract.fpsArgIndex()] = bounds.outputFps();
+                gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
+                gifArgs[gifContract.firstListArgIndex()] = list1;
+                gifArgs[gifContract.secondListArgIndex()] = list2;
+                final Object rawResult =
+                        ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(gifArgs);
+                if (!Boolean.TRUE.equals(rawResult)) {
+                    return failed(command);
+                }
+            }
+            return executed(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
+    }
+
     private static final long VIDEO_ENCODE_TIMEOUT_SECONDS = 300L;
     private static final double MIN_AUDIO_VOLUME_DB = -96.0;
     private static final double MAX_AUDIO_VOLUME_DB = 24.0;
@@ -281,6 +504,9 @@ final class VerifiedMediaExportCommandExecutor {
             options = typed;
         } else {
             options = EditorVideoExportOptions.defaults();
+        }
+        if (options.sceneScope().isMultiScene()) {
+            return renderVideoFramesBatchOnEdt(command, options);
         }
         if (!ops.sceneContext.hasSceneDocumentAliases()
                 || !ops.hasAll(
@@ -382,6 +608,159 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
+    private VideoRenderStaging renderVideoFramesBatchOnEdt(
+            final ResolvedEditorFileCommand command, final EditorVideoExportOptions options) {
+        if (!command.bundleScoped()) return VideoRenderStaging.immediate(rejected(command));
+        if (!BatchSceneExportPlanner.hasRequiredAliases(ops)
+                || !ops.hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_FPS,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_FRAME_TIME_CREATE,
+                        MEDIA_FRAME_TIME_SET,
+                        MEDIA_RENDER_CTX_CREATE,
+                        MEDIA_RENDER_CTX_DISPOSE,
+                        MEDIA_RENDER_CTX_RENDER_FRAME,
+                        MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+                        MEDIA_WRITABLE_IMAGE_WRITE_IMAGE)) {
+            return VideoRenderStaging.immediate(unavailable(command));
+        }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(ops.resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return VideoRenderStaging.immediate(unavailable(command));
+        if (options.includeAudio() && !hasAllAudioExportAliases()) {
+            return VideoRenderStaging.immediate(unavailable(command));
+        }
+        final String containerExtension =
+                switch (options.format()) {
+                    case MP4 -> ".mp4";
+                    case MOV -> ".mov";
+                    case WEBM -> ".webm";
+                };
+        final BatchSceneExportPlanner.PlanResult plan =
+                BatchSceneExportPlanner.resolveTargets(ops, command, options.sceneScope(), containerExtension);
+        if (!plan.ok()) {
+            return VideoRenderStaging.immediate(plan.failureResult());
+        }
+        final Object imageUnpremultiply = ops.callSites(ops.resolver)
+                .fileMediaImageUnpremultiplyInstanceStaticField()
+                .readStatic();
+        if (imageUnpremultiply == null) return VideoRenderStaging.immediate(unavailable(command));
+
+        final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
+        final List<SceneExportBounds> allBounds = new ArrayList<>(scenes.size());
+        final List<List<VideoAudioTrackSnapshot>> allAudio = new ArrayList<>(scenes.size());
+        for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            final SceneExportBounds bounds = resolveSceneExportBounds(
+                    scene.sceneDoc(),
+                    options.width(),
+                    options.height(),
+                    options.fps(),
+                    options.startFrame(),
+                    options.endFrame());
+            if (bounds == null) {
+                return VideoRenderStaging.immediate(invalidState(command));
+            }
+            allBounds.add(bounds);
+            if (options.includeAudio()) {
+                final List<VideoAudioTrackSnapshot> tracks;
+                try {
+                    tracks = collectActiveAudioTracksForSceneOnEdt(scene.sceneSource(), bounds);
+                } catch (RuntimeException failure) {
+                    return VideoRenderStaging.immediate(failed(command));
+                }
+                if (tracks == null) {
+                    return VideoRenderStaging.immediate(failed(command));
+                }
+                allAudio.add(tracks);
+            } else {
+                allAudio.add(List.of());
+            }
+        }
+
+        final List<StagedVideoScene> stagedScenes = new ArrayList<>(scenes.size());
+        boolean allStaged = false;
+        try {
+            for (int i = 0; i < scenes.size(); i++) {
+                final BatchSceneExportPlanner.PlannedScene scene = scenes.get(i);
+                final SceneExportBounds bounds = allBounds.get(i);
+                Path tempDir = null;
+                Object renderCtx = null;
+                boolean sceneStaged = false;
+                try {
+                    tempDir = Files.createTempDirectory("turboism-video-export-");
+                    renderCtx = createRenderContext(
+                            scene.sceneDoc(),
+                            bounds.width(),
+                            bounds.height(),
+                            options.transparentBackground(),
+                            mediaProfile.renderContext());
+                    if (renderCtx == null) {
+                        return VideoRenderStaging.immediate(failed(command));
+                    }
+                    final Object frameTime = ops.callSites(ops.resolver)
+                            .newFileMediaFrameTimeCreate()
+                            .construct(bounds.startFrame());
+                    final int outputFrameCount =
+                            computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
+                    int lastSceneFrame = Integer.MIN_VALUE;
+                    Path lastFrameFile = null;
+                    for (int outputIndex = 0; outputIndex < outputFrameCount; outputIndex++) {
+                        final int sceneFrame = mapOutputFrameToSceneFrame(
+                                outputIndex,
+                                bounds.startFrame(),
+                                bounds.endFrame(),
+                                bounds.sceneFps(),
+                                bounds.outputFps());
+                        final Path frameFile =
+                                tempDir.resolve(String.format(Locale.ROOT, "frame_%06d.png", outputIndex));
+                        if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
+                            Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        } else {
+                            ops.callSites(ops.resolver).fileMediaFrameTimeSet().invoke(frameTime, sceneFrame);
+                            renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
+                            lastSceneFrame = sceneFrame;
+                            lastFrameFile = frameFile;
+                        }
+                    }
+                    stagedScenes.add(new StagedVideoScene(
+                            tempDir,
+                            scene.outputPath(),
+                            bounds.sceneFps(),
+                            bounds.outputFps(),
+                            bounds.startFrame(),
+                            bounds.sceneTotalFrames(),
+                            allAudio.get(i)));
+                    sceneStaged = true;
+                } finally {
+                    if (renderCtx != null) {
+                        ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
+                    }
+                    if (!sceneStaged && tempDir != null) {
+                        deleteDirectoryQuietly(tempDir);
+                    }
+                }
+            }
+            allStaged = true;
+            return VideoRenderStaging.batch(options, stagedScenes);
+        } catch (IOException | RuntimeException failure) {
+            return VideoRenderStaging.immediate(failed(command));
+        } finally {
+            if (!allStaged) {
+                for (final StagedVideoScene staged : stagedScenes) {
+                    if (staged.tempDir() != null) {
+                        deleteDirectoryQuietly(staged.tempDir());
+                    }
+                }
+            }
+        }
+    }
+
     private boolean hasAllAudioExportAliases() {
         return ops.hasAll(
                 SCENE_ANIMATION,
@@ -420,6 +799,11 @@ final class VerifiedMediaExportCommandExecutor {
         if (animation == null) return List.of();
         final Object scene =
                 ops.callSites(ops.resolver).fileAnimationCurrentScene().invoke(animation);
+        return collectActiveAudioTracksForSceneOnEdt(scene, bounds);
+    }
+
+    private List<VideoAudioTrackSnapshot> collectActiveAudioTracksForSceneOnEdt(
+            final Object scene, final SceneExportBounds bounds) {
         if (scene == null) return List.of();
         final Object rawEntries =
                 ops.callSites(ops.resolver).fileSceneAllSoundTracks().invoke(scene);
@@ -626,9 +1010,13 @@ final class VerifiedMediaExportCommandExecutor {
     /** Encodes staged PNG frames and audio snapshots through ffmpeg off the UI thread with a bounded timeout. */
     EditorCommandResult encodeRenderedVideoOffEdt(
             final ResolvedEditorFileCommand command, final VideoRenderStaging staging) {
+        if (!staging.batchScenes().isEmpty()) {
+            return encodeRenderedVideoBatchOffEdt(command, staging);
+        }
         final Path tempDir = staging.tempDir();
         try {
-            final List<String> ffmpegCmd = buildVideoEncodeCommand(
+            return encodeSingleVideoOffEdt(
+                    command,
                     tempDir,
                     command.file(),
                     staging.outputFps(),
@@ -637,6 +1025,54 @@ final class VerifiedMediaExportCommandExecutor {
                     staging.sceneTotalFrames(),
                     staging.options(),
                     staging.audioTracks());
+        } finally {
+            if (tempDir != null) {
+                deleteDirectoryQuietly(tempDir);
+            }
+        }
+    }
+
+    private EditorCommandResult encodeRenderedVideoBatchOffEdt(
+            final ResolvedEditorFileCommand command, final VideoRenderStaging staging) {
+        try {
+            for (final StagedVideoScene scene : staging.batchScenes()) {
+                final EditorCommandResult result = encodeSingleVideoOffEdt(
+                        command,
+                        scene.tempDir(),
+                        scene.outputFile(),
+                        scene.outputFps(),
+                        scene.sceneFps(),
+                        scene.startFrame(),
+                        scene.sceneTotalFrames(),
+                        staging.options(),
+                        scene.audioTracks());
+                if (result.status() != EditorCommandResult.Status.EXECUTED) {
+                    return result;
+                }
+            }
+            return executed(command);
+        } finally {
+            for (final StagedVideoScene scene : staging.batchScenes()) {
+                if (scene.tempDir() != null) {
+                    deleteDirectoryQuietly(scene.tempDir());
+                }
+            }
+        }
+    }
+
+    private EditorCommandResult encodeSingleVideoOffEdt(
+            final ResolvedEditorFileCommand command,
+            final Path tempDir,
+            final Path outputFile,
+            final double outputFps,
+            final double sceneFps,
+            final int startFrame,
+            final int sceneTotalFrames,
+            final EditorVideoExportOptions options,
+            final List<VideoAudioTrackSnapshot> audioTracks) {
+        try {
+            final List<String> ffmpegCmd = buildVideoEncodeCommand(
+                    tempDir, outputFile, outputFps, sceneFps, startFrame, sceneTotalFrames, options, audioTracks);
             final Process process;
             try {
                 process = new ProcessBuilder(ffmpegCmd)
@@ -658,10 +1094,6 @@ final class VerifiedMediaExportCommandExecutor {
             return failed(command);
         } catch (RuntimeException failure) {
             return failed(command);
-        } finally {
-            if (tempDir != null) {
-                deleteDirectoryQuietly(tempDir);
-            }
         }
     }
 

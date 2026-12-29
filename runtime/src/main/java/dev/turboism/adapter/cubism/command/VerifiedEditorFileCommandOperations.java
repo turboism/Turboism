@@ -181,6 +181,9 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String SCENE_SOURCE_DEEP_COPY = "cubism.editor-command.file.scene-source.deep-copy";
     static final String ANIMATION_CONTENT_ADD_SCENE = "cubism.editor-command.file.animation-content.add-scene";
     static final String ANIMATION_CONTENT_SCENE_DOCS = "cubism.editor-command.file.animation-content.scene-docs";
+    static final String SCENE_DOC_SCENE_SOURCE = "cubism.editor-command.file.scene-doc.scene-source";
+    static final String SCENE_SOURCE_IS_EXPORT_MOTION_FILE =
+            "cubism.editor-command.file.scene-source.is-export-motion-file";
     static final String ANIMATION_CONTENT_DELETE_SCENE = "cubism.editor-command.file.animation-content.delete-scene";
     static final String ANIMATION_CONTENT_COMPLETE_PACK = "cubism.editor-command.file.animation-content.complete-pack";
     static final String COMPLETE_PACK_UPDATE_MANAGER = "cubism.editor-command.file.complete-pack.update-manager";
@@ -739,6 +742,19 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         }
     }
 
+    record StagedVideoScene(
+            Path tempDir,
+            Path outputFile,
+            double sceneFps,
+            double outputFps,
+            int startFrame,
+            int sceneTotalFrames,
+            List<VideoAudioTrackSnapshot> audioTracks) {
+        StagedVideoScene {
+            audioTracks = audioTracks == null ? List.of() : List.copyOf(audioTracks);
+        }
+    }
+
     record VideoRenderStaging(
             EditorCommandResult immediateResult,
             Path tempDir,
@@ -747,9 +763,37 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
             int startFrame,
             int sceneTotalFrames,
             EditorVideoExportOptions options,
-            List<VideoAudioTrackSnapshot> audioTracks) {
+            List<VideoAudioTrackSnapshot> audioTracks,
+            List<StagedVideoScene> batchScenes) {
         VideoRenderStaging {
             audioTracks = audioTracks == null ? List.of() : List.copyOf(audioTracks);
+            batchScenes = batchScenes == null ? List.of() : List.copyOf(batchScenes);
+        }
+
+        VideoRenderStaging(
+                final EditorCommandResult immediateResult,
+                final Path tempDir,
+                final double sceneFps,
+                final double outputFps,
+                final int startFrame,
+                final int sceneTotalFrames,
+                final EditorVideoExportOptions options,
+                final List<VideoAudioTrackSnapshot> audioTracks) {
+            this(
+                    immediateResult,
+                    tempDir,
+                    sceneFps,
+                    outputFps,
+                    startFrame,
+                    sceneTotalFrames,
+                    options,
+                    audioTracks,
+                    List.of());
+        }
+
+        static VideoRenderStaging batch(
+                final EditorVideoExportOptions options, final List<StagedVideoScene> batchScenes) {
+            return new VideoRenderStaging(null, null, 0.0, 0.0, 0, 0, options, List.of(), batchScenes);
         }
 
         static VideoRenderStaging immediate(final EditorCommandResult result) {
@@ -807,6 +851,10 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         return resolveTrackByClass(TRACK_MOTION_EXPORTABLE, target);
     }
 
+    Object resolveMotionExportableTrackInScene(final Object sceneSource, final EditorModelTrackTarget target) {
+        return resolveTrackByClassInScene(sceneSource, TRACK_MOTION_EXPORTABLE, target);
+    }
+
     Object resolveLive2DModelTrack(final EditorModelTrackTarget target) {
         return resolveTrackByClass(TRACK_LIVE2D_MODEL, target);
     }
@@ -817,6 +865,11 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
         final Object scene = callSites(resolver).fileAnimationCurrentScene().invoke(animation);
+        return resolveTrackByClassInScene(scene, trackClassAlias, target);
+    }
+
+    Object resolveTrackByClassInScene(
+            final Object scene, final String trackClassAlias, final EditorModelTrackTarget target) {
         if (scene == null) return null;
         final Object rawTracks = callSites(resolver).fileSceneAllTracks().invoke(scene);
         if (!(rawTracks instanceof List<?> tracks)) return null;

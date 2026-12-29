@@ -1,0 +1,763 @@
+package dev.turboism.adapter.cubism.command;
+
+import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.StagedVideoScene;
+import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoRenderStaging;
+import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
+import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
+import dev.turboism.sdk.cubism.command.EditorSceneExportScope;
+import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class MultiSceneBatchExportTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void batchExportHostContractCatalogCoversVersionsAndFailsClosedOnMalformedInput() {
+        final BatchExportHostContractCatalog catalog = BatchExportHostContractCatalog.instance();
+        assertTrue(catalog.sceneEnumeration().isPresent());
+        assertTrue(catalog.batchMotionExport().isPresent());
+        assertTrue(catalog.batchMediaExportForVersion("5.0.00").isPresent());
+        assertTrue(catalog.batchMediaExportForVersion("5.1.03").isPresent());
+        assertTrue(catalog.batchMediaExportForVersion("5.2.00").isPresent());
+        assertTrue(catalog.batchMediaExportForVersion("5.3.05").isPresent());
+        assertFalse(catalog.batchMediaExportForVersion("4.2.00").isPresent());
+
+        final BatchExportHostContractCatalog malformed = BatchExportHostContractCatalog.parse(
+                new ByteArrayInputStream("{\"format\":\"wrong\"}".getBytes(StandardCharsets.UTF_8)));
+        assertTrue(malformed.sceneEnumeration().isEmpty());
+        assertTrue(malformed.batchMotionExport().isEmpty());
+        assertTrue(malformed.batchMediaExportForVersion("5.3.05").isEmpty());
+    }
+
+    @Test
+    void batchMotionExportFlaggedAndExplicitScenesPreservesActiveSceneAndUsesPerSceneTracks() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-1", "Intro", true, "track-intro");
+        final FakeSceneDoc s2 = host.addScene("guid-2", "Idle", false, "track-idle");
+        final FakeSceneDoc s3 = host.addScene("guid-3", "Wave", true, "track-wave");
+        host.setActiveScene(s2);
+
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            // 1. EXPORT_FLAGGED_SCENES exports s1 and s3, leaving active scene s2 untouched.
+            final Path flaggedDir = Files.createDirectories(tempDir.resolve("motion-flagged"));
+            final Path sentinel = flaggedDir.resolve("bundle.motion3.json");
+            final EditorMotionExportOptions flaggedOpts = motionOptions(EditorSceneExportScope.exportFlaggedScenes());
+            final EditorCommandResult flaggedResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    sentinel,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(flaggedOpts)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, flaggedResult.status());
+            assertEquals(s2, host.activeScene);
+            assertTrue(Files.isRegularFile(flaggedDir.resolve("Intro.motion3.json")));
+            assertTrue(Files.isRegularFile(flaggedDir.resolve("Wave.motion3.json")));
+            assertFalse(Files.exists(flaggedDir.resolve("Idle.motion3.json")));
+            assertTrue(
+                    Files.readString(flaggedDir.resolve("Intro.motion3.json")).contains("track-intro"));
+            assertTrue(Files.readString(flaggedDir.resolve("Wave.motion3.json")).contains("track-wave"));
+
+            // 2. EXPLICIT_SCENES matches by GUID and by scene name.
+            final Path explicitDir = Files.createDirectories(tempDir.resolve("motion-explicit"));
+            final EditorMotionExportOptions explicitOpts =
+                    motionOptions(EditorSceneExportScope.explicitScenes(List.of("guid-2", "Intro")));
+            final EditorCommandResult explicitResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    explicitDir.resolve("bundle.motion3.json"),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    true,
+                    Optional.of(explicitOpts)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, explicitResult.status());
+            assertTrue(Files.isRegularFile(explicitDir.resolve("Idle.motion3.json")));
+            assertTrue(Files.isRegularFile(explicitDir.resolve("Intro.motion3.json")));
+            assertFalse(Files.exists(explicitDir.resolve("Wave.motion3.json")));
+
+            // 3. Single-scene ACTIVE_SCENE remains unchanged.
+            final Path singleFile = tempDir.resolve("single.motion3.json");
+            final EditorCommandResult singleResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    singleFile,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(EditorMotionExportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.EXECUTED, singleResult.status());
+            assertTrue(Files.readString(singleFile).contains("track-idle"));
+            assertEquals(s2, host.activeScene);
+        }
+    }
+
+    @Test
+    void batchExportFailsFastBeforeAnyDiskWriteOnEmptyUnknownCollisionNonBundleAndRejectExisting() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-1", "Scene/A", false, "track-1");
+        final FakeSceneDoc s2 = host.addScene("guid-2", "Scene_A", false, "track-2");
+        host.setActiveScene(s1);
+
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            // 1. Empty EXPORT_FLAGGED_SCENES -> INVALID_STATE, 0 files written.
+            final Path emptyDir = Files.createDirectories(tempDir.resolve("empty-flagged"));
+            final EditorCommandResult emptyResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    emptyDir.resolve("out.motion3.json"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, emptyResult.status());
+            assertEquals(0, Files.list(emptyDir).count());
+
+            // 2. Unknown explicit scene -> REJECTED, 0 files written.
+            final Path unknownDir = Files.createDirectories(tempDir.resolve("unknown-explicit"));
+            final EditorCommandResult unknownResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    unknownDir.resolve("out.motion3.json"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(motionOptions(EditorSceneExportScope.explicitScenes(List.of("guid-1", "missing"))))));
+            assertEquals(EditorCommandResult.Status.REJECTED, unknownResult.status());
+            assertEquals(0, Files.list(unknownDir).count());
+
+            // 3. Filename collision after sanitization ("Scene/A" vs "Scene_A") -> REJECTED, 0 files written.
+            final Path collideDir = Files.createDirectories(tempDir.resolve("collide"));
+            final EditorCommandResult collideResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    collideDir.resolve("out.motion3.json"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(motionOptions(EditorSceneExportScope.explicitScenes(List.of("guid-1", "guid-2"))))));
+            assertEquals(EditorCommandResult.Status.REJECTED, collideResult.status());
+            assertEquals(0, Files.list(collideDir).count());
+
+            // 4. Non-bundle grant for multi-scene export -> REJECTED, 0 files written.
+            final Path nonBundleFile = tempDir.resolve("non-bundle.motion3.json");
+            final EditorCommandResult nonBundleResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    nonBundleFile,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(motionOptions(EditorSceneExportScope.explicitScenes(List.of("guid-1"))))));
+            assertEquals(EditorCommandResult.Status.REJECTED, nonBundleResult.status());
+            assertFalse(Files.exists(nonBundleFile));
+
+            // 5. Existing target with REJECT_EXISTING -> REJECTED, existing file untouched.
+            final Path existingDir = Files.createDirectories(tempDir.resolve("reject-existing"));
+            final Path existingFile = existingDir.resolve("Scene_A.motion3.json");
+            Files.writeString(existingFile, "ORIGINAL");
+            final EditorCommandResult rejectExisting = ops.exportMotion(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    existingDir.resolve("out.motion3.json"),
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    true,
+                    Optional.of(motionOptions(EditorSceneExportScope.explicitScenes(List.of("guid-1"))))));
+            assertEquals(EditorCommandResult.Status.REJECTED, rejectExisting.status());
+            assertEquals("ORIGINAL", Files.readString(existingFile));
+        }
+    }
+
+    @Test
+    void batchPngGifAndVideoStagingExportAcrossMultipleScenes() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-a", "Alpha", true, "track-a");
+        final FakeSceneDoc s2 = host.addScene("guid-b", "Beta", true, "track-b");
+        host.setActiveScene(s1);
+
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            // 1. Batch PNG sequence -> <bundle>/<sceneName>/<sceneName>_0000.png
+            final Path pngDir = Files.createDirectories(tempDir.resolve("png-batch"));
+            final EditorPngSequenceExportOptions pngOpts = new EditorPngSequenceExportOptions(
+                    16, 16, 30.0, 0, 1, true, 90, 4, EditorSceneExportScope.exportFlaggedScenes());
+            final EditorCommandResult pngResult = ops.exportSceneAsPngSequence(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                    pngDir.resolve("frame.png"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(pngOpts)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, pngResult.status());
+            assertTrue(Files.isRegularFile(pngDir.resolve("Alpha").resolve("Alpha_0000.png")));
+            assertTrue(Files.isRegularFile(pngDir.resolve("Alpha").resolve("Alpha_0001.png")));
+            assertTrue(Files.isRegularFile(pngDir.resolve("Beta").resolve("Beta_0000.png")));
+            assertTrue(Files.isRegularFile(pngDir.resolve("Beta").resolve("Beta_0001.png")));
+
+            // 2. Batch animated GIF -> <bundle>/<sceneName>.gif
+            final Path gifDir = Files.createDirectories(tempDir.resolve("gif-batch"));
+            final EditorAnimatedGifExportOptions gifOpts = new EditorAnimatedGifExportOptions(
+                    16,
+                    16,
+                    15.0,
+                    0,
+                    1,
+                    false,
+                    true,
+                    80,
+                    EditorSceneExportScope.explicitScenes(List.of("guid-b", "Alpha")));
+            final EditorCommandResult gifResult = ops.exportSceneAsAnimatedGif(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_ANIMATED_GIF,
+                    gifDir.resolve("out.gif"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(gifOpts)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, gifResult.status());
+            assertTrue(Files.isRegularFile(gifDir.resolve("Beta.gif")));
+            assertTrue(Files.isRegularFile(gifDir.resolve("Alpha.gif")));
+            assertEquals(2, host.gifExportCalls.get());
+
+            // 3. Batch video staging on EDT -> 2 staged scenes with independent temp dirs + target paths
+            final Path videoDir = Files.createDirectories(tempDir.resolve("video-batch"));
+            final EditorVideoExportOptions videoOpts = new EditorVideoExportOptions(
+                    16,
+                    16,
+                    30.0,
+                    0,
+                    1,
+                    false,
+                    90,
+                    false,
+                    EditorVideoExportOptions.VideoFormat.MP4,
+                    EditorSceneExportScope.exportFlaggedScenes());
+            final ResolvedEditorFileCommand videoCmd = new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_VIDEO,
+                    videoDir.resolve("out.mp4"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(videoOpts));
+            final VideoRenderStaging staging = ops.renderVideoFramesOnEdt(videoCmd);
+            assertEquals(null, staging.immediateResult());
+            assertEquals(2, staging.batchScenes().size());
+            final StagedVideoScene first = staging.batchScenes().get(0);
+            final StagedVideoScene second = staging.batchScenes().get(1);
+            assertEquals(videoDir.resolve("Alpha.mp4").toAbsolutePath().normalize(), first.outputFile());
+            assertEquals(videoDir.resolve("Beta.mp4").toAbsolutePath().normalize(), second.outputFile());
+            assertNotNull(first.tempDir());
+            assertNotNull(second.tempDir());
+            assertTrue(Files.isRegularFile(first.tempDir().resolve("frame_000000.png")));
+            assertTrue(Files.isRegularFile(second.tempDir().resolve("frame_000000.png")));
+
+            // Off-EDT encode (whether ffmpeg is installed or not) must always clean up staged temp dirs.
+            ops.encodeRenderedVideoOffEdt(videoCmd, staging);
+            assertFalse(Files.exists(first.tempDir()));
+            assertFalse(Files.exists(second.tempDir()));
+        }
+    }
+
+    private static EditorMotionExportOptions motionOptions(final EditorSceneExportScope scope) {
+        return new EditorMotionExportOptions(
+                EditorModelTrackTarget.first(),
+                false,
+                EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                true,
+                false,
+                false,
+                scope);
+    }
+
+    // ---- Fake Cubism host classes bound via VerifiedMemberResolver ----
+
+    public static final class FakeApp {
+        static FakeApp CURRENT;
+        FakeSceneView view;
+
+        public static FakeApp instance() {
+            return CURRENT;
+        }
+
+        public FakeSceneView getCurrentViewContext() {
+            return view;
+        }
+    }
+
+    public static final class FakeSceneView {
+        FakeSceneDoc doc;
+
+        public FakeSceneDoc getSceneDoc() {
+            return doc;
+        }
+    }
+
+    public static final class FakeAnimationContent {
+        final List<FakeSceneDoc> sceneDocs = new ArrayList<>();
+
+        public List<FakeSceneDoc> getSceneDocs() {
+            return sceneDocs;
+        }
+    }
+
+    public static final class FakeAnimation {
+        FakeSceneSource currentScene;
+
+        public FakeSceneSource getCurrentScene() {
+            return currentScene;
+        }
+    }
+
+    public static final class FakeSceneDoc {
+        final FakeAnimationContent content;
+        final FakeAnimation animation;
+        final FakeSceneSource source;
+        final FakeMovieInfo movieInfo = new FakeMovieInfo();
+
+        FakeSceneDoc(final FakeAnimationContent content, final FakeAnimation animation, final FakeSceneSource source) {
+            this.content = content;
+            this.animation = animation;
+            this.source = source;
+        }
+
+        public FakeAnimationContent getContent() {
+            return content;
+        }
+
+        public FakeAnimation getAnimation() {
+            return animation;
+        }
+
+        public FakeSceneSource getSceneSource() {
+            return source;
+        }
+
+        public FakeMovieInfo getMovieInfo() {
+            return movieInfo;
+        }
+
+        public int getSceneWidth() {
+            return 16;
+        }
+
+        public int getSceneHeight() {
+            return 16;
+        }
+    }
+
+    public static final class FakeSceneSource {
+        final FakeGuid guid;
+        final String sceneName;
+        final boolean exportMotionFile;
+        final List<FakeModelTrack> tracks;
+
+        FakeSceneSource(final String guid, final String sceneName, final boolean exportMotionFile, final String track) {
+            this.guid = new FakeGuid(guid);
+            this.sceneName = sceneName;
+            this.exportMotionFile = exportMotionFile;
+            this.tracks = List.of(new FakeModelTrack(track));
+        }
+
+        public FakeGuid getGuid() {
+            return guid;
+        }
+
+        public String getSceneName() {
+            return sceneName;
+        }
+
+        public boolean isExportMotionFile() {
+            return exportMotionFile;
+        }
+
+        public List<FakeModelTrack> getAllTracks() {
+            return tracks;
+        }
+    }
+
+    public static final class FakeGuid {
+        final String value;
+
+        FakeGuid(final String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+    }
+
+    public static final class FakeModelTrack {
+        final String name;
+
+        FakeModelTrack(final String name) {
+            this.name = name;
+        }
+    }
+
+    public static final class FakeMovieInfo {
+        public double getFps() {
+            return 30.0;
+        }
+
+        public int getDuration() {
+            return 2;
+        }
+    }
+
+    public static final class FakeMotionExporter {
+        public FakeMotionExporter() {}
+
+        public String exportJson(
+                final FakeSceneDoc doc,
+                final FakeModelTrack track,
+                final boolean outputWorkArea,
+                final int p1,
+                final int p2,
+                final int p3,
+                final int p4,
+                final int p5,
+                final boolean b1,
+                final boolean b2,
+                final boolean b3) {
+            return "{\"scene\":\"" + doc.source.sceneName + "\",\"track\":\"" + track.name + "\"}";
+        }
+    }
+
+    public static final class FakeFrameTime {
+        int frame;
+
+        public FakeFrameTime(final int frame) {
+            this.frame = frame;
+        }
+
+        public void setFrame(final int frame) {
+            this.frame = frame;
+        }
+    }
+
+    public static final class FakeWritableImage {
+        final BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
+
+        public BufferedImage getBufferedImage() {
+            return image;
+        }
+
+        public boolean writeImage(final File out) throws IOException {
+            Files.write(out.toPath(), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
+            return true;
+        }
+    }
+
+    public static final class FakeImageUnpremultiply {
+        public static final FakeImageUnpremultiply INSTANCE = new FakeImageUnpremultiply();
+
+        public void apply(final BufferedImage image) {}
+    }
+
+    public static final class FakeRenderContext {
+        public FakeRenderContext(
+                final FakeSceneDoc doc,
+                final int w,
+                final int h,
+                final boolean transparent,
+                final boolean extra1,
+                final boolean extra2) {}
+
+        public FakeWritableImage renderFrame(final FakeFrameTime time) {
+            return new FakeWritableImage();
+        }
+
+        public void dispose() {}
+    }
+
+    public static final class FakeCanvas {
+        public FakeCanvas(final int w, final int h) {}
+    }
+
+    public static final class FakeProgressMonitor {
+        public static FakeProgressMonitor defaultMonitor() {
+            return new FakeProgressMonitor();
+        }
+    }
+
+    public static final class FakeArrayList {
+        public FakeArrayList() {}
+    }
+
+    public static final class FakeMediaAppCtrl {
+        public static final FakeMediaAppCtrl INSTANCE = new FakeMediaAppCtrl();
+        static AtomicInteger GIF_CALLS = new AtomicInteger();
+
+        public static boolean exportGif20(
+                final FakeMediaAppCtrl ctrl,
+                final FakeSceneDoc doc,
+                final int startFrame,
+                final int endFrame,
+                final FakeCanvas canvas,
+                final int w,
+                final int h,
+                final int roundedFps,
+                final File outFile,
+                final int loopCount,
+                final boolean f1,
+                final int quality,
+                final boolean f2,
+                final boolean f3,
+                final boolean f4,
+                final boolean transparent,
+                final double fps,
+                final FakeProgressMonitor monitor,
+                final FakeArrayList l1,
+                final FakeArrayList l2) {
+            GIF_CALLS.incrementAndGet();
+            try {
+                Files.writeString(outFile.toPath(), "GIF89a:" + doc.source.sceneName, StandardCharsets.UTF_8);
+                return true;
+            } catch (IOException ex) {
+                return false;
+            }
+        }
+    }
+
+    private static final class FakeHost {
+        final FakeApp app = new FakeApp();
+        final FakeSceneView view = new FakeSceneView();
+        final FakeAnimationContent content = new FakeAnimationContent();
+        final FakeAnimation animation = new FakeAnimation();
+        final AtomicInteger gifExportCalls = new AtomicInteger();
+        FakeSceneDoc activeScene;
+
+        FakeHost() {
+            app.view = view;
+            FakeApp.CURRENT = app;
+            FakeMediaAppCtrl.GIF_CALLS = gifExportCalls;
+        }
+
+        FakeSceneDoc addScene(
+                final String guid, final String name, final boolean exportMotionFile, final String trackName) {
+            final FakeSceneSource source = new FakeSceneSource(guid, name, exportMotionFile, trackName);
+            final FakeSceneDoc doc = new FakeSceneDoc(content, animation, source);
+            content.sceneDocs.add(doc);
+            return doc;
+        }
+
+        void setActiveScene(final FakeSceneDoc doc) {
+            this.activeScene = doc;
+            this.view.doc = doc;
+            this.animation.currentScene = doc.source;
+        }
+
+        VerifiedEditorFileCommandOperations openOperations(final String cubismVersion) {
+            final String appOwner = FakeApp.class.getName().replace('.', '/');
+            final String viewOwner = FakeSceneView.class.getName().replace('.', '/');
+            final String contentOwner = FakeAnimationContent.class.getName().replace('.', '/');
+            final String animOwner = FakeAnimation.class.getName().replace('.', '/');
+            final String docOwner = FakeSceneDoc.class.getName().replace('.', '/');
+            final String srcOwner = FakeSceneSource.class.getName().replace('.', '/');
+            final String guidOwner = FakeGuid.class.getName().replace('.', '/');
+            final String trackOwner = FakeModelTrack.class.getName().replace('.', '/');
+            final String movieOwner = FakeMovieInfo.class.getName().replace('.', '/');
+            final String exporterOwner = FakeMotionExporter.class.getName().replace('.', '/');
+            final String frameTimeOwner = FakeFrameTime.class.getName().replace('.', '/');
+            final String writableOwner = FakeWritableImage.class.getName().replace('.', '/');
+            final String unpreOwner = FakeImageUnpremultiply.class.getName().replace('.', '/');
+            final String renderOwner = FakeRenderContext.class.getName().replace('.', '/');
+            final String canvasOwner = FakeCanvas.class.getName().replace('.', '/');
+            final String progressOwner = FakeProgressMonitor.class.getName().replace('.', '/');
+            final String mediaCtrlOwner = FakeMediaAppCtrl.class.getName().replace('.', '/');
+            final String arrayListOwner = FakeArrayList.class.getName().replace('.', '/');
+
+            final List<StaticSelector> selectors = List.of(
+                    StaticSelector.staticMethod(
+                            "cubism.editor-command.file.app-controller.instance",
+                            appOwner,
+                            "instance",
+                            "()L" + appOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                            appOwner,
+                            "getCurrentViewContext",
+                            "()L" + viewOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.classSelector(Aliases.CANVAS_SCENE_VIEW, viewOwner),
+                    StaticSelector.method(
+                            Aliases.CANVAS_SCENE_DOC,
+                            viewOwner,
+                            "getSceneDoc",
+                            "()L" + docOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.classSelector(Aliases.FILE_SCENE_DOCUMENT, docOwner),
+                    StaticSelector.method(
+                            Aliases.FILE_SCENE_CONTENT,
+                            docOwner,
+                            "getContent",
+                            "()L" + contentOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_ANIMATION,
+                            docOwner,
+                            "getAnimation",
+                            "()L" + animOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            ANIMATION_CURRENT_SCENE,
+                            animOwner,
+                            "getCurrentScene",
+                            "()L" + srcOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            ANIMATION_CONTENT_SCENE_DOCS,
+                            contentOwner,
+                            "getSceneDocs",
+                            "()Ljava/util/List;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_DOC_SCENE_SOURCE,
+                            docOwner,
+                            "getSceneSource",
+                            "()L" + srcOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_SOURCE_IS_EXPORT_MOTION_FILE,
+                            srcOwner,
+                            "isExportMotionFile",
+                            "()Z",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_SOURCE_SCENE_NAME,
+                            srcOwner,
+                            "getSceneName",
+                            "()Ljava/lang/String;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_SOURCE_GUID,
+                            srcOwner,
+                            "getGuid",
+                            "()L" + guidOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            FILE_GUID_VALUE,
+                            guidOwner,
+                            "getValue",
+                            "()Ljava/lang/String;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_ALL_TRACKS,
+                            srcOwner,
+                            "getAllTracks",
+                            "()Ljava/util/List;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.classSelector(TRACK_MOTION_EXPORTABLE, trackOwner),
+                    StaticSelector.constructor(
+                            MOTION_EXPORTER_CREATE, exporterOwner, "()V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MOTION_EXPORT_JSON,
+                            exporterOwner,
+                            "exportJson",
+                            "(L" + docOwner + ";L" + trackOwner + ";ZIIIIIZZZ)Ljava/lang/String;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            SCENE_MOVIE_INFO,
+                            docOwner,
+                            "getMovieInfo",
+                            "()L" + movieOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(MOVIE_INFO_FPS, movieOwner, "getFps", "()D", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MOVIE_INFO_DURATION, movieOwner, "getDuration", "()I", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_SCENE_WIDTH, docOwner, "getSceneWidth", "()I", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_SCENE_HEIGHT, docOwner, "getSceneHeight", "()I", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.constructor(
+                            MEDIA_FRAME_TIME_CREATE, frameTimeOwner, "(I)V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_FRAME_TIME_SET, frameTimeOwner, "setFrame", "(I)V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.constructor(
+                            MEDIA_RENDER_CTX_CREATE,
+                            renderOwner,
+                            "(L" + docOwner + ";IIZZZ)V",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_RENDER_CTX_DISPOSE, renderOwner, "dispose", "()V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_RENDER_CTX_RENDER_FRAME,
+                            renderOwner,
+                            "renderFrame",
+                            "(L" + frameTimeOwner + ";)L" + writableOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+                            writableOwner,
+                            "getBufferedImage",
+                            "()Ljava/awt/image/BufferedImage;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.field(
+                            MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+                            unpreOwner,
+                            "INSTANCE",
+                            "L" + unpreOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                    StaticSelector.method(
+                            MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+                            unpreOwner,
+                            "apply",
+                            "(Ljava/awt/image/BufferedImage;)V",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.method(
+                            MEDIA_WRITABLE_IMAGE_WRITE_IMAGE,
+                            writableOwner,
+                            "writeImage",
+                            "(Ljava/io/File;)Z",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.field(
+                            MEDIA_APP_CTRL_INSTANCE,
+                            mediaCtrlOwner,
+                            "INSTANCE",
+                            "L" + mediaCtrlOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                    StaticSelector.constructor(MEDIA_CANVAS_CREATE, canvasOwner, "(II)V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.constructor(
+                            MEDIA_ARRAY_LIST_CREATE, arrayListOwner, "()V", StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.staticMethod(
+                            MEDIA_PROGRESS_MONITOR_DEFAULT,
+                            progressOwner,
+                            "defaultMonitor",
+                            "()L" + progressOwner + ";",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.staticMethod(
+                            MEDIA_EXPORT_GIF,
+                            mediaCtrlOwner,
+                            "exportGif20",
+                            "(L" + mediaCtrlOwner + ";L" + docOwner + ";IIL" + canvasOwner
+                                    + ";IIILjava/io/File;IZIZZZZDL" + progressOwner + ";L" + arrayListOwner + ";L"
+                                    + arrayListOwner + ";)Z",
+                            StaticSelector.ACCESS_PUBLIC));
+
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    cubismVersion,
+                    "adapter.editor-ui.file-commands",
+                    Set.of("cubism.editor-ui.file-commands"),
+                    selectors,
+                    MultiSceneBatchExportTest.class.getClassLoader());
+            return new VerifiedEditorFileCommandOperations(
+                    resolver, null, "cubism.editor-command.file.app-controller.instance");
+        }
+    }
+}
