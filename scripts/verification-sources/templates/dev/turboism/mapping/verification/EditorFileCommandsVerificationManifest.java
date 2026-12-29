@@ -101,6 +101,63 @@ public final class EditorFileCommandsVerificationManifest {
     /** Verified selector aliases required for native {@code .motion3.json} export across all reviewed versions. */
     public static final Set<String> EXPORT_MOTION_ALIASES = Set.of(
             "cubism.editor-command.file.motion.exporter-create", "cubism.editor-command.file.motion.export-json");
+    /** Verified selector aliases required for Cubism's non-modal native CSV engine across all reviewed versions. */
+    public static final Set<String> NATIVE_CSV_COMMON_ALIASES = Set.of(
+            "cubism.editor-command.file.csv.instance",
+            "cubism.editor-command.file.csv.object-header",
+            "cubism.editor-command.file.csv.param-header",
+            "cubism.editor-command.file.csv.type-handlers",
+            "cubism.editor-command.file.csv.collect-object-rows",
+            "cubism.editor-command.file.csv.parse-object-row",
+            "cubism.editor-command.file.csv.parse-param-row",
+            "cubism.editor-command.file.csv.apply-param-group",
+            "cubism.editor-command.file.csv.apply-param",
+            "cubism.editor-command.file.csv.refresh-document",
+            "cubism.editor-command.file.csv.object-row.guid",
+            "cubism.editor-command.file.csv.object-row.type",
+            "cubism.editor-command.file.csv.object-row.id",
+            "cubism.editor-command.file.csv.object-row.name",
+            "cubism.editor-command.file.csv.param-row.guid",
+            "cubism.editor-command.file.csv.param-row.type",
+            "cubism.editor-command.file.csv.param-row.id",
+            "cubism.editor-command.file.csv.param-row.name",
+            "cubism.editor-command.file.csv.param-row.min",
+            "cubism.editor-command.file.csv.param-row.default",
+            "cubism.editor-command.file.csv.param-row.max",
+            "cubism.editor-command.file.csv.handler.apply",
+            "cubism.editor-command.file.model.root-part",
+            "cubism.editor-command.file.part.children",
+            "cubism.editor-command.file.model.handler",
+            "cubism.editor-command.file.model-handler.id-table",
+            "cubism.editor-command.file.id-table.all-ids",
+            "cubism.editor-command.file.id-validator.instance",
+            "cubism.editor-command.file.id-validator.is-valid",
+            "cubism.editor-command.file.object.get-guid",
+            "cubism.editor-command.file.param-set.companion",
+            "cubism.editor-command.file.param-set.groups",
+            "cubism.editor-command.file.param-set.params",
+            "cubism.editor-command.file.param-group-guid.companion",
+            "cubism.editor-command.file.param-group-guid.root",
+            "cubism.editor-command.file.param-group.guid",
+            "cubism.editor-command.file.param-group.id",
+            "cubism.editor-command.file.param-group.name",
+            "cubism.editor-command.file.param-group.label-color",
+            "cubism.editor-command.file.param-group.visibility-color",
+            "cubism.editor-command.file.label-color.type",
+            "cubism.editor-command.file.param.guid",
+            "cubism.editor-command.file.param.parent-group",
+            "cubism.editor-command.file.modeling-doc.edit-mode",
+            "cubism.editor-command.file.modeling-doc.complete-pack",
+            "cubism.editor-command.file.complete-pack.update-parameter",
+            "cubism.editor-command.file.group-undo.undo",
+            "cubism.editor-command.file.param-group-id.id-string",
+            "cubism.editor-command.file.param-id.id-string");
+    /** Native 6-argument CSV object filter constructor used on Cubism 5.0.00–5.2.03. */
+    public static final Set<String> NATIVE_CSV_FILTER_V50_ALIASES =
+            Set.of("cubism.editor-command.file.csv.filter-create-v50");
+    /** Native 7-argument CSV object filter constructor (with Alias) used on Cubism 5.3.00+. */
+    public static final Set<String> NATIVE_CSV_FILTER_V53_ALIASES =
+            Set.of("cubism.editor-command.file.csv.filter-create-v53");
     /** Verified result-wrapper selector aliases used by native {@code .motion3.json} export on Cubism 5.3.00+. */
     public static final Set<String> EXPORT_MOTION_V53_RESULT_ALIASES =
             Set.of("cubism.editor-command.file.motion.result-success", "cubism.editor-command.file.motion.result-json");

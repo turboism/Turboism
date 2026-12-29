@@ -80,6 +80,59 @@ final class VerifiedEditorFileCommandOperations {
     static final String PARAM_GET_DESCRIPTION = "cubism.editor-command.file.param.get-description";
     static final String PARAM_SET_DESCRIPTION = "cubism.editor-command.file.param.set-description";
 
+    static final String CSV_INSTANCE = "cubism.editor-command.file.csv.instance";
+    static final String CSV_OBJECT_HEADER = "cubism.editor-command.file.csv.object-header";
+    static final String CSV_PARAM_HEADER = "cubism.editor-command.file.csv.param-header";
+    static final String CSV_TYPE_HANDLERS = "cubism.editor-command.file.csv.type-handlers";
+    static final String CSV_FILTER_CREATE_V50 = "cubism.editor-command.file.csv.filter-create-v50";
+    static final String CSV_FILTER_CREATE_V53 = "cubism.editor-command.file.csv.filter-create-v53";
+    static final String CSV_COLLECT_OBJECT_ROWS = "cubism.editor-command.file.csv.collect-object-rows";
+    static final String CSV_PARSE_OBJECT_ROW = "cubism.editor-command.file.csv.parse-object-row";
+    static final String CSV_PARSE_PARAM_ROW = "cubism.editor-command.file.csv.parse-param-row";
+    static final String CSV_APPLY_PARAM_GROUP = "cubism.editor-command.file.csv.apply-param-group";
+    static final String CSV_APPLY_PARAM = "cubism.editor-command.file.csv.apply-param";
+    static final String CSV_REFRESH_DOCUMENT = "cubism.editor-command.file.csv.refresh-document";
+    static final String CSV_OBJECT_ROW_GUID = "cubism.editor-command.file.csv.object-row.guid";
+    static final String CSV_OBJECT_ROW_TYPE = "cubism.editor-command.file.csv.object-row.type";
+    static final String CSV_OBJECT_ROW_ID = "cubism.editor-command.file.csv.object-row.id";
+    static final String CSV_OBJECT_ROW_NAME = "cubism.editor-command.file.csv.object-row.name";
+    static final String CSV_PARAM_ROW_GUID = "cubism.editor-command.file.csv.param-row.guid";
+    static final String CSV_PARAM_ROW_TYPE = "cubism.editor-command.file.csv.param-row.type";
+    static final String CSV_PARAM_ROW_ID = "cubism.editor-command.file.csv.param-row.id";
+    static final String CSV_PARAM_ROW_NAME = "cubism.editor-command.file.csv.param-row.name";
+    static final String CSV_PARAM_ROW_MIN = "cubism.editor-command.file.csv.param-row.min";
+    static final String CSV_PARAM_ROW_DEFAULT = "cubism.editor-command.file.csv.param-row.default";
+    static final String CSV_PARAM_ROW_MAX = "cubism.editor-command.file.csv.param-row.max";
+    static final String CSV_HANDLER_APPLY = "cubism.editor-command.file.csv.handler.apply";
+    static final String MODEL_ROOT_PART = "cubism.editor-command.file.model.root-part";
+    static final String PART_CHILDREN = "cubism.editor-command.file.part.children";
+    static final String MODEL_HANDLER = "cubism.editor-command.file.model.handler";
+    static final String MODEL_HANDLER_ID_TABLE = "cubism.editor-command.file.model-handler.id-table";
+    static final String ID_TABLE_ALL_IDS = "cubism.editor-command.file.id-table.all-ids";
+    static final String ID_VALIDATOR_INSTANCE = "cubism.editor-command.file.id-validator.instance";
+    static final String ID_VALIDATOR_IS_VALID = "cubism.editor-command.file.id-validator.is-valid";
+    static final String OBJECT_GET_GUID = "cubism.editor-command.file.object.get-guid";
+    static final String PARAM_SET_COMPANION = "cubism.editor-command.file.param-set.companion";
+    static final String PARAM_SET_GROUPS = "cubism.editor-command.file.param-set.groups";
+    static final String PARAM_SET_PARAMS = "cubism.editor-command.file.param-set.params";
+    static final String PARAM_GROUP_GUID_COMPANION = "cubism.editor-command.file.param-group-guid.companion";
+    static final String PARAM_GROUP_GUID_ROOT = "cubism.editor-command.file.param-group-guid.root";
+    static final String PARAM_GROUP_GUID = "cubism.editor-command.file.param-group.guid";
+    static final String PARAM_GROUP_ID = "cubism.editor-command.file.param-group.id";
+    static final String PARAM_GROUP_NAME = "cubism.editor-command.file.param-group.name";
+    static final String PARAM_GROUP_LABEL_COLOR = "cubism.editor-command.file.param-group.label-color";
+    static final String PARAM_GROUP_VISIBILITY_COLOR = "cubism.editor-command.file.param-group.visibility-color";
+    static final String LABEL_COLOR_TYPE = "cubism.editor-command.file.label-color.type";
+    static final String PARAM_GUID = "cubism.editor-command.file.param.guid";
+    static final String PARAM_PARENT_GROUP = "cubism.editor-command.file.param.parent-group";
+    static final String MODELING_DOC_EDIT_MODE = "cubism.editor-command.file.modeling-doc.edit-mode";
+    static final String MODELING_DOC_COMPLETE_PACK = "cubism.editor-command.file.modeling-doc.complete-pack";
+    static final String COMPLETE_PACK_UPDATE_PARAMETER = "cubism.editor-command.file.complete-pack.update-parameter";
+    static final String GROUP_UNDO_UNDO = "cubism.editor-command.file.group-undo.undo";
+    static final String PARAM_GROUP_ID_STRING = "cubism.editor-command.file.param-group-id.id-string";
+    static final String PARAM_ID_STRING = "cubism.editor-command.file.param-id.id-string";
+    static final String CSV_NATIVE_UNDO_LABEL = "convert part id and parameter id";
+
     static final String PHYSICS_SETTINGS_SET = "cubism.editor-command.file.physics.settings-set";
     static final String PHYSICS_VERIFIED_SET = "cubism.editor-command.file.physics.verified-set";
     static final String PHYSICS_EXPORTER_CREATE = "cubism.editor-command.file.physics.exporter-create";
@@ -723,7 +776,9 @@ final class VerifiedEditorFileCommandOperations {
         return resolver.invokeStatic(appInstanceAlias);
     }
 
-    Object activeModelSource() {
+    record ActiveModelingContext(Object viewContext, Object modelingDocument, Object modelSource) {}
+
+    ActiveModelingContext activeModelingContext() {
         final Object app = appInstance();
         if (app == null) return null;
         final Object viewContext =
@@ -736,7 +791,14 @@ final class VerifiedEditorFileCommandOperations {
         final Object doc =
                 resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC, viewContext);
         if (doc == null) return null;
-        return resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE, doc);
+        final Object source = resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE, doc);
+        if (source == null) return null;
+        return new ActiveModelingContext(viewContext, doc, source);
+    }
+
+    Object activeModelSource() {
+        final ActiveModelingContext ctx = activeModelingContext();
+        return ctx == null ? null : ctx.modelSource();
     }
 
     Object activeSceneDocument() {
@@ -989,6 +1051,10 @@ final class VerifiedEditorFileCommandOperations {
 
     static EditorCommandResult unavailable(final ResolvedEditorFileCommand command) {
         return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+    }
+
+    static EditorCommandResult unsupportedVersion(final ResolvedEditorFileCommand command) {
+        return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
     }
 
     static EditorCommandResult failed(final ResolvedEditorFileCommand command) {
