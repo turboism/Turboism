@@ -16,7 +16,6 @@
     "scripts/preview/mcp-host-validation-client.py": 5622,
     "scripts/preview/run-atlas-image-shadow-host-validation.sh": 1173,
     "scripts/preview/run-cubism-host-validation.sh": 2795,
-    "scripts/python_sdk_template/_plugin_cli_contracts.py": 1009,
     "scripts/python_sdk_template/_runtime_transport.py": 1442,
     "scripts/release/prepare-market-release.py": 1646,
     "scripts/sdk-api/sdk_api_compat_java_policy.py": 1056
