@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.Point2;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -254,6 +255,204 @@ final class LocalMeshTopologyKernelTest {
                 () -> LocalMeshTopologyKernel.connect(gridPositions(), gridUvs(), gridIndices(), 0, 0));
     }
 
+    @Test
+    void knifeSpatialIndexMatchesBruteForceDeterministicallyOnDenseGrids() {
+        for (final int gridSide : new int[] {20, 40, 60}) {
+            final GridMesh mesh = buildGridMesh(gridSide);
+            final float maxCoord = gridSide - 1;
+            // Multi-segment polyline exercising exterior entry, interior anchors, diagonal cuts,
+            // existing-vertex hits, and boundary landings
+            final List<Point2> polyline = List.of(
+                    new Point2(-0.5f, 0.35f),
+                    new Point2(maxCoord * 0.25f + 0.13f, maxCoord * 0.35f + 0.27f),
+                    new Point2(maxCoord * 0.5f, maxCoord * 0.5f),
+                    new Point2(maxCoord * 0.75f + 0.21f, maxCoord * 0.2f + 0.41f),
+                    new Point2(maxCoord, maxCoord * 0.6f),
+                    new Point2(maxCoord + 0.5f, maxCoord * 0.85f + 0.15f));
+
+            final LocalMeshTopologyKernel.Result indexed =
+                    LocalMeshTopologyKernel.knife(mesh.positions, mesh.uvs, mesh.indices, polyline, true);
+            final LocalMeshTopologyKernel.Result bruteForce =
+                    LocalMeshTopologyKernel.knife(mesh.positions, mesh.uvs, mesh.indices, polyline, false);
+
+            assertEquals(bruteForce.positions(), indexed.positions(), "positions mismatch for gridSide=" + gridSide);
+            assertEquals(bruteForce.uvs(), indexed.uvs(), "uvs mismatch for gridSide=" + gridSide);
+            assertEquals(
+                    bruteForce.triangleIndices(),
+                    indexed.triangleIndices(),
+                    "triangleIndices mismatch for gridSide=" + gridSide);
+            assertEquals(
+                    bruteForce.provenances(), indexed.provenances(), "provenances mismatch for gridSide=" + gridSide);
+            assertEquals(bruteForce.summary(), indexed.summary(), "summary mismatch for gridSide=" + gridSide);
+            assertAllCcwPositive(indexed.positions(), indexed.triangleIndices());
+        }
+    }
+
+    @Test
+    void connectIncrementalIndexPreservesSemanticsOnDenseCollinearChains() {
+        for (final int gridSide : new int[] {20, 40, 60}) {
+            final GridMesh mesh = buildGridMesh(gridSide);
+            final int startVertex = gridSide - 1; // bottom-right (gridSide-1, 0)
+            final int endVertex = (gridSide - 1) * gridSide; // top-left (0, gridSide-1)
+            final int expectedSteps = gridSide - 1;
+
+            final LocalMeshTopologyKernel.Result result =
+                    LocalMeshTopologyKernel.connect(mesh.positions, mesh.uvs, mesh.indices, startVertex, endVertex);
+
+            assertEquals(mesh.positions.size(), result.positions().size());
+            assertEquals(mesh.indices.size(), result.triangleIndices().size());
+            assertEquals(2 * expectedSteps, result.summary().addedTriangles());
+            assertEquals(2 * expectedSteps, result.summary().removedTriangles());
+            for (int i = 0; i < result.provenances().size(); i++) {
+                assertEquals(
+                        new VertexProvenance.Original(i), result.provenances().get(i));
+            }
+            for (int step = 0; step < expectedSteps; step++) {
+                final int u = step * gridSide + (gridSide - 1 - step);
+                final int v = (step + 1) * gridSide + (gridSide - 2 - step);
+                assertTrue(
+                        containsEdge(result.triangleIndices(), u, v),
+                        "Missing anti-diagonal edge (" + u + ", " + v + ") for gridSide=" + gridSide);
+            }
+            assertAllCcwAndPositiveArea(result.positions(), result.triangleIndices());
+
+            // Re-connecting an already-connected chain must be a no-op
+            final LocalMeshTopologyKernel.Result noop = LocalMeshTopologyKernel.connect(
+                    result.positions(), result.uvs(), result.triangleIndices(), startVertex, endVertex);
+            assertEquals(0, noop.summary().addedTriangles());
+            assertEquals(0, noop.summary().removedTriangles());
+            assertEquals(result.triangleIndices(), noop.triangleIndices());
+        }
+    }
+
+    @Test
+    void connectThrowsOnBoundaryCrossingAndExteriorChord() {
+        // L-shaped mesh: 2x2 grid with top-right cell (4,5,8) and (4,8,7) removed -> notch at (1,2)-(1,1)-(2,1)
+        final List<Integer> lIndices = List.of(0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6);
+        final List<Point2> lPositions = gridPositions().subList(0, 8);
+        final List<Point2> lUvs = gridUvs().subList(0, 8);
+
+        // Segment (5, 7) goes across the concave notch outside the mesh -> no interior triangles crossed
+        final IllegalArgumentException outsideEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> LocalMeshTopologyKernel.connect(lPositions, lUvs, lIndices, 5, 7));
+        assertTrue(outsideEx.getMessage().contains("does not pass through mesh interior"));
+
+        // Segment (5, 6) crosses triangle (3, 7, 6) and the notch boundary edge (4, 7) at (1, 1.5)
+        final IllegalArgumentException boundaryEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> LocalMeshTopologyKernel.connect(lPositions, lUvs, lIndices, 5, 6));
+        assertTrue(boundaryEx.getMessage().contains("crosses mesh boundary"));
+    }
+
+    @Test
+    void knifeHandlesDegenerateFlatAndTinyBoundingBoxMeshes() {
+        // Tiny bounding box (1e-5 x 1e-5) with an extra degenerate triangle
+        final List<Point2> tinyPos = List.of(
+                new Point2(0.0f, 0.0f),
+                new Point2(1.0e-5f, 0.0f),
+                new Point2(1.0e-5f, 1.0e-5f),
+                new Point2(0.0f, 1.0e-5f),
+                new Point2(0.5e-5f, 0.0f));
+        final List<Point2> tinyUvs = List.of(
+                new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f), new Point2(0.5f, 0f));
+        // Include collinear degenerate triangle (0, 4, 1)
+        final List<Integer> tinyTris = List.of(0, 1, 2, 0, 2, 3, 0, 4, 1);
+        final List<Point2> tinyCut = List.of(new Point2(-1.0e-5f, 0.5e-5f), new Point2(2.0e-5f, 0.5e-5f));
+
+        final LocalMeshTopologyKernel.Result tinyIndexed =
+                LocalMeshTopologyKernel.knife(tinyPos, tinyUvs, tinyTris, tinyCut, true);
+        final LocalMeshTopologyKernel.Result tinyBrute =
+                LocalMeshTopologyKernel.knife(tinyPos, tinyUvs, tinyTris, tinyCut, false);
+        assertEquals(tinyBrute.positions(), tinyIndexed.positions());
+        assertEquals(tinyBrute.triangleIndices(), tinyIndexed.triangleIndices());
+        assertEquals(tinyBrute.provenances(), tinyIndexed.provenances());
+
+        // Ultra-flat mesh (wide X, near-zero Y span)
+        final List<Point2> flatPos =
+                List.of(new Point2(0f, 0f), new Point2(10f, 0f), new Point2(10f, 1.0e-7f), new Point2(0f, 1.0e-7f));
+        final List<Point2> flatUvs =
+                List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f));
+        final List<Integer> flatTris = List.of(0, 1, 2, 0, 2, 3);
+        final List<Point2> flatCut = List.of(new Point2(5f, -1f), new Point2(5f, 1f));
+
+        final LocalMeshTopologyKernel.Result flatIndexed =
+                LocalMeshTopologyKernel.knife(flatPos, flatUvs, flatTris, flatCut, true);
+        final LocalMeshTopologyKernel.Result flatBrute =
+                LocalMeshTopologyKernel.knife(flatPos, flatUvs, flatTris, flatCut, false);
+        assertEquals(flatBrute.positions(), flatIndexed.positions());
+        assertEquals(flatBrute.triangleIndices(), flatIndexed.triangleIndices());
+        assertEquals(flatBrute.provenances(), flatIndexed.provenances());
+    }
+
+    @Test
+    void knifeHandlesEndpointsOnVerticesSplitVerticesAndBoundary() {
+        final GridMesh mesh = buildGridMesh(10);
+        // Segment 1: from boundary vertex (0, 0) to boundary edge midpoint (9, 4.5)
+        // Segment 2: from boundary edge midpoint (9, 4.5) to interior point (4.3, 4.7)
+        // Segment 3: from interior point (4.3, 4.7) to existing vertex (2, 7)
+        final List<Point2> polyline =
+                List.of(new Point2(0f, 0f), new Point2(9f, 4.5f), new Point2(4.3f, 4.7f), new Point2(2f, 7f));
+
+        final LocalMeshTopologyKernel.Result indexed =
+                LocalMeshTopologyKernel.knife(mesh.positions, mesh.uvs, mesh.indices, polyline, true);
+        final LocalMeshTopologyKernel.Result brute =
+                LocalMeshTopologyKernel.knife(mesh.positions, mesh.uvs, mesh.indices, polyline, false);
+
+        assertEquals(brute.positions(), indexed.positions());
+        assertEquals(brute.uvs(), indexed.uvs());
+        assertEquals(brute.triangleIndices(), indexed.triangleIndices());
+        assertEquals(brute.provenances(), indexed.provenances());
+        assertEquals(brute.summary(), indexed.summary());
+        assertTrue(
+                indexed.provenances().stream().anyMatch(p -> p instanceof VertexProvenance.Barycentric),
+                "Interior endpoint should produce Barycentric provenance");
+        assertAllCcwAndPositiveArea(indexed.positions(), indexed.triangleIndices());
+    }
+
+    @Test
+    void knifeEnforcesMaxVerticesBudgetWithSpatialIndex() {
+        // 63x63 = 3969 vertices; cutting across 3 horizontal strips splits > 127 edges -> exceeds 4096
+        final GridMesh mesh = buildGridMesh(63);
+        final List<Point2> polyline = List.of(
+                new Point2(-0.5f, 10.5f), new Point2(62.5f, 10.5f), new Point2(62.5f, 20.5f), new Point2(-0.5f, 20.5f));
+
+        final IllegalArgumentException ex = assertThrows(
+                IllegalArgumentException.class,
+                () -> LocalMeshTopologyKernel.knife(mesh.positions, mesh.uvs, mesh.indices, polyline));
+        assertTrue(ex.getMessage().contains("exceeds maximum " + LocalMeshTopologyKernel.MAX_VERTICES));
+    }
+
+    private record GridMesh(List<Point2> positions, List<Point2> uvs, List<Integer> indices) {}
+
+    private static GridMesh buildGridMesh(final int side) {
+        final List<Point2> positions = new ArrayList<>(side * side);
+        final List<Point2> uvs = new ArrayList<>(side * side);
+        final float denom = side - 1;
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                positions.add(new Point2(x, y));
+                uvs.add(new Point2(x / denom, y / denom));
+            }
+        }
+        final List<Integer> indices = new ArrayList<>((side - 1) * (side - 1) * 6);
+        for (int y = 0; y < side - 1; y++) {
+            for (int x = 0; x < side - 1; x++) {
+                final int bl = y * side + x;
+                final int br = bl + 1;
+                final int tl = bl + side;
+                final int tr = tl + 1;
+                indices.add(bl);
+                indices.add(br);
+                indices.add(tr);
+                indices.add(bl);
+                indices.add(tr);
+                indices.add(tl);
+            }
+        }
+        return new GridMesh(positions, uvs, indices);
+    }
+
     private static boolean containsTriangle(final List<Integer> indices, final int a, final int b, final int c) {
         final Set<Integer> target = Set.of(a, b, c);
         for (int i = 0; i + 3 <= indices.size(); i += 3) {
@@ -287,6 +486,17 @@ final class LocalMeshTopologyKernelTest {
             final Point2 c = pos.get(indices.get(i + 2));
             final double area = 0.5 * ((b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x()));
             assertTrue(area > 1e-6, "Triangle " + (i / 3) + " must have positive CCW area, got " + area);
+        }
+    }
+
+    private static void assertAllCcwPositive(final List<Point2> pos, final List<Integer> indices) {
+        assertTrue(indices.size() >= 3 && indices.size() % 3 == 0);
+        for (int i = 0; i + 3 <= indices.size(); i += 3) {
+            final Point2 a = pos.get(indices.get(i));
+            final Point2 b = pos.get(indices.get(i + 1));
+            final Point2 c = pos.get(indices.get(i + 2));
+            final double area = 0.5 * ((b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x()));
+            assertTrue(area > 1e-9, "Triangle " + (i / 3) + " must have positive CCW area, got " + area);
         }
     }
 }

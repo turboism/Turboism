@@ -393,35 +393,24 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): "
             f"expected schemaVersion {_AST_RULES_SCHEMA_VERSION}"
         )
-    quotas = data.get("quotas")
-    capabilities = data.get("capabilities")
-    rules = data.get("rules")
-    if not isinstance(quotas, dict):
-        raise ValueError(f"Malformed Python AST rules ({source_label}): missing quotas object")
-    if not isinstance(capabilities, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): missing capabilities object"
-        )
-    if not isinstance(rules, dict):
-        raise ValueError(f"Malformed Python AST rules ({source_label}): missing rules object")
-    missing_quotas = [k for k in _REQUIRED_AST_QUOTA_KEYS if k not in quotas]
-    if missing_quotas:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing quotas keys {', '.join(missing_quotas)}"
-        )
-    missing_caps = [k for k in _REQUIRED_AST_CAPABILITY_KEYS if k not in capabilities]
-    if missing_caps:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities keys {', '.join(missing_caps)}"
-        )
-    missing_rules = [k for k in _REQUIRED_AST_RULE_KEYS if k not in rules]
-    if missing_rules:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing rules keys {', '.join(missing_rules)}"
-        )
+
+    def _require_section(section: str, required_keys: tuple[str, ...]) -> dict[str, Any]:
+        obj = data.get(section)
+        if not isinstance(obj, dict):
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): missing {section} object"
+            )
+        missing = [k for k in required_keys if k not in obj]
+        if missing:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): "
+                f"missing {section} keys {', '.join(missing)}"
+            )
+        return obj
+
+    quotas = _require_section("quotas", _REQUIRED_AST_QUOTA_KEYS)
+    capabilities = _require_section("capabilities", _REQUIRED_AST_CAPABILITY_KEYS)
+    rules = _require_section("rules", _REQUIRED_AST_RULE_KEYS)
 
     def _is_positive_int(val: Any) -> bool:
         return isinstance(val, int) and not isinstance(val, bool) and val > 0
@@ -513,6 +502,29 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
     return data
 
 
+_FALLBACK_SDK_VERSION: str = "0.70.20"
+_FRAMEWORK_VERSION_RE = re.compile(
+    r'turboismFrameworkVersion"\]\s*=\s*"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"'
+)
+
+
+def _load_fallback_sdk_version(gradle_path: Path | None = None) -> str:
+    candidate: Path | None = gradle_path
+    if candidate is None:
+        parents = Path(__file__).resolve().parents
+        if len(parents) > 2:
+            candidate = parents[2] / "gradle" / "common-java.gradle.kts"
+    if candidate is not None and candidate.is_file():
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return _FALLBACK_SDK_VERSION
+        match = _FRAMEWORK_VERSION_RE.search(text)
+        if match is not None:
+            return match.group(1)
+    return _FALLBACK_SDK_VERSION
+
+
 def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
     parents = Path(__file__).resolve().parents
     if len(parents) > 2:
@@ -564,7 +576,7 @@ try:
 except ImportError:
     _contract = _load_python_publish_contract()
     _PYTHON_AST_RULES = _load_python_ast_rules()
-    DEFAULT_SDK_VERSION = "0.70.17"
+    DEFAULT_SDK_VERSION = _load_fallback_sdk_version()
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
     MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])
