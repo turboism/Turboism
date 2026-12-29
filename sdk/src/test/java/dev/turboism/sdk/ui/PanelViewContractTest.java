@@ -358,4 +358,21 @@ class PanelViewContractTest {
         assertThrows(NullPointerException.class, () -> new PanelView.Text((UiInlineLabel) null));
         assertThrows(NullPointerException.class, () -> PanelView.text((UiInlineLabel) null, true));
     }
+
+    @Test
+    void buttonAndTextInputSupportEnabledStateWithBackwardCompatibleDefaults() {
+        final PanelView.Button defaultBtn = PanelView.button("apply", "Apply", "action.apply");
+        final PanelView.Button ctorBtn = new PanelView.Button("apply", "Apply", "action.apply");
+        final PanelView.Button disabledBtn = PanelView.button("apply", "Apply", "action.apply", false);
+        assertTrue(defaultBtn.enabled());
+        assertEquals(defaultBtn, ctorBtn);
+        assertFalse(disabledBtn.enabled());
+
+        final PanelView.TextInput defaultInput = PanelView.textInput("angle", "Angle", "15.00", "action.angle");
+        final PanelView.TextInput ctorInput = new PanelView.TextInput("angle", "Angle", "15.00", "action.angle");
+        final PanelView.TextInput disabledInput = PanelView.textInput("angle", "Angle", "15.00", "action.angle", false);
+        assertTrue(defaultInput.enabled());
+        assertEquals(defaultInput, ctorInput);
+        assertFalse(disabledInput.enabled());
+    }
 }

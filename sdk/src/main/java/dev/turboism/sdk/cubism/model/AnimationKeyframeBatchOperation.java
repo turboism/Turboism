@@ -291,9 +291,17 @@ public sealed interface AnimationKeyframeBatchOperation
     }
 
     /**
-     * Samples the underlying interpolation curve on {@code [startFrame, endFrame)} every
-     * {@code stepFrames} frames ({@code >= 2}) and materializes native
+     * Destructively samples the underlying float interpolation curve on {@code [startFrame, endFrame)}
+     * every {@code stepFrames} frames ({@code >= 2}) and overwrites keyframes with native
      * {@link AnimationCurveType#STEP} keyframes.
+     *
+     * <p><strong>Destructive vs. native non-destructive frame stepping:</strong> This batch operation
+     * bakes sampled values directly into the float parameter curve, replacing existing Bezier
+     * segments in {@code [startFrame, endFrame)}. For non-destructive frame stepping (コマ打ち) that
+     * preserves original float Bezier curves and integrates with Cubism's native
+     * {@code UndoAddOrRemove_StepFrame} undo step, use
+     * {@link AnimationParameterGroup#getOrCreateFrameStepAttribute()} or
+     * {@link AnimationTrack#visualFrameStepAttribute()} instead.</p>
      *
      * @param attributeGuid target attribute guid
      * @param startFrame interval start keyframe index

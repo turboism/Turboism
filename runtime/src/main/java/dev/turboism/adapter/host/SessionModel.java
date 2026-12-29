@@ -15,7 +15,8 @@ import dev.turboism.sdk.cubism.model.WarpDeformers;
 import java.util.List;
 import java.util.Objects;
 
-final class SessionModel implements CubismModel {
+final class SessionModel
+        implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     final DynamicCubismModelAccess host;
     final long generation;
@@ -34,6 +35,11 @@ final class SessionModel implements CubismModel {
         this.modelGeneration = modelGeneration;
         this.modelId = Objects.requireNonNull(modelId, "modelId");
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     long generation() {

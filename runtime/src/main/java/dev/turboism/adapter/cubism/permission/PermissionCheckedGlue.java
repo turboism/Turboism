@@ -78,8 +78,8 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("glue.setName");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override

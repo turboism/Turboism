@@ -1672,4 +1672,33 @@ class SwingPanelViewRendererTest {
             assertEquals(3, rowsPanel.getComponentCount());
         });
     }
+
+    @Test
+    void buttonAndTextInputHonorEnabledOnRenderAndIncrementalUpdate() throws Exception {
+        final PanelView initial = PanelView.column(
+                PanelView.button("fk.apply", "Apply FK", "fk.apply", false),
+                PanelView.textInput("fk.angle.n1", "Angle", "12.50", "fk.angle", false));
+        final PanelView enabledNext = PanelView.column(
+                PanelView.button("fk.apply", "Apply FK Now", "fk.apply", true),
+                PanelView.textInput("fk.angle.n1", "Angle", "25.00", "fk.angle", true));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JComponent root = SwingPanelViewRenderer.render(initial, (action, event) -> {});
+            final JButton button = assertInstanceOf(JButton.class, named(root, "fk.apply"));
+            final JTextField field = assertInstanceOf(JTextField.class, named(root, "fk.angle.n1"));
+            assertFalse(button.isEnabled(), "disabled Button must render disabled");
+            assertFalse(field.isEnabled(), "disabled TextInput must render disabled");
+
+            final JComponent updated =
+                    SwingPanelViewRenderer.update(root, enabledNext, (action, event) -> {}, java.util.Locale.ENGLISH);
+            assertSame(root, updated, "column should update in place");
+            assertSame(button, named(updated, "fk.apply"), "JButton instance should be retained on in-place update");
+            assertSame(
+                    field, named(updated, "fk.angle.n1"), "JTextField instance should be retained on in-place update");
+            assertTrue(button.isEnabled(), "Button enabled state must sync on update");
+            assertEquals("Apply FK Now", button.getText());
+            assertTrue(field.isEnabled(), "TextInput enabled state must sync on update");
+            assertEquals("25.00", field.getText());
+        });
+    }
 }

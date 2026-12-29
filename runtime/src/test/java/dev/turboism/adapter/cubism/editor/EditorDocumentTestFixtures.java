@@ -3072,12 +3072,21 @@ public final class EditorDocumentTestFixtures {
         final GVector2 pos;
         final GVector2 rot;
         final GVector2 scale;
+        AttrI attrFrameStep;
 
         VisualDefaultEffect(final GVector2 pos, final GVector2 rot, final GVector2 scale) {
             super("effect-visual-default", "Visual");
             this.pos = pos;
             this.rot = rot;
             this.scale = scale;
+        }
+
+        public AttrI attrFrameStep() {
+            return attrFrameStep;
+        }
+
+        public void setAttrFrameStep(final AttrI attr) {
+            this.attrFrameStep = attr;
         }
     }
 
@@ -3287,8 +3296,109 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class ParamEffect extends Effect {
+        final List<ParameterGroup> parameterGroups = new ArrayList<>();
+
         ParamEffect(final String id, final String name, final Attr... attrs) {
             super(id, name, attrs);
+        }
+
+        public List<ParameterGroup> parameterGroupList() {
+            return parameterGroups;
+        }
+    }
+
+    public static final class ParameterGroup {
+        final Id id;
+        final Id guid;
+        boolean shyMode;
+        boolean freezeMode;
+        Boolean expanded = Boolean.TRUE;
+        AttrI attrFrameStep;
+
+        ParameterGroup(final String id, final String guid) {
+            this.id = new Id(id);
+            this.guid = new Id(guid);
+        }
+
+        public Id id() {
+            return id;
+        }
+
+        public Id guid() {
+            return guid;
+        }
+
+        public boolean isShyMode() {
+            return shyMode;
+        }
+
+        public void setShyMode(final boolean shyMode) {
+            this.shyMode = shyMode;
+        }
+
+        public boolean isFreezeMode() {
+            return freezeMode;
+        }
+
+        public void setFreezeMode(final boolean freezeMode) {
+            this.freezeMode = freezeMode;
+        }
+
+        public Boolean expanded() {
+            return expanded;
+        }
+
+        public void setExpanded(final Boolean expanded) {
+            this.expanded = expanded;
+        }
+
+        public AttrI attrFrameStep() {
+            return attrFrameStep;
+        }
+
+        public AttrI getOrCreateFrameStepAttr() {
+            if (attrFrameStep == null) {
+                attrFrameStep = new AttrI("StepFrame", "StepFrame", "step-" + guid.value, new int[0], Map.of());
+            }
+            return attrFrameStep;
+        }
+
+        public void setFrameStepAttr(final AttrI attr) {
+            this.attrFrameStep = attr;
+        }
+
+        public void deleteFrameStepAttr() {
+            this.attrFrameStep = null;
+        }
+    }
+
+    public static final class UndoAddOrRemoveStepFrame extends Undo {
+        final ParameterGroup group;
+        final AttrI attr;
+        final boolean added;
+
+        public UndoAddOrRemoveStepFrame(final ParameterGroup group, final AttrI attr, final boolean added) {
+            this.group = group;
+            this.attr = attr;
+            this.added = added;
+        }
+
+        @Override
+        public void undo() {
+            if (added) {
+                group.deleteFrameStepAttr();
+            } else {
+                group.setFrameStepAttr(attr);
+            }
+        }
+
+        @Override
+        public void redo() {
+            if (added) {
+                group.setFrameStepAttr(attr);
+            } else {
+                group.deleteFrameStepAttr();
+            }
         }
     }
 

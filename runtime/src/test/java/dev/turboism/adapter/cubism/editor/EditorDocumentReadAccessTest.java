@@ -4905,6 +4905,78 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.text-layer.set-join", TextLayer.class, "setJoin", "(I)V"));
         values.add(method("cubism.editor-model.text-layer.set-miter-limit", TextLayer.class, "setMiterLimit", "(F)V"));
         values.add(method("cubism.editor-model.text-layer.set-dirty", TextLayer.class, "setDirty", "()V"));
+        values.add(method(
+                "cubism.editor-model.effect-parameter.parameter-group-list",
+                ParamEffect.class,
+                "parameterGroupList",
+                "()Ljava/util/List;"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.mv-parameter-group.class", internal(ParameterGroup.class)));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.id",
+                ParameterGroup.class,
+                "id",
+                "()L" + internal(Id.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.guid",
+                ParameterGroup.class,
+                "guid",
+                "()L" + internal(Id.class) + ";"));
+        values.add(method("cubism.editor-model.mv-parameter-group.shy-mode", ParameterGroup.class, "isShyMode", "()Z"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.set-shy-mode", ParameterGroup.class, "setShyMode", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.freeze-mode", ParameterGroup.class, "isFreezeMode", "()Z"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.set-freeze-mode",
+                ParameterGroup.class,
+                "setFreezeMode",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.expanded",
+                ParameterGroup.class,
+                "expanded",
+                "()Ljava/lang/Boolean;"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.set-expanded",
+                ParameterGroup.class,
+                "setExpanded",
+                "(Ljava/lang/Boolean;)V"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.attr-frame-step",
+                ParameterGroup.class,
+                "attrFrameStep",
+                "()L" + internal(AttrI.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.get-or-create-frame-step-attr",
+                ParameterGroup.class,
+                "getOrCreateFrameStepAttr",
+                "()L" + internal(AttrI.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.set-frame-step-attr",
+                ParameterGroup.class,
+                "setFrameStepAttr",
+                "(L" + internal(AttrI.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.mv-parameter-group.delete-frame-step-attr",
+                ParameterGroup.class,
+                "deleteFrameStepAttr",
+                "()V"));
+        values.add(method(
+                "cubism.editor-model.effect-visual-default.attr-frame-step",
+                VisualDefaultEffect.class,
+                "attrFrameStep",
+                "()L" + internal(AttrI.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.effect-visual-default.set-attr-frame-step",
+                VisualDefaultEffect.class,
+                "setAttrFrameStep",
+                "(L" + internal(AttrI.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.undo-add-or-remove-step-frame.create",
+                internal(UndoAddOrRemoveStepFrame.class),
+                "(L" + internal(ParameterGroup.class) + ";L" + internal(AttrI.class) + ";Z)V",
+                StaticSelector.ACCESS_PUBLIC));
         return List.copyOf(values);
     }
 }

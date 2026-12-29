@@ -20,6 +20,7 @@ from sdk_api_baseline_cli_parser import build_parser
 
 
 def main() -> None:
+    """Parse CLI arguments and dispatch the selected SDK API baseline command."""
     args = build_parser().parse_args()
     try:
         _run(args)
