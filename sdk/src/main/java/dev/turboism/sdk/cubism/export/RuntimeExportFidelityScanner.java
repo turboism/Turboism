@@ -3,6 +3,12 @@ package dev.turboism.sdk.cubism.export;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Alias;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -10,13 +16,18 @@ import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.Part;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -459,6 +470,339 @@ final class RuntimeExportFidelityScanner {
         RuntimeExportFidelitySummary summary() {
             return RuntimeExportFidelitySummary.fromCounts(
                     bakedCount, approximatedCount, droppedCount, all.size() > maxFindings);
+        }
+    }
+
+    static <K, V> Map<K, V> safeMap(final Supplier<Map<K, V>> supplier) {
+        try {
+            final Map<K, V> result = supplier.get();
+            return result == null ? Map.of() : result;
+        } catch (UnsupportedOperationException ignored) {
+            return Map.of();
+        }
+    }
+
+    static String safeName(final String fallbackId, final Supplier<String> nameSupplier) {
+        try {
+            final String name = nameSupplier.get();
+            return name == null || name.isBlank() ? fallbackId : name;
+        } catch (UnsupportedOperationException ignored) {
+            return fallbackId;
+        }
+    }
+
+    record IdName(String id, String name) {}
+
+    static final class ModelIndex {
+        final List<Parameter> parameters;
+        final List<Part> parts;
+        final List<Drawable> drawables;
+        final List<Deformer> deformers;
+        final List<Glue> glues;
+        final Set<String> parameterIds;
+        final Set<String> partIds;
+        final Set<String> drawableIds;
+        final List<IdName> parameterEntries;
+        final List<IdName> partEntries;
+        final List<IdName> drawableEntries;
+        final List<IdName> deformerEntries;
+        final List<IdName> glueEntries;
+
+        private ModelIndex(
+                final List<Parameter> parameters,
+                final List<Part> parts,
+                final List<Drawable> drawables,
+                final List<Deformer> deformers,
+                final List<Glue> glues) {
+            this.parameters = parameters;
+            this.parts = parts;
+            this.drawables = drawables;
+            this.deformers = deformers;
+            this.glues = glues;
+            this.parameterIds = new LinkedHashSet<>();
+            this.partIds = new LinkedHashSet<>();
+            this.drawableIds = new LinkedHashSet<>();
+            this.parameterEntries = new ArrayList<>(parameters.size());
+            this.partEntries = new ArrayList<>(parts.size());
+            this.drawableEntries = new ArrayList<>(drawables.size());
+            this.deformerEntries = new ArrayList<>(deformers.size());
+            this.glueEntries = new ArrayList<>(glues.size());
+
+            for (final Parameter p : parameters) {
+                final String id = p.id().value();
+                parameterIds.add(id);
+                parameterEntries.add(new IdName(id, p.name().orElse(id)));
+            }
+            for (final Part p : parts) {
+                final String id = p.id().value();
+                partIds.add(id);
+                partEntries.add(new IdName(id, p.name()));
+            }
+            for (final Drawable d : drawables) {
+                final String id = d.id().value();
+                drawableIds.add(id);
+                drawableEntries.add(new IdName(id, safeName(id, d::name)));
+            }
+            for (final Deformer d : deformers) {
+                final String id = d.id().value();
+                deformerEntries.add(new IdName(id, safeName(id, d::name)));
+            }
+            for (final Glue g : glues) {
+                final String id = g.id().value();
+                glueEntries.add(new IdName(id, safeName(id, g::name)));
+            }
+        }
+
+        static ModelIndex capture(final CubismModel model, final BooleanSupplier cancelled) {
+            throwIfCancelled(cancelled);
+            final List<Parameter> params = safeList(() -> model.parameters().all());
+            throwIfCancelled(cancelled);
+            final List<Part> parts = safeList(() -> model.parts().all());
+            throwIfCancelled(cancelled);
+            final List<Drawable> drawables = safeList(() -> model.drawables().all());
+            throwIfCancelled(cancelled);
+            final List<Deformer> deformers = safeList(() -> model.deformers().all());
+            throwIfCancelled(cancelled);
+            final List<Glue> glues = safeList(() -> model.glues().all());
+            return new ModelIndex(params, parts, drawables, deformers, glues);
+        }
+    }
+
+    static final class SceneIndex {
+        final AnimationScene scene;
+        final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes;
+        final List<Map.Entry<Integer, String>> trackUserDataEvents;
+        final List<RuntimeExportPreflightIssue> motion3Findings;
+
+        private SceneIndex(
+                final AnimationScene scene,
+                final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes,
+                final List<Map.Entry<Integer, String>> trackUserDataEvents,
+                final List<RuntimeExportPreflightIssue> motion3Findings) {
+            this.scene = scene;
+            this.exportableAttributes = exportableAttributes;
+            this.trackUserDataEvents = trackUserDataEvents;
+            this.motion3Findings = motion3Findings;
+        }
+
+        static SceneIndex capture(
+                final AnimationScene scene,
+                final ModelIndex modelIndex,
+                final boolean collectTrackUserData,
+                final boolean collectMotion3Findings,
+                final BooleanSupplier cancelled) {
+            final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes = new ArrayList<>();
+            final List<Map.Entry<Integer, String>> trackUserDataEvents =
+                    collectTrackUserData ? new ArrayList<>() : List.of();
+            final List<RuntimeExportPreflightIssue> motion3Findings =
+                    collectMotion3Findings ? new ArrayList<>() : List.of();
+            final String sceneId = scene.guid() == null ? "" : scene.guid();
+            visitTracks(
+                    scene,
+                    sceneId,
+                    safeList(scene::tracks),
+                    true,
+                    modelIndex,
+                    collectTrackUserData ? trackUserDataEvents : null,
+                    collectMotion3Findings ? motion3Findings : null,
+                    exportableAttributes,
+                    cancelled);
+            if (collectTrackUserData && trackUserDataEvents.size() > 1) {
+                trackUserDataEvents.sort(Map.Entry.comparingByKey());
+            }
+            return new SceneIndex(
+                    scene,
+                    List.copyOf(exportableAttributes),
+                    collectTrackUserData ? List.copyOf(trackUserDataEvents) : List.of(),
+                    collectMotion3Findings ? List.copyOf(motion3Findings) : List.of());
+        }
+
+        private static void visitTracks(
+                final AnimationScene scene,
+                final String sceneId,
+                final List<AnimationTrack> tracks,
+                final boolean ancestorExportable,
+                final ModelIndex modelIndex,
+                final List<Map.Entry<Integer, String>> trackUserDataEvents,
+                final List<RuntimeExportPreflightIssue> motion3Findings,
+                final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes,
+                final BooleanSupplier cancelled) {
+            if (tracks == null) {
+                return;
+            }
+            for (final AnimationTrack track : tracks) {
+                throwIfCancelled(cancelled);
+                if (track == null) {
+                    continue;
+                }
+                final boolean trackExportable = ancestorExportable && track.visible() && !track.muted();
+                final int trackStartFrame = trackExportable ? track.startFrame() : 0;
+                if (trackExportable && trackUserDataEvents != null) {
+                    for (final Map.Entry<Integer, String> entry :
+                            safeMap(track::userDataEvents).entrySet()) {
+                        trackUserDataEvents.add(Map.entry(entry.getKey() + trackStartFrame, entry.getValue()));
+                    }
+                }
+                final List<AnimationAttribute> attributes = safeList(track::attributes);
+                for (final AnimationAttribute attr : attributes) {
+                    throwIfCancelled(cancelled);
+                    if (attr == null) {
+                        continue;
+                    }
+                    final boolean scalarKind = attr.kind() == AnimationAttributeKind.FLOAT
+                            || attr.kind() == AnimationAttributeKind.INTEGER;
+                    List<AnimationKeyframe> capturedKeyframes = null;
+                    if (motion3Findings != null) {
+                        if (attr.parameterId().isPresent()) {
+                            final String paramId =
+                                    attr.parameterId().orElseThrow().value();
+                            if (!modelIndex.parameterIds.contains(paramId)) {
+                                motion3Findings.add(new RuntimeExportPreflightIssue(
+                                        RuntimeExportPreflightStage.MOTION3,
+                                        paramId,
+                                        "parameter",
+                                        attr.name(),
+                                        "MOTION3_UNRESOLVED_PARAMETER_REF",
+                                        RuntimeExportPreflightSeverity.ERROR,
+                                        "Animation scene '" + scene.name() + "' references unknown parameter '"
+                                                + paramId + "'.",
+                                        "Create parameter '" + paramId
+                                                + "' on the model or remove its animation curve.",
+                                        List.of(sceneId, paramId)));
+                            }
+                        }
+                        if (attr.partId().isPresent()) {
+                            final String partId = attr.partId().orElseThrow().value();
+                            if (!modelIndex.partIds.contains(partId)) {
+                                motion3Findings.add(new RuntimeExportPreflightIssue(
+                                        RuntimeExportPreflightStage.MOTION3,
+                                        partId,
+                                        "part",
+                                        attr.name(),
+                                        "MOTION3_UNRESOLVED_PART_REF",
+                                        RuntimeExportPreflightSeverity.ERROR,
+                                        "Animation scene '" + scene.name() + "' references unknown part '" + partId
+                                                + "'.",
+                                        "Create part '" + partId + "' on the model or remove its PartOpacity curve.",
+                                        List.of(sceneId, partId)));
+                            }
+                        }
+                        if (scalarKind) {
+                            capturedKeyframes = safeList(attr::keyframes);
+                            validateAttributeCurve(scene, sceneId, attr, capturedKeyframes, motion3Findings, cancelled);
+                        }
+                    }
+                    if (trackExportable && attr.active()) {
+                        exportableAttributes.add(new RuntimeAnimationExporter.ExportableAttribute(
+                                attr, trackStartFrame, capturedKeyframes));
+                    }
+                }
+                visitTracks(
+                        scene,
+                        sceneId,
+                        safeList(track::children),
+                        trackExportable,
+                        modelIndex,
+                        trackUserDataEvents,
+                        motion3Findings,
+                        exportableAttributes,
+                        cancelled);
+            }
+        }
+
+        private static void validateAttributeCurve(
+                final AnimationScene scene,
+                final String sceneId,
+                final AnimationAttribute attr,
+                final List<AnimationKeyframe> keys,
+                final List<RuntimeExportPreflightIssue> findings,
+                final BooleanSupplier cancelled) {
+            if (keys.isEmpty()) {
+                return;
+            }
+            final String targetId = attr.parameterId()
+                    .map(ParameterId::value)
+                    .orElseGet(() -> attr.partId().map(p -> p.value()).orElse(attr.id()));
+            final String objectKind = attr.parameterId().isPresent() ? "parameter" : "animation_attribute";
+            Set<Integer> seenFrames = null;
+            int prevFrame = Integer.MIN_VALUE;
+            boolean hasPrev = false;
+            for (int i = 0; i < keys.size(); i++) {
+                throwIfCancelled(cancelled);
+                final AnimationKeyframe key = keys.get(i);
+                final int frame = key.frame();
+                final boolean duplicate;
+                if (seenFrames != null) {
+                    duplicate = !seenFrames.add(frame);
+                } else if (!hasPrev || frame > prevFrame) {
+                    prevFrame = frame;
+                    hasPrev = true;
+                    duplicate = false;
+                } else if (frame == prevFrame) {
+                    duplicate = true;
+                } else {
+                    seenFrames = new HashSet<>(keys.size());
+                    for (int j = 0; j < i; j++) {
+                        seenFrames.add(keys.get(j).frame());
+                    }
+                    duplicate = !seenFrames.add(frame);
+                }
+                if (duplicate) {
+                    findings.add(new RuntimeExportPreflightIssue(
+                            RuntimeExportPreflightStage.MOTION3,
+                            targetId,
+                            objectKind,
+                            attr.name(),
+                            "MOTION3_CURVE_DUPLICATE_FRAME",
+                            RuntimeExportPreflightSeverity.ERROR,
+                            "Curve '" + targetId + "' in scene '" + scene.name() + "' has duplicate keyframe at frame "
+                                    + frame + ".",
+                            "Deduplicate keyframes at frame " + frame + " on curve '" + targetId + "'.",
+                            List.of(sceneId, targetId)));
+                }
+                if (key.value().isPresent() && !Double.isFinite(key.value().getAsDouble())) {
+                    findings.add(new RuntimeExportPreflightIssue(
+                            RuntimeExportPreflightStage.MOTION3,
+                            targetId,
+                            objectKind,
+                            attr.name(),
+                            "MOTION3_CURVE_UNEXPRESSIBLE",
+                            RuntimeExportPreflightSeverity.ERROR,
+                            "Curve '" + targetId + "' in scene '" + scene.name()
+                                    + "' has non-finite keyframe value at frame " + frame + ".",
+                            "Replace the non-finite keyframe value on curve '" + targetId + "'.",
+                            List.of(targetId)));
+                }
+                validateBezierHandle(scene, attr, targetId, objectKind, key.inHandle(), "in", findings);
+                validateBezierHandle(scene, attr, targetId, objectKind, key.outHandle(), "out", findings);
+            }
+        }
+
+        private static void validateBezierHandle(
+                final AnimationScene scene,
+                final AnimationAttribute attr,
+                final String targetId,
+                final String objectKind,
+                final Optional<AnimationBezierHandle> handleOpt,
+                final String side,
+                final List<RuntimeExportPreflightIssue> findings) {
+            if (handleOpt.isEmpty()) {
+                return;
+            }
+            final AnimationBezierHandle handle = handleOpt.orElseThrow();
+            if (!Double.isFinite(handle.frame()) || !Double.isFinite(handle.value())) {
+                findings.add(new RuntimeExportPreflightIssue(
+                        RuntimeExportPreflightStage.MOTION3,
+                        targetId,
+                        objectKind,
+                        attr.name(),
+                        "MOTION3_CURVE_UNEXPRESSIBLE",
+                        RuntimeExportPreflightSeverity.ERROR,
+                        "Curve '" + targetId + "' in scene '" + scene.name() + "' has non-finite " + side
+                                + " bezier handle.",
+                        "Reset or adjust the bezier handle on curve '" + targetId + "'.",
+                        List.of(targetId)));
+            }
         }
     }
 }

@@ -9,7 +9,7 @@ category: workflow
 tags: backup, webdav, automation
 turboismApi: "[0.70.19,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # WebDAV 自动备份同步插件
@@ -25,7 +25,7 @@ interface: none
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
 | 需要 Cubism | 是 |
-| 界面 | `none` |
+| 界面 | `swing` |
 | 许可证 | 项目许可证 |
 
 ## 功能概述
@@ -38,7 +38,7 @@ interface: none
 
 - **SDK API 范围：**`[0.70.19,)`。
 - **Cubism：**需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开相应的面向主机功能。
-- **界面模式：**`none`（控件由共享的插件设置窗口渲染）。
+- **界面模式：**`swing`（插件自有的 WebDAV 备份窗口）。
 - **插件依赖项：**未声明。
 
 <!-- compatibility:begin -->

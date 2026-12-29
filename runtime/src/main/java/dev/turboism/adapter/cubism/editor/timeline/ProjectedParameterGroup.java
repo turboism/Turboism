@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
@@ -19,7 +20,7 @@ import java.util.function.Supplier;
  * construct and register host {@code UndoAddOrRemove_StepFrame} undo entries inside the owning
  * scene's {@code ACEditMode} transaction.</p>
  */
-final class ProjectedParameterGroup implements AnimationParameterGroup {
+final class ProjectedParameterGroup implements AnimationParameterGroup, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private final EditorTimelineAccessCore core;
     private final ProjectedTrack track;
@@ -74,33 +75,35 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.SET_SHY_MODE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
-                core.write(
-                        sceneDocument,
-                        hostGroup,
-                        "Turboism: Set Parameter Group Shy Mode",
-                        () -> tc.mvParameterGroupSetShyMode().invoke(hostGroup, shyMode),
-                        () -> core.flag(
-                                        tc.mvParameterGroupShyMode().invoke(hostGroup),
-                                        "Editor animation parameter group shyMode")
-                                == shyMode,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
+                    events.before(op, trackGuidOpt, groupIdOpt);
                 }
-                succeeded = true;
-                return null;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                boolean succeeded = false;
+                try {
+                    final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    core.write(
+                            sceneDocument,
+                            hostGroup,
+                            "Turboism: Set Parameter Group Shy Mode",
+                            () -> tc.mvParameterGroupSetShyMode().invoke(hostGroup, shyMode),
+                            () -> core.flag(
+                                            tc.mvParameterGroupShyMode().invoke(hostGroup),
+                                            "Editor animation parameter group shyMode")
+                                    == shyMode,
+                            events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                    if (events != null) {
+                        events.on(op, trackGuidOpt, groupIdOpt);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                    }
                 }
-            }
+            });
+            return null;
         });
     }
 
@@ -125,33 +128,35 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.SET_FREEZE_MODE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
-                core.write(
-                        sceneDocument,
-                        hostGroup,
-                        "Turboism: Set Parameter Group Freeze Mode",
-                        () -> tc.mvParameterGroupSetFreezeMode().invoke(hostGroup, freezeMode),
-                        () -> core.flag(
-                                        tc.mvParameterGroupFreezeMode().invoke(hostGroup),
-                                        "Editor animation parameter group freezeMode")
-                                == freezeMode,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
+                    events.before(op, trackGuidOpt, groupIdOpt);
                 }
-                succeeded = true;
-                return null;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                boolean succeeded = false;
+                try {
+                    final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    core.write(
+                            sceneDocument,
+                            hostGroup,
+                            "Turboism: Set Parameter Group Freeze Mode",
+                            () -> tc.mvParameterGroupSetFreezeMode().invoke(hostGroup, freezeMode),
+                            () -> core.flag(
+                                            tc.mvParameterGroupFreezeMode().invoke(hostGroup),
+                                            "Editor animation parameter group freezeMode")
+                                    == freezeMode,
+                            events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                    if (events != null) {
+                        events.on(op, trackGuidOpt, groupIdOpt);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                    }
                 }
-            }
+            });
+            return null;
         });
     }
 
@@ -178,30 +183,32 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.SET_EXPANDED;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
-                core.write(
-                        sceneDocument,
-                        hostGroup,
-                        "Turboism: Set Parameter Group Expanded",
-                        () -> tc.mvParameterGroupSetExpanded().invoke(hostGroup, expanded),
-                        () -> Objects.equals(tc.mvParameterGroupExpanded().invoke(hostGroup), expanded),
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
+                    events.before(op, trackGuidOpt, groupIdOpt);
                 }
-                succeeded = true;
-                return null;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                boolean succeeded = false;
+                try {
+                    final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    core.write(
+                            sceneDocument,
+                            hostGroup,
+                            "Turboism: Set Parameter Group Expanded",
+                            () -> tc.mvParameterGroupSetExpanded().invoke(hostGroup, expanded),
+                            () -> Objects.equals(tc.mvParameterGroupExpanded().invoke(hostGroup), expanded),
+                            events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                    if (events != null) {
+                        events.on(op, trackGuidOpt, groupIdOpt);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                    }
                 }
-            }
+            });
+            return null;
         });
     }
 
@@ -237,35 +244,43 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.CREATE_FRAME_STEP_ATTRIBUTE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object created =
-                        tc.mvParameterGroupGetOrCreateFrameStepAttr().invoke(hostGroup, track.trackSource);
-                if (created == null || !tc.attrIClass().isInstance(created)) {
-                    throw new IllegalStateException(
-                            "Host getOrCreateFrameStepAttr did not return a valid CMvAttrI instance.");
-                }
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                core.write(
-                        sceneDocument,
-                        "Turboism: Create Parameter Group Frame Step",
-                        () -> tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, created, Boolean.TRUE),
-                        () -> tc.mvParameterGroupSetFrameStepAttr().invoke(hostGroup, created),
-                        () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == created,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
-                if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
-                }
-                succeeded = true;
-                return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(core, created, effectId, track);
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (events != null) {
+                            events.before(op, trackGuidOpt, groupIdOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            final Object created = tc.mvParameterGroupGetOrCreateFrameStepAttr()
+                                    .invoke(hostGroup, track.trackSource);
+                            if (created == null || !tc.attrIClass().isInstance(created)) {
+                                throw new IllegalStateException(
+                                        "Host getOrCreateFrameStepAttr did not return a valid CMvAttrI instance.");
+                            }
+                            final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                            core.write(
+                                    sceneDocument,
+                                    "Turboism: Create Parameter Group Frame Step",
+                                    () -> tc.undoAddOrRemoveStepFrameCreate()
+                                            .construct(hostGroup, created, Boolean.TRUE),
+                                    () -> tc.mvParameterGroupSetFrameStepAttr().invoke(hostGroup, created),
+                                    () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == created,
+                                    events == null
+                                            ? null
+                                            : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                            if (events != null) {
+                                events.on(op, trackGuidOpt, groupIdOpt);
+                            }
+                            succeeded = true;
+                            return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(
+                                    core, created, effectId, track);
+                        } finally {
+                            if (events != null) {
+                                events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -287,36 +302,38 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.SET_FRAME_STEP_ATTRIBUTE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final List<Supplier<Object>> undoFactories = new ArrayList<>(2);
-                if (existing != null) {
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                if (events != null) {
+                    events.before(op, trackGuidOpt, groupIdOpt);
+                }
+                boolean succeeded = false;
+                try {
+                    final List<Supplier<Object>> undoFactories = new ArrayList<>(2);
+                    if (existing != null) {
+                        undoFactories.add(() ->
+                                tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, existing, Boolean.FALSE));
+                    }
                     undoFactories.add(
-                            () -> tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, existing, Boolean.FALSE));
+                            () -> tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, replacement, Boolean.TRUE));
+                    final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                    core.writeWithUndos(
+                            sceneDocument,
+                            "Turboism: Set Parameter Group Frame Step",
+                            undoFactories,
+                            () -> tc.mvParameterGroupSetFrameStepAttr().invoke(hostGroup, replacement),
+                            () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == replacement,
+                            events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                    if (events != null) {
+                        events.on(op, trackGuidOpt, groupIdOpt);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                    }
                 }
-                undoFactories.add(
-                        () -> tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, replacement, Boolean.TRUE));
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                core.writeWithUndos(
-                        sceneDocument,
-                        "Turboism: Set Parameter Group Frame Step",
-                        undoFactories,
-                        () -> tc.mvParameterGroupSetFrameStepAttr().invoke(hostGroup, replacement),
-                        () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == replacement,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
-                if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
-                }
-                succeeded = true;
-                return null;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
-                }
-            }
+            });
+            return null;
         });
     }
 
@@ -336,29 +353,37 @@ final class ProjectedParameterGroup implements AnimationParameterGroup {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.DELETE_FRAME_STEP_ATTRIBUTE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                core.write(
-                        sceneDocument,
-                        "Turboism: Delete Parameter Group Frame Step",
-                        () -> tc.undoAddOrRemoveStepFrameCreate().construct(hostGroup, existing, Boolean.FALSE),
-                        () -> tc.mvParameterGroupDeleteFrameStepAttr().invoke(hostGroup),
-                        () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == null,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
-                if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
-                }
-                succeeded = true;
-                return Boolean.TRUE;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (events != null) {
+                            events.before(op, trackGuidOpt, groupIdOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                            core.write(
+                                    sceneDocument,
+                                    "Turboism: Delete Parameter Group Frame Step",
+                                    () -> tc.undoAddOrRemoveStepFrameCreate()
+                                            .construct(hostGroup, existing, Boolean.FALSE),
+                                    () -> tc.mvParameterGroupDeleteFrameStepAttr()
+                                            .invoke(hostGroup),
+                                    () -> tc.mvParameterGroupAttrFrameStep().invoke(hostGroup) == null,
+                                    events == null
+                                            ? null
+                                            : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                            if (events != null) {
+                                events.on(op, trackGuidOpt, groupIdOpt);
+                            }
+                            succeeded = true;
+                            return Boolean.TRUE;
+                        } finally {
+                            if (events != null) {
+                                events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                            }
+                        }
+                    },
+                    Boolean::booleanValue);
         });
     }
 }

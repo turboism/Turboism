@@ -5,6 +5,9 @@ import static dev.turboism.plugin.mcp.support.McpJsonSupport.safeMessage;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
+import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -13,6 +16,7 @@ import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -53,6 +57,7 @@ public final class McpTransactionDomain {
 
     private static final ThreadLocal<Boolean> IN_TRANSACTION = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Boolean> IN_DRY_RUN = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Boolean> OUTER_GEOMETRY_GATE_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     /**
      * Handles is in transaction.
@@ -70,6 +75,16 @@ public final class McpTransactionDomain {
      */
     public static boolean isInDryRun() {
         return Boolean.TRUE.equals(IN_DRY_RUN.get());
+    }
+
+    /**
+     * Returns whether an outer transaction or draft boundary is currently enforcing
+     * {@link McpPreCommitGeometryGate} on this thread.
+     *
+     * @return {@code true} when an outer pre-commit geometry gate is active
+     */
+    public static boolean isOuterGeometryGateActive() {
+        return Boolean.TRUE.equals(OUTER_GEOMETRY_GATE_ACTIVE.get());
     }
 
     /**
@@ -112,6 +127,8 @@ public final class McpTransactionDomain {
 
     private final ToolSource tools;
     private final AuthoringTransactionService transactions;
+    private final CubismFacade cubism;
+    private final McpPreCommitGeometryGate geometryGate;
 
     /**
      * Creates a new {@link McpTransactionDomain} instance.
@@ -120,7 +137,19 @@ public final class McpTransactionDomain {
      * @param transactions transactions
      */
     public McpTransactionDomain(final McpToolCatalog tools, final AuthoringTransactionService transactions) {
-        this(new CatalogToolSource(tools), transactions);
+        this(new CatalogToolSource(tools), transactions, null);
+    }
+
+    /**
+     * Creates a new {@link McpTransactionDomain} instance with pre-commit geometry safety gating.
+     *
+     * @param tools tools
+     * @param transactions transactions
+     * @param cubism Cubism facade used to capture baseline/candidate geometry snapshots (may be {@code null})
+     */
+    public McpTransactionDomain(
+            final McpToolCatalog tools, final AuthoringTransactionService transactions, final CubismFacade cubism) {
+        this(new CatalogToolSource(tools), transactions, cubism);
     }
 
     /**
@@ -130,8 +159,22 @@ public final class McpTransactionDomain {
      * @param transactions transactions
      */
     public McpTransactionDomain(final ToolSource tools, final AuthoringTransactionService transactions) {
+        this(tools, transactions, null);
+    }
+
+    /**
+     * Creates a new {@link McpTransactionDomain} instance with pre-commit geometry safety gating.
+     *
+     * @param tools tools
+     * @param transactions transactions
+     * @param cubism Cubism facade used to capture baseline/candidate geometry snapshots (may be {@code null})
+     */
+    public McpTransactionDomain(
+            final ToolSource tools, final AuthoringTransactionService transactions, final CubismFacade cubism) {
         this.tools = Objects.requireNonNull(tools, "tools");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
+        this.cubism = cubism;
+        this.geometryGate = new McpPreCommitGeometryGate();
     }
 
     /**
@@ -184,6 +227,27 @@ public final class McpTransactionDomain {
             final McpExecutionBridge execution,
             final UnaryOperator<McpToolCatalog> observer,
             final java.util.function.Function<ToolSource, McpToolCatalog> extraCatalogFactory) {
+        return attach(baseTools, transactions, execution, observer, extraCatalogFactory, null);
+    }
+
+    /**
+     * Handles attach with pre-commit geometry safety gating.
+     *
+     * @param baseTools the base tools
+     * @param transactions the transactions
+     * @param execution the execution
+     * @param observer the observer
+     * @param extraCatalogFactory the extra catalog factory
+     * @param cubism Cubism facade used for pre-commit geometry safety gating (may be {@code null})
+     * @return the result
+     */
+    public static McpToolCatalog attach(
+            final McpToolCatalog baseTools,
+            final AuthoringTransactionService transactions,
+            final McpExecutionBridge execution,
+            final UnaryOperator<McpToolCatalog> observer,
+            final java.util.function.Function<ToolSource, McpToolCatalog> extraCatalogFactory,
+            final CubismFacade cubism) {
         final McpToolCatalog checkedBase = Objects.requireNonNull(baseTools, "baseTools");
         final UnaryOperator<McpToolCatalog> checkedObserver = Objects.requireNonNull(observer, "observer");
         final AtomicReference<McpToolCatalog> observed = new AtomicReference<>();
@@ -198,7 +262,7 @@ public final class McpTransactionDomain {
                 return requireObserved(observed).callRaw(name, arguments);
             }
         };
-        final McpTransactionDomain domain = new McpTransactionDomain(deferred, transactions);
+        final McpTransactionDomain domain = new McpTransactionDomain(deferred, transactions, cubism);
         final McpCapabilitiesDomain capabilities = new McpCapabilitiesDomain(() -> requireObserved(observed));
         final McpToolCatalog combined = extraCatalogFactory == null
                 ? McpToolCatalog.combine(checkedBase, domain.tools(execution), capabilities.tools())
@@ -242,19 +306,44 @@ public final class McpTransactionDomain {
 
     private Map<String, Object> execute(final Map<String, Object> arguments) {
         requireDepth(arguments);
-        only(arguments, "label", "steps");
+        only(arguments, "label", "steps", "geometrySafety");
         final AuthoringTransactionOptions options;
+        final McpPreCommitGeometryGate.Policy policy;
         try {
             options = AuthoringTransactionOptions.of(requiredString(arguments, "label"));
+            policy = McpPreCommitGeometryGate.Policy.parse(arguments.get("geometrySafety"));
         } catch (IllegalArgumentException failure) {
             throw rejectedRequest("mcp.transaction.invalid_request");
         }
         final List<StepPlan> plans = parseSteps(arguments.get("steps"));
         final List<Map<String, Object>> executed = new ArrayList<>();
+        final AtomicReference<McpPreCommitGeometryGate.SafetyReport> safetyReportRef = new AtomicReference<>();
+        final AtomicReference<McpPreCommitGeometryGate.GeometrySafetyRejectedException> geometryRejectedRef =
+                new AtomicReference<>();
 
-        final AuthoringTransactionResult<List<Map<String, Object>>> result =
-                transactions.execute(options, () -> runSteps(plans, executed));
-        return transactionOutput(result, executed);
+        final AuthoringTransactionResult<List<Map<String, Object>>> result = transactions.execute(options, () -> {
+            final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
+                    McpPreCommitGeometryGate.captureBaseline(cubism);
+            final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
+                    baseline.isPresent() ? new ArrayList<>(plans.size()) : null;
+            final List<Map<String, Object>> stepResults =
+                    runSteps(tools, plans, executed, recordedInvocations, baseline.isPresent());
+            if (baseline.isPresent()) {
+                final McpPreCommitGeometryGate.Scope scope =
+                        McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
+                final McpPreCommitGeometryGate.SafetyReport report =
+                        geometryGate.evaluate(baseline.get(), cubism, scope, policy);
+                safetyReportRef.set(report);
+                try {
+                    McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
+                } catch (McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
+                    geometryRejectedRef.set(rejected);
+                    throw rejected;
+                }
+            }
+            return stepResults;
+        });
+        return transactionOutput(result, executed, safetyReportRef.get(), geometryRejectedRef.get(), policy);
     }
 
     private List<StepPlan> parseSteps(final Object rawSteps) {
@@ -356,11 +445,38 @@ public final class McpTransactionDomain {
     public static List<Map<String, Object>> runSteps(
             final ToolSource tools, final List<StepPlan> plans, final List<Map<String, Object>> executed)
             throws Exception {
+        return runSteps(tools, plans, executed, null, false);
+    }
+
+    /**
+     * Executes transaction steps while optionally recording resolved invocations and marking an
+     * outer pre-commit geometry gate active on the current thread.
+     *
+     * @param tools tools
+     * @param plans plans
+     * @param executed executed
+     * @param recordedInvocations optional sink for resolved step invocations
+     * @param outerGeometryGateActive whether an outer geometry gate will run before commit
+     * @return result of run steps
+     * @throws Exception if a transaction step fails
+     */
+    public static List<Map<String, Object>> runSteps(
+            final ToolSource tools,
+            final List<StepPlan> plans,
+            final List<Map<String, Object>> executed,
+            final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations,
+            final boolean outerGeometryGateActive)
+            throws Exception {
         final Boolean previous = IN_TRANSACTION.get();
+        final Boolean previousOuterGate = OUTER_GEOMETRY_GATE_ACTIVE.get();
         IN_TRANSACTION.set(Boolean.TRUE);
+        if (outerGeometryGateActive) {
+            OUTER_GEOMETRY_GATE_ACTIVE.set(Boolean.TRUE);
+        }
         try {
-            return runStepsInternal(tools, plans, executed, null);
+            return runStepsInternal(tools, plans, executed, null, recordedInvocations);
         } finally {
+            OUTER_GEOMETRY_GATE_ACTIVE.set(previousOuterGate);
             IN_TRANSACTION.set(previous);
         }
     }
@@ -381,13 +497,42 @@ public final class McpTransactionDomain {
             final List<Map<String, Object>> executed,
             final List<Map<String, Object>> imageContents)
             throws Exception {
+        return runDryRunSteps(tools, plans, executed, imageContents, null, false);
+    }
+
+    /**
+     * Executes dry-run steps while optionally recording resolved invocations and marking an outer
+     * pre-commit geometry gate active on the current thread.
+     *
+     * @param tools tools
+     * @param plans plans
+     * @param executed executed
+     * @param imageContents image contents
+     * @param recordedInvocations optional sink for resolved step invocations
+     * @param outerGeometryGateActive whether an outer geometry gate will run before rollback
+     * @return result of run dry run steps
+     * @throws Exception if a dry-run step fails
+     */
+    public static List<Map<String, Object>> runDryRunSteps(
+            final ToolSource tools,
+            final List<StepPlan> plans,
+            final List<Map<String, Object>> executed,
+            final List<Map<String, Object>> imageContents,
+            final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations,
+            final boolean outerGeometryGateActive)
+            throws Exception {
         final Boolean previousTx = IN_TRANSACTION.get();
         final Boolean previousDryRun = IN_DRY_RUN.get();
+        final Boolean previousOuterGate = OUTER_GEOMETRY_GATE_ACTIVE.get();
         IN_TRANSACTION.set(Boolean.TRUE);
         IN_DRY_RUN.set(Boolean.TRUE);
+        if (outerGeometryGateActive) {
+            OUTER_GEOMETRY_GATE_ACTIVE.set(Boolean.TRUE);
+        }
         try {
-            return runStepsInternal(tools, plans, executed, imageContents);
+            return runStepsInternal(tools, plans, executed, imageContents, recordedInvocations);
         } finally {
+            OUTER_GEOMETRY_GATE_ACTIVE.set(previousOuterGate);
             IN_DRY_RUN.set(previousDryRun);
             IN_TRANSACTION.set(previousTx);
         }
@@ -409,7 +554,8 @@ public final class McpTransactionDomain {
             final ToolSource tools,
             final List<StepPlan> plans,
             final List<Map<String, Object>> executed,
-            final List<Map<String, Object>> imageContents)
+            final List<Map<String, Object>> imageContents,
+            final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations)
             throws Exception {
         final Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
         for (StepPlan plan : plans) {
@@ -452,7 +598,7 @@ public final class McpTransactionDomain {
                 throw new StepFailed(plan.id(), null);
             }
             final Map<String, Object> output = stringKeyedMap(map);
-            if (valueDepthExceeds(output, MAX_VALUE_DEPTH)) {
+            if (McpTransactionSchemas.valueDepthExceeds(output, MAX_VALUE_DEPTH)) {
                 executed.add(stepOutput(plan, output, "mcp.transaction.step_output_too_deep"));
                 throw new StepFailed(plan.id(), null);
             }
@@ -478,6 +624,10 @@ public final class McpTransactionDomain {
                     }
                 }
             }
+            if (recordedInvocations != null) {
+                recordedInvocations.add(new McpGeometryScopeResolver.StepInvocation(
+                        plan.tool(), plan.descriptor().effect(), resolved));
+            }
             executed.add(stepOutput(plan, output, null));
         }
         return List.copyOf(executed);
@@ -485,14 +635,11 @@ public final class McpTransactionDomain {
 
     private static Map<String, Object> transactionOutput(
             final AuthoringTransactionResult<List<Map<String, Object>>> result,
-            final List<Map<String, Object>> executed) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", result.successful());
-        output.put("outcome", result.outcome().name());
-        output.put("steps", List.copyOf(executed));
-        result.receipt().ifPresent(receipt -> output.put("receipt", receiptPayload(receipt)));
-        result.diagnosticId().ifPresent(id -> output.put("diagnosticId", id));
-        return Collections.unmodifiableMap(output);
+            final List<Map<String, Object>> executed,
+            final McpPreCommitGeometryGate.SafetyReport safetyReport,
+            final McpPreCommitGeometryGate.GeometrySafetyRejectedException geometryRejected,
+            final McpPreCommitGeometryGate.Policy policy) {
+        return McpTransactionSchemas.transactionOutput(result, executed, safetyReport, geometryRejected, policy);
     }
 
     private static Map<String, Object> stepOutput(
@@ -512,23 +659,7 @@ public final class McpTransactionDomain {
      * @return result of receipt payload
      */
     public static Map<String, Object> receiptPayload(final AuthoringTransactionReceipt receipt) {
-        final Map<String, Object> value = new LinkedHashMap<>();
-        value.put("transactionId", receipt.transactionId());
-        value.put("label", receipt.label());
-        value.put("historyBefore", historyPayload(receipt.historyBefore()));
-        value.put("historyAfter", historyPayload(receipt.historyAfter()));
-        receipt.historyEntryId().ifPresent(id -> value.put("historyEntryId", id));
-        return Collections.unmodifiableMap(value);
-    }
-
-    private static Map<String, Object> historyPayload(final HistorySnapshot snapshot) {
-        return immutableMap(
-                entry("availability", snapshot.availability().name()),
-                entry("generation", snapshot.generation()),
-                entry("revision", snapshot.revision()),
-                entry("position", snapshot.position()),
-                entry("canUndo", snapshot.canUndo()),
-                entry("canRedo", snapshot.canRedo()));
+        return McpTransactionSchemas.receiptPayload(receipt);
     }
 
     private static Object resolveValue(final Object value, final Map<String, Map<String, Object>> outputs) {
@@ -708,55 +839,7 @@ public final class McpTransactionDomain {
     }
 
     private static Map<String, Object> toolDefinition() {
-        return immutableMap(
-                entry("name", TRANSACTION_EXECUTE),
-                entry("title", "Execute authoring transaction"),
-                entry(
-                        "description",
-                        "Executes up to 64 explicitly transaction-eligible read and "
-                                + "undoable-write tools inside one synchronous authoring transaction. A reference "
-                                + "object has the form {\"$ref\":{\"step\":\"id\",\"pointer\":\"/path\"}}."),
-                entry("inputSchema", transactionInputSchema()),
-                entry("outputSchema", transactionOutputSchema()),
-                entry(
-                        "annotations",
-                        immutableMap(
-                                entry("readOnlyHint", false),
-                                entry("destructiveHint", true),
-                                entry("idempotentHint", false))));
-    }
-
-    private static Map<String, Object> transactionInputSchema() {
-        final Map<String, Object> step = immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("id", immutableMap(entry("type", "string"), entry("pattern", STEP_ID.pattern()))),
-                                entry("tool", immutableMap(entry("type", "string"), entry("minLength", 1))),
-                                entry("arguments", immutableMap(entry("type", "object"))))),
-                entry("required", List.of("id", "tool")),
-                entry("additionalProperties", false));
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry(
-                                        "label",
-                                        immutableMap(
-                                                entry("type", "string"),
-                                                entry("minLength", 1),
-                                                entry("maxLength", AuthoringTransactionOptions.MAX_LABEL_LENGTH))),
-                                entry(
-                                        "steps",
-                                        immutableMap(
-                                                entry("type", "array"),
-                                                entry("minItems", 1),
-                                                entry("maxItems", MAX_STEPS),
-                                                entry("items", step))))),
-                entry("required", List.of("label", "steps")),
-                entry("additionalProperties", false));
+        return McpTransactionSchemas.toolDefinition();
     }
 
     /**
@@ -765,19 +848,7 @@ public final class McpTransactionDomain {
      * @return result of history snapshot output schema
      */
     public static Map<String, Object> historySnapshotOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("availability", immutableMap(entry("type", "string"))),
-                                entry("generation", immutableMap(entry("type", "integer"))),
-                                entry("revision", immutableMap(entry("type", "integer"))),
-                                entry("position", immutableMap(entry("type", "integer"))),
-                                entry("canUndo", immutableMap(entry("type", "boolean"))),
-                                entry("canRedo", immutableMap(entry("type", "boolean"))))),
-                entry("required", List.of("availability", "generation", "revision", "position", "canUndo", "canRedo")),
-                entry("additionalProperties", false));
+        return McpTransactionSchemas.historySnapshotOutputSchema();
     }
 
     /**
@@ -786,19 +857,7 @@ public final class McpTransactionDomain {
      * @return result of receipt output schema
      */
     public static Map<String, Object> receiptOutputSchema() {
-        final Map<String, Object> history = historySnapshotOutputSchema();
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("transactionId", immutableMap(entry("type", "string"))),
-                                entry("label", immutableMap(entry("type", "string"))),
-                                entry("historyBefore", history),
-                                entry("historyAfter", history),
-                                entry("historyEntryId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("transactionId", "label", "historyBefore", "historyAfter")),
-                entry("additionalProperties", false));
+        return McpTransactionSchemas.receiptOutputSchema();
     }
 
     /**
@@ -807,49 +866,7 @@ public final class McpTransactionDomain {
      * @return result of executed step output schema
      */
     public static Map<String, Object> executedStepOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("id", immutableMap(entry("type", "string"))),
-                                entry("tool", immutableMap(entry("type", "string"))),
-                                entry("output", immutableMap(entry("type", "object"))),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("id", "tool", "output")),
-                entry("additionalProperties", false));
-    }
-
-    private static Map<String, Object> transactionOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("ok", immutableMap(entry("type", "boolean"))),
-                                entry(
-                                        "outcome",
-                                        immutableMap(
-                                                entry("type", "string"),
-                                                entry(
-                                                        "enum",
-                                                        List.of(
-                                                                "COMMITTED",
-                                                                "NO_CHANGE",
-                                                                "ROLLED_BACK",
-                                                                "REJECTED_STALE",
-                                                                "REJECTED_SCOPE",
-                                                                "UNAVAILABLE",
-                                                                "RECOVERY_FAILED",
-                                                                "REJECTED_REQUEST")))),
-                                entry(
-                                        "steps",
-                                        immutableMap(
-                                                entry("type", "array"), entry("items", executedStepOutputSchema()))),
-                                entry("receipt", receiptOutputSchema()),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("ok", "outcome", "steps")),
-                entry("additionalProperties", false));
+        return McpTransactionSchemas.executedStepOutputSchema();
     }
 
     private static Map<String, Object> stringKeyedMap(final Map<?, ?> source) {
@@ -886,47 +903,19 @@ public final class McpTransactionDomain {
     }
 
     private static void requireDepth(final Object value) {
-        if (valueDepthExceeds(value, MAX_VALUE_DEPTH)) {
+        if (McpTransactionSchemas.valueDepthExceeds(value, MAX_VALUE_DEPTH, 0)) {
             throw rejectedRequest("mcp.transaction.payload_too_deep");
         }
-    }
-
-    private static boolean valueDepthExceeds(final Object value, final int maximum) {
-        return valueDepthExceeds(value, maximum, 0);
-    }
-
-    private static boolean valueDepthExceeds(final Object value, final int maximum, final int depth) {
-        if (depth > maximum) return true;
-        if (value instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (valueDepthExceeds(entry.getValue(), maximum, depth + 1)) return true;
-            }
-        } else if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (valueDepthExceeds(item, maximum, depth + 1)) return true;
-            }
-        }
-        return false;
     }
 
     // deepCopy preserves Map<String, Object> structure for map inputs.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> immutableCopyMap(final Map<String, Object> map) {
-        return (Map<String, Object>) deepCopy(map);
+        return (Map<String, Object>) McpTransactionSchemas.deepCopy(map);
     }
 
     private static Object deepCopy(final Object value) {
-        if (value instanceof Map<?, ?> map) {
-            final Map<String, Object> copy = new LinkedHashMap<>();
-            map.forEach((key, item) -> copy.put(String.valueOf(key), deepCopy(item)));
-            return Collections.unmodifiableMap(copy);
-        }
-        if (value instanceof List<?> list) {
-            final List<Object> copy = new ArrayList<>(list.size());
-            for (Object item : list) copy.add(deepCopy(item));
-            return List.copyOf(copy);
-        }
-        return value;
+        return McpTransactionSchemas.deepCopy(value);
     }
 
     private static RequestRejected rejectedRequest(final String diagnosticId) {

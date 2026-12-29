@@ -2,6 +2,7 @@ package dev.turboism.ui.overlay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -270,6 +271,54 @@ final class CanvasOverlayDispatcherTest {
 
         dispatcher.updateEntries(List.of(second));
         assertFalse(dispatcher.hasPointerListeners());
+    }
+
+    @Test
+    void sceneRevisionIncrementsMonotonicallyAndMergedSceneCachesUntilChanged() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("rev", "canvas", 100));
+        assertEquals(0L, entry.sceneRevision());
+
+        final long initialRev = dispatcher.sceneRevision();
+        final CanvasOverlayScene empty1 = dispatcher.mergedScene();
+        final CanvasOverlayScene empty2 = dispatcher.mergedScene();
+        assertSame(empty1, empty2);
+        assertEquals(initialRev, dispatcher.sceneRevision());
+
+        dispatcher.updateEntries(List.of(entry));
+        final long afterBindRev = dispatcher.sceneRevision();
+        assertTrue(afterBindRev > initialRev);
+
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(0, 0), new Point2(10, 0))), COLOR_A, 2.0F)),
+                List.of(),
+                List.of()));
+        assertEquals(1L, entry.sceneRevision());
+
+        final CanvasOverlayScene firstMerged = dispatcher.mergedScene();
+        final long afterFirstUpdateRev = dispatcher.sceneRevision();
+        assertTrue(afterFirstUpdateRev > afterBindRev);
+        assertEquals(1, firstMerged.lineLayers().size());
+
+        // Repeated calls with no mutation return the exact cached instance
+        assertSame(firstMerged, dispatcher.mergedScene());
+        assertEquals(afterFirstUpdateRev, dispatcher.sceneRevision());
+
+        // Explicit dirty mark advances revision and invalidates cache
+        dispatcher.markSceneDirty();
+        final long afterDirtyRev = dispatcher.sceneRevision();
+        assertTrue(afterDirtyRev > afterFirstUpdateRev);
+        final CanvasOverlayScene rebuilt = dispatcher.mergedScene();
+        assertNotSame(firstMerged, rebuilt);
+        assertSame(rebuilt, dispatcher.mergedScene());
+
+        // Clearing entry advances revision and returns empty scene
+        entry.clear();
+        assertEquals(2L, entry.sceneRevision());
+        final CanvasOverlayScene cleared = dispatcher.mergedScene();
+        assertTrue(dispatcher.sceneRevision() > afterDirtyRev);
+        assertTrue(cleared.isEmpty());
     }
 
     @Test

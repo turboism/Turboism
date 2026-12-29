@@ -87,6 +87,23 @@ public final class CanvasOverlayDispatcher {
     }
 
     /**
+     * Advances the event-driven scene revision and invalidates the cached merged scene.
+     */
+    public void markSceneDirty() {
+        onEntrySceneChanged();
+    }
+
+    /**
+     * Returns the current monotonic event-driven scene revision, advancing whenever active entries
+     * or their scenes change.
+     *
+     * @return current monotonic scene revision
+     */
+    public long sceneRevision() {
+        return sceneVersion.get();
+    }
+
+    /**
      * Cancels any active drag owned by {@code overlayId}.
      *
      * @param overlayId overlay id whose drag should be cancelled if currently captured
@@ -152,7 +169,7 @@ public final class CanvasOverlayDispatcher {
      * into closed polylines for uniform native line-entity rendering.
      *
      * <p>The merged and tessellated scene is cached per {@link #sceneVersion()} so unchanged
-     * frames perform zero list allocations or circle tessellation.</p>
+     * frames return in O(1) without allocating lists or re-tessellating circles.</p>
      *
      * @return merged render scene containing only line and point layers
      */
