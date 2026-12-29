@@ -221,8 +221,9 @@ final class ProjectedScenePasteSupport {
         final Map<AnimationBezierKeyPastePlan.AttributePastePlan, Object> resolvedSequences = new LinkedHashMap<>();
         final Object sceneDocument = core.sceneDocument(scene.fileContent, scene.sceneSource);
 
-        core.writeWithUndos(
+        core.writeWithUndosWithLoopAssist(
                 sceneDocument,
+                scene.sceneSource,
                 UNDO_LABEL,
                 undoFactories,
                 () -> {

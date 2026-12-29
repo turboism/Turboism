@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -115,29 +116,31 @@ final class ProjectedTrackParameterGroupSupport {
             final AnimationParameterGroupLifecycleEvent.Operation op =
                     AnimationParameterGroupLifecycleEvent.Operation.SET_VISUAL_FRAME_STEP_ATTRIBUTE;
             AnimationParameterGroupLifecycleEvents.vetoOrThrow(events, op, trackGuidOpt, groupIdOpt);
-            if (events != null) {
-                events.before(op, trackGuidOpt, groupIdOpt);
-            }
-            boolean succeeded = false;
-            try {
-                final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                core.write(
-                        sceneDocument,
-                        visualEffect,
-                        "Turboism: Set Visual Track Frame Step",
-                        () -> pg.effectVisualDefaultSetAttrFrameStep().invoke(visualEffect, replacement),
-                        () -> pg.effectVisualDefaultAttrFrameStep().invoke(visualEffect) == replacement,
-                        events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (events != null) {
-                    events.on(op, trackGuidOpt, groupIdOpt);
+                    events.before(op, trackGuidOpt, groupIdOpt);
                 }
-                succeeded = true;
-                return null;
-            } finally {
-                if (events != null) {
-                    events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                boolean succeeded = false;
+                try {
+                    final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
+                    core.write(
+                            sceneDocument,
+                            visualEffect,
+                            "Turboism: Set Visual Track Frame Step",
+                            () -> pg.effectVisualDefaultSetAttrFrameStep().invoke(visualEffect, replacement),
+                            () -> pg.effectVisualDefaultAttrFrameStep().invoke(visualEffect) == replacement,
+                            events == null ? null : () -> events.notifyUndoRedoStateChanged(trackGuidOpt, groupIdOpt));
+                    if (events != null) {
+                        events.on(op, trackGuidOpt, groupIdOpt);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(op, trackGuidOpt, groupIdOpt, succeeded);
+                    }
                 }
-            }
+            });
+            return null;
         });
     }
 

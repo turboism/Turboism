@@ -11,9 +11,12 @@ import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -382,6 +385,98 @@ final class McpStdioBridgeTest {
         assertEquals(true, guideJson.get("ok"));
         assertEquals("modeling-reference", guideJson.get("guideId"));
         assertTrue(String.valueOf(guideJson.get("content")).contains("turboism://active/document"));
+    }
+
+    @Test
+    void publishCallLaunchersWritesEscapedPosixAndWindowsScriptsAndIsIdempotent() throws Exception {
+        final Path trickyDir = stateDir.resolve("dir with spaces & 'quotes' %TEMP%");
+        Files.createDirectories(trickyDir);
+        final Path fakeJava = trickyDir.resolve("java");
+        final Path fakeJar = trickyDir.resolve("mcp-plugin.jar");
+        Files.writeString(fakeJava, "#!/bin/sh\n");
+        Files.writeString(fakeJar, "jar");
+
+        final java.util.ArrayList<String> warnings = new java.util.ArrayList<>();
+        final Optional<List<Path>> published =
+                McpStdioBridge.publishCallLaunchers(trickyDir, fakeJava, fakeJar, warnings::add);
+        assertTrue(published.isPresent());
+        assertEquals(2, published.get().size());
+        assertTrue(warnings.isEmpty(), () -> "Unexpected warnings: " + warnings);
+
+        final Path posixScript = trickyDir.resolve(McpStdioBridge.CALL_LAUNCHER_POSIX_FILE_NAME);
+        final Path windowsScript = trickyDir.resolve(McpStdioBridge.CALL_LAUNCHER_WINDOWS_FILE_NAME);
+        assertEquals(List.of(posixScript, windowsScript), published.get());
+        assertTrue(Files.isRegularFile(posixScript));
+        assertTrue(Files.isRegularFile(windowsScript));
+
+        if (Files.getFileStore(posixScript).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            final Set<PosixFilePermission> perms = Files.getPosixFilePermissions(posixScript);
+            assertTrue(perms.contains(PosixFilePermission.OWNER_READ));
+            assertTrue(perms.contains(PosixFilePermission.OWNER_WRITE));
+            assertTrue(perms.contains(PosixFilePermission.OWNER_EXECUTE));
+            assertFalse(perms.contains(PosixFilePermission.GROUP_READ));
+            assertFalse(perms.contains(PosixFilePermission.OTHERS_READ));
+        }
+
+        final String posixBody = Files.readString(posixScript, StandardCharsets.UTF_8);
+        assertTrue(posixBody.startsWith("#!/usr/bin/env sh\nset -eu\nexec "));
+        assertTrue(posixBody.contains(McpStdioBridge.CALL_CLI_MAIN_CLASS));
+        assertTrue(posixBody.contains("'\\''quotes'\\''"), "POSIX single quotes must be escaped: " + posixBody);
+        assertTrue(posixBody.endsWith("\"$@\"\n"));
+
+        final String windowsBody = Files.readString(windowsScript, StandardCharsets.UTF_8);
+        assertTrue(windowsBody.startsWith("@echo off\r\n"));
+        assertTrue(windowsBody.contains(McpStdioBridge.CALL_CLI_MAIN_CLASS));
+        assertTrue(windowsBody.contains("%%TEMP%%"), "Windows % must be doubled: " + windowsBody);
+        assertTrue(windowsBody.endsWith("%*\r\n"));
+
+        // Second publication with identical paths is a no-op
+        final long posixMtime = Files.getLastModifiedTime(posixScript).toMillis();
+        final long windowsMtime = Files.getLastModifiedTime(windowsScript).toMillis();
+        assertEquals(published, McpStdioBridge.publishCallLaunchers(trickyDir, fakeJava, fakeJar, warnings::add));
+        assertEquals(posixMtime, Files.getLastModifiedTime(posixScript).toMillis());
+        assertEquals(windowsMtime, Files.getLastModifiedTime(windowsScript).toMillis());
+    }
+
+    @Test
+    void publishCallLaunchersFailsClosedWhenPathsAreMissing() throws Exception {
+        final java.util.ArrayList<String> warnings = new java.util.ArrayList<>();
+        assertTrue(McpStdioBridge.publishCallLaunchers(stateDir, null, stateDir, warnings::add)
+                .isEmpty());
+        assertEquals(1, warnings.size());
+
+        warnings.clear();
+        assertTrue(
+                McpStdioBridge.publishCallLaunchers(stateDir, stateDir.resolve("missing-java"), stateDir, warnings::add)
+                        .isEmpty());
+        assertEquals(1, warnings.size());
+    }
+
+    @Test
+    void publishedPosixCallLauncherExecutesMcpCallCliHelp() throws Exception {
+        final Path launcher = javaLauncher();
+        org.junit.jupiter.api.Assumptions.assumeTrue(launcher != null, "no JVM launcher in test");
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                System.getProperty("os.name", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("win"),
+                "POSIX launcher execution test runs on Unix-like systems");
+
+        final Path spacedStateDir = stateDir.resolve("state dir with spaces");
+        Files.createDirectories(spacedStateDir);
+        final java.util.ArrayList<String> warnings = new java.util.ArrayList<>();
+        final Optional<List<Path>> published = McpStdioBridge.publishCallLaunchers(spacedStateDir, warnings::add);
+        assertTrue(published.isPresent(), () -> "Expected launchers to publish, warnings=" + warnings);
+
+        final Path posixScript = published.get().get(0);
+        final Process process = new ProcessBuilder(posixScript.toString(), "--help").start();
+        final String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        final String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS), "launcher timed out");
+        assertEquals(0, process.exitValue(), "launcher failed: stdout=" + stdout + " stderr=" + stderr);
+        assertTrue(stdout.contains("Usage:"));
+        assertTrue(stdout.contains("--batch-stdin"));
+        assertTrue(stdout.contains("--out-dir"));
     }
 
     private static Map<String, ?> runBridgeHelpJson(final Path launcher, final Path bridge, final String... args)

@@ -625,6 +625,46 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void csvImportCommandsRequireModelWriteInAdditionToFileRead() {
+        for (EditorFileCommand command :
+                List.of(EditorFileCommand.CSV_IMPORT_MODEL_IDS, EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER)) {
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger resolutions = new AtomicInteger();
+            var readOnlyService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    request -> {
+                        resolutions.incrementAndGet();
+                        return new ResolvedEditorFileCommand(
+                                request.command(), Path.of("fixture.csv"), request.overwritePolicy());
+                    });
+            var request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ, "fixture.csv", false), EditorOverwritePolicy.REJECT_EXISTING);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    readOnlyService.execute(request).status(),
+                    command.id() + " must require cubism.write");
+            assertEquals(0, resolutions.get(), command.id() + " must not consume file handle on permission denial");
+            assertEquals(0, calls.get());
+
+            var writeService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    req -> new ResolvedEditorFileCommand(req.command(), Path.of("fixture.csv"), req.overwritePolicy()));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    writeService.execute(request).status(),
+                    command.id() + " must execute when cubism.write and file.read are granted");
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
     void fileRequestsRequireModelAndMatchingFilePermission() {
         AtomicInteger calls = new AtomicInteger();
         EditorFileCommandRequest open = new EditorFileCommandRequest(
@@ -876,6 +916,14 @@ class RuntimeEditorCommandServiceTest {
             assertEquals(
                     EditorCommandResult.Status.EXECUTED,
                     service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                                    handle(UserFileMode.READ, "model-ids.csv", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertTrue(delivered.tryAcquire(3, 5, TimeUnit.SECONDS));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
                                     EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
                                     handle(UserFileMode.READ, "params.csv", false),
                                     EditorOverwritePolicy.REJECT_EXISTING))
@@ -918,6 +966,9 @@ class RuntimeEditorCommandServiceTest {
                             "BEFORE:EXPORT_PROJECT:export.physics.settings",
                             "ON:EXPORT_PROJECT:export.physics.settings",
                             "AFTER:EXPORT_PROJECT:true:export.physics.settings",
+                            "BEFORE:IMPORT_MODEL_IDS:csv.import.model.ids",
+                            "ON:IMPORT_MODEL_IDS:csv.import.model.ids",
+                            "AFTER:IMPORT_MODEL_IDS:true:csv.import.model.ids",
                             "BEFORE:IMPORT_PARAMETER_VALUES:csv.import.model.ids.parameter",
                             "ON:IMPORT_PARAMETER_VALUES:csv.import.model.ids.parameter",
                             "AFTER:IMPORT_PARAMETER_VALUES:true:csv.import.model.ids.parameter",
@@ -982,6 +1033,13 @@ class RuntimeEditorCommandServiceTest {
                                     handle(UserFileMode.WRITE, "out.cmo3", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    denied.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                                    handle(UserFileMode.READ, "model-ids.csv", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
 
             for (EditorCommandResult.Status status : failureStatuses) {
                 final RuntimeEditorCommandService failingService = new RuntimeEditorCommandService(
@@ -1009,6 +1067,15 @@ class RuntimeEditorCommandServiceTest {
                     EditorCommandResult.Status.REJECTED,
                     resolverRejected
                             .execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                                    handle(UserFileMode.READ, "model-ids.csv", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertTrue(delivered.tryAcquire(2, 5, TimeUnit.SECONDS));
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    resolverRejected
+                            .execute(new EditorFileCommandRequest(
                                     EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
                                     handle(UserFileMode.WRITE, "params.csv", false),
                                     EditorOverwritePolicy.REPLACE_EXISTING))
@@ -1027,6 +1094,8 @@ class RuntimeEditorCommandServiceTest {
                             "AFTER:SAVE_DOCUMENT_AS:false",
                             "BEFORE:SAVE_DOCUMENT_AS",
                             "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:IMPORT_MODEL_IDS",
+                            "AFTER:IMPORT_MODEL_IDS:false",
                             "BEFORE:EXPORT_PARAMETER_VALUES",
                             "AFTER:EXPORT_PARAMETER_VALUES:false"),
                     phases);
