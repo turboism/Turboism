@@ -16,6 +16,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final TimelineAnimationCallSites animation;
     private final TimelineSceneMovieCallSites sceneMovie;
     private final TimelineTrackCurveCallSites trackCurve;
+    private final TimelinePasteParameterCallSites pasteParameter;
     private final TimelineParameterGroupCallSites parameterGroup;
     private final TimelineEditLifecycleCallSites editLifecycle;
 
@@ -24,6 +25,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.animation = new TimelineAnimationCallSites(bundle);
         this.sceneMovie = new TimelineSceneMovieCallSites(bundle);
         this.trackCurve = new TimelineTrackCurveCallSites(bundle);
+        this.pasteParameter = new TimelinePasteParameterCallSites(bundle);
         this.parameterGroup = new TimelineParameterGroupCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
     }
@@ -48,6 +50,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
 
     TimelineTrackCurveCallSites trackCurve() {
         return trackCurve;
+    }
+
+    TimelinePasteParameterCallSites pasteParameter() {
+        return pasteParameter;
     }
 
     TimelineParameterGroupCallSites parameterGroup() {

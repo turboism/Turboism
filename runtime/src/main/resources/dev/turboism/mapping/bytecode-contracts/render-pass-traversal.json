@@ -36,9 +36,25 @@
         "method": "getList",
         "descriptor": "()Ljava/util/List;"
       }, {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "method": "getOwnerEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "method": "getParentEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "method": "getSize",
+        "descriptor": "()I"
+      }, {
         "owner": "com/live2d/graphics3d/entity/GEntity",
         "method": "getChildren",
         "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getParentEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
       }, {
         "owner": "com/live2d/graphics3d/entity/GEntity",
         "method": "getEnabled",
@@ -67,6 +83,10 @@
         "owner": "com/live2d/graphics3d/component/GComponent",
         "method": "getEnabled",
         "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GComponent",
+        "method": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
       }, {
         "owner": "com/live2d/graphics3d/component/AGRenderer",
         "method": "getSortingLayer",

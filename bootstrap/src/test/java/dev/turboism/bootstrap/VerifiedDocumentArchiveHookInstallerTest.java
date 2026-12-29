@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
 import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
 import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
@@ -60,24 +61,27 @@ final class VerifiedDocumentArchiveHookInstallerTest {
         instrumentation.rawBytesByClass = Map.of(formatClass, formatBytes, serializeClass, serializeBytes);
 
         final List<String> diagnostics = new ArrayList<>();
-        final VerifiedDocumentArchiveHookInstaller installer = new VerifiedDocumentArchiveHookInstaller(
-                instrumentation.proxy(), null, loader, profile, null, diagnostics::add);
-        installer.install();
+        try (AutoCloseable ignored = SyntheticReferenceShapeTestSupport.allowSyntheticReferenceForTests()) {
+            final VerifiedDocumentArchiveHookInstaller installer = new VerifiedDocumentArchiveHookInstaller(
+                    instrumentation.proxy(), null, loader, profile, null, diagnostics::add);
+            installer.install();
 
-        assertEquals(2, instrumentation.activeTransformers.size(), "must install format-check and save transformers");
-        assertEquals(1, instrumentation.retransformBatches.size());
-        assertEquals(List.of(formatClass, serializeClass), instrumentation.retransformBatches.get(0));
-        assertFalse(Arrays.equals(formatBytes, instrumentation.lastTransformedBytes.get(formatClass)));
-        assertFalse(Arrays.equals(serializeBytes, instrumentation.lastTransformedBytes.get(serializeClass)));
-        assertEquals(1, installer.saveMatches());
-        assertTrue(diagnostics.isEmpty(), "unexpected diagnostics: " + diagnostics);
+            assertEquals(
+                    2, instrumentation.activeTransformers.size(), "must install format-check and save transformers");
+            assertEquals(1, instrumentation.retransformBatches.size());
+            assertEquals(List.of(formatClass, serializeClass), instrumentation.retransformBatches.get(0));
+            assertFalse(Arrays.equals(formatBytes, instrumentation.lastTransformedBytes.get(formatClass)));
+            assertFalse(Arrays.equals(serializeBytes, instrumentation.lastTransformedBytes.get(serializeClass)));
+            assertEquals(1, installer.saveMatches());
+            assertTrue(diagnostics.isEmpty(), "unexpected diagnostics: " + diagnostics);
 
-        installer.close();
+            installer.close();
 
-        assertTrue(instrumentation.activeTransformers.isEmpty(), "close must remove all transformers");
-        assertEquals(2, instrumentation.retransformBatches.size(), "close must restore original classes");
-        assertTrue(Arrays.equals(formatBytes, instrumentation.lastTransformedBytes.get(formatClass)));
-        assertTrue(Arrays.equals(serializeBytes, instrumentation.lastTransformedBytes.get(serializeClass)));
+            assertTrue(instrumentation.activeTransformers.isEmpty(), "close must remove all transformers");
+            assertEquals(2, instrumentation.retransformBatches.size(), "close must restore original classes");
+            assertTrue(Arrays.equals(formatBytes, instrumentation.lastTransformedBytes.get(formatClass)));
+            assertTrue(Arrays.equals(serializeBytes, instrumentation.lastTransformedBytes.get(serializeClass)));
+        }
     }
 
     @Test
@@ -166,9 +170,9 @@ final class VerifiedDocumentArchiveHookInstallerTest {
                         "package " + formatPkg + ";\n"
                                 + "import java.io.File;\n"
                                 + "public final class " + formatSimple + " {\n"
-                                + "  public boolean a(File f, boolean b) { return false; }\n"
-                                + "  public boolean b(File f, boolean b) { return false; }\n"
-                                + "  public boolean c(File f, boolean b) { return false; }\n"
+                                + "  public final boolean a(File f, boolean b) { return false; }\n"
+                                + "  public final boolean b(File f, boolean b) { return false; }\n"
+                                + "  public final boolean c(File f, boolean b) { return false; }\n"
                                 + "}\n"),
                 writeSource(
                         srcDir,
