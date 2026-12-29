@@ -302,6 +302,223 @@ class TurboMeshTextureFeatureTest {
         assertEquals(first.geometry().triangleIndices(), second.geometry().triangleIndices());
     }
 
+    @Test
+    void textureTensorMatchesReferenceAcrossFullSparseTinyAndEdgedMasks() {
+        final FeatureOptions options = FeatureOptions.forPreset(DensityPreset.SOFT_STRIP);
+        final List<Point2> fullRing = fullQuad().uvs();
+        final List<List<Point2>> fullRings = List.of(fullRing);
+        final List<Point2> innerRing = List.of(
+                new Point2(0.15f, 0.15f), new Point2(0.85f, 0.15f), new Point2(0.85f, 0.85f), new Point2(0.15f, 0.85f));
+        final List<DomainMask> masks = List.of(
+                texturedMaskWithRings(2, 2, 2, fullRings),
+                texturedMaskWithRings(3, 3, 3, fullRings),
+                texturedMaskWithRings(4, 4, 4, fullRings),
+                texturedMaskWithRings(5, 5, 5, fullRings),
+                texturedMaskWithRings(6, 2, 6, fullRings),
+                texturedMaskWithRings(2, 6, 6, fullRings),
+                texturedMaskWithRings(32, 32, 32, fullRings),
+                texturedMaskWithRings(32, 32, 32, List.of(innerRing)),
+                hairStrands().mask());
+        for (final DomainMask mask : masks) {
+            final MeshFeatureAnalyzer.Analysis actual = MeshFeatureAnalyzer.analyze(mask, fullRings, options);
+            final int n = mask.width() * mask.height();
+            final float[] expectedDirection = new float[n];
+            final float[] expectedCoherence = new float[n];
+            final float[] expectedTextureEdge = new float[n];
+            referenceStructureAndTextureTensor(
+                    mask, expectedDirection, expectedCoherence, expectedTextureEdge, options);
+            for (int c = 0; c < n; c++) {
+                assertEquals(
+                        expectedTextureEdge[c],
+                        actual.textureEdge()[c],
+                        0.0f,
+                        "textureEdge mismatch at cell " + c + " for " + mask.width() + "x" + mask.height());
+                assertEquals(
+                        expectedCoherence[c],
+                        actual.coherence()[c],
+                        1.0e-5f,
+                        "coherence mismatch at cell " + c + " for " + mask.width() + "x" + mask.height());
+                assertEquals(
+                        expectedDirection[c],
+                        actual.direction()[c],
+                        1.0e-5f,
+                        "direction mismatch at cell " + c + " for " + mask.width() + "x" + mask.height());
+            }
+        }
+    }
+
+    private static DomainMask texturedMaskWithRings(
+            final int imgW, final int imgH, final int maxDim, final List<List<Point2>> rings) {
+        final int[] argb = new int[imgW * imgH];
+        for (int y = 0; y < imgH; y++) {
+            for (int x = 0; x < imgW; x++) {
+                final boolean stripe = ((x + y) & 1) == 0;
+                final int r = stripe ? 235 : 30;
+                final int g = (x * 53 + y * 19) & 0xFF;
+                final int b = (y * 71 + 40) & 0xFF;
+                argb[y * imgW + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        final double u1 = imgW >= imgH ? 1.0 : (double) imgW / imgH;
+        final double v1 = imgH >= imgW ? 1.0 : (double) imgH / imgW;
+        return DomainMask.fromPixelsWithRings(argb, imgW, imgH, null, 0.0, 0.0, u1, v1, maxDim, rings);
+    }
+
+    private static void referenceStructureAndTextureTensor(
+            final DomainMask mask,
+            final float[] direction,
+            final float[] coherence,
+            final float[] textureEdge,
+            final FeatureOptions options) {
+        final int w = mask.width();
+        final int h = mask.height();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                final int c = y * w + x;
+                if (!mask.solidCell(c)) {
+                    continue;
+                }
+                double a = 0.0;
+                double b = 0.0;
+                double d = 0.0;
+                int count = 0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        final int nx = Math.max(0, Math.min(w - 1, x + dx));
+                        final int ny = Math.max(0, Math.min(h - 1, y + dy));
+                        if (!mask.solidCell(ny * w + nx)) {
+                            continue;
+                        }
+                        final float sx = refSolid(mask, nx + 1, ny) - refSolid(mask, nx - 1, ny);
+                        final float sy = refSolid(mask, nx, ny + 1) - refSolid(mask, nx, ny - 1);
+                        a += (double) sx * sx;
+                        b += (double) sx * sy;
+                        d += (double) sy * sy;
+                        count++;
+                    }
+                }
+                if (count == 0) {
+                    continue;
+                }
+                a /= count;
+                b /= count;
+                d /= count;
+                final double trace = a + d;
+                if (trace < 1.0e-12) {
+                    continue;
+                }
+                final double disc = Math.sqrt(Math.max(0.0, (a - d) * (a - d) + 4.0 * b * b));
+                final double lambda1 = (trace + disc) * 0.5;
+                final double lambda2 = Math.max(0.0, (trace - disc) * 0.5);
+                coherence[c] = (float) ((lambda1 - lambda2) / (lambda1 + lambda2));
+                if (b == 0.0 && a >= d) {
+                    direction[c] = (float) (Math.PI / 2.0);
+                } else if (b == 0.0) {
+                    direction[c] = 0.0f;
+                } else {
+                    direction[c] = (float) (0.5 * Math.atan2(2.0 * b, a - d) + Math.PI / 2.0);
+                }
+            }
+        }
+        final int n = w * h;
+        final float[] lum = new float[n];
+        final float[] aa = new float[n];
+        final float[] bb = new float[n];
+        boolean anyTexture = false;
+        for (int c = 0; c < n; c++) {
+            if (!mask.solidCell(c)) {
+                continue;
+            }
+            final int rgb = mask.rgbAtCell(c);
+            final float[] lab = MeshFeatureAnalyzer.srgbToLab(
+                    ((rgb >>> 16) & 0xFF) / 255f, ((rgb >>> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f);
+            lum[c] = lab[0];
+            aa[c] = lab[1];
+            bb[c] = lab[2];
+            anyTexture = true;
+        }
+        if (!anyTexture) {
+            return;
+        }
+        final float contrastRef = (float) (options.textureContrast() * 40.0);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                final int c = y * w + x;
+                if (!mask.solidCell(c)) {
+                    continue;
+                }
+                float gx = 0f;
+                float gy = 0f;
+                float g2x = 0f;
+                float g2y = 0f;
+                for (final float[] channel : new float[][] {lum, aa, bb}) {
+                    gx += refLabGrad(channel, w, h, x, y, 1, 0);
+                    gy += refLabGrad(channel, w, h, x, y, 0, 1);
+                    g2x += refLabGrad(channel, w, h, x, y, 2, 0);
+                    g2y += refLabGrad(channel, w, h, x, y, 0, 2);
+                }
+                final float mag = (float) Math.hypot(gx, gy);
+                final float mag2 = (float) Math.hypot(g2x, g2y) * 0.5f;
+                textureEdge[c] = (float) Math.max(0.0, Math.min(1.0, Math.max(mag, mag2) / contrastRef));
+                double ta = 0.0;
+                double tb = 0.0;
+                double td = 0.0;
+                int count = 0;
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        final int nx = Math.max(0, Math.min(w - 1, x + dx));
+                        final int ny = Math.max(0, Math.min(h - 1, y + dy));
+                        if (!mask.solidCell(ny * w + nx)) {
+                            continue;
+                        }
+                        final float sx = refLabGrad(lum, w, h, nx, ny, 1, 0);
+                        final float sy = refLabGrad(lum, w, h, nx, ny, 0, 1);
+                        ta += (double) sx * sx;
+                        tb += (double) sx * sy;
+                        td += (double) sy * sy;
+                        count++;
+                    }
+                }
+                if (count == 0) {
+                    continue;
+                }
+                ta /= count;
+                tb /= count;
+                td /= count;
+                final double trace = ta + td;
+                if (trace < 1.0e-12) {
+                    continue;
+                }
+                final double disc = Math.sqrt(Math.max(0.0, (ta - td) * (ta - td) + 4.0 * tb * tb));
+                final double lambda1 = (trace + disc) * 0.5;
+                final double lambda2 = Math.max(0.0, (trace - disc) * 0.5);
+                final float coh = (float) ((lambda1 - lambda2) / (lambda1 + lambda2));
+                if (coh > coherence[c]) {
+                    coherence[c] = coh;
+                    direction[c] = tb == 0.0 && ta >= td
+                            ? (float) (Math.PI / 2.0)
+                            : (float) (0.5 * Math.atan2(2.0 * tb, ta - td) + Math.PI / 2.0);
+                }
+            }
+        }
+    }
+
+    private static float refSolid(final DomainMask mask, final int x, final int y) {
+        if (x < 0 || y < 0 || x >= mask.width() || y >= mask.height()) {
+            return 0f;
+        }
+        return mask.solidCell(y * mask.width() + x) ? 1f : 0f;
+    }
+
+    private static float refLabGrad(
+            final float[] channel, final int w, final int h, final int x, final int y, final int sx, final int sy) {
+        final int x1 = Math.max(0, Math.min(w - 1, x + sx));
+        final int y1 = Math.max(0, Math.min(h - 1, y + sy));
+        final int x0 = Math.max(0, Math.min(w - 1, x - sx));
+        final int y0 = Math.max(0, Math.min(h - 1, y - sy));
+        return (channel[y1 * w + x1] - channel[y0 * w + x0]) * 0.5f;
+    }
+
     private static void writeDiag(final Material material, final Plan... plans) throws Exception {
         Files.createDirectories(DIAG_DIR);
         for (final Plan plan : plans) {

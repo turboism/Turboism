@@ -1051,6 +1051,165 @@ final class BytecodeContractJarVerifierTest {
                 driftResult.formatFailureSummary());
     }
 
+    @Test
+    void verifiesDefaultPackageAndJpLive2dHostClassesFailClosedAndSkipsExternalDependencies() throws Exception {
+        final ClassWriter tOriginal = new ClassWriter(0);
+        tOriginal.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "T", null, "java/lang/Object", null);
+        tOriginal.visitField(Opcodes.ACC_PUBLIC, "f", "LR;", null, null).visitEnd();
+        final var tOrigMethod = tOriginal.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "a", "()V", null, null);
+        tOrigMethod.visitCode();
+        tOrigMethod.visitInsn(Opcodes.NOP);
+        tOrigMethod.visitInsn(Opcodes.RETURN);
+        tOrigMethod.visitMaxs(0, 1);
+        tOrigMethod.visitEnd();
+        tOriginal.visitEnd();
+
+        final ClassWriter tTampered = new ClassWriter(0);
+        tTampered.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "T", null, "java/lang/Object", null);
+        tTampered.visitField(Opcodes.ACC_PUBLIC, "f", "LR;", null, null).visitEnd();
+        final var tTampMethod = tTampered.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "a", "()V", null, null);
+        tTampMethod.visitCode();
+        tTampMethod.visitInsn(Opcodes.RETURN);
+        tTampMethod.visitMaxs(0, 1);
+        tTampMethod.visitEnd();
+        tTampered.visitEnd();
+
+        final byte[] rBytes = generateClassBytes("R", Map.of("b", "()V"));
+        final byte[] jpLive2dBytes = generateClassBytes("jp/live2d/util/Bridge", Map.of("ping", "()V"));
+
+        final Map<String, HostTableJarVerifier.JarInventory> validJars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("T", "R", "jp/live2d/util/Bridge"),
+                        Map.of(
+                                "T", tOriginal.toByteArray(),
+                                "R", rBytes,
+                                "jp/live2d/util/Bridge", jpLive2dBytes)));
+
+        final Path contractsDir = tempDir.resolve("dp-contracts");
+        Files.createDirectories(contractsDir);
+        final Path validContract = contractsDir.resolve("dp-valid.json");
+        Files.writeString(validContract, """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "dp-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "defaultPkgMethod": {
+                      "owner": "T",
+                      "method": "a",
+                      "descriptor": "()V",
+                      "referencedFields": [
+                        { "owner": "T", "name": "f", "descriptor": "LR;" }
+                      ],
+                      "referencedCallees": [
+                        { "owner": "R", "method": "b", "descriptor": "()V" }
+                      ]
+                    },
+                    "jpLive2dMethod": {
+                      "owner": "jp/live2d/util/Bridge",
+                      "method": "ping",
+                      "descriptor": "()V"
+                    },
+                    "externalJogl": {
+                      "owner": "com/jogamp/opengl/GL2",
+                      "method": "glFinish",
+                      "descriptor": "()V"
+                    },
+                    "externalFlatLaf": {
+                      "owner": "com/formdev/flatlaf/FlatLaf",
+                      "method": "setup",
+                      "descriptor": "()Z"
+                    }
+                  }
+                }
+                """);
+
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.05");
+            }
+        };
+
+        final Path shapesDir = tempDir.resolve("dp-shapes");
+        BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, shapesDir, validJars, resolver);
+
+        final var validResult = BytecodeContractJarVerifier.verifyInventories(
+                validJars, List.of(validContract), shapesDir, Set.of(), resolver);
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+        assertEquals(2, validResult.concreteChecksPerformed());
+        assertEquals(2, validResult.nonHostSkipped());
+        assertTrue(validResult.missingExpectedShapeEntries().isEmpty());
+
+        // Tampering T.a bytecode shape must fail closed
+        final Map<String, HostTableJarVerifier.JarInventory> tamperedJars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("T", "R", "jp/live2d/util/Bridge"),
+                        Map.of(
+                                "T", tTampered.toByteArray(),
+                                "R", rBytes,
+                                "jp/live2d/util/Bridge", jpLive2dBytes)));
+        final var tamperedResult = BytecodeContractJarVerifier.verifyInventories(
+                tamperedJars, List.of(validContract), shapesDir, Set.of(), resolver);
+        assertFalse(tamperedResult.isSuccess(), "Expected tampered default-package method shape to fail");
+        assertTrue(
+                tamperedResult.formatFailureSummary().contains("T.a()V expectedShape mismatch"),
+                tamperedResult.formatFailureSummary());
+
+        // Renaming/deleting default-package owner (T -> ZZ) in main entry, referencedFields, and referencedCallees
+        // must fail closed rather than silently counting as nonHostSkipped.
+        final Path missingDefaultPkgContract = writeFile("dp-missing.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "dp-missing",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "methods": {
+                    "missingOwner": {
+                      "owner": "ZZ",
+                      "method": "a",
+                      "descriptor": "()V"
+                    },
+                    "missingRefs": {
+                      "owner": "T",
+                      "method": "a",
+                      "descriptor": "()V",
+                      "referencedFields": [
+                        { "owner": "ZZ", "name": "f", "descriptor": "LR;" }
+                      ],
+                      "referencedCallees": [
+                        { "owner": "YY", "method": "b", "descriptor": "()V" }
+                      ]
+                    }
+                  }
+                }
+                """);
+        final var missingResult = BytecodeContractJarVerifier.verifyInventories(
+                validJars, List.of(missingDefaultPkgContract), null, Set.of(), resolver);
+        assertFalse(missingResult.isSuccess(), "Expected missing default-package host classes to fail");
+        assertEquals(0, missingResult.nonHostSkipped());
+        final String missingSummary = missingResult.formatFailureSummary();
+        assertTrue(missingSummary.contains("ZZ"), missingSummary);
+        assertTrue(missingSummary.contains("referencedField ZZ.f:LR; (owner missing)"), missingSummary);
+        assertTrue(missingSummary.contains("referencedCallee YY.b()V (owner missing)"), missingSummary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

@@ -382,4 +382,150 @@ class TurboMeshFeatureTest {
         assertTrue(svg.contains("#e03030"), "corner markers missing");
         assertTrue(svg.contains("polygon"), "triangles missing");
     }
+
+    @Test
+    void structureTensorMatchesReferenceAcrossShapesAndTinySizes() {
+        final FeatureOptions geometryOnly = new FeatureOptions(
+                true,
+                DensityPreset.AUTO_BLEND,
+                0.04,
+                0.025,
+                0.06,
+                0.45,
+                0.25,
+                0.55,
+                0.0,
+                0.2,
+                0.6,
+                0.25,
+                0.3,
+                Math.toRadians(45.0),
+                3);
+        final List<Point2> quad = square().uvs();
+        final List<DomainMask> masks = List.of(
+                DomainMask.rasterize(quad, square().triangleIndices(), 2),
+                DomainMask.rasterize(quad, square().triangleIndices(), 3),
+                DomainMask.rasterize(quad, square().triangleIndices(), 4),
+                DomainMask.rasterize(quad, square().triangleIndices(), 32),
+                DomainMask.rasterize(strip().uvs(), strip().triangleIndices(), 16),
+                islandMask(),
+                diagonalContactMask());
+        for (final DomainMask mask : masks) {
+            final MeshFeatureAnalyzer.Analysis actual = MeshFeatureAnalyzer.analyze(mask, List.of(quad), geometryOnly);
+            final int n = mask.width() * mask.height();
+            final float[] expectedDirection = new float[n];
+            final float[] expectedCoherence = new float[n];
+            referenceStructureTensor(mask, expectedDirection, expectedCoherence);
+            for (int c = 0; c < n; c++) {
+                assertEquals(
+                        expectedCoherence[c],
+                        actual.coherence()[c],
+                        1.0e-6f,
+                        "coherence mismatch at cell " + c + " for " + mask.width() + "x" + mask.height());
+                assertEquals(
+                        expectedDirection[c],
+                        actual.direction()[c],
+                        1.0e-6f,
+                        "direction mismatch at cell " + c + " for " + mask.width() + "x" + mask.height());
+            }
+        }
+    }
+
+    @Test
+    void boxSumHorizontalEdgeClampingMatchesReferenceForAllWidths() {
+        for (int w = 1; w <= 16; w++) {
+            final int[] intIn = new int[w];
+            final double[] dblIn = new double[w];
+            for (int x = 0; x < w; x++) {
+                intIn[x] = (x * 7 + 3) % 11 - 5;
+                dblIn[x] = (x + 1) * 1.25 - 3.5;
+            }
+            final int[] out1 = new int[w];
+            MeshFeatureAnalyzer.boxSumHorizontalRadius1(intIn, out1, w);
+            for (int x = 0; x < w; x++) {
+                int expected = 0;
+                for (int dx = -1; dx <= 1; dx++) {
+                    expected += intIn[Math.max(0, Math.min(w - 1, x + dx))];
+                }
+                assertEquals(expected, out1[x], "radius-1 mismatch at w=" + w + " x=" + x);
+            }
+            final int[] out2Int = new int[w];
+            MeshFeatureAnalyzer.boxSumHorizontalRadius2(intIn, out2Int, w);
+            final double[] out2Dbl = new double[w];
+            MeshFeatureAnalyzer.boxSumHorizontalRadius2(dblIn, out2Dbl, w);
+            for (int x = 0; x < w; x++) {
+                int expectedInt = 0;
+                double expectedDbl = 0.0;
+                for (int dx = -2; dx <= 2; dx++) {
+                    final int nx = Math.max(0, Math.min(w - 1, x + dx));
+                    expectedInt += intIn[nx];
+                    expectedDbl += dblIn[nx];
+                }
+                assertEquals(expectedInt, out2Int[x], "radius-2 int mismatch at w=" + w + " x=" + x);
+                assertEquals(expectedDbl, out2Dbl[x], 1.0e-12, "radius-2 double mismatch at w=" + w + " x=" + x);
+            }
+        }
+    }
+
+    private static void referenceStructureTensor(
+            final DomainMask mask, final float[] direction, final float[] coherence) {
+        final int w = mask.width();
+        final int h = mask.height();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                final int c = y * w + x;
+                if (!mask.solidCell(c)) {
+                    continue;
+                }
+                double a = 0.0;
+                double b = 0.0;
+                double d = 0.0;
+                int count = 0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        final int nx = Math.max(0, Math.min(w - 1, x + dx));
+                        final int ny = Math.max(0, Math.min(h - 1, y + dy));
+                        final int nc = ny * w + nx;
+                        if (!mask.solidCell(nc)) {
+                            continue;
+                        }
+                        final float sx = refSolid(mask, nx + 1, ny) - refSolid(mask, nx - 1, ny);
+                        final float sy = refSolid(mask, nx, ny + 1) - refSolid(mask, nx, ny - 1);
+                        a += (double) sx * sx;
+                        b += (double) sx * sy;
+                        d += (double) sy * sy;
+                        count++;
+                    }
+                }
+                if (count == 0) {
+                    continue;
+                }
+                a /= count;
+                b /= count;
+                d /= count;
+                final double trace = a + d;
+                if (trace < 1.0e-12) {
+                    continue;
+                }
+                final double disc = Math.sqrt(Math.max(0.0, (a - d) * (a - d) + 4.0 * b * b));
+                final double lambda1 = (trace + disc) * 0.5;
+                final double lambda2 = Math.max(0.0, (trace - disc) * 0.5);
+                coherence[c] = (float) ((lambda1 - lambda2) / (lambda1 + lambda2));
+                if (b == 0.0 && a >= d) {
+                    direction[c] = (float) (Math.PI / 2.0);
+                } else if (b == 0.0) {
+                    direction[c] = 0.0f;
+                } else {
+                    direction[c] = (float) (0.5 * Math.atan2(2.0 * b, a - d) + Math.PI / 2.0);
+                }
+            }
+        }
+    }
+
+    private static float refSolid(final DomainMask mask, final int x, final int y) {
+        if (x < 0 || y < 0 || x >= mask.width() || y >= mask.height()) {
+            return 0f;
+        }
+        return mask.solidCell(y * mask.width() + x) ? 1f : 0f;
+    }
 }

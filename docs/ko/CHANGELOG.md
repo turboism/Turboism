@@ -8,9 +8,26 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 ## [Unreleased]
 
+## [0.70.20] - 2026-12-29
+
+### 추가
+
+- 새로운 공식 번들 플러그인 **Virtual Bone Deformer**(Spine 2D FK/IK, 4자유도 물리, LBS/DQS 베이크, 캔버스 공간 워프 키폼 일괄 쓰기 및 격리 내보내기), **Rotation Chain IK/FK**, **Modeling Guide**, **Parameter Lock**을 추가하고 **Turbo Mesh**를 플러그인 마켓에 게시했습니다.
+- 호스트 캔버스 오버레이 렌더링 및 포인터/취소 디스패치 브리지, 네이티브 CAFF 문서 아카이브 확장 API 및 수명 주기 훅, `ModelSelectionService`(모든 객체 유형, 다중 선택, 선택 해제), ArtMesh별 텍셀 밀도 지표와 독립형 **텍스처 아틀라스 통계** 창, 바인드 이미지 교체 및 PSD 다시 불러오기 UV 알파 커버리지 진단을 추가했습니다.
+- SDK, 타임라인 및 MCP 도구를 확장해 2D 포인트 키프레임 공간 코너, 순수 선택 리타임 및 베지어 구간 오프셋 붙여넣기, 심리스 루프 닫기 및 `exactLoop` 내보내기, `AnimationParameterGroup` 투영 및 비파괴 `attrFrameStep`, 버전 간 MOC3 기능 매트릭스 및 충실도 손실 보고서, ArtMesh 간 스키닝·Glue 가중치 전송, 리깅 보존 국소 메시 토폴로지 편집, 60 Hz 물리/VTS 페이스트래킹 감사, 래스터 없는 구간 스캐너(`turboism.validation.interval_scan`), 이벤트 기반 초안 세션, SSE 스트림, 오프라인 정적 MCP 도움말 카탈로그를 추가했습니다.
+- 런처 **안전 모드**(충돌 복구 및 플러그인 일괄 비활성화), 비파괴 **제한 모드**, `turboism://` URI 딥링크 수신, 휴대용 프로필 내보내기/가져오기, 플러그인 마켓 롤백·일괄 업데이트·변경 기록 미리보기, WebDAV 원격 스냅샷 브라우저, **ACP** 세션 검색·이름 변경·고정·Markdown 내보내기, **설정** 기본값 계약 및 탭 통합 검색, **단축키** 키 입력 검색 및 JSON 프로필, **명령 팔레트** `@` 엔티티 힌트 및 단축키 동기화를 추가했습니다.
+
 ### 변경
 
 - **호환성 변경 (Python SDK)**: `@dataclass(frozen=True)` `SdkRecord` 필드와 충돌하는 50개 Python SDK 인터페이스 패밀리의 무인자 인스턴스 접근자를 읽기 전용 `@property` 속성으로 통일했습니다(인터페이스 속성 113개, `BeforeVeto`/`Before` 등 비레코드 프록시 클래스 32개, 레코드 비컴포넌트 오버라이드 3개). 이를 통해 인터페이스, 비레코드 프록시 및 레코드 변형 간 동일한 다형성 속성 접근을 제공하며 생성된 `# pyright: ignore[reportIncompatibleMethodOverride]` 억제 주석을 완전히 제거했습니다(예: `event.kind()` -> `event.kind`). 전체 영향 심볼 목록과 마이그레이션 예시는 [Python SDK 인터페이스 속성 마이그레이션 가이드](../python-sdk-property-migration.md)를 참조하세요.
+- 런타임 리플렉션 핫 패스를 선언적 사전 바인딩 콜 사이트 테이블로 이전하고, 로드 세션 세대 격리 및 통합 모델 열기 메모리 예산을 도입했으며, 물리 과도 핫 패스, 렌더 패스 토폴로지 에포크, 소프트 참조 아틀라스 LRU 캐싱, 순수 해석 `DRY_RUN` 포즈 계산 및 PSD/PNG 로딩 성능을 개선했습니다.
+- `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, 메시 그리기 순서 명령 및 `EditorMotionExportOptions`를 네이티브 Cubism Editor 의미론에 맞추고, 플러그인 관리에서 구조화된 실패 진단과 필터링된 로그 이동을 제공하도록 개선했습니다.
+
+### 수정
+
+- `main` 브랜치의 21-JAR 정적 호스트 테이블 검증 기준선을 복구하고, 문서 형식 검사 부트스트랩 및 CAFF 호스트 매핑을 연결했으며, SDK 쓰기 서비스 전반에 시맨틱 수명 주기 및 거부 가드레일을 적용했습니다.
+- Python SDK 게이트웨이 코덱(`OptionalLong`, `BigDecimal`/`BigInteger`, `SdkWritableStream`, 오버로드 키워드 인자 바인딩), 소유자별 FIFO 콜백 디스패치, ZIP 확장 가드 및 Python AST 스캐너 규칙을 수정했습니다.
+- 모션 가져오기 Undo 및 무손실 오버레이 병합, 기록 패널 Swing 호스트 ID 언래핑 및 현지화 대상 토큰을 수정하고, 44개 공식 번들 플러그인 전체의 설치·배포 안내 문구를 통일했습니다.
 
 ## [0.70.19-beta.1] - 2026-12-25
 
@@ -1219,18 +1236,44 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 이 릴리스의 게시된 바이너리는 코드 서명되거나 공증되지 않습니다. 설치 전에 함께
   제공되는 SHA-256 사이드카를 확인하세요.
 
-[Unreleased]: https://github.com/Turboism/Turboism/compare/v0.44.0...HEAD
-[0.44.0]: https://github.com/Turboism/Turboism/releases/tag/v0.44.0
-[0.43.11]: https://github.com/Turboism/Turboism/releases/tag/v0.43.11
-[0.43.10]: https://github.com/Turboism/Turboism/releases/tag/v0.43.10
-[0.43.9]: https://github.com/Turboism/Turboism/releases/tag/v0.43.9
-[0.43.8]: https://github.com/Turboism/Turboism/releases/tag/v0.43.8
-[0.43.7]: https://github.com/Turboism/Turboism/releases/tag/v0.43.7
-[0.43.6]: https://github.com/Turboism/Turboism/releases/tag/v0.43.6
-[0.43.5]: https://github.com/Turboism/Turboism/releases/tag/v0.43.5
-[0.43.4]: https://github.com/Turboism/Turboism/releases/tag/v0.43.4
-[0.43.3]: https://github.com/Turboism/Turboism/releases/tag/v0.43.3
-[0.43.2]: https://github.com/Turboism/Turboism/releases/tag/v0.43.2
-[0.43.1]: https://github.com/Turboism/Turboism/releases/tag/v0.43.1
-[0.43.0]: https://github.com/Turboism/Turboism/releases/tag/v0.43.0
-[0.42.0]: https://github.com/Turboism/Turboism/releases/tag/v0.42.0
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.20...HEAD
+[0.70.20]: https://github.com/turboism/Turboism/releases/tag/v0.70.20
+[0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
+[0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
+[0.70.17]: https://github.com/turboism/Turboism/releases/tag/v0.70.17-beta.3
+[0.70.16]: https://github.com/turboism/Turboism/releases/tag/v0.70.16
+[0.70.15]: https://github.com/turboism/Turboism/releases/tag/v0.70.15-beta.3
+[0.70.14]: https://github.com/turboism/Turboism/releases/tag/v0.70.14-beta.5
+[0.70.13]: https://github.com/turboism/Turboism/releases/tag/v0.70.13-beta.1
+[0.70.12]: https://github.com/turboism/Turboism/releases/tag/v0.70.12-beta.3
+[0.70.11]: https://github.com/turboism/Turboism/releases/tag/v0.70.11-beta.5
+[0.70.10]: https://github.com/turboism/Turboism/releases/tag/v0.70.10-beta.2
+[0.70.9]: https://github.com/turboism/Turboism/releases/tag/v0.70.9-beta.1
+[0.70.8]: https://github.com/turboism/Turboism/releases/tag/v0.70.8-beta.3
+[0.70.7]: https://github.com/turboism/Turboism/releases/tag/v0.70.7-beta.7
+[0.70.6]: https://github.com/turboism/Turboism/releases/tag/v0.70.6-beta.1
+[0.70.5]: https://github.com/turboism/Turboism/releases/tag/v0.70.5-beta.2
+[0.70.4]: https://github.com/turboism/Turboism/releases/tag/v0.70.4-beta.9
+[0.70.3]: https://github.com/turboism/Turboism/releases/tag/v0.70.3-beta.20
+[0.70.2]: https://github.com/turboism/Turboism/releases/tag/v0.70.2
+[0.70.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.1
+[0.70.0]: https://github.com/turboism/Turboism/releases/tag/v0.70.0-beta.5
+[0.68.1]: https://github.com/turboism/Turboism/releases/tag/v0.68.1-beta.11
+[0.67.4]: https://github.com/turboism/Turboism/releases/tag/v0.67.4
+[0.67.2]: https://github.com/turboism/Turboism/releases/tag/v0.67.2
+[0.67.1]: https://github.com/turboism/Turboism/releases/tag/v0.67.1
+[0.67.0]: https://github.com/turboism/Turboism/releases/tag/v0.67.0
+[0.44.0]: https://github.com/turboism/Turboism/releases/tag/v0.44.0
+[0.43.11]: https://github.com/turboism/Turboism/releases/tag/v0.43.11
+[0.43.10]: https://github.com/turboism/Turboism/releases/tag/v0.43.10
+[0.43.9]: https://github.com/turboism/Turboism/releases/tag/v0.43.9
+[0.43.8]: https://github.com/turboism/Turboism/releases/tag/v0.43.8
+[0.43.7]: https://github.com/turboism/Turboism/releases/tag/v0.43.7
+[0.43.6]: https://github.com/turboism/Turboism/releases/tag/v0.43.6
+[0.43.5]: https://github.com/turboism/Turboism/releases/tag/v0.43.5
+[0.43.4]: https://github.com/turboism/Turboism/releases/tag/v0.43.4
+[0.43.3]: https://github.com/turboism/Turboism/releases/tag/v0.43.3
+[0.43.2]: https://github.com/turboism/Turboism/releases/tag/v0.43.2
+[0.43.1]: https://github.com/turboism/Turboism/releases/tag/v0.43.1
+[0.43.0]: https://github.com/turboism/Turboism/releases/tag/v0.43.0
+[0.42.0]: https://github.com/turboism/Turboism/releases/tag/v0.42.0

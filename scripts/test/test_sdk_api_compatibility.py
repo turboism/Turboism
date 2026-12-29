@@ -4381,8 +4381,10 @@ class EventBefore(SdkRecord, Event):
         self.assertEqual(
             set(contract["exception_fields"].keys()),
             {
+                "AnimationTimelineEditException",
                 "CubismServiceException",
                 "EditCancelledException",
+                "EmptyVertexWeightsException",
                 "ModelObjectOperationException",
                 "ConfigRegistrationException",
                 "ConfigSchemaValidationException",

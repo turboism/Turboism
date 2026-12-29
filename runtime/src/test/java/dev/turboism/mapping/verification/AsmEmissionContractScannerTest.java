@@ -938,6 +938,118 @@ final class AsmEmissionContractScannerTest {
                 report.unresolvableEmittedMembers().toString());
     }
 
+    @Test
+    void tracksDefaultPackageAndJpLive2dEmittedMembersAndSkipsExternalDependencies() throws Exception {
+        final String cls = BASE_PKG + "DefaultPackageEmitter";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, cls, null, "org/objectweb/asm/MethodVisitor", null);
+        cw.visitSource("DefaultPackageEmitter.java", null);
+
+        emitContractBindingInit(cw, cls, CONTRACT_ID);
+
+        final MethodVisitor emit = cw.visitMethod(Opcodes.ACC_PUBLIC, "emit", "()V", null, null);
+        emit.visitCode();
+        // Default-package host class method + field
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        emit.visitLdcInsn("T");
+        emit.visitLdcInsn("a");
+        emit.visitLdcInsn("()V");
+        emit.visitInsn(Opcodes.ICONST_0);
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.GETFIELD);
+        emit.visitLdcInsn("R");
+        emit.visitLdcInsn("f");
+        emit.visitLdcInsn("I");
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+
+        // jp/live2d/ host class method
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKESTATIC);
+        emit.visitLdcInsn("jp/live2d/util/Bridge");
+        emit.visitLdcInsn("sync");
+        emit.visitLdcInsn("()V");
+        emit.visitInsn(Opcodes.ICONST_0);
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+
+        // External non-host calls (JOGL, FlatLaf, JDK) must be skipped
+        for (final String extOwner :
+                List.of("com/jogamp/opengl/GL2", "com/formdev/flatlaf/FlatLaf", "java/lang/String")) {
+            emit.visitVarInsn(Opcodes.ALOAD, 0);
+            emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+            emit.visitLdcInsn(extOwner);
+            emit.visitLdcInsn("noop");
+            emit.visitLdcInsn("()V");
+            emit.visitInsn(Opcodes.ICONST_0);
+            emit.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    "org/objectweb/asm/MethodVisitor",
+                    "visitMethodInsn",
+                    "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                    false);
+        }
+
+        emit.visitInsn(Opcodes.RETURN);
+        emit.visitMaxs(0, 0);
+        emit.visitEnd();
+        cw.visitEnd();
+        writeClass(cls, cw.toByteArray());
+
+        // Undeclared default-package and jp/live2d/ targets must be flagged fail-closed
+        final var undeclaredReport = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                Map.of(),
+                Set.of(CONTRACT_ID),
+                Map.of(CONTRACT_ID, AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY),
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertEquals(2, undeclaredReport.resolvedHostCallees(), undeclaredReport.toString());
+        assertEquals(1, undeclaredReport.resolvedHostFields(), undeclaredReport.toString());
+        assertEquals(2, undeclaredReport.undeclaredEmittedCallees().size(), undeclaredReport.toString());
+        assertEquals(1, undeclaredReport.undeclaredEmittedFields().size(), undeclaredReport.toString());
+        assertTrue(
+                undeclaredReport.undeclaredEmittedCallees().stream().anyMatch(s -> s.contains("T.a()V")),
+                undeclaredReport.undeclaredEmittedCallees().toString());
+        assertTrue(
+                undeclaredReport.undeclaredEmittedCallees().stream()
+                        .anyMatch(s -> s.contains("jp/live2d/util/Bridge.sync()V")),
+                undeclaredReport.undeclaredEmittedCallees().toString());
+        assertTrue(
+                undeclaredReport.undeclaredEmittedFields().stream().anyMatch(s -> s.contains("R.f:I")),
+                undeclaredReport.undeclaredEmittedFields().toString());
+
+        // When declared in the contract, scan succeeds with zero undeclared members
+        final var declaredReport = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                Map.of(),
+                Set.of(CONTRACT_ID),
+                Map.of(
+                        CONTRACT_ID,
+                        new AsmEmissionContractScanner.ContractMemberDeclarations(
+                                Set.of("T.a()V", "jp/live2d/util/Bridge.sync()V"), Set.of("R.f:I"))),
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(declaredReport.undeclaredEmittedCallees().isEmpty(), declaredReport.toString());
+        assertTrue(declaredReport.undeclaredEmittedFields().isEmpty(), declaredReport.toString());
+    }
+
     private static void emitContractBindingInit(final ClassWriter cw, final String cls, final String contractId) {
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();

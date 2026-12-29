@@ -11877,37 +11877,37 @@
     ],
     "cubism.editor-history.gesture.box-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.box-action.kind": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.box-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.hit": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
@@ -11931,19 +11931,19 @@
     ],
     "cubism.editor-history.gesture.rotation-point-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.rotation-point-action.hit": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.rotation-point-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
@@ -16331,6 +16331,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.undoable.can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
       }
     ]
   },

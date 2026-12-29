@@ -252,6 +252,48 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("`HostTableSurface`") && guide.contains("`HostPanelSurface`"),
                 "Guide must document narrowed host surface event permission boundaries");
+
+        for (final String disallowedExt : List.of(".pyc", ".pyo", ".whl", ".egg")) {
+            assertTrue(
+                    guide.contains("`" + disallowedExt + "`"),
+                    "Guide must document disallowed ZIP bytecode/archive extension " + disallowedExt);
+        }
+        assertTrue(
+                guide.contains("`ARCHIVE_DISALLOWED_EXTENSION`"),
+                "Guide must document ARCHIVE_DISALLOWED_EXTENSION error code for disallowed ZIP extensions");
+        for (final String nativeExt : List.of(".so", ".pyd", ".dll", ".dylib", ".so.<n>")) {
+            assertTrue(
+                    guide.contains("`" + nativeExt + "`"),
+                    "Guide must document disallowed ZIP native binary extension " + nativeExt);
+        }
+        assertTrue(
+                guide.contains("`ARCHIVE_NATIVE_BINARY_DISALLOWED`"),
+                "Guide must document ARCHIVE_NATIVE_BINARY_DISALLOWED error code for native binaries in ZIPs");
+
+        assertTrue(
+                guide.contains("`scripts/python_sdk_template/python-ast-rules.json`"),
+                "Guide must reference scripts/python_sdk_template/python-ast-rules.json for static AST auditing");
+        for (final String astCategory : List.of(
+                "filesystemModules", "processModules", "networkModules", "nativeUnsafeModules", "dynamicModules")) {
+            assertTrue(
+                    guide.contains("`" + astCategory + "`"),
+                    "Guide must document static AST audit rule category " + astCategory);
+        }
+
+        assertTrue(
+                guide.contains("canvasOverlayCapabilities"),
+                "Guide must document UiHostCapabilityService.canvasOverlayCapabilities()");
+        assertTrue(
+                guide.contains("openCanvasOverlay"),
+                "Guide must document UiHostCapabilityService.openCanvasOverlay(OverlayContribution)");
+        assertTrue(
+                guide.contains("`CanvasOverlaySurface`")
+                        && guide.contains("`CanvasOverlayScene`")
+                        && guide.contains("`CanvasOverlayPointerListener`"),
+                "Guide must document CanvasOverlaySurface, CanvasOverlayScene, and CanvasOverlayPointerListener");
+        assertTrue(
+                guide.contains("`turboism.ui.overlay.contribute`"),
+                "Guide must document the turboism.ui.overlay.contribute permission for canvas overlays");
     }
 
     @Test

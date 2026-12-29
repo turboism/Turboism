@@ -80,7 +80,8 @@ interface: swing
 | `turboism.cubism.model.write` | `application` | 执行在面板中选择的写入级 Editor 命令，并选中用户在面板中选择的模型对象与参数。 |
 | `turboism.cubism.mesh.read` | `application` | 在命令面板中索引图形网格（ArtMesh）并选中用户选择的图形网格。 |
 | `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
-| `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令。 |
+| `turboism.file.read` | `application` | 从插件存储加载最近执行的命令记录。 |
+| `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令，并将最近执行的命令持久化至插件存储。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
 | `turboism.process.run` | `application` | 允许从面板启动打开本地文件夹的 Editor 命令。 |
 
