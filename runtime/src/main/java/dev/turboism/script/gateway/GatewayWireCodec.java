@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Array;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -264,6 +265,16 @@ final class GatewayWireCodec {
         }
         if (targetType == Locale.class) {
             return (T) Locale.forLanguageTag(String.valueOf(wireValue));
+        }
+        if (targetType == Charset.class) {
+            if (wireValue instanceof Charset charset) {
+                return (T) charset;
+            }
+            if (wireValue instanceof String charsetName) {
+                return (T) Charset.forName(charsetName);
+            }
+            throw new IllegalArgumentException(
+                    "Expected charset name string, got " + wireValue.getClass().getSimpleName());
         }
         if (targetType == PluginCustomEvent.class) {
             return (T) GatewayHostPathAndCustomEventCodec.decodeCustomEvent(wireValue, reservedWireTags);

@@ -13502,7 +13502,7 @@
                 "is_async": false,
                 "kind": "method",
                 "params": [],
-                "return_annotation": "Any"
+                "return_annotation": "str"
               }
             ],
             "charset_name": [
