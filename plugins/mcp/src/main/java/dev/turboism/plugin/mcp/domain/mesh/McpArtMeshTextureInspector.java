@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.domain.mesh;
 
-import dev.turboism.plugin.declarativemesh.ContourTracer;
+import dev.turboism.plugin.declarativemesh.geometry.ContourTracer;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;

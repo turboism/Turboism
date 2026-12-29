@@ -1216,6 +1216,7 @@ private fun checkPluginBoundaries(
         }
     }
     sharedLibraries.forEach { sharedLib ->
+        checkPluginSubPackageBoundaries(root, sharedLib, state)
         val lineRatchet = sharedLibraryLimits[sharedLib.path]
         if (lineRatchet != null) {
             SourceRatchetEvaluator.evaluatePluginLineRatchet(
@@ -1257,8 +1258,38 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
             }
     PackageAcyclicityChecker.checkPluginSources(plugin.path, pluginSources).forEach(state::reject)
 
-    val spec = pluginSubPackageSpecs[plugin.path] ?: return
+    val declaredPackages =
+        pluginSources
+            .mapNotNull { source ->
+                source.lines()
+                    .asSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("package ") && it.endsWith(";") }
+                    ?.removePrefix("package ")
+                    ?.removeSuffix(";")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+            .toSet()
+
+    val spec = pluginSubPackageSpecs[plugin.path]
+    if (spec == null) {
+        if (declaredPackages.size > 1) {
+            state.reject(
+                "Missing subPackageSpecs entry for multi-package plugin ${plugin.path} " +
+                    "(${declaredPackages.size} packages: ${declaredPackages.sorted().joinToString(", ")}): " +
+                    "declare it in gradle/boundaries/plugin-rules.json"
+            )
+        }
+        return
+    }
     val pluginWaivers = pluginSubPackageWaivers[plugin.path].orEmpty()
+    if (spec.rules.isEmpty() && pluginWaivers.isEmpty()) {
+        state.reject(
+            "Plugin ${plugin.path} subPackageSpecs entry in gradle/boundaries/plugin-rules.json " +
+                "has empty rules and no subPackageWaivers entry; declare explicit sub-package boundary rules"
+        )
+    }
     srcDirs.forEach { srcDir ->
         val pkgRoot = java.io.File(srcDir, spec.rootPackageSlash)
         if (!pkgRoot.isDirectory) {

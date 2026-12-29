@@ -5,6 +5,8 @@ import static dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain.*;
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
+import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
+import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.geometry.McpWeightOverlayRenderer;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
@@ -53,7 +55,7 @@ import java.util.Set;
 final class McpVisualInspectSupport {
     private McpVisualInspectSupport() {}
 
-    static List<McpMeshRasterizer.DeformerOverlayNode> snapshotDeformerOverlayNodes(
+    static List<McpRasterInspectTypes.DeformerOverlayNode> snapshotDeformerOverlayNodes(
             final CubismModel model, final Set<String> targetDeformerScope) {
         final List<Deformer> all = safeCall(() -> model.deformers().all(), List.<Deformer>of());
         final Map<String, String> parentById = new HashMap<>();
@@ -62,7 +64,7 @@ final class McpVisualInspectSupport {
             safeCall(deformer::parentDeformerId, Optional.<DeformerId>empty())
                     .ifPresent(parent -> parentById.put(id, parent.value()));
         }
-        final List<McpMeshRasterizer.DeformerOverlayNode> nodes = new ArrayList<>(all.size());
+        final List<McpRasterInspectTypes.DeformerOverlayNode> nodes = new ArrayList<>(all.size());
         for (Deformer deformer : all) {
             final String id = deformer.id().value();
             final String name = safeCall(deformer::name, id);
@@ -88,7 +90,7 @@ final class McpVisualInspectSupport {
                         // Preserve node without grid geometry if unavailable.
                     }
                 }
-                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                nodes.add(new McpRasterInspectTypes.DeformerOverlayNode(
                         id,
                         name,
                         "warp_deformer",
@@ -125,7 +127,7 @@ final class McpVisualInspectSupport {
                         // Preserve node without pivot geometry if unavailable.
                     }
                 }
-                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                nodes.add(new McpRasterInspectTypes.DeformerOverlayNode(
                         id,
                         name,
                         "rotation_deformer",
@@ -183,9 +185,9 @@ final class McpVisualInspectSupport {
         return new McpMeshRasterizer.ModelRoi(minX, minY, maxX, maxY);
     }
 
-    static McpMeshRasterizer.InspectOverlays parseOverlays(final Object raw) {
+    static McpRasterInspectTypes.InspectOverlays parseOverlays(final Object raw) {
         if (raw == null) {
-            return new McpMeshRasterizer.InspectOverlays(
+            return new McpRasterInspectTypes.InspectOverlays(
                     false, false, false, false, false, false, DEFAULT_BACKGROUND_DIM_OPACITY, false);
         }
         final Map<String, Object> map = McpDomainSupport.requireObject(
@@ -222,7 +224,7 @@ final class McpVisualInspectSupport {
         final boolean weightHeatmap = McpToolArgParsers.optionalBoolean(map, "weightHeatmap", false);
         final boolean weightPies = McpToolArgParsers.optionalBoolean(map, "weightPies", false);
         final McpWeightOverlayRenderer.WeightOverlayConfig weights = parseWeightOverlayConfig(map.get("weights"));
-        return new McpMeshRasterizer.InspectOverlays(
+        return new McpRasterInspectTypes.InspectOverlays(
                 wireframe,
                 strain,
                 deformers,
@@ -462,7 +464,7 @@ final class McpVisualInspectSupport {
         return List.copyOf(deduped);
     }
 
-    static List<McpMeshRasterizer.PickQueryPoint> parsePickPoints(final Object raw) {
+    static List<McpRasterPickTypes.PickQueryPoint> parsePickPoints(final Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             throw new IllegalArgumentException("points must be a non-empty array of {x, y} objects");
         }
@@ -470,13 +472,13 @@ final class McpVisualInspectSupport {
             throw new McpDomainSupport.Budget(
                     "points exceeds maximum count of " + McpVisualInspectSchemas.MAX_PICK_POINTS);
         }
-        final List<McpMeshRasterizer.PickQueryPoint> points = new ArrayList<>(list.size());
+        final List<McpRasterPickTypes.PickQueryPoint> points = new ArrayList<>(list.size());
         for (Object item : list) {
             final Map<String, Object> map = McpDomainSupport.requireObject(item, "point", Set.of("x", "y"));
             if (!map.keySet().equals(Set.of("x", "y"))) {
                 throw new IllegalArgumentException("each point requires x and y");
             }
-            points.add(new McpMeshRasterizer.PickQueryPoint(
+            points.add(new McpRasterPickTypes.PickQueryPoint(
                     McpDomainSupport.number(map.get("x")), McpDomainSupport.number(map.get("y"))));
         }
         return List.copyOf(points);

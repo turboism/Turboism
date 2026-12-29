@@ -537,7 +537,7 @@ public final class McpPixelDiagnostics {
             final int regionHeight,
             final McpMeshRasterizer.ViewTransform transform) {
         if (KIND_ART_PATH.equals(layer.kind())) {
-            McpMeshRasterizer.rasterizeArtPathToRegion(
+            McpMeshRasterizerPrimitives.rasterizeArtPathToRegion(
                     targetBuffer,
                     regionLeft,
                     regionTop,
@@ -566,7 +566,7 @@ public final class McpPixelDiagnostics {
             if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= texturedVerts || i1 >= texturedVerts || i2 >= texturedVerts) {
                 continue;
             }
-            McpMeshRasterizer.rasterizeTriangleToRegion(
+            McpMeshRasterizerPrimitives.rasterizeTriangleToRegion(
                     targetBuffer,
                     regionLeft,
                     regionTop,

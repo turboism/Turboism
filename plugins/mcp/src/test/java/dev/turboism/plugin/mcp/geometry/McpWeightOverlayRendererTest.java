@@ -16,7 +16,7 @@ final class McpWeightOverlayRendererTest {
 
     @Test
     void rendersSingleTargetBarycentricGradientHeatmapAlignedWithModelToPixelTransform() {
-        final McpMeshRasterizer.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
+        final McpRasterInspectTypes.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
         // Bottom-left (0) & bottom-right (1) have weight 0.1; top-right (2) & top-left (3) have weight 1.0.
         final List<GlueVertexBinding> bindings = List.of(
                 new GlueVertexBinding(0, 0, 0.1F, 0.9F),
@@ -38,10 +38,10 @@ final class McpWeightOverlayRendererTest {
                 1,
                 500,
                 true);
-        final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+        final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                 false, false, false, false, false, false, 0.25, false, true, false, weightCfg);
 
-        final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
+        final McpRasterInspectTypes.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                 List.of(mesh),
                 List.of(),
                 Map.of(),
@@ -89,8 +89,8 @@ final class McpWeightOverlayRendererTest {
 
     @Test
     void rendersMultiSourcePaletteHeatmapAndAlignedMultiSectorVertexPies() {
-        final McpMeshRasterizer.InspectMesh meshA = quadMesh("mesh_a", -1.0F, -0.5F, 0.0F, 0.5F, true);
-        final McpMeshRasterizer.InspectMesh meshB = quadMesh("mesh_b", 0.0F, -0.5F, 1.0F, 0.5F, true);
+        final McpRasterInspectTypes.InspectMesh meshA = quadMesh("mesh_a", -1.0F, -0.5F, 0.0F, 0.5F, true);
+        final McpRasterInspectTypes.InspectMesh meshB = quadMesh("mesh_b", 0.0F, -0.5F, 1.0F, 0.5F, true);
         final List<GlueVertexBinding> bindings =
                 List.of(new GlueVertexBinding(1, 0, 0.5F, 0.5F), new GlueVertexBinding(2, 3, 0.25F, 0.75F));
         final McpWeightOverlayRenderer.WeightSnapshot snapshot = new McpWeightOverlayRenderer.WeightSnapshot(
@@ -109,10 +109,10 @@ final class McpWeightOverlayRendererTest {
 
         final McpWeightOverlayRenderer.WeightOverlayConfig weightCfg = new McpWeightOverlayRenderer.WeightOverlayConfig(
                 McpWeightOverlayRenderer.MODE_MULTI_PALETTE, List.of(), List.of(), 0.55, 8.0, 0.01, 1, 500, true);
-        final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+        final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                 true, false, false, false, false, false, 0.25, false, true, true, weightCfg);
 
-        final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
+        final McpRasterInspectTypes.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                 List.of(meshA, meshB),
                 List.of(),
                 Map.of(),
@@ -192,7 +192,7 @@ final class McpWeightOverlayRendererTest {
                 null,
                 List.of(),
                 false);
-        final McpMeshRasterizer.InspectMesh mesh = new McpMeshRasterizer.InspectMesh(rm, null, null, true);
+        final McpRasterInspectTypes.InspectMesh mesh = new McpRasterInspectTypes.InspectMesh(rm, null, null, true);
         final McpWeightOverlayRenderer.WeightSnapshot snapshot = new McpWeightOverlayRenderer.WeightSnapshot(
                 "5.3.05",
                 List.of(new McpWeightOverlayRenderer.GlueWeightRecord(
@@ -209,10 +209,10 @@ final class McpWeightOverlayRendererTest {
                 1,
                 20,
                 true);
-        final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+        final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                 false, false, false, false, false, false, 0.25, false, false, true, cfg);
 
-        final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
+        final McpRasterInspectTypes.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                 List.of(mesh),
                 List.of(),
                 Map.of(),
@@ -264,7 +264,7 @@ final class McpWeightOverlayRendererTest {
                 null,
                 List.of(),
                 false);
-        final McpMeshRasterizer.InspectMesh mesh = new McpMeshRasterizer.InspectMesh(rm, null, pos, true);
+        final McpRasterInspectTypes.InspectMesh mesh = new McpRasterInspectTypes.InspectMesh(rm, null, pos, true);
         final List<GlueVertexBinding> bindings = List.of(
                 new GlueVertexBinding(4, 4, 0.7F, 0.3F),
                 new GlueVertexBinding(5, 5, 0.4F, 0.6F),
@@ -288,9 +288,9 @@ final class McpWeightOverlayRendererTest {
                 List.of(McpWeightOverlayRenderer.MODE_SINGLE_GRADIENT, McpWeightOverlayRenderer.MODE_MULTI_PALETTE)) {
             final McpWeightOverlayRenderer.WeightOverlayConfig cfg = new McpWeightOverlayRenderer.WeightOverlayConfig(
                     mode, List.of(), List.of(), 0.8, 6.0, 0.0, 1, 500, true);
-            final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+            final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                     false, false, false, false, false, false, 0.25, false, true, false, cfg);
-            final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
+            final McpRasterInspectTypes.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                     List.of(mesh),
                     List.of(),
                     Map.of(),
@@ -385,7 +385,7 @@ final class McpWeightOverlayRendererTest {
             assertNull(directWeights.weightsAt(v));
         }
 
-        final McpMeshRasterizer.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
+        final McpRasterInspectTypes.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
         final List<GlueVertexBinding> invalidBindings =
                 List.of(new GlueVertexBinding(4, 0, 0.9F, 0.1F), new GlueVertexBinding(99, 0, 1.0F, 0.0F));
         final List<GlueVertexBinding> validBindings = List.of(new GlueVertexBinding(1, 0, 0.6F, 0.0F));
@@ -428,9 +428,9 @@ final class McpWeightOverlayRendererTest {
 
         final McpWeightOverlayRenderer.WeightOverlayConfig cfg = new McpWeightOverlayRenderer.WeightOverlayConfig(
                 McpWeightOverlayRenderer.MODE_MULTI_PALETTE, List.of(), List.of(), 0.65, 6.0, 0.01, 1, 500, true);
-        final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+        final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                 false, false, false, false, false, false, 0.25, false, true, false, cfg);
-        final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
+        final McpRasterInspectTypes.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                 List.of(mesh),
                 List.of(),
                 Map.of(),
@@ -456,7 +456,7 @@ final class McpWeightOverlayRendererTest {
 
     @Test
     void propagatesCancellationDuringWeightOverlayRender() {
-        final McpMeshRasterizer.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
+        final McpRasterInspectTypes.InspectMesh mesh = quadMesh("mesh_a", -1.0F, -1.0F, 1.0F, 1.0F, true);
         final McpWeightOverlayRenderer.WeightSnapshot snapshot = new McpWeightOverlayRenderer.WeightSnapshot(
                 "5.3.05",
                 List.of(new McpWeightOverlayRenderer.GlueWeightRecord(
@@ -470,7 +470,7 @@ final class McpWeightOverlayRendererTest {
                         null,
                         null,
                         List.of(new GlueVertexBinding(0, 0, 0.5F, 0.5F)))));
-        final McpMeshRasterizer.InspectOverlays overlays = new McpMeshRasterizer.InspectOverlays(
+        final McpRasterInspectTypes.InspectOverlays overlays = new McpRasterInspectTypes.InspectOverlays(
                 false,
                 false,
                 false,
@@ -505,7 +505,7 @@ final class McpWeightOverlayRendererTest {
                         canceled));
     }
 
-    private static McpMeshRasterizer.InspectMesh quadMesh(
+    private static McpRasterInspectTypes.InspectMesh quadMesh(
             final String id,
             final float minX,
             final float minY,
@@ -535,7 +535,7 @@ final class McpWeightOverlayRendererTest {
                 null,
                 List.of(),
                 false);
-        return new McpMeshRasterizer.InspectMesh(rm, null, pos, target);
+        return new McpRasterInspectTypes.InspectMesh(rm, null, pos, target);
     }
 
     private static void assertColorClose(

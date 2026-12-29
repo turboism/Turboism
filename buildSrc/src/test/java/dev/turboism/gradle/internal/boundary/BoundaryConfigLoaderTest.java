@@ -44,12 +44,10 @@ class BoundaryConfigLoaderTest {
                 .get(":plugins:acp")
                 .legacyFileLimits()
                 .isEmpty());
-        assertEquals(
-                Integer.valueOf(1140),
-                ratchets.sharedPluginLibraries()
-                        .get(":plugins:shared:declarative-mesh")
-                        .legacyFileLimits()
-                        .get("dev/turboism/plugin/declarativemesh/DeclarativeMeshRecipe.java"));
+        assertTrue(ratchets.sharedPluginLibraries()
+                .get(":plugins:shared:declarative-mesh")
+                .legacyFileLimits()
+                .isEmpty());
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "mcpDomainRoot".equals(r.id())
                         && Integer.valueOf(3).equals(r.maxFiles())
@@ -79,7 +77,7 @@ class BoundaryConfigLoaderTest {
         BoundaryConfigLoader.PluginRulesConfig pluginRules =
                 BoundaryConfigLoader.loadPluginRules(boundariesDir.resolve("plugin-rules.json"), Set.of());
         assertEquals(1, pluginRules.schemaVersion());
-        assertEquals(13, pluginRules.subPackageSpecs().size());
+        assertEquals(25, pluginRules.subPackageSpecs().size());
         assertTrue(pluginRules
                 .subPackageSpecs()
                 .get(":plugins:mcp")
