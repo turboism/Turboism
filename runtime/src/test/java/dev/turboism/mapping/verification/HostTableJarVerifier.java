@@ -30,7 +30,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -47,8 +46,6 @@ import org.objectweb.asm.Type;
 final class HostTableJarVerifier {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Pattern DESCRIPTOR_CLASS_PATTERN =
-            Pattern.compile("L((?:com/live2d|jp/live2d|jp/noids|dev/turboism)/[^;]+);");
     private static final Pattern FIELD_NAME_KEY_PATTERN =
             Pattern.compile("(?:^|[._])field(?:$|[A-Z0-9_])|Field(?:$|[A-Z0-9_])");
     private static final Pattern METHOD_NAME_KEY_PATTERN =
@@ -2150,6 +2147,7 @@ final class HostTableJarVerifier {
             }
         }
 
+        final Set<String> allDefaultPackageClasses = collectDefaultPackageClasses(inventoriesByVersion);
         for (String version : supportedVersions) {
             final JarInventory inventory = inventoriesByVersion.get(version);
             if (inventory == null) {
@@ -2243,6 +2241,7 @@ final class HostTableJarVerifier {
                         sidecarTableNode,
                         sidecarCatalogNode,
                         inventory,
+                        allDefaultPackageClasses,
                         missingByKey,
                         missingDescriptorMembers,
                         overloadRisksByEntryId,
@@ -2262,6 +2261,7 @@ final class HostTableJarVerifier {
             final JsonNode sidecarTableNode,
             final JsonNode sidecarCatalogNode,
             final JarInventory inventory,
+            final Set<String> allDefaultPackageClasses,
             final Map<MissingKey, List<String>> missingByKey,
             final Set<String> missingDescriptorMembers,
             final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
@@ -2276,7 +2276,7 @@ final class HostTableJarVerifier {
                 final String owner = normalizeInternalName(parts[0]);
                 final String fieldName = parts[1];
                 final String rawFieldType = parts[2];
-                if (isHostClassPath(owner) && !jarClasses.contains(owner)) {
+                if (isStructuredHostClass(owner) && !jarClasses.contains(owner)) {
                     recordMissing(missingByKey, tableName, "values." + key, owner, version);
                 }
                 final String fieldTypeClass = extractClassFromTypeToken(rawFieldType);
@@ -2380,6 +2380,14 @@ final class HostTableJarVerifier {
                     "values." + key,
                     "<unbound non-class value '" + value + "': declare binding in host-table-member-bindings.json>",
                     version);
+        } else if (!enforceSidecarBindings
+                && referencedClasses.isEmpty()
+                && HostClassClassifier.defaultPolicy().isDefaultPackageHostClass(value)
+                && !isMemberLikeKey(key)
+                && !isBooleanLiteralValue(value)
+                && allDefaultPackageClasses.contains(value)
+                && !jarClasses.contains(value)) {
+            recordMissing(missingByKey, tableName, "values." + key, value, version);
         }
     }
 
@@ -4094,20 +4102,17 @@ final class HostTableJarVerifier {
     }
 
     private static List<String> extractReferencedHostClasses(final String value) {
-        final List<String> classes = new ArrayList<>();
-        final Matcher matcher = DESCRIPTOR_CLASS_PATTERN.matcher(value);
-        while (matcher.find()) {
-            classes.add(matcher.group(1));
-        }
-        if (!classes.isEmpty()) {
-            return classes;
+        final HostClassClassifier classifier = HostClassClassifier.defaultPolicy();
+        final List<String> descriptorClasses = classifier.extractDescriptorHostClasses(value, true);
+        if (!descriptorClasses.isEmpty()) {
+            return descriptorClasses;
         }
         if (value.endsWith(".") || value.endsWith("/")) {
             return List.of();
         }
         if (value.endsWith(CLASS_SUFFIX)) {
             final String stripped = value.substring(0, value.length() - CLASS_SUFFIX.length());
-            if (isHostClassPath(stripped)) {
+            if (isStructuredHostClass(stripped)) {
                 return List.of(normalizeInternalName(stripped));
             }
             return List.of();
@@ -4119,14 +4124,27 @@ final class HostTableJarVerifier {
     }
 
     private static boolean isHostClassPath(final String value) {
-        return value.startsWith("com.live2d.")
-                || value.startsWith("com/live2d/")
-                || value.startsWith("jp.live2d.")
-                || value.startsWith("jp/live2d/")
-                || value.startsWith("jp.noids.")
-                || value.startsWith("jp/noids/")
-                || value.startsWith("dev.turboism.")
-                || value.startsWith("dev/turboism/");
+        return HostClassClassifier.defaultPolicy().isHostClassPath(value, true);
+    }
+
+    private static boolean isStructuredHostClass(final String value) {
+        return HostClassClassifier.defaultPolicy().isHostClassInStructuredPosition(value, true);
+    }
+
+    private static Set<String> collectDefaultPackageClasses(final Map<String, JarInventory> inventoriesByVersion) {
+        final HostClassClassifier classifier = HostClassClassifier.defaultPolicy();
+        final Set<String> defaultPackageClasses = new LinkedHashSet<>();
+        for (final JarInventory inventory : inventoriesByVersion.values()) {
+            if (inventory == null) {
+                continue;
+            }
+            for (final String cls : inventory.classes()) {
+                if (classifier.isDefaultPackageHostClass(cls)) {
+                    defaultPackageClasses.add(cls);
+                }
+            }
+        }
+        return defaultPackageClasses;
     }
 
     private static boolean hasPackagePrefix(final Set<String> jarClasses, final String prefix) {
@@ -4139,11 +4157,15 @@ final class HostTableJarVerifier {
     }
 
     private static String extractClassFromTypeToken(final String rawType) {
-        final Matcher matcher = DESCRIPTOR_CLASS_PATTERN.matcher(rawType);
-        if (matcher.find()) {
-            return matcher.group(1);
+        final List<String> descriptorClasses =
+                HostClassClassifier.defaultPolicy().extractDescriptorHostClasses(rawType, true);
+        if (!descriptorClasses.isEmpty()) {
+            return descriptorClasses.get(0);
         }
-        if (isHostClassPath(rawType)) {
+        if (rawType.length() == 1 && "BCDFIJSZV".indexOf(rawType.charAt(0)) >= 0) {
+            return null;
+        }
+        if (isStructuredHostClass(rawType)) {
             return normalizeInternalName(rawType);
         }
         return null;
