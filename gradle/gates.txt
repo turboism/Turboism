@@ -81,6 +81,7 @@ member devCheck checkPythonSdkApiCurrent
 member devCheck verifyFirstPartyPluginReadmes
 member devCheck checkOfficialPluginI18nCompleteness
 member devCheck checkOfficialPluginReadmes
+member devCheck checkMarkdownLinks
 member devCheck checkDraftPackMetadata
 member devCheck checkLocalizedChangelogs
 member devCheck checkStructuredChangelog
@@ -143,6 +144,7 @@ member checkCompletedCommit :runtime:javadoc
 member checkCompletedCommit @all-plugin-javadoc
 member checkCompletedCommit checkOfficialPluginI18nCompleteness
 member checkCompletedCommit checkOfficialPluginReadmes
+member checkCompletedCommit checkMarkdownLinks
 member checkCompletedCommit checkPluginApiRanges
 member checkCompletedCommit checkPluginApiFloors
 member checkCompletedCommit checkDraftPackMetadata

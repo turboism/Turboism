@@ -122,12 +122,15 @@ public final class VerifiedLineRendererUploadSplitInstaller implements AutoClose
                 context, CANDIDATES, LineRendererUploadSplitTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<LineRendererUploadSplitTarget> PLAN =
+            WeavePlan.parallelPrepare(VerifiedLineRendererUploadSplitInstaller::targets, WeavePlan.PostCheck.NONE);
+
     private WeaveSpec<LineRendererUploadSplitTarget> spec() {
         return new WeaveSpec<LineRendererUploadSplitTarget>(
                 ADMISSION,
                 "line-renderer upload split",
                 VerifiedLineRendererUploadSplitInstaller::resolve,
-                new WeavePlan<>(VerifiedLineRendererUploadSplitInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (target, launch) -> {
                     bridge = new LineRendererUploadSplitBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);

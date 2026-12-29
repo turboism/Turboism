@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Color;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -155,7 +155,7 @@ final class ParameterRowHostAccess {
     ParameterRowHostAccess(final ClassLoader loader, final ParameterRowRepaintTarget target)
             throws ReflectiveOperationException {
         Objects.requireNonNull(target, "target");
-        final HostHandleBinder binder = HostHandleBinder.forVersion(BINDING_TABLE, target.version(), loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forVersion(BINDING_TABLE, target.version(), loader);
 
         parameterRowClass = binder.loadClass("parameterRow");
         singleRowClass = binder.loadClass("singleRow");

@@ -40,11 +40,14 @@ final class LocalSessionIndex {
                 sessions.add(new AcpSessionSummary(
                         NativeAgentTransport.text(entry.get("id")),
                         NativeAgentTransport.text(entry.get("title")),
-                        NativeAgentTransport.text(entry.get("updatedAt"))));
+                        NativeAgentTransport.text(entry.get("updatedAt")),
+                        "",
+                        Boolean.TRUE.equals(entry.get("pinned"))));
             }
         } catch (IllegalArgumentException failure) {
             throw new IOException("Invalid local session index", failure);
         }
+        sessions.sort(java.util.Comparator.comparing(AcpSessionSummary::pinned).reversed());
         return List.copyOf(sessions);
     }
 
@@ -65,15 +68,53 @@ final class LocalSessionIndex {
                 new AcpSessionSummary(
                         id,
                         title.isBlank() && old != null ? old.title() : title,
-                        Instant.now().toString()));
+                        Instant.now().toString(),
+                        old != null ? old.model() : "",
+                        old != null && old.pinned()));
         if (values.size() > 2000) throw new IOException("Local session index is full");
         writeEntries(values);
+    }
+
+    synchronized boolean rename(final String id, final String title) throws IOException {
+        if (id == null || id.isBlank() || !Files.exists(file)) return false;
+        final String normalized = ConversationHistory.normalizeTitle(title);
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("Session title must not be blank");
+        }
+        final var values = new LinkedHashMap<String, AcpSessionSummary>();
+        for (var entry : sessions()) values.put(entry.sessionId(), entry);
+        final var old = values.get(id);
+        if (old == null) return false;
+        if (normalized.equals(old.title())) return true;
+        values.put(id, new AcpSessionSummary(id, normalized, old.updatedAt(), old.model(), old.pinned()));
+        writeEntries(values);
+        return true;
+    }
+
+    synchronized boolean setPinned(final String id, final boolean pinned) throws IOException {
+        if (id == null || id.isBlank() || !Files.exists(file)) return false;
+        final var values = new LinkedHashMap<String, AcpSessionSummary>();
+        for (var entry : sessions()) values.put(entry.sessionId(), entry);
+        final var old = values.get(id);
+        if (old == null) return false;
+        if (old.pinned() == pinned) return true;
+        values.put(id, new AcpSessionSummary(id, old.title(), old.updatedAt(), old.model(), pinned));
+        writeEntries(values);
+        return true;
     }
 
     private void writeEntries(final Map<String, AcpSessionSummary> values) throws IOException {
         final var entries = new ArrayList<Map<String, Object>>();
         for (var entry : values.values())
-            entries.add(Map.of("id", entry.sessionId(), "title", entry.title(), "updatedAt", entry.updatedAt()));
+            entries.add(Map.of(
+                    "id",
+                    entry.sessionId(),
+                    "title",
+                    entry.title(),
+                    "updatedAt",
+                    entry.updatedAt(),
+                    "pinned",
+                    entry.pinned()));
         PluginAtomicFiles.writeString(
                 file, Json.stringify(Map.of("version", 1L, "sessions", entries)), PluginAtomicFiles.Durability.NONE);
     }

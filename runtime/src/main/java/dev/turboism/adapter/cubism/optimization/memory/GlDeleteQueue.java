@@ -2,10 +2,11 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.Cleaner;
@@ -135,7 +136,7 @@ final class GlDeleteQueue {
         Objects.requireNonNull(target, "target");
         stats.set(Objects.requireNonNull(recorder, "recorder"));
 
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
         bufferBaseClass = binder.loadClass("bufferBase");
         bufGetGl = binder.virtual("bufGetGl", MethodType.methodType(Object.class, Object.class));
@@ -688,7 +689,7 @@ final class GlDeleteQueue {
 
     private HostHandles.HostField[] scanResourceFields(final Class<?> type) {
         final List<HostHandles.HostField> result = new ArrayList<>();
-        for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFieldsUp(type)) {
+        for (final Field f : HostHandleBinder.declaredFieldsUp(type)) {
             if (Modifier.isStatic(f.getModifiers())) {
                 continue;
             }

@@ -6,10 +6,14 @@ import java.util.Set;
 /** Exact additive selector contract for Editor model name write, model profile read, and canvas projection. */
 public final class EditorModelProfileSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier constant {@code NAME_WRITE_CAPABILITY_ID}. */
     public static final String NAME_WRITE_CAPABILITY_ID = "cubism.editor-model.model-name.write";
+    /** Capability identifier constant {@code PROFILE_READ_CAPABILITY_ID}. */
     public static final String PROFILE_READ_CAPABILITY_ID = "cubism.editor-model.model-profile.read";
 
+    /** Required selector aliases for {@code NAME_WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> NAME_WRITE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.app-controller.instance",
             "cubism.editor-model.app-controller.current-document",
@@ -29,6 +33,7 @@ public final class EditorModelProfileSelectorContract {
             "cubism.editor-model.complete-pack.repaint-canvas",
             "cubism.editor-model.simple-undo.create");
 
+    /** Required selector aliases for {@code PROFILE_READ_REQUIRED_ALIASES}. */
     public static final Set<String> PROFILE_READ_REQUIRED_ALIASES = profileAliases();
 
     private static Set<String> profileAliases() {

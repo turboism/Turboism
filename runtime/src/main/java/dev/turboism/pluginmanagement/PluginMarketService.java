@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
@@ -1486,7 +1487,7 @@ public final class PluginMarketService implements AutoCloseable {
         try {
             Files.createDirectories(stagingPackages);
             final String suffix = release.artifact().isZip() ? ".zip" : JAR_SUFFIX;
-            tempDownload = Files.createTempFile(stagingPackages, "market-download-", suffix);
+            tempDownload = TempFiles.createPathIn(stagingPackages, "market-download-", suffix);
         } catch (IOException e) {
             logSink.accept("PLUGIN_DOWNLOAD_IO_FAILED: " + e.getMessage());
             return OperationResult.rejected(
@@ -1497,10 +1498,7 @@ public final class PluginMarketService implements AutoCloseable {
             client.downloadArtifact(release.artifact(), tempDownload, control, progress);
             reportDownloadAsync(plugin.id());
         } catch (IOException downloadError) {
-            try {
-                Files.deleteIfExists(tempDownload);
-            } catch (IOException ignored) {
-            }
+            TempFiles.deleteQuietly(tempDownload);
             final String code =
                     downloadError instanceof DownloadFailure failure ? failure.code() : "PLUGIN_DOWNLOAD_FAILED";
             logSink.accept(code + ": " + downloadError.getMessage());
@@ -1511,11 +1509,7 @@ public final class PluginMarketService implements AutoCloseable {
         if (release.artifact().isZip()) {
             final PythonPluginZipInstaller.PreparationResult pyPrep =
                     PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages, home);
-            try {
-                Files.deleteIfExists(tempDownload);
-            } catch (IOException ignored) {
-                // Best-effort cleanup
-            }
+            TempFiles.deleteQuietly(tempDownload);
             if (!pyPrep.accepted() || pyPrep.prepared() == null) {
                 return OperationResult.rejected(pyPrep.code(), pyPrep.message());
             }
@@ -1524,10 +1518,7 @@ public final class PluginMarketService implements AutoCloseable {
             // Inspect and prepare staged JAR
             final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
             final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
-            try {
-                Files.deleteIfExists(tempDownload);
-            } catch (IOException ignored) {
-            }
+            TempFiles.deleteQuietly(tempDownload);
 
             if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
                 return OperationResult.rejected(rejected.code(), "Staged package rejected by security preflight");

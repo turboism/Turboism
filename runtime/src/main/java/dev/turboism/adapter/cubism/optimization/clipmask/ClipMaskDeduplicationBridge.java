@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -222,8 +222,9 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         this.loader = Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        final HostHandleBinder binder = HostHandleBinder.forVersion("clip-mask-deduplication", cubismVersion, loader);
-        final HostHandleBinder loaderBinder = HostHandleBinder.forLoader("clip-mask-deduplication", loader);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forVersion("clip-mask-deduplication", cubismVersion, loader);
+        final HostTableHandleBinder loaderBinder = HostTableHandleBinder.forLoader("clip-mask-deduplication", loader);
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType booleanUnary = MethodType.methodType(boolean.class, Object.class);
         final MethodType intUnary = MethodType.methodType(int.class, Object.class);
@@ -299,8 +300,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
      * version instead of refusing the optimization on the older families.</p>
      */
     private static MethodHandle materialSetter(
-            final HostHandleBinder binder,
-            final HostHandleBinder loaderBinder,
+            final HostTableHandleBinder binder,
+            final HostTableHandleBinder loaderBinder,
             final String withUnitBindingId,
             final String plainBindingId,
             final MethodType fourArgShape,
@@ -664,7 +665,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     }
 
     private static MethodHandle resolveComponentListHandle(
-            final HostHandleBinder binder, final Class<?> componentsType) {
+            final HostTableHandleBinder binder, final Class<?> componentsType) {
         if (componentsType == null) {
             return null;
         }

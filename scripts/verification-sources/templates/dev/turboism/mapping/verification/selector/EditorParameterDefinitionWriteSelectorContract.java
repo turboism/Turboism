@@ -5,8 +5,11 @@ import java.util.Set;
 /** Exact additional selector contract for Editor parameter-definition writes. */
 public final class EditorParameterDefinitionWriteSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.parameter-definition.write";
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.app-controller.instance",
             "cubism.editor-model.app-controller.main-frame",

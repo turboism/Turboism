@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
@@ -88,13 +89,10 @@ public final class NativeMotionSyncJsonAccess {
             throw new IllegalArgumentException(
                     "MotionSync JSON payload exceeds maximum size of " + MAX_JSON_BYTES + " bytes.");
         }
-        Path tempFile = null;
-        try {
-            tempFile = Files.createTempFile("turboism-motionsync-import-", ".motionsync3.json");
-            Files.write(tempFile, jsonBytes);
-            return tempFile;
+        try (TempFiles.Handle tempFile = TempFiles.create("turboism-motionsync-import-", ".motionsync3.json")) {
+            Files.write(tempFile.path(), jsonBytes);
+            return tempFile.retain();
         } catch (IOException io) {
-            deleteQuietly(tempFile);
             throw new IllegalStateException("Failed to stage standalone .motionsync3.json for parsing.", io);
         }
     }

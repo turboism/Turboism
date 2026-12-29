@@ -52,6 +52,7 @@ public final class MainToolbarVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-ui-main-toolbar.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-ui-main-toolbar.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -175,11 +176,13 @@ public final class MainToolbarVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-ui-main-toolbar.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-ui-main-toolbar.json:verificationId}",
             CUBISM_VERSION_5_3_05,
             "${record:cubism-5.3.05-ui-main-toolbar.json:profileId}");
+
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
             RECORD_5_0_00,
             RECORD_5_0_01,
@@ -203,10 +206,14 @@ public final class MainToolbarVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-ui-main-toolbar.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-ui.main-toolbar";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS =
             Set.of(CAPABILITY_ID, dev.turboism.ui.mesh.MeshToolbarSelectorContract.CAPABILITY_ID);
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = java.util.stream.Stream.concat(
                     dev.turboism.ui.mesh.MeshToolbarSelectorContract.REQUIRED_ALIASES.stream(),
                     Set.of(
