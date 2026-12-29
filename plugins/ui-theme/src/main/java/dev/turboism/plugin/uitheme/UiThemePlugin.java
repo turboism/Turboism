@@ -8,6 +8,7 @@ import dev.turboism.plugin.uitheme.service.ThemePackageStatusService;
 import dev.turboism.plugin.uitheme.service.ThemePackageTransferService;
 import dev.turboism.plugin.uitheme.service.ThemeSelectionConfig;
 import dev.turboism.plugin.uitheme.service.ThemeSelectionService;
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.appearance.AppearanceRestoreResult;
 import dev.turboism.sdk.appearance.AppearanceService;
@@ -76,7 +77,8 @@ public final class UiThemePlugin implements TurboismPlugin {
                 selectionConfig,
                 logger,
                 this.context.localization(),
-                this.themeEditorService);
+                this.themeEditorService,
+                ThemeManagerDialog::createView);
         this.themeEditorService.setBackToManager(this.themeManagerService::open);
         this.themeEditorService.setOnSaved(this.themeManagerService::refreshCache);
         logger.info("UiThemePlugin initialized");

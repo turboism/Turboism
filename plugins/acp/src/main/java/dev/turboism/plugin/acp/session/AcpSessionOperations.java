@@ -1,0 +1,669 @@
+package dev.turboism.plugin.acp.session;
+
+import dev.turboism.plugin.acp.protocol.AcpClient;
+import dev.turboism.plugin.acp.protocol.AcpException;
+import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
+import dev.turboism.plugin.acp.protocol.AcpSession;
+import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
+import dev.turboism.plugin.acp.support.AcpTargetSdk;
+import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.mcp.McpHttpConnection;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** Coordinates session lifecycle operations, prompt dispatch, cancellation, and config option updates. */
+final class AcpSessionOperations {
+
+    private static final String ANTIGRAVITY_HARNESS_ID = "antigravity";
+    private static final String ANTIGRAVITY_AGENT_NAME = "Antigravity ACP Server";
+    private static final String SAFE_SESSION_TOKEN = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}";
+    private static final long CLI_DELETE_TIMEOUT_MILLIS = 15_000L;
+    private static final String USER_REQUEST_MARKER = "\n\nUser request:\n";
+    private static final String LEGACY_PROMPT_BOUNDARY =
+            "Use the Turboism MCP tools for Cubism automation. Also fetch documents from turboism.dev and live2d "
+                    + "cubism official website if you need";
+    private static final String TURN_CONTEXT = AcpChatController.SYSTEM_BOUNDARY
+            + "You assist with Live2D Cubism modeling through Turboism. Default to the active Cubism project. "
+            + "Unless the user specifies otherwise, interpret preferences as modeling preferences. "
+            + "Use Turboism MCP and the modeling conversation for evidence. Exclude coding rules from preference summaries. "
+            + "If you lack project access or evidence, explain the gap and ask for the missing context.\n\n";
+    private static final String PLUGIN_DEVELOPMENT_GUIDE = "turboism://guides/plugin-development";
+    private static final String PLUGIN_DOCS_OVERVIEW = "https://turboism.dev/docs/en/build-a-plugin/overview";
+    private static final String PLUGIN_DOCS_SDK_API = "https://turboism.dev/docs/en/reference/sdk-api";
+    private static final String PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-plugin-template";
+    private static final String PYTHON_PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-python-plugin-template";
+    private static final String PLUGIN_SUBMIT_URL = "https://turboism.dev/plugins/submit";
+    private static final String SESSION_GUIDANCE =
+            "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
+                    + "For rigging guidance, read turboism://guides/modeling-reference when available. "
+                    + "For Turboism plugin development, read " + PLUGIN_DEVELOPMENT_GUIDE
+                    + " when available. Follow " + PLUGIN_DOCS_OVERVIEW + " and " + PLUGIN_TEMPLATE
+                    + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + ". "
+                    + "Use Python 3.10+, " + PYTHON_PLUGIN_TEMPLATE
+                    + ", and turboism-sdk for Python plugins and scripts. "
+                    + "Package Java plugins as JARs and Python plugins as ZIPs with plugin.json. "
+                    + "Install and enable plugins through Turboism Manage Plugins and confirm the pending or hot-reload state. "
+                    + "Submit packages at " + PLUGIN_SUBMIT_URL
+                    + " after preflight and ask for user confirmation before uploading. "
+                    + "Calibrate motion to neutral proportions and visible attachments. Verify endpoint travel, physics and atlas layout. "
+                    + "Use turboism.render.interpolation when available to inspect between-key occlusion and confirm parameter restoration. "
+                    + "Keep private reference identifiers out of reusable guidance. "
+                    + "When modeling from a PSD, import clipping masks and review ArtMesh blending before meshing. "
+                    + "Use MULTIPLY for shadows and ADD for luminous highlights such as lower iris reflections. "
+                    + "Preserve intentional artwork and manual settings. "
+                    + "Consult https://turboism.dev or https://docs.live2d.com/en/cubism-editor-manual/top/ as needed. "
+                    + "If the request has no clear subject in the conversation or attachments, ask what the user means.";
+    private static final String TARGET_SDK_HEADER = "Target Cubism SDK constraint";
+    private static final String USER_INSTRUCTIONS_HEADER = "\n\nUser-configured initial instructions:\n";
+
+    private final AcpChatController controller;
+
+    AcpSessionOperations(final AcpChatController controller) {
+        this.controller = Objects.requireNonNull(controller, "controller");
+    }
+
+    void newSessionNow() {
+        try {
+            final AcpClient active = controller.client.get();
+            final McpHttpConnection connection = controller.mcpConnection;
+            if (active == null || controller.prompting) return;
+            controller.ui(() -> controller.view.showSessionCreating(true));
+            if (controller.history != null) {
+                controller.historyCoordinator.openConversation(null, false);
+                return;
+            }
+            try {
+                activateSession(active.newSession(
+                        controller.context.paths().stateDir(), connection, AcpChatController.REQUEST_TIMEOUT));
+                final AcpSession created = controller.session;
+                controller.checkpoints.clearActiveCheckpoints();
+                controller.ui(() -> {
+                    controller.view.clearTranscript();
+                    controller.view.showConfigOptions(created.configOptions());
+                    controller.view.showSessions(
+                            List.of(new AcpSessionSummary(
+                                    created.sessionId(), Instant.now().toString())),
+                            created.sessionId(),
+                            created.durableSessionsAvailable());
+                });
+                refreshSessionsNow();
+            } catch (AcpException failure) {
+                if (failure.authRequired()) {
+                    controller.connection.authRequired(active);
+                    return;
+                }
+                controller.context.logger().error("ACP session creation failed", failure);
+                controller.ui(() -> controller.view.showSessionFailure("status.session-new-failed"));
+            }
+        } finally {
+            controller.ui(() -> controller.view.showSessionCreating(false));
+        }
+    }
+
+    void selectSessionNow(final String sessionId) {
+        selectSessionNow(sessionId, false);
+    }
+
+    void reloadSession() {
+        final AcpClient source;
+        final String sessionId;
+        final long generation;
+        synchronized (controller.stateLock) {
+            source = controller.client.get();
+            if (source == null || controller.session == null || controller.prompting) return;
+            sessionId = controller.session.sessionId();
+            generation = controller.sessionGeneration;
+        }
+        controller.submit(() -> {
+            if (controller.streamDispatch.activeGeneration(source, sessionId, generation)) {
+                selectSessionNow(sessionId, true);
+            }
+        });
+    }
+
+    void selectSessionNow(final String sessionId, final boolean reload) {
+        if (controller.prompting) return;
+        if (controller.history != null) {
+            if (!reload && !controller.history.contains(sessionId)) {
+                controller.ui(() -> controller.view.showSessionFailure("status.session-load-failed"));
+                return;
+            }
+            controller.historyCoordinator.openConversation(reload ? controller.history.id() : sessionId, reload);
+            return;
+        }
+        final AcpClient active = controller.client.get();
+        final McpHttpConnection connection = controller.mcpConnection;
+        final AcpSession current = controller.session;
+        if (active == null
+                || current == null
+                || controller.prompting
+                || (!reload && current.sessionId().equals(sessionId))) {
+            return;
+        }
+        if (controller.launchSpec != null) {
+            try {
+                if (!reload
+                        && sessionIndex().sessions().stream()
+                                .noneMatch(owned -> owned.sessionId().equals(sessionId))) {
+                    controller.ui(() -> controller.view.showSessionFailure("status.session-load-failed"));
+                    return;
+                }
+            } catch (IOException failure) {
+                controller.context.logger().error("Could not read local session ownership", failure);
+                controller.ui(() -> controller.view.showSessionFailure("status.session-load-failed"));
+                return;
+            }
+        }
+        if (current.capabilities().loadSession()) {
+            final AcpStreamDispatch.LoadTransaction load =
+                    controller.streamDispatch.beginLoadTransaction(active, sessionId);
+            try {
+                final AcpSession loaded = active.loadSession(
+                        sessionId,
+                        controller.context.paths().stateDir(),
+                        connection,
+                        AcpChatController.REQUEST_TIMEOUT);
+                if (!controller.streamDispatch.completeLoadTransaction(load, loaded, () -> {
+                    if (!reload || load.hasTranscript()) controller.view.clearTranscript();
+                    controller.view.showConfigOptions(loaded.configOptions());
+                })) {
+                    return;
+                }
+                refreshSessionsNow();
+            } catch (AcpException | RuntimeException failure) {
+                if (!controller.streamDispatch.discardCurrentLoadTransaction(load)) return;
+                controller.context.logger().error("ACP session selection failed", failure);
+                controller.ui(() -> controller.view.showSessionFailure("status.session-load-failed"));
+            }
+            return;
+        }
+        if (!current.capabilities().resumeSession()) return;
+        final AcpStreamDispatch.LoadTransaction load =
+                controller.streamDispatch.beginLoadTransaction(active, sessionId);
+        try {
+            final AcpSession restored = active.resumeSession(
+                    sessionId, controller.context.paths().stateDir(), connection, AcpChatController.REQUEST_TIMEOUT);
+            if (!controller.streamDispatch.completeLoadTransaction(load, restored, () -> {
+                if (!reload || load.hasTranscript()) controller.view.clearTranscript();
+                controller.view.showConfigOptions(restored.configOptions());
+            })) {
+                return;
+            }
+            refreshSessionsNow();
+        } catch (AcpException | RuntimeException failure) {
+            if (!controller.streamDispatch.discardCurrentLoadTransaction(load)) return;
+            controller.context.logger().error("ACP session resume failed", failure);
+            controller.ui(() -> controller.view.showSessionFailure("status.session-load-failed"));
+        }
+    }
+
+    void deleteSessionNow(final String sessionId) {
+        if (controller.prompting || sessionId == null || sessionId.isBlank()) return;
+        if (controller.history != null) {
+            if (!controller.history.contains(sessionId)) return;
+            final boolean wasActive = sessionId.equals(controller.history.id());
+            final String remoteId = controller.history.nativeId(sessionId);
+            deleteRemoteSession(remoteId, wasActive);
+            forgetLocalIndexEntry(remoteId);
+            try {
+                controller.history.delete(sessionId);
+            } catch (IOException | RuntimeException failure) {
+                controller.historyCoordinator.historyFailure(failure);
+                return;
+            }
+            if (wasActive) {
+                controller.settings.clearSessionId();
+                final var remaining = controller.history.sessions();
+                if (!remaining.isEmpty()) {
+                    final String nextId = remaining.get(0).sessionId();
+                    controller.ui(() -> controller.view.showSessions(remaining, nextId, true));
+                    controller.historyCoordinator.openConversation(nextId, false);
+                    return;
+                }
+                controller.session = null;
+                controller.checkpoints.clearActiveCheckpoints();
+                controller.ui(() -> {
+                    controller.view.clearTranscript();
+                    controller.view.showSessions(remaining, null, true);
+                });
+                return;
+            }
+            refreshSessionsNow();
+            return;
+        }
+        final AcpSession current = controller.session;
+        final boolean wasActive = current != null && sessionId.equals(current.sessionId());
+        deleteRemoteSession(sessionId, wasActive);
+        forgetLocalIndexEntry(sessionId);
+        if (wasActive) {
+            controller.settings.clearSessionId();
+            controller.session = null;
+            if (controller.client.get() != null) {
+                newSessionNow();
+            } else {
+                controller.checkpoints.clearActiveCheckpoints();
+                controller.ui(controller.view::clearTranscript);
+            }
+            return;
+        }
+        refreshSessionsNow();
+    }
+
+    private void deleteRemoteSession(final String remoteId, final boolean isActiveSession) {
+        if (remoteId == null || remoteId.isBlank()) return;
+        final AcpClient active = controller.client.get();
+        if (active == null) return;
+        try {
+            if (active.capabilities().deleteSession()) {
+                active.deleteSession(remoteId, AcpChatController.REQUEST_TIMEOUT);
+                return;
+            }
+            if (isActiveSession && active.capabilities().closeSession()) {
+                active.closeSession(remoteId, AcpChatController.REQUEST_TIMEOUT);
+            }
+            if (isAntigravity(active) && controller.launchSpec != null) {
+                deleteAntigravityConversation(controller.launchSpec, remoteId);
+            }
+        } catch (AcpException | IOException | RuntimeException failure) {
+            controller
+                    .context
+                    .logger()
+                    .warn("ACP remote session deletion failed for '" + remoteId + "': " + failure.getMessage());
+        }
+    }
+
+    private boolean isAntigravity(final AcpClient active) {
+        return ANTIGRAVITY_HARNESS_ID.equals(controller.activeHarnessId)
+                || ANTIGRAVITY_AGENT_NAME.equalsIgnoreCase(active.agentInfo().name());
+    }
+
+    static boolean deleteAntigravityConversation(final AgentLaunchSpec spec, final String conversationId)
+            throws IOException {
+        if (spec == null || conversationId == null || !conversationId.matches(SAFE_SESSION_TOKEN)) return false;
+        final List<String> argv = List.of(spec.executable(), "conversations", "clean", "--yes", conversationId);
+        final AgentLaunchSpec cleanSpec = new AgentLaunchSpec(argv, spec.workingDirectory(), spec.environment());
+        try (AcpProcessTransport process = AcpProcessTransport.start(cleanSpec)) {
+            final int exitCode = process.awaitExit(TimeUnit.MILLISECONDS.toNanos(CLI_DELETE_TIMEOUT_MILLIS));
+            return exitCode == 0;
+        } catch (TimeoutException failure) {
+            throw new IOException("Timed out while deleting Antigravity conversation", failure);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while deleting Antigravity conversation", failure);
+        }
+    }
+
+    private void forgetLocalIndexEntry(final String remoteId) {
+        if (remoteId == null || remoteId.isBlank() || controller.launchSpec == null) return;
+        try {
+            sessionIndex().forget(remoteId);
+        } catch (IOException | RuntimeException failure) {
+            controller
+                    .context
+                    .logger()
+                    .warn("Could not remove deleted session from local index: " + failure.getMessage());
+        }
+    }
+
+    void refreshSessionsNow() {
+        if (controller.history != null && !controller.prompting) {
+            final var sessions = controller.history.sessions();
+            final var selected = controller.history.id();
+            controller.ui(() -> controller.view.showSessions(sessions, selected, true));
+            return;
+        }
+        final AcpClient active = controller.client.get();
+        final AcpSession current = controller.session;
+        if (active == null || current == null || controller.prompting) return;
+        try {
+            final List<AcpSessionSummary> owned = current.durableSessionsAvailable()
+                    ? sessionIndex().sessions()
+                    : List.of(new AcpSessionSummary(current.sessionId(), ""));
+            final Map<String, AcpSessionSummary> remote = new LinkedHashMap<>();
+            if (current.capabilities().listSessions()) {
+                for (var summary : active.listSessions(AcpChatController.REQUEST_TIMEOUT)) {
+                    remote.put(summary.sessionId(), summary);
+                }
+            }
+            final List<AcpSessionSummary> visible = owned.stream()
+                    .map(summary -> remote.getOrDefault(summary.sessionId(), summary))
+                    .toList();
+            controller.ui(() ->
+                    controller.view.showSessions(visible, current.sessionId(), current.durableSessionsAvailable()));
+        } catch (AcpException | IOException failure) {
+            controller.context.logger().error("ACP local session list failed", failure);
+            controller.ui(() -> controller.view.showSessionFailure("status.session-list-failed"));
+        }
+    }
+
+    LocalSessionIndex sessionIndex() {
+        final AgentLaunchSpec spec = controller.launchSpec;
+        if (spec == null) throw new IllegalStateException("No harness connection");
+        return new LocalSessionIndex(
+                controller.context.paths().stateDir(),
+                controller.activeHarnessId != null ? controller.activeHarnessId : controller.settings.agentId(),
+                spec);
+    }
+
+    void rememberSession(final String id, final String title) {
+        if (controller.launchSpec == null) return;
+        try {
+            final var index = sessionIndex();
+            final var storedTitle = index.sessions().stream()
+                    .filter(entry -> entry.sessionId().equals(id))
+                    .map(AcpSessionSummary::title)
+                    .findFirst();
+            if (storedTitle.isPresent() && title.isBlank()) return;
+            index.remember(id, storedTitle.orElse("").isBlank() ? title : "");
+        } catch (IOException | RuntimeException failure) {
+            controller.context.logger().error("Could not save local session index", failure);
+        }
+    }
+
+    void activateSession(final AcpSession created) {
+        controller.sessionApprovedTools.clear();
+        controller.checkpoints.clearActiveCheckpoints();
+        controller.initialPromptPending = true;
+        controller.promptedTargetSdk = null;
+        if (controller.history == null && created.durableSessionsAvailable()) {
+            rememberSession(created.sessionId(), "");
+        }
+        synchronized (controller.stateLock) {
+            controller.session = created;
+            controller.sessionGeneration = controller.generationCounter;
+            controller.activeConfigUpdate = null;
+        }
+        controller.streamDispatch.publishCommands(controller.client.get(), created.sessionId());
+        if (created.durableSessionsAvailable()) {
+            saveSessionIdSafely(created.sessionId());
+        } else {
+            saveSessionIdSafely(null);
+        }
+    }
+
+    void saveSessionIdSafely(final String sessionId) {
+        if (sessionId == null) controller.settings.clearSessionId();
+        else controller.settings.writeSessionId(sessionId);
+    }
+
+    static String promptPrefix(final String initial) {
+        return promptPrefix(initial, AcpTargetSdk.AUTO);
+    }
+
+    static String promptPrefix(final String initial, final AcpTargetSdk targetSdk) {
+        return TURN_CONTEXT + SESSION_GUIDANCE + "\n\n" + targetSdkGuidance(targetSdk)
+                + (initial.isEmpty() ? "" : USER_INSTRUCTIONS_HEADER + initial)
+                + USER_REQUEST_MARKER;
+    }
+
+    private static String targetSdkGuidance(final AcpTargetSdk targetSdk) {
+        return TARGET_SDK_HEADER + " (" + targetSdk.label() + "): " + targetSdk.promptGuidance();
+    }
+
+    static String stripPromptPrefix(final String text) {
+        if (text == null
+                || (!text.startsWith(AcpChatController.SYSTEM_BOUNDARY) && !text.startsWith(LEGACY_PROMPT_BOUNDARY))) {
+            return Objects.requireNonNullElse(text, "");
+        }
+        final int marker = text.indexOf(USER_REQUEST_MARKER);
+        return marker >= 0 ? text.substring(marker + USER_REQUEST_MARKER.length()) : text;
+    }
+
+    void promptNow(final String text, final List<AcpAttachment> attachments) {
+        final AcpClient active = controller.client.get();
+        if (active == null || controller.prompting) return;
+        if (controller.session == null) {
+            if (controller.history != null) {
+                controller.historyCoordinator.openConversation(null, false);
+            } else {
+                newSessionNow();
+            }
+        }
+        final AcpSession current = controller.session;
+        if (current == null) return;
+        controller.syncTargetSdkFromEditor();
+        final AcpTargetSdk targetSdk = controller.targetSdk();
+        String prefix = TURN_CONTEXT + USER_REQUEST_MARKER;
+        if (controller.initialPromptPending) {
+            prefix = promptPrefix(controller.settings.initialPrompt().orElse("").strip(), targetSdk);
+        } else if (controller.promptedTargetSdk != targetSdk) {
+            prefix = TURN_CONTEXT + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
+        }
+        String handoff = "";
+        if (controller.history != null) {
+            handoff = controller.history.handoff();
+            if (!handoff.isEmpty()) {
+                prefix = prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length())
+                        + handoff
+                        + USER_REQUEST_MARKER;
+            }
+        }
+        final boolean command = AcpSlashCommandSupport.matches(text, active.commands(current.sessionId()));
+        if (command) prefix = "";
+        if (text.length() > AcpChatController.MAX_PROMPT_CHARS - prefix.length()) {
+            controller.context.logger().warn("ACP text limit exceeded; prompt was not sent");
+            controller.ui(() -> controller.view.showSessionFailure("status.prompt-failed"));
+            return;
+        }
+        final long outputBefore = controller.receivedOutput.get();
+        final HistorySnapshot baseline = controller.checkpoints.captureHistorySnapshotSafely();
+        final CompletableFuture<String> prompt;
+        if (controller.history != null) {
+            synchronized (controller.stateLock) {
+                controller.recording = new AcpHistoryCoordinator.HistoryTurn(controller.history.agent());
+            }
+        }
+        try {
+            prompt = active.prompt(
+                    current.sessionId(),
+                    prefix + text,
+                    attachments,
+                    controller.permissionMode == AcpChatController.PermissionMode.AUTO);
+        } catch (RuntimeException failure) {
+            controller.historyCoordinator.finishRecording(false);
+            controller.context.logger().error("ACP prompt failed before dispatch", failure);
+            controller.ui(() ->
+                    controller.view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(failure)));
+            return;
+        }
+        if (controller.history != null) {
+            final var submitted = new ArrayList<ConversationHistory.Message>();
+            if (!text.isBlank()) {
+                submitted.add(
+                        ConversationHistory.Message.text(ConversationHistory.USER, controller.history.agent(), text));
+            }
+            for (var item : attachments) {
+                final String role =
+                        submitted.isEmpty() ? ConversationHistory.USER_ATTACHMENT : ConversationHistory.ATTACHMENT;
+                submitted.add(ConversationHistory.Message.text(role, controller.history.agent(), item.name()));
+            }
+            try {
+                controller.history.append(submitted, false);
+            } catch (IOException | RuntimeException failure) {
+                controller.historyCoordinator.historyFailure(failure);
+            }
+            if (!handoff.isEmpty() && !command) {
+                try {
+                    controller.history.markHandedOff();
+                } catch (IOException | RuntimeException failure) {
+                    controller.historyCoordinator.historyFailure(failure);
+                }
+            }
+        } else {
+            final String normalized = text.strip().replaceAll("\\s+", " ");
+            rememberSession(current.sessionId(), normalized.substring(0, Math.min(80, normalized.length())));
+        }
+        controller.prompting = true;
+        controller.checkpoints.publishTurnCheckpointStates(controller.checkpoints.historyProvider(), baseline);
+        controller.ui(() -> {
+            controller.view.appendUser(text);
+            for (AcpAttachment attachment : attachments) controller.view.appendAttachment(attachment, true);
+            controller.view.showPrompting();
+        });
+        prompt.whenComplete((stopReason, failure) -> controller.submit(() -> {
+            if (controller.client.get() != active) return;
+            final CubismHistory cubismHistory = controller.checkpoints.historyProvider();
+            final HistorySnapshot after = controller.checkpoints.captureHistorySnapshotSafely();
+            final TurnCheckpoint checkpoint =
+                    TurnCheckpoint.capture(cubismHistory, baseline, after).orElse(null);
+            final List<TurnCheckpointState> evictedStates;
+            if (checkpoint != null) {
+                synchronized (controller.stateLock) {
+                    if (controller.recording != null) {
+                        controller.recording.recordCheckpoint(
+                                checkpoint.stepCount(), checkpoint.labelsSummary(TurnCheckpoint.MAX_SUMMARY_LABELS));
+                    }
+                    evictedStates = checkpoint.hasStableEntryIds()
+                            ? controller.checkpoints.registerActiveCheckpointLocked(checkpoint)
+                            : List.of();
+                }
+            } else {
+                evictedStates = List.of();
+            }
+            controller.historyCoordinator.finishRecording(failure == null);
+            controller.prompting = false;
+            final TurnCheckpointState checkpointState =
+                    checkpoint == null ? null : checkpoint.evaluate(cubismHistory, after, false);
+            if (failure != null) {
+                controller.context.logger().error("ACP prompt failed", unwrap(failure));
+                controller.ui(() -> {
+                    controller.view.showSessionFailure(
+                            "status.prompt-failed", AcpClient.failureDetails(unwrap(failure)));
+                    if (checkpointState != null) {
+                        controller.view.showTurnCheckpoint(checkpointState);
+                    }
+                    if (!evictedStates.isEmpty()) {
+                        controller.view.updateTurnCheckpoints(evictedStates);
+                    }
+                });
+                controller.checkpoints.publishTurnCheckpointStates(cubismHistory, after);
+                return;
+            }
+            if (!command) {
+                controller.initialPromptPending = false;
+                controller.promptedTargetSdk = targetSdk;
+            }
+            if (!command && "end_turn".equals(stopReason) && controller.receivedOutput.get() == outputBefore) {
+                controller
+                        .context
+                        .logger()
+                        .warn("ACP agent returned end_turn without text, thought, image, or tool output");
+                controller.ui(() -> {
+                    controller.view.showSessionFailure("status.prompt-empty-response");
+                    if (checkpointState != null) {
+                        controller.view.showTurnCheckpoint(checkpointState);
+                    }
+                    if (!evictedStates.isEmpty()) {
+                        controller.view.updateTurnCheckpoints(evictedStates);
+                    }
+                });
+            } else {
+                controller.ui(() -> {
+                    controller.view.showPromptComplete(stopReason);
+                    if (checkpointState != null) {
+                        controller.view.showTurnCheckpoint(checkpointState);
+                    }
+                    if (!evictedStates.isEmpty()) {
+                        controller.view.updateTurnCheckpoints(evictedStates);
+                    }
+                });
+                refreshSessionsNow();
+            }
+            controller.checkpoints.publishTurnCheckpointStates(cubismHistory, after);
+        }));
+    }
+
+    void cancelNow() {
+        final AcpClient active = controller.client.get();
+        final AcpSession current = controller.session;
+        if (active != null && current != null && controller.prompting) {
+            active.cancel(current.sessionId());
+        }
+    }
+
+    // Runs asynchronously so mid-turn config changes never block cancel or prompt completion.
+    @SuppressWarnings("ReferenceEquality")
+    void setConfigNow(final String id, final String value) {
+        final AcpClient active = controller.client.get();
+        final AcpSession current;
+        final long expectedGeneration;
+        synchronized (controller.stateLock) {
+            current = controller.session;
+            expectedGeneration = controller.sessionGeneration;
+            if (active == null
+                    || current == null
+                    || controller.loadTransaction != null
+                    || controller.activeConfigUpdate != null) {
+                return;
+            }
+        }
+        controller.ui(() -> controller.view.showConfigUpdating(id));
+        final AcpClient.PendingConfigUpdate update;
+        try {
+            update = active.setConfigOption(current.sessionId(), id, value);
+        } catch (RuntimeException failure) {
+            controller.context.logger().error("ACP configuration update failed before dispatch", failure);
+            controller.ui(() -> controller.view.showConfigFailure(id, current.configOptions()));
+            return;
+        }
+        synchronized (controller.stateLock) {
+            if (controller.client.get() != active
+                    || controller.session == null
+                    || controller.sessionGeneration != expectedGeneration) {
+                active.abandon(update.request());
+                return;
+            }
+            controller.activeConfigUpdate = update.request();
+        }
+        update.result()
+                .orTimeout(AcpChatController.REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                .whenComplete((options, failure) -> controller.submit(() -> {
+                    final AcpSession latest;
+                    synchronized (controller.stateLock) {
+                        if (controller.activeConfigUpdate == update.request()) controller.activeConfigUpdate = null;
+                        latest = controller.session;
+                        if (controller.client.get() != active
+                                || latest == null
+                                || controller.sessionGeneration != expectedGeneration
+                                || !latest.sessionId().equals(current.sessionId())) {
+                            return;
+                        }
+                        if (failure == null) {
+                            controller.session = latest.withConfigOptions(options);
+                        }
+                    }
+                    if (failure == null) {
+                        controller.ui(() -> controller.view.showConfigOptions(options));
+                        return;
+                    }
+                    final Throwable cause = unwrap(failure);
+                    if (cause instanceof TimeoutException) {
+                        active.abandon(update.request());
+                        controller.context.logger().error("ACP configuration update timed out", cause);
+                    } else {
+                        controller.context.logger().error("ACP configuration update failed", cause);
+                    }
+                    controller.ui(() -> controller.view.showConfigFailure(id, latest.configOptions()));
+                }));
+    }
+
+    private static Throwable unwrap(final Throwable failure) {
+        return failure instanceof CompletionException || failure instanceof ExecutionException
+                ? Objects.requireNonNullElse(failure.getCause(), failure)
+                : failure;
+    }
+}

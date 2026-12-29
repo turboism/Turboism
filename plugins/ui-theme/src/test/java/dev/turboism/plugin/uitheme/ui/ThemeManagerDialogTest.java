@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.uitheme.model.ThemeItem;
+import dev.turboism.plugin.uitheme.model.ThemeKind;
 import dev.turboism.plugin.uitheme.service.ThemeSelectionConfig;
-import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.ThemeItem;
-import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.ThemeKind;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;

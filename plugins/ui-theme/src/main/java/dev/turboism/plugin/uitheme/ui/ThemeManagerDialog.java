@@ -1,5 +1,9 @@
 package dev.turboism.plugin.uitheme.ui;
 
+import dev.turboism.plugin.uitheme.model.ThemeItem;
+import dev.turboism.plugin.uitheme.model.ThemeKind;
+import dev.turboism.plugin.uitheme.model.ThemeManagerActions;
+import dev.turboism.plugin.uitheme.model.ThemeManagerView;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -56,7 +60,7 @@ import javax.swing.border.Border;
  * disables Swing HTML interpretation ({@code html.disable = Boolean.TRUE}) to prevent untrusted
  * theme metadata from injecting markup.</p>
  */
-public final class ThemeManagerDialog {
+public final class ThemeManagerDialog implements ThemeManagerView {
 
     private static final String HTML_DISABLE = "html.disable";
     private static final int DEFAULT_WIDTH = 840;
@@ -64,151 +68,8 @@ public final class ThemeManagerDialog {
     private static final int MIN_WIDTH = 720;
     private static final int MIN_HEIGHT = 460;
 
-    /** Category of a theme entry shown in the manager list. */
-    public enum ThemeKind {
-        /** Native. */
-        NATIVE,
-        /** Builtin. */
-        BUILTIN,
-        /** Custom. */
-        CUSTOM
-    }
-
-    /**
-     * Immutable presentation row for one theme entry in the manager list and detail table.
-     *
-     * @param id the id
-     * @param name the name
-     * @param kind the kind
-     * @param version the version
-     * @param baseLabel the base label
-     * @param description the description
-     * @param author the author
-     * @param url the url
-     * @param active whether active is enabled
-     */
-    public record ThemeItem(
-            String id,
-            String name,
-            ThemeKind kind,
-            String version,
-            String baseLabel,
-            String description,
-            String author,
-            String url,
-            boolean active) {
-        /**
-         * Creates a new {@code ThemeItem} instance.
-         *
-         * @param id the id
-         * @param name the name
-         * @param kind the kind
-         * @param version the version
-         * @param baseLabel the base label
-         * @param description the description
-         * @param author the author
-         * @param url the url
-         * @param active whether active is enabled
-         */
-        public ThemeItem {
-            id = Objects.requireNonNull(id, "id");
-            name = Objects.requireNonNull(name, "name");
-            kind = Objects.requireNonNull(kind, "kind");
-            version = version == null || version.isBlank() ? "-" : version;
-            baseLabel = baseLabel == null || baseLabel.isBlank() ? "-" : baseLabel;
-            description = description == null || description.isBlank() ? "-" : description;
-            author = author == null || author.isBlank() ? "-" : author;
-            url = url == null ? "" : url.trim();
-        }
-
-        /**
-         * Convenience constructor defaulting {@code active} to {@code false}.
-         *
-         * @param id the id
-         * @param name the name
-         * @param kind the kind
-         * @param version the version
-         * @param baseLabel the base label
-         * @param description the description
-         * @param author the author
-         * @param url the url
-         */
-        public ThemeItem(
-                final String id,
-                final String name,
-                final ThemeKind kind,
-                final String version,
-                final String baseLabel,
-                final String description,
-                final String author,
-                final String url) {
-            this(id, name, kind, version, baseLabel, description, author, url, false);
-        }
-
-        /**
-         * Returns {@code true} if this theme can be exported as a package.
-         *
-         * @return {@code true} if can export
-         */
-        public boolean canExport() {
-            return kind != ThemeKind.NATIVE;
-        }
-
-        /**
-         * Returns {@code true} if this theme is a user custom theme that can be deleted.
-         *
-         * @return {@code true} if can delete
-         */
-        public boolean canDelete() {
-            return kind == ThemeKind.CUSTOM;
-        }
-    }
-
     /** Callbacks invoked when the user triggers actions inside the dialog. */
-    public interface Actions {
-        /**
-         * Applies the selected theme id.
-         *
-         * @param themeId the theme id
-         */
-        void onApply(String themeId);
-
-        /** Opens the theme editor to create a new theme. */
-        void onNewTheme();
-
-        /**
-         * Opens the theme editor for the selected theme id.
-         *
-         * @param themeId the theme id
-         */
-        void onEditTheme(String themeId);
-
-        /** Starts importing a theme package from disk. */
-        void onImportPackage();
-
-        /**
-         * Starts exporting the selected theme id to a package file.
-         *
-         * @param themeId the theme id
-         */
-        void onExportTheme(String themeId);
-
-        /**
-         * Starts deleting the selected custom theme id.
-         *
-         * @param themeId the theme id
-         */
-        void onDeleteTheme(String themeId);
-
-        /** Opens the plugin's theme directory in the host file manager. */
-        void onOpenDirectory();
-
-        /** Reloads theme packages from disk. */
-        void onReload();
-
-        /** Invoked when the dialog is closed. */
-        void onClose();
-    }
+    public interface Actions extends ThemeManagerActions {}
 
     /** Factory seam defaulting to {@link TurboismWindowFactory#dialog(Window, String, boolean)}. */
     @FunctionalInterface
@@ -275,7 +136,7 @@ public final class ThemeManagerDialog {
             final JDialog dialog,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions,
+            final ThemeManagerActions actions,
             final UrlOpener urlOpener,
             final Predicate<String> clipboardCopier) {
         this.dialog = Objects.requireNonNull(dialog, "dialog");
@@ -375,6 +236,24 @@ public final class ThemeManagerDialog {
     }
 
     /**
+     * Creates a new {@link ThemeManagerView} via {@link TurboismWindowFactory#dialog}, returning
+     * empty when running in a headless JVM.
+     *
+     * @param owner the owner
+     * @param localization the localization
+     * @param colorMode the color mode
+     * @param actions the actions
+     * @return the created view
+     */
+    public static Optional<ThemeManagerView> createView(
+            final Window owner,
+            final PluginLocalization localization,
+            final UiHostColorMode colorMode,
+            final ThemeManagerActions actions) {
+        return create(owner, localization, colorMode, actions).map(dialog -> dialog);
+    }
+
+    /**
      * Creates a new {@link ThemeManagerDialog} via {@link TurboismWindowFactory#dialog}, returning
      * empty when running in a headless JVM.
      *
@@ -388,7 +267,7 @@ public final class ThemeManagerDialog {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions) {
+            final ThemeManagerActions actions) {
         return create(
                 TurboismWindowFactory::dialog,
                 owner,
@@ -413,7 +292,7 @@ public final class ThemeManagerDialog {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions) {
+            final ThemeManagerActions actions) {
         return create(dialogFactory, owner, localization, colorMode, actions, ThemeManagerDialog::defaultOpenUrl);
     }
 
@@ -433,7 +312,7 @@ public final class ThemeManagerDialog {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions,
+            final ThemeManagerActions actions,
             final UrlOpener urlOpener) {
         return create(
                 dialogFactory,
@@ -450,7 +329,7 @@ public final class ThemeManagerDialog {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions,
+            final ThemeManagerActions actions,
             final UrlOpener urlOpener,
             final Predicate<String> clipboardCopier) {
         Objects.requireNonNull(dialogFactory, "dialogFactory");
@@ -467,6 +346,7 @@ public final class ThemeManagerDialog {
     }
 
     /** Shows the dialog and brings it to front. Must be called on the EDT. */
+    @Override
     public void showDialog() {
         if (!dialog.isVisible()) {
             dialog.setVisible(true);
@@ -486,6 +366,7 @@ public final class ThemeManagerDialog {
      * @param items the items
      * @param preferredSelectionId the preferred selection id
      */
+    @Override
     public void updateItems(final List<ThemeItem> items, final String preferredSelectionId) {
         final String currentId = selectedItem().map(ThemeItem::id).orElse(null);
         final String targetId = preferredSelectionId != null ? preferredSelectionId : currentId;
@@ -520,6 +401,7 @@ public final class ThemeManagerDialog {
      * @param level the level
      * @param message the message
      */
+    @Override
     public void showStatus(final String level, final String message) {
         final String normalized = level == null ? "INFO" : level.toUpperCase(Locale.ROOT);
         final Color bg;
@@ -574,6 +456,7 @@ public final class ThemeManagerDialog {
      * @param busy whether busy is enabled
      * @param busyMessage the busy message
      */
+    @Override
     public void setBusy(final boolean busy, final String busyMessage) {
         this.busy = busy;
         themeList.setEnabled(!busy);
@@ -1053,7 +936,7 @@ public final class ThemeManagerDialog {
         return footer;
     }
 
-    private void wireEvents(final Actions actions) {
+    private void wireEvents(final ThemeManagerActions actions) {
         themeList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 updateSelectionDetails();

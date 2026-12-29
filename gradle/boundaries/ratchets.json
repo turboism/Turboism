@@ -125,7 +125,7 @@
     "worktime": 1000
   },
   "deployablePlugins": {
-    ":plugins:acp": 6149,
+    ":plugins:acp": 1752,
     ":plugins:artmesh-mirror": 1000,
     ":plugins:atlas-bitmask-nesting": 1000,
     ":plugins:atlas-dalsoo-polygon": 1000,
@@ -142,7 +142,7 @@
     ":plugins:geometric-mesh-layout": 1000,
     ":plugins:history-panel": 1279,
     ":plugins:main-view-ime-lock": 1000,
-    ":plugins:mcp": 2970,
+    ":plugins:mcp": 1994,
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
     ":plugins:mirror-relation": 1764,
     ":plugins:model-import-3d": 1815,
@@ -169,10 +169,10 @@
     ":plugins:selection-brush": 1000,
     ":plugins:texture-atlas-stats": 1000,
     ":plugins:turbo-mesh": 1425,
-    ":plugins:ui-theme": 1481,
-    ":plugins:virtual-bone-deformer": 1712,
+    ":plugins:ui-theme": 1364,
+    ":plugins:virtual-bone-deformer": 1000,
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
-    ":plugins:webdav-backup": 2025
+    ":plugins:webdav-backup": 1756
   }
 }

@@ -2,6 +2,17 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeModelImport;
+import dev.turboism.plugin.modelimport3d.generator.PreparedImport;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceImport;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceVertexAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpLayerAuthoring;
+import dev.turboism.plugin.modelimport3d.model.ModelImportContracts.AtlasSummary;
+import dev.turboism.plugin.modelimport3d.model.ModelImportContracts.OptimizationSummary;
+import dev.turboism.plugin.modelimport3d.model.ModelPreset;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
+import dev.turboism.plugin.modelimport3d.ui.ModelImportUi.PrepareProgress;
+import dev.turboism.plugin.modelimport3d.ui.ModelImportUi.Ui;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -26,7 +37,7 @@ class ModelImportPluginTest {
         SwingUtilities.invokeAndWait(r);
     }
 
-    static final class World implements ModelImportPlugin.Ui {
+    static final class World implements Ui {
         final CompletableFuture<UserFileRequestResult> choose = new CompletableFuture<>();
         final CompletableFuture<UserFileReadResult<byte[]>> read = new CompletableFuture<>();
         final CountDownLatch outcome = new CountDownLatch(1);
@@ -58,7 +69,7 @@ class ModelImportPluginTest {
         SurfaceWarpLayerAuthoring.Prepared layered;
         SurfaceVertexAuthoring.Prepared vertices;
         int appearances;
-        ModelImportPlugin.OptimizationSummary optimization;
+        OptimizationSummary optimization;
         int previews;
         Runnable onPreview = () -> {};
         boolean rejectPreview;
@@ -165,9 +176,9 @@ class ModelImportPluginTest {
         }
 
         @Override
-        public ModelImportPlugin.PrepareProgress createPrepareProgress(String title, String initialMessage) {
+        public PrepareProgress createPrepareProgress(String title, String initialMessage) {
             progressMessages.add(initialMessage);
-            return new ModelImportPlugin.PrepareProgress() {
+            return new PrepareProgress() {
                 @Override
                 public void show(String cancelLabel, Runnable onCancel) {
                     progressCancelLabel = cancelLabel;
@@ -197,7 +208,7 @@ class ModelImportPluginTest {
             return selectedPreset;
         }
 
-        public boolean confirmCharacter(NativeModelImport.Prepared p, ModelImportPlugin.AtlasSummary atlas) {
+        public boolean confirmCharacter(NativeModelImport.Prepared p, AtlasSummary atlas) {
             character = p;
             onConfirm.run();
             outcome.countDown();
@@ -205,9 +216,9 @@ class ModelImportPluginTest {
         }
 
         @Override
-        public boolean confirmImport(ModelImportPlugin.PreparedImport p, ModelImportPlugin.AtlasSummary atlas) {
+        public boolean confirmImport(PreparedImport p, AtlasSummary atlas) {
             importPreview = p.previewScene();
-            return ModelImportPlugin.Ui.super.confirmImport(p, atlas);
+            return Ui.super.confirmImport(p, atlas);
         }
 
         public boolean confirm(SurfaceImport.Prepared p) {
@@ -231,8 +242,7 @@ class ModelImportPluginTest {
             return confirm;
         }
 
-        public boolean confirmVertices(
-                SurfaceVertexAuthoring.Prepared p, ModelImportPlugin.OptimizationSummary summary) {
+        public boolean confirmVertices(SurfaceVertexAuthoring.Prepared p, OptimizationSummary summary) {
             optimization = summary;
             return confirmVertices(p);
         }

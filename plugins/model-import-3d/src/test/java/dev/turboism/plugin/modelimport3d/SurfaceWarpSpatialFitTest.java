@@ -2,6 +2,8 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpSpatialFit;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

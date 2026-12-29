@@ -2,6 +2,12 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceImport;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceAutoCamera;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -55,7 +61,7 @@ class SurfaceAutoCameraTest {
     @Test
     void userPreparationUsesOneFixedCameraAndPreservesTheGlbDigest() throws Exception {
         var bytes = cube();
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Cube",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),
