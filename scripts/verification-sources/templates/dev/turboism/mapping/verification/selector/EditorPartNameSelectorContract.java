@@ -5,8 +5,11 @@ import java.util.Set;
 /** Exact additive selector contract for Editor Part display-name reads. */
 public final class EditorPartNameSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.part-name.read";
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.parts",
             "cubism.editor-model.model.parts",
@@ -17,7 +20,9 @@ public final class EditorPartNameSelectorContract {
             "cubism.editor-model.part-source.local-name",
             "cubism.editor-model.part-id.value");
 
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.part-name.write";
+    /** Required selector aliases for {@code WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> WRITE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.app-controller.instance",
             "cubism.editor-model.app-controller.current-document",

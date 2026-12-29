@@ -6,7 +6,9 @@ import java.util.Set;
 /** Exact selector extension used by typed object context-menu host operations. */
 public final class ObjectContextMenuVerificationManifest {
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "ui.object-context-menu.contribute";
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "object-context-menu.parameter.group-row.class",
             "object-context-menu.parameter.group-row.source",

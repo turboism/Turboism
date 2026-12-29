@@ -19,7 +19,9 @@ import java.util.Set;
  * {@code UNKNOWN}; source-file contents are never read.</p>
  */
 public final class EditorTextureRelationsSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorTextureSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = EditorTextureSelectorContract.READ_CAPABILITY_ID;
     /** Reviewed generations carrying the complete relation selector contract. */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");

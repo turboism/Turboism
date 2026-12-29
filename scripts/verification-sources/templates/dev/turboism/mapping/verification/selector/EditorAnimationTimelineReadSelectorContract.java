@@ -24,10 +24,13 @@ import java.util.Set;
  */
 public final class EditorAnimationTimelineReadSelectorContract {
 
+    /** Verification contract constant {@code CUBISM_VERSION}. */
     public static final String CUBISM_VERSION = "${record:cubism-5.3.02-editor-model.json:cubismVersion}";
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.animation-timeline.read";
 
     /**
@@ -249,6 +252,7 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.float-color.blue",
             "cubism.editor-model.float-color.alpha");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = union(RECORD_ALIASES, SHARED_ALIASES);
 
     private static Set<String> union(final Set<String> left, final Set<String> right) {
