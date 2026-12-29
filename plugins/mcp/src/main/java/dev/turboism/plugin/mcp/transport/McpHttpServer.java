@@ -454,6 +454,7 @@ public final class McpHttpServer implements AutoCloseable {
             checkedStage.enter("stdio bridge publication");
             final Path bridgeFile = McpStdioBridge.publish(checked.stateDir(), logger::warn);
             McpStdioBridge.publishHelpCatalog(checked.stateDir(), logger::warn);
+            McpStdioBridge.publishCallLaunchers(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio launch descriptor");
             final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), instanceId, logger);
             checkedStage.enter("transport construction");
