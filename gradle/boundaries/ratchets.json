@@ -91,7 +91,7 @@
     "automesh": 1559,
     "cleanup": 1000,
     "config": 1571,
-    "core": 2059,
+    "core": 1852,
     "diagnostics": 1000,
     "distribution": 1000,
     "exportsettings": 1689,
@@ -119,7 +119,7 @@
     "shell": 1458,
     "storage": 1000,
     "task": 1000,
-    "ui": 2270,
+    "ui": 1849,
     "update": 1758,
     "userfile": 1000,
     "worktime": 1000
