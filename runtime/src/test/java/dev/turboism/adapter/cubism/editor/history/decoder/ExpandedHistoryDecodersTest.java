@@ -561,7 +561,7 @@ class ExpandedHistoryDecodersTest {
                 "history.before-value-unavailable",
                 yureStatusMissingBefore.degradationCode().orElseThrow());
 
-        // DeformerOriginalShapeUndo: null backups -> PARTIAL
+        // DeformerOriginalShapeUndo: null backups without live-read permission -> PARTIAL post-state-unavailable
         final HistoryEntryDetail origShapeNull = decodeOk(
                 registry,
                 resolver,
@@ -569,8 +569,221 @@ class ExpandedHistoryDecodersTest {
                 "Original shape null");
         assertEquals(HistoryAction.DetailLevel.PARTIAL, origShapeNull.detailLevel());
         assertEquals(
-                "history.after-value-unavailable",
+                "history.detail.post-state-unavailable",
                 origShapeNull.degradationCode().orElseThrow());
+    }
+
+    @Test
+    void autoFaceSliderLivePostStateAndDegradationGuard() {
+        final VerifiedMemberResolver resolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // 1. Populated afterValue -> FULL without touching live slider
+        final AtomicInteger liveReadsPopulated = new AtomicInteger();
+        final AutoFaceSliderEntry populated = new AutoFaceSliderEntry(
+                10, 90, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(99, liveReadsPopulated)));
+        final HistoryEntryDetail populatedDetail = decodeOk(registry, resolver, populated, "Auto face populated", true);
+        assertEquals(HistoryAction.DetailLevel.FULL, populatedDetail.detailLevel());
+        assertTrue(populatedDetail.degradationCode().isEmpty());
+        assertEquals("10", populatedDetail.changes().get(0).before().orElseThrow());
+        assertEquals("90", populatedDetail.changes().get(0).after().orElseThrow());
+        assertEquals(0, liveReadsPopulated.get(), "populated afterValue must not touch live slider");
+
+        // 2. Freshly committed (after == null) with livePostStateAllowed == true at depth 0 -> reads live slider ->
+        // FULL
+        final AtomicInteger liveReadsTip = new AtomicInteger();
+        final AutoFaceSliderEntry freshTip = new AutoFaceSliderEntry(
+                15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsTip)));
+        final HistoryEntryDetail tipDetail = decodeOk(registry, resolver, freshTip, "Auto face tip", true);
+        assertEquals(HistoryAction.DetailLevel.FULL, tipDetail.detailLevel());
+        assertTrue(tipDetail.degradationCode().isEmpty());
+        assertEquals("AUTO_FACE_DEFORMER", tipDetail.targets().get(0).type());
+        assertEquals("sliderValue", tipDetail.changes().get(0).property().orElseThrow());
+        assertEquals("15", tipDetail.changes().get(0).before().orElseThrow());
+        assertEquals("75", tipDetail.changes().get(0).after().orElseThrow());
+        assertEquals(1, liveReadsTip.get());
+
+        // 3a. livePostStateAllowed == false -> does not touch live slider -> PARTIAL + post-state-unavailable
+        final AtomicInteger liveReadsDisallowed = new AtomicInteger();
+        final AutoFaceSliderEntry nonTip = new AutoFaceSliderEntry(
+                15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsDisallowed)));
+        final HistoryEntryDetail nonTipDetail = decodeOk(registry, resolver, nonTip, "Auto face non-tip", false);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTipDetail.detailLevel());
+        assertEquals("AUTO_FACE_DEFORMER", nonTipDetail.targets().get(0).type());
+        assertTrue(nonTipDetail.changes().isEmpty());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nonTipDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live slider");
+
+        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
+        // post-state-unavailable
+        final AtomicInteger liveReadsNested = new AtomicInteger();
+        final AutoFaceSliderEntry nested = new AutoFaceSliderEntry(
+                15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsNested)));
+        final NativeHistoryDecodeResult nestedResult =
+                registry.decode(nested, "Auto face nested", new NativeHistoryDecodeContext(resolver, true), 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
+        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nestedDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live slider");
+
+        // 4a. Live target missing (getObj() == null) -> PARTIAL + post-state-unavailable
+        final HistoryEntryDetail missingObjDetail =
+                decodeOk(registry, resolver, new AutoFaceSliderEntry(15, null, null), "Auto face missing obj", true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, missingObjDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                missingObjDetail.degradationCode().orElseThrow());
+
+        // 4b. Optional live-read selectors absent -> PARTIAL + post-state-unavailable
+        final List<StaticSelector> withoutLiveSelectors = allSelectors().stream()
+                .filter(sel -> !sel.alias().equals("cubism.editor-history.semantic.auto-face-slider.slider-value"))
+                .toList();
+        final HistoryEntryDetail missingSelectorDetail =
+                decodeOk(registry, resolver(withoutLiveSelectors), freshTip, "Auto face missing selector", true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, missingSelectorDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                missingSelectorDetail.degradationCode().orElseThrow());
+    }
+
+    @Test
+    void deformerOriginalShapeLivePostStateAndDegradationGuard() {
+        final VerifiedMemberResolver resolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final OriginalShapeBackupDouble undoBackup = new OriginalShapeBackupDouble(
+                true, false, CreationMethodDouble.DEFORMER_CREATED, new float[] {0f, 1f, 2f, 3f});
+        final OriginalShapeBackupDouble redoBackup = new OriginalShapeBackupDouble(
+                true, true, CreationMethodDouble.MANUAL, new float[] {0f, 1f, 2f, 3f, 4f, 5f});
+
+        // 1. Populated redoBackup -> FULL without touching live extensions
+        final AtomicInteger liveReadsPopulated = new AtomicInteger();
+        final WarpSourceDouble deformerPopulated = new WarpSourceDouble(
+                "warp-9",
+                "BodyWarp",
+                List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsPopulated)),
+                liveReadsPopulated);
+        final HistoryEntryDetail populatedDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerPopulated, undoBackup, redoBackup),
+                "Original shape populated",
+                true);
+        assertEquals(HistoryAction.DetailLevel.FULL, populatedDetail.detailLevel());
+        assertTrue(populatedDetail.degradationCode().isEmpty());
+        assertEquals("warp-9", populatedDetail.targets().get(0).id().orElseThrow());
+        assertEquals(0, liveReadsPopulated.get(), "populated redoBackup must not touch live extensions");
+
+        // 2. Freshly committed (redoBackup == null) with livePostStateAllowed == true at depth 0 -> reads live
+        // extension -> FULL
+        final AtomicInteger liveReadsTip = new AtomicInteger();
+        final WarpSourceDouble deformerTip = new WarpSourceDouble(
+                "warp-10",
+                "HeadWarp",
+                List.of(new Object(), new OriginalShapeExtensionDouble(redoBackup, liveReadsTip)),
+                liveReadsTip);
+        final HistoryEntryDetail tipDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerTip, undoBackup, null),
+                "Original shape tip",
+                true);
+        assertEquals(HistoryAction.DetailLevel.FULL, tipDetail.detailLevel());
+        assertTrue(tipDetail.degradationCode().isEmpty());
+        assertEquals("WARP_DEFORMER", tipDetail.targets().get(0).type());
+        assertEquals("warp-10", tipDetail.targets().get(0).id().orElseThrow());
+        assertEquals("originalShape", tipDetail.changes().get(0).property().orElseThrow());
+        assertTrue(tipDetail.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(liveReadsTip.get() > 0);
+
+        // 3a. livePostStateAllowed == false -> does not touch live extensions -> PARTIAL + post-state-unavailable
+        final AtomicInteger liveReadsDisallowed = new AtomicInteger();
+        final WarpSourceDouble deformerNonTip = new WarpSourceDouble(
+                "warp-11",
+                "ArmWarp",
+                List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsDisallowed)),
+                liveReadsDisallowed);
+        final HistoryEntryDetail nonTipDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerNonTip, undoBackup, null),
+                "Original shape non-tip",
+                false);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTipDetail.detailLevel());
+        assertEquals("warp-11", nonTipDetail.targets().get(0).id().orElseThrow());
+        assertTrue(nonTipDetail.changes().isEmpty());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nonTipDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live extensions");
+
+        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
+        // post-state-unavailable
+        final AtomicInteger liveReadsNested = new AtomicInteger();
+        final WarpSourceDouble deformerNested = new WarpSourceDouble(
+                "warp-12",
+                "HairWarp",
+                List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsNested)),
+                liveReadsNested);
+        final NativeHistoryDecodeResult nestedResult = registry.decode(
+                new DeformerOriginalShapeEntry(deformerNested, undoBackup, null),
+                "Original shape nested",
+                new NativeHistoryDecodeContext(resolver, true),
+                1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
+        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nestedDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live extensions");
+
+        // 4a. Live extension missing or original shape deleted (getOriginalShape() == null) -> PARTIAL +
+        // post-state-unavailable
+        final WarpSourceDouble deformerNoExt = new WarpSourceDouble("warp-13", "NoExtWarp", List.of(), null);
+        final HistoryEntryDetail noExtDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerNoExt, undoBackup, null),
+                "Original shape no ext",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, noExtDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                noExtDetail.degradationCode().orElseThrow());
+
+        final WarpSourceDouble deformerDeletedShape = new WarpSourceDouble(
+                "warp-14", "DeletedShapeWarp", List.of(new OriginalShapeExtensionDouble(null, null)), null);
+        final HistoryEntryDetail deletedShapeDetail = decodeOk(
+                registry,
+                resolver,
+                new DeformerOriginalShapeEntry(deformerDeletedShape, undoBackup, null),
+                "Original shape deleted",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, deletedShapeDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                deletedShapeDetail.degradationCode().orElseThrow());
+
+        // 4b. Optional live-read selectors absent -> PARTIAL + post-state-unavailable
+        final List<StaticSelector> withoutExtSelectors = allSelectors().stream()
+                .filter(sel -> !sel.alias()
+                        .equals("cubism.editor-history.semantic.deformer-original-shape.extension-original-shape"))
+                .toList();
+        final HistoryEntryDetail missingSelectorDetail = decodeOk(
+                registry,
+                resolver(withoutExtSelectors),
+                new DeformerOriginalShapeEntry(deformerTip, undoBackup, null),
+                "Original shape missing selector",
+                true);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, missingSelectorDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                missingSelectorDetail.degradationCode().orElseThrow());
     }
 
     @Test
@@ -777,7 +990,17 @@ class ExpandedHistoryDecodersTest {
             final VerifiedMemberResolver resolver,
             final Object entry,
             final String presentationName) {
-        final NativeHistoryDecodeResult result = registry.decode(resolver, entry, presentationName);
+        return decodeOk(registry, resolver, entry, presentationName, false);
+    }
+
+    private static HistoryEntryDetail decodeOk(
+            final NativeHistoryDecoderRegistry registry,
+            final VerifiedMemberResolver resolver,
+            final Object entry,
+            final String presentationName,
+            final boolean livePostStateAllowed) {
+        final NativeHistoryDecodeResult result =
+                registry.decode(resolver, entry, presentationName, livePostStateAllowed);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome(), result.diagnosticId());
         return result.detail().orElseThrow();
     }
@@ -1233,6 +1456,19 @@ class ExpandedHistoryDecodersTest {
                 OriginalShapeBackupDouble.class,
                 "isAvailable",
                 "()Z"));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.extensions",
+                ControllableBase.class,
+                "getExtensions",
+                "()Ljava/util/List;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.deformer-original-shape.extension-class",
+                internal(OriginalShapeExtensionDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape",
+                OriginalShapeExtensionDouble.class,
+                "getOriginalShape",
+                desc(OriginalShapeBackupDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.auto-face-slider.class", internal(AutoFaceSliderEntry.class)));
         s.add(method(
@@ -1245,6 +1481,21 @@ class ExpandedHistoryDecodersTest {
                 AutoFaceSliderEntry.class,
                 "getAfterValue",
                 "()Ljava/lang/Integer;"));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.obj",
+                AutoFaceSliderEntry.class,
+                "getObj",
+                desc(AutoFaceSliderObjDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.slider",
+                AutoFaceSliderObjDouble.class,
+                "b",
+                desc(AutoFaceSliderControlDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.slider-value",
+                AutoFaceSliderControlDouble.class,
+                "getValue",
+                "()I"));
 
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.art-path-brush-add-remove.class",
@@ -1674,10 +1925,19 @@ class ExpandedHistoryDecodersTest {
     public static class ControllableBase {
         private final IdDouble id;
         private final String localName;
+        private final List<?> extensions;
+        private final AtomicInteger extensionReads;
 
         ControllableBase(final String id, final String localName) {
+            this(id, localName, List.of(), null);
+        }
+
+        ControllableBase(
+                final String id, final String localName, final List<?> extensions, final AtomicInteger extensionReads) {
             this.id = new IdDouble(id);
             this.localName = localName;
+            this.extensions = extensions;
+            this.extensionReads = extensionReads;
         }
 
         public IdDouble id() {
@@ -1686,6 +1946,13 @@ class ExpandedHistoryDecodersTest {
 
         public String getLocalName() {
             return localName;
+        }
+
+        public List<?> getExtensions() {
+            if (extensionReads != null) {
+                extensionReads.incrementAndGet();
+            }
+            return extensions;
         }
     }
 
@@ -1698,6 +1965,28 @@ class ExpandedHistoryDecodersTest {
     public static final class WarpSourceDouble extends ControllableBase {
         WarpSourceDouble(final String id, final String localName) {
             super(id, localName);
+        }
+
+        WarpSourceDouble(
+                final String id, final String localName, final List<?> extensions, final AtomicInteger extensionReads) {
+            super(id, localName, extensions, extensionReads);
+        }
+    }
+
+    public static final class OriginalShapeExtensionDouble {
+        private final OriginalShapeBackupDouble originalShape;
+        private final AtomicInteger reads;
+
+        OriginalShapeExtensionDouble(final OriginalShapeBackupDouble originalShape, final AtomicInteger reads) {
+            this.originalShape = originalShape;
+            this.reads = reads;
+        }
+
+        public OriginalShapeBackupDouble getOriginalShape() {
+            if (reads != null) {
+                reads.incrementAndGet();
+            }
+            return originalShape;
         }
     }
 
@@ -2110,10 +2399,16 @@ class ExpandedHistoryDecodersTest {
     public static final class AutoFaceSliderEntry extends BaseUndoable {
         private final int before;
         private final Integer after;
+        private final AutoFaceSliderObjDouble obj;
 
         AutoFaceSliderEntry(final int before, final Integer after) {
+            this(before, after, null);
+        }
+
+        AutoFaceSliderEntry(final int before, final Integer after, final AutoFaceSliderObjDouble obj) {
             this.before = before;
             this.after = after;
+            this.obj = obj;
         }
 
         public int getBeforeValue() {
@@ -2122,6 +2417,39 @@ class ExpandedHistoryDecodersTest {
 
         public Integer getAfterValue() {
             return after;
+        }
+
+        public AutoFaceSliderObjDouble getObj() {
+            return obj;
+        }
+    }
+
+    public static final class AutoFaceSliderObjDouble {
+        private final AutoFaceSliderControlDouble slider;
+
+        AutoFaceSliderObjDouble(final AutoFaceSliderControlDouble slider) {
+            this.slider = slider;
+        }
+
+        public AutoFaceSliderControlDouble b() {
+            return slider;
+        }
+    }
+
+    public static final class AutoFaceSliderControlDouble {
+        private final int value;
+        private final AtomicInteger reads;
+
+        AutoFaceSliderControlDouble(final int value, final AtomicInteger reads) {
+            this.value = value;
+            this.reads = reads;
+        }
+
+        public int getValue() {
+            if (reads != null) {
+                reads.incrementAndGet();
+            }
+            return value;
         }
     }
 
