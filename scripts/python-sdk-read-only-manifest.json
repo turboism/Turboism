@@ -302,6 +302,30 @@
     "method": "validatePayloadUtf8",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent$BeforeVeto",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/archive/DocumentArchiveLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/backup/BackupArtifactHandle",
     "method": "artifact",
     "readOnly": true
@@ -6030,6 +6054,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
     "method": "simulateTransient",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+    "method": "simulateTransientAsync",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",

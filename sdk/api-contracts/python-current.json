@@ -8499,6 +8499,327 @@
             ]
           }
         },
+        "DocumentArchiveLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DocumentArchiveLifecycleEvent.Descriptor"
+              }
+            ]
+          }
+        },
+        "DocumentArchiveLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "DocumentArchiveLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "descriptor": {
+              "annotation": "DocumentArchiveLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "failure_summary": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DocumentArchiveLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "DocumentArchiveLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "descriptor": {
+              "annotation": "DocumentArchiveLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DocumentArchiveLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "DocumentArchiveLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DocumentArchiveLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "descriptor": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DocumentArchiveLifecycleEvent.Descriptor"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "DocumentArchiveLifecycleEvent.Descriptor",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "descriptor"
+                  }
+                ],
+                "return_annotation": "DocumentArchiveLifecycleEvent.BeforeVeto.Callback"
+              }
+            ]
+          }
+        },
+        "DocumentArchiveLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DocumentArchiveLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "DocumentArchiveLifecycleEvent.Descriptor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "current_settings": {
+              "annotation": "DocumentArchiveSettings | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "document_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "namespace": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "previous_settings": {
+              "annotation": "DocumentArchiveSettings | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "target_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DocumentArchiveLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "DocumentArchiveLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "descriptor": {
+              "annotation": "DocumentArchiveLifecycleEvent.Descriptor",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DocumentArchiveLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLY_SETTINGS": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "APPLY_SETTINGS"
+              ]
+            },
+            "EXPORT": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "EXPORT"
+              ]
+            },
+            "LOAD": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "LOAD"
+              ]
+            },
+            "PERSIST": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "PERSIST"
+              ]
+            },
+            "REMOVE": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "REMOVE"
+              ]
+            },
+            "WRITE": {
+              "annotation": "DocumentArchiveLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$Operation",
+                "WRITE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "DocumentArchiveSettings": {
           "bases": [
             "SdkRecord"
@@ -8576,12 +8897,31 @@
           "methods": {}
         }
       },
-      "constants": {},
+      "constants": {
+        "BeforeVeto": {
+          "annotation": null
+        },
+        "Callback": {
+          "annotation": null
+        },
+        "Descriptor": {
+          "annotation": null
+        },
+        "Operation": {
+          "annotation": null
+        }
+      },
       "exports": [
+        "BeforeVeto",
+        "Callback",
+        "CancellableEvent",
         "ClosableSdkObject",
+        "Descriptor",
         "DocumentArchiveExtensionService",
+        "DocumentArchiveLifecycleEvent",
         "DocumentArchiveSettings",
         "DocumentArchiveSettingsChangedEvent",
+        "Operation",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -91785,6 +92125,21 @@
                 "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
               }
             ],
+            "simulate_transient_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PhysicsSimulatorService.TransientSimulationResult]"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -94481,6 +94836,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
+              }
+            ],
+            "simulate_transient_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PhysicsSimulatorService.TransientSimulationResult]"
               }
             ],
             "update_preset": [
@@ -110102,7 +110472,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 81
+              "order": 82
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -110151,6 +110521,12 @@
               "has_default": false,
               "order": 45,
               "value": "turboism.cubism.animation-resource.intercept"
+            },
+            "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 81,
+              "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",

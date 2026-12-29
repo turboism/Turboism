@@ -1109,21 +1109,19 @@ public final class EditableMeshRenderOptimizer {
         static FieldSnapshotter resolve(final Class<?> type) {
             final Class<?> cColorClass = resolveCColorClass(type.getClassLoader());
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
-            final Field[] declared = type.getDeclaredFields();
-            final List<FieldSlot> compiled = new ArrayList<>(declared.length);
+            final List<Field> declared = HostHandleBinder.declaredFields(type);
+            final List<FieldSlot> compiled = new ArrayList<>(declared.size());
             for (final Field field : declared) {
                 if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
-                HostHandleBinder.open(field);
-                final Class<?> ft = field.getType();
                 final MethodHandle getter;
                 try {
-                    getter = lookup.unreflectGetter(field);
+                    getter = lookup.unreflectGetter(HostHandleBinder.open(field));
                 } catch (final IllegalAccessException failure) {
                     throw new IllegalStateException("Failed to compile field getter for " + field, failure);
                 }
-                compiled.add(compileSlot(ft, getter, cColorClass));
+                compiled.add(compileSlot(field.getType(), getter, cColorClass));
             }
             return new FieldSnapshotter(compiled.toArray(new FieldSlot[0]));
         }

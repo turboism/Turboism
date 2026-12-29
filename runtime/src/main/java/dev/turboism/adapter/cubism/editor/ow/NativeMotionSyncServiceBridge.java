@@ -836,8 +836,7 @@ public final class NativeMotionSyncServiceBridge {
 
     private static Object invoke(final Object target, final String methodName, final Object... args) {
         try {
-            final Method method = findCompatibleMethod(target.getClass(), methodName, args);
-            HostHandleBinder.open(method);
+            final Method method = HostHandleBinder.open(findCompatibleMethod(target.getClass(), methodName, args));
             return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();
@@ -853,8 +852,8 @@ public final class NativeMotionSyncServiceBridge {
     private static Object invokeWithSignature(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object[] args) {
         try {
-            final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
-            HostHandleBinder.open(method);
+            final Method method =
+                    HostHandleBinder.open(HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes));
             return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();

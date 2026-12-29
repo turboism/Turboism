@@ -3,6 +3,7 @@ package dev.turboism.plugin.mirrorrelation;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -53,7 +54,6 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -153,24 +153,24 @@ public final class MirrorRelationPlugin implements CubismPlugin {
      */
     @SubscribeEvent
     public void onDocumentArchiveSettingsChanged(final DocumentArchiveSettingsChangedEvent event) {
-        if (closed.get() || event == null) {
-            return;
+        if (event != null) {
+            persistence.applyArchiveSettings(event.current(), this::openModelGuidsSnapshot, this::snapshotDefinitions);
         }
-        persistence.applyArchiveSettings(event.current(), this::openModelGuidsSnapshot, this::snapshotDefinitions);
+    }
+
+    /**
+     * Observes settled archive lifecycle events to surface load or persist failures.
+     *
+     * @param event settled archive lifecycle event
+     */
+    @SubscribeEvent
+    public void onDocumentArchiveLifecycleAfter(final DocumentArchiveLifecycleEvent.After event) {
+        persistence.observeArchiveLifecycleAfter(event);
     }
 
     private Set<String> openModelGuidsSnapshot() {
-        final Set<String> guids = new LinkedHashSet<>(loadedModelGuids);
-        guids.addAll(activeByModel.keySet());
-        final String lastActive = lastKnownActiveModelGuid;
-        if (lastActive != null && !lastActive.isBlank()) {
-            guids.add(lastActive);
-        }
-        final CubismModel active = activeModelOrNull();
-        if (active != null && active.id() != null && !active.id().value().isBlank()) {
-            guids.add(active.id().value());
-        }
-        return guids;
+        return persistence.collectOpenModelGuids(
+                loadedModelGuids, activeByModel.keySet(), lastKnownActiveModelGuid, activeModelOrNull());
     }
 
     /**

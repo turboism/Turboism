@@ -454,9 +454,8 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         try {
             method = HostHandleBinder.declaredMethodMember(owner, name, parameterTypes);
         } catch (final NoSuchMethodException ignored) {
-            method = HostHandleBinder.publicMethod(owner, name, parameterTypes);
+            method = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, name, parameterTypes));
         }
-        HostHandleBinder.open(method);
         return lookup.unreflect(method);
     }
 

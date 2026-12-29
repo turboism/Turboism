@@ -55,6 +55,11 @@ import org.objectweb.asm.Opcodes;
  *       enforcing exact per-class call count ceilings in
  *       {@code dev/turboism/mapping/verification/imperative-reflection-ratchet.json}. Unlisted
  *       classes, increased counts, and stale/underutilized ceilings all fail the build.</li>
+ *   <li><b>Track 3 (zero-exemption reflection boundary gate):</b> scans {@code :runtime} and
+ *       {@code :bootstrap} production bytecode (excluding {@code dev/turboism/core/reflect/*}) and
+ *       forbids direct {@code AccessibleObject/Field/Method/Constructor.setAccessible},
+ *       {@code Method.invoke}, and {@code Constructor.newInstance} calls (including method
+ *       references and {@code LDC} {@link Handle}/{@link ConstantDynamic} constants).</li>
  * </ul>
  */
 final class HostHandlesDeclarativeGateTest {
@@ -101,6 +106,16 @@ final class HostHandlesDeclarativeGateTest {
             "getDeclaredMethods",
             "getDeclaredConstructor",
             "getDeclaredConstructors");
+
+    private static final Set<String> TRACK3_SET_ACCESSIBLE_OWNERS = Set.of(
+            "java/lang/reflect/AccessibleObject",
+            "java/lang/reflect/Field",
+            "java/lang/reflect/Method",
+            "java/lang/reflect/Constructor");
+    private static final String REFLECT_METHOD_OWNER = "java/lang/reflect/Method";
+    private static final String REFLECT_CONSTRUCTOR_OWNER = "java/lang/reflect/Constructor";
+    private static final Set<String> ALLOWED_TRACK3_METHOD_INVOKE_BOUNDARIES =
+            Set.of("dev/turboism/permissions/ServiceGateInstaller");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -170,6 +185,48 @@ final class HostHandlesDeclarativeGateTest {
                         + RATCHET_RESOURCE
                         + "):\n  - "
                         + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void noProductionRuntimeOrBootstrapClassInvokesDirectReflectAccessOrInvokeOutsideCoreReflect() throws Exception {
+        final Path runtimeRoot = runtimeClassesRoot();
+        final Path bootstrapRoot = bootstrapClassesRoot();
+
+        final List<String> violations = new ArrayList<>();
+        final int runtimeScanned = scanLocation(runtimeRoot, in -> scanTrack3Class(RUNTIME_MODULE, in, violations));
+        final int bootstrapScanned =
+                scanLocation(bootstrapRoot, in -> scanTrack3Class(BOOTSTRAP_MODULE, in, violations));
+
+        assertTrue(runtimeScanned > 100, "Expected to scan >100 :runtime classes from " + runtimeRoot);
+        assertTrue(bootstrapScanned > 0, "Expected to scan >0 :bootstrap classes from " + bootstrapRoot);
+        assertTrue(
+                violations.isEmpty(),
+                "Track 3 reflection boundary gate failed — direct setAccessible / Method.invoke / "
+                        + "Constructor.newInstance calls outside dev.turboism.core.reflect are forbidden "
+                        + "(route through HostHandleBinder):\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void track3ScannerDetectsDirectMethodRefAndLdcReflectBoundaryBypasses() throws Exception {
+        final List<String> directViolations = new ArrayList<>();
+        try (InputStream in = classBytesOf(Track3DirectBypassFixture.class)) {
+            scanTrack3Class(RUNTIME_MODULE, in, directViolations);
+        }
+        assertEquals(3, directViolations.size(), directViolations.toString());
+        assertTrue(directViolations.stream().anyMatch(v -> v.contains("setAccessible")), directViolations.toString());
+        assertTrue(directViolations.stream().anyMatch(v -> v.contains("Method.invoke")), directViolations.toString());
+        assertTrue(
+                directViolations.stream().anyMatch(v -> v.contains("Constructor.newInstance")),
+                directViolations.toString());
+
+        final Handle setAccessibleHandle = new Handle(
+                Opcodes.H_INVOKEVIRTUAL, "java/lang/reflect/AccessibleObject", "setAccessible", "(Z)V", false);
+        final byte[] ldcBytecode = syntheticLdcHandleClass("dev/turboism/test/Track3LdcBypass", setAccessibleHandle);
+        final List<String> ldcViolations = new ArrayList<>();
+        scanTrack3Class(RUNTIME_MODULE, new ByteArrayInputStream(ldcBytecode), ldcViolations);
+        assertEquals(1, ldcViolations.size(), ldcViolations.toString());
+        assertTrue(ldcViolations.get(0).contains("setAccessible"), ldcViolations.get(0));
     }
 
     @Test
@@ -335,6 +392,17 @@ final class HostHandlesDeclarativeGateTest {
 
         static Supplier<MethodHandles.Lookup> lookupRef() {
             return MethodHandles::lookup;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track3DirectBypassFixture {
+        static void bypass(
+                final java.lang.reflect.Field field, final Method method, final java.lang.reflect.Constructor<?> ctor)
+                throws Exception {
+            field.setAccessible(true);
+            method.invoke(null);
+            ctor.newInstance();
         }
     }
 
@@ -782,6 +850,113 @@ final class HostHandlesDeclarativeGateTest {
                     Opcodes.H_INVOKEINTERFACE -> true;
             default -> false;
         };
+    }
+
+    private static void scanTrack3Class(final String module, final InputStream in, final List<String> violations)
+            throws IOException {
+        final ClassReader reader = new ClassReader(in);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    private String currentClass;
+                    private String topLevelClass;
+                    private boolean skip;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.currentClass = name;
+                        this.topLevelClass = topLevelInternalName(name);
+                        this.skip = this.topLevelClass == null || this.topLevelClass.startsWith(REFLECT_INFRA_PREFIX);
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String methodName,
+                            final String methodDescriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (skip) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String descriptor,
+                                    final boolean isInterface) {
+                                recordIfForbidden(owner, name, descriptor);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfForbidden(handle.getOwner(), handle.getName(), handle.getDesc());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfForbidden(
+                                    final String owner, final String name, final String descriptor) {
+                                if (isTrack3ForbiddenCall(topLevelClass, owner, name)) {
+                                    violations.add(module
+                                            + ":"
+                                            + currentClass
+                                            + "."
+                                            + methodName
+                                            + methodDescriptor
+                                            + " -> "
+                                            + owner
+                                            + "."
+                                            + name
+                                            + descriptor);
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static boolean isTrack3ForbiddenCall(final String topLevelClass, final String owner, final String name) {
+        if (TRACK3_SET_ACCESSIBLE_OWNERS.contains(owner) && "setAccessible".equals(name)) {
+            return true;
+        }
+        if (REFLECT_METHOD_OWNER.equals(owner) && "invoke".equals(name)) {
+            return !ALLOWED_TRACK3_METHOD_INVOKE_BOUNDARIES.contains(topLevelClass);
+        }
+        return REFLECT_CONSTRUCTOR_OWNER.equals(owner) && "newInstance".equals(name);
     }
 
     private static boolean isTrack2ImperativeCall(final String owner, final String name) {

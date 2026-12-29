@@ -63,6 +63,7 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
             EditorArtMeshMorphState.requireAuthorized(resolver);
             final var context = new Context(
                     resolver,
+                    GeneratedArtMeshMorphCallSites.bind(resolver),
                     id,
                     currentSource,
                     currentSource.get(),
@@ -92,8 +93,7 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
         final String base = before.validateDomain(parameterGuid);
         EditorArtMeshMorphState.validateKey(keyValue, before.parameter(parameterGuid));
         final Object parameter = before.parameterObjects.get(parameterGuid);
-        if (!Boolean.TRUE.equals(c.resolver.invoke(
-                "cubism.editor-model.morph-target-set.can-add-key", before.targetSet, parameter, keyValue))) {
+        if (!Boolean.TRUE.equals(c.callSites.morphTargetSetCanAddKey().invoke(before.targetSet, parameter, keyValue))) {
             throw new IllegalArgumentException("morph key already exists or conflicts within snap epsilon");
         }
         final EditorArtMeshMorphState.Seed seed = before.seed(parameterGuid, keyValue, base);
@@ -103,18 +103,13 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
                 "cubism.art-mesh.create-morph-keyform",
                 "Create ArtMesh morph key",
                 () -> {
-                    final Object nativeGuid = c.resolver.invoke("cubism.editor-model.parameter-source.guid", parameter);
+                    final Object nativeGuid = c.callSites.parameterSourceGuid().invoke(parameter);
                     // This singleton is MorphTargetUtils, NOT the older parameter-rebinding utility.
                     final Object utils =
-                            c.resolver.readStaticField("cubism.editor-model.morph-authoring-utils.instance");
-                    created[0] = c.resolver.invoke(
-                            "cubism.editor-model.morph-authoring-utils.create-key",
-                            utils,
-                            c.model,
-                            c.source,
-                            keyValue,
-                            nativeGuid,
-                            null);
+                            c.callSites.morphAuthoringUtilsInstance().readStatic();
+                    created[0] = c.callSites
+                            .morphAuthoringUtilsCreateKey()
+                            .invoke(utils, c.model, c.source, keyValue, nativeGuid, null);
                     if (created[0] == null) throw new IllegalStateException("native morph key creation was cancelled");
                 },
                 () -> createdCorrectly(before, c.read(), parameterGuid, keyValue, seed, created[0]));
@@ -202,10 +197,7 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
                             raw[2 * i] = input.get(i).x();
                             raw[2 * i + 1] = input.get(i).y();
                         }
-                        context.resolver.invoke(
-                                "cubism.editor-model.art-mesh-form.set-positions",
-                                before.formObjects.get(formGuid),
-                                raw);
+                        context.callSites.artMeshFormSetPositions().invoke(before.formObjects.get(formGuid), raw);
                     },
                     () -> before.onlyPositionsChanged(context.read(), formGuid, input));
             return null;
@@ -228,10 +220,10 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
                     "Set ArtMesh morph draw order",
                     () -> {
                         checked();
-                        context.resolver.invoke(
-                                "cubism.editor-model.drawable-form.set-draw-order",
-                                before.formObjects.get(formGuid),
-                                drawOrder);
+                        final var setDrawOrder = Objects.requireNonNull(
+                                context.callSites.drawableFormSetDrawOrder(),
+                                "drawableFormSetDrawOrder call site is unavailable");
+                        setDrawOrder.invoke(before.formObjects.get(formGuid), drawOrder);
                     },
                     () -> before.onlyDrawOrderChanged(context.read(), formGuid, drawOrder));
             return null;
@@ -248,6 +240,7 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
 
     private record Context(
             VerifiedMemberResolver resolver,
+            GeneratedArtMeshMorphCallSites callSites,
             ArtMeshId id,
             Supplier<Object> currentSource,
             Object source,
