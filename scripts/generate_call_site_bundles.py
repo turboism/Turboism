@@ -26,6 +26,10 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from call_site_bundle_render import (
+    render_bundle_java_source,
+    render_registry_java_source,
+)
 from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
 from turboism_dev.json_io import read_json
 
@@ -35,7 +39,6 @@ EXPECTED_FORMAT = "turboism.call-site-bundle/v1"
 EXPECTED_SCHEMA_VERSION = 1
 ACC_STATIC = 0x0008
 
-REGISTRY_PACKAGE = "dev.turboism.mapping.verification"
 REGISTRY_REL = Path("dev/turboism/mapping/verification/GeneratedCallSiteBundleRegistry.java")
 
 PACKAGE_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$")
@@ -118,8 +121,6 @@ RESERVED_ENTRY_NAMES = frozenset(
         "writableFieldByAlias",
     }
 )
-
-MISSING_HANDLE_MESSAGE = "Verified host selector is unavailable in the access plan."
 
 
 @dataclass(frozen=True)
@@ -267,20 +268,6 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
             raise CallSiteBundleError(f"duplicate JSON key '{key}'")
         result[key] = value
     return result
-
-
-def _escape_java(value: str) -> str:
-    return (
-        value.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
-        .replace("\r", "\\r")
-        .replace("\t", "\\t")
-    )
-
-
-def _escape_javadoc(value: str) -> str:
-    return value.replace("*/", "*&#47;")
 
 
 def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
@@ -597,318 +584,12 @@ def render_bundle_java(
     bundles_by_resource: dict[str, BundleSpec] | None = None,
 ) -> str:
     """Render one strongly-typed AutoCloseable VerifiedCallSiteBundle Java class."""
-    resolved_sub_tables: list[tuple[SubTableRef, BundleSpec]] = []
-    if bundle.sub_tables:
-        if bundles_by_resource is None:
-            raise CallSiteBundleError(
-                f"{bundle.resource_name}: bundles_by_resource is required when rendering subTables"
-            )
-        for ref in bundle.sub_tables:
-            child = bundles_by_resource.get(ref.resource_name)
-            if child is None:
-                raise CallSiteBundleError(
-                    f"{bundle.resource_name}: subTables.{ref.name} references unknown manifest "
-                    f"'{ref.resource_name}'"
-                )
-            resolved_sub_tables.append((ref, child))
-
-    needs_require = any(entry.optional and entry.strict for entry in bundle.entries) or bool(
-        bundle.alias_indexes
-    )
-    used_types = {entry.kind.java_type for entry in bundle.entries}
-    for kind_name in bundle.alias_indexes:
-        used_types.add(KIND_SPECS[kind_name].java_type)
-
-    imports = [
-        "dev.turboism.mapping.verification.VerifiedCallSiteBundle",
-        "dev.turboism.mapping.verification.VerifiedMemberResolver",
-        "java.util.Objects",
-    ]
-    if needs_require:
-        imports.append("dev.turboism.mapping.verification.VerifiedAccessException")
-    for java_type in sorted(used_types):
-        imports.append(f"dev.turboism.mapping.verification.{java_type}")
-    for _, child in resolved_sub_tables:
-        imports.append(child.qualified_class_name)
-    imports = sorted(set(imports))
-
-    lines: list[str] = [
-        f"package {bundle.package_name};",
-        "",
-    ]
-    for imp in imports:
-        if (
-            not imp.startswith(bundle.package_name + ".")
-            or "." in imp[len(bundle.package_name) + 1 :]
-        ):
-            lines.append(f"import {imp};")
-    lines.extend(
-        [
-            "",
-            "/**",
-            f" * {_escape_javadoc(bundle.description)}",
-            " *",
-            f" * <p>Generated at build time from {{@code call-site-bundles/{bundle.resource_name}}}.",
-            " * Binds every declared verified handle once through {@link VerifiedCallSiteBundle} and",
-            " * releases all handles in reverse order when {@link #close()} is invoked.</p>",
-            " */",
-            f"public final class {bundle.class_name} implements AutoCloseable {{",
-            "",
-        ]
-    )
-    if needs_require:
-        lines.append(
-            f'    private static final String MISSING_HANDLE_MESSAGE = "{_escape_java(MISSING_HANDLE_MESSAGE)}";'
-        )
-        lines.append("")
-    lines.append("    private final VerifiedCallSiteBundle bundle;")
-
-    for ref, child in resolved_sub_tables:
-        lines.append(f"    private final {child.class_name} {ref.name};")
-    for entry in bundle.entries:
-        lines.append(f"    private final {entry.kind.java_type} {entry.name};")
-
-    lines.extend(
-        [
-            "",
-            f"    private {bundle.class_name}(final VerifiedCallSiteBundle bundle) {{",
-            '        this.bundle = Objects.requireNonNull(bundle, "bundle");',
-        ]
-    )
-
-    for ref, child in resolved_sub_tables:
-        lines.append(f"        this.{ref.name} = {child.class_name}.bind(bundle);")
-    for entry in bundle.entries:
-        bind_fn = entry.kind.bind_optional_method if entry.optional else entry.kind.bind_method
-        escaped_alias = _escape_java(entry.alias)
-        lines.append(f'        this.{entry.name} = bundle.{bind_fn}("{escaped_alias}");')
-
-    lines.extend(
-        [
-            "    }",
-            "",
-            "    /**",
-            f"     * Prebinds all call-site handles declared by {{@code {bundle.resource_name}}}.",
-            "     *",
-            "     * @param resolver verified member resolver",
-            "     * @return prebound handle table",
-            "     */",
-            f"    public static {bundle.class_name} bind(final VerifiedMemberResolver resolver) {{",
-            f"        return VerifiedCallSiteBundle.build(resolver, {bundle.class_name}::new);",
-            "    }",
-            "",
-            "    /**",
-            f"     * Prebinds all call-site handles declared by {{@code {bundle.resource_name}}} into an",
-            "     * existing {@link VerifiedCallSiteBundle} so composed tables share one reverse-order",
-            "     * close lifecycle.",
-            "     *",
-            "     * @param bundle parent call-site bundle",
-            "     * @return prebound handle table sharing {@code bundle}'s lifecycle",
-            "     */",
-            f"    public static {bundle.class_name} bind(final VerifiedCallSiteBundle bundle) {{",
-            f"        return new {bundle.class_name}(bundle);",
-            "    }",
-            "",
-        ]
-    )
-
-    for ref, child in resolved_sub_tables:
-        lines.extend(
-            [
-                f"    /** @return composed sub-table from {{@code {_escape_javadoc(ref.resource_name)}}} */",
-                f"    public {child.class_name} {ref.name}() {{",
-                f"        return {ref.name};",
-                "    }",
-                "",
-            ]
-        )
-
-    for entry in bundle.entries:
-        if entry.optional and entry.strict:
-            escaped_alias = _escape_java(entry.alias)
-            lines.extend(
-                [
-                    f"    /** @return non-null prebound handle for {{@code {_escape_javadoc(entry.alias)}}} */",
-                    f"    public {entry.kind.java_type} {entry.name}() {{",
-                    f'        return require({entry.name}, "{escaped_alias}");',
-                    "    }",
-                    "",
-                    f"    /** @return whether optional handle {{@code {_escape_javadoc(entry.alias)}}} is bound */",
-                    f"    public boolean has{entry.name[0].upper()}{entry.name[1:]}() {{",
-                    f"        return {entry.name} != null;",
-                    "    }",
-                    "",
-                ]
-            )
-        else:
-            optional_note = (
-                " (may be {@code null} when absent on the active Cubism version)"
-                if entry.optional
-                else ""
-            )
-            lines.extend(
-                [
-                    f"    /** @return prebound handle for {{@code {_escape_javadoc(entry.alias)}}}{optional_note} */",
-                    f"    public {entry.kind.java_type} {entry.name}() {{",
-                    f"        return {entry.name};",
-                    "    }",
-                    "",
-                ]
-            )
-
-    for kind_name in bundle.alias_indexes:
-        kind = KIND_SPECS[kind_name]
-        matching = [entry for entry in bundle.entries if entry.kind.json_name == kind_name]
-        lines.extend(
-            [
-                "    /**",
-                f"     * Looks up a prebound {{@link {kind.java_type}}} by verified selector alias.",
-                "     *",
-                "     * @param alias verified selector alias",
-                "     * @return non-null prebound handle",
-                "     * @throws VerifiedAccessException if {@code alias} is unknown or unavailable",
-                "     */",
-                f"    public {kind.java_type} {kind.alias_lookup_method}(final String alias) {{",
-                '        Objects.requireNonNull(alias, "alias");',
-            ]
-        )
-        if not matching:
-            lines.extend(
-                [
-                    "        throw new VerifiedAccessException(",
-                    "                alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
-                ]
-            )
-        else:
-            lines.append("        return switch (alias) {")
-            for entry in matching:
-                escaped_alias = _escape_java(entry.alias)
-                if entry.optional:
-                    lines.append(
-                        f'            case "{escaped_alias}" -> require({entry.name}, alias);'
-                    )
-                else:
-                    lines.append(f'            case "{escaped_alias}" -> {entry.name};')
-            lines.extend(
-                [
-                    "            default ->",
-                    "                throw new VerifiedAccessException(",
-                    "                        alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
-                    "        };",
-                ]
-            )
-        lines.extend(["    }", ""])
-
-    if needs_require:
-        lines.extend(
-            [
-                "    private static <T> T require(final T handle, final String alias) {",
-                "        if (handle == null) {",
-                "            throw new VerifiedAccessException(",
-                "                    alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
-                "        }",
-                "        return handle;",
-                "    }",
-                "",
-            ]
-        )
-
-    lines.extend(
-        [
-            "    /** @return whether the underlying handle bundle has been closed */",
-            "    public boolean isClosed() {",
-            "        return bundle.isClosed();",
-            "    }",
-            "",
-            "    @Override",
-            "    public void close() {",
-            "        bundle.close();",
-            "    }",
-            "}",
-            "",
-        ]
-    )
-    return "\n".join(lines)
+    return render_bundle_java_source(bundle, KIND_SPECS, bundles_by_resource, CallSiteBundleError)
 
 
 def render_registry_java(bundles: list[BundleSpec]) -> str:
     """Render the central GeneratedCallSiteBundleRegistry for static & 21-JAR verification."""
-    lines: list[str] = [
-        f"package {REGISTRY_PACKAGE};",
-        "",
-        "import java.util.List;",
-        "",
-        "/**",
-        " * Generated registry of all declarative {@link VerifiedCallSiteBundle} tables produced at build time.",
-        " *",
-        " * <p>Consumed by static verification tests to validate every generated bundle entry across",
-        " * all reviewed Cubism Editor JARs.</p>",
-        " */",
-        "public final class GeneratedCallSiteBundleRegistry {",
-        "",
-        "    /** Declarative handle kind corresponding to {@code turboism.call-site-bundle/v1}. */",
-        "    public enum HandleKind {",
-        "        METHOD,",
-        "        STATIC_METHOD,",
-        "        CONSTRUCTOR,",
-        "        FIELD,",
-        "        WRITABLE_FIELD,",
-        "        STATIC_FIELD,",
-        "        CLASS",
-        "    }",
-        "",
-        "    /** One generated handle entry inside a call-site bundle. */",
-        "    public record EntryDescriptor(String name, String alias, HandleKind kind, boolean optional) {}",
-        "",
-        "    /** Metadata for one generated call-site bundle class. */",
-        "    public record BundleDescriptor(",
-        "            String resourceName, String packageName, String className, List<EntryDescriptor> entries) {",
-        "        /** @return fully-qualified Java class name */",
-        "        public String qualifiedClassName() {",
-        '            return packageName + "." + className;',
-        "        }",
-        "    }",
-        "",
-    ]
-
-    if not bundles:
-        lines.append("    private static final List<BundleDescriptor> BUNDLES = List.of();")
-    else:
-        lines.append("    private static final List<BundleDescriptor> BUNDLES = List.of(")
-        for b_idx, bundle in enumerate(bundles):
-            b_comma = "," if b_idx + 1 < len(bundles) else ""
-            lines.append("            new BundleDescriptor(")
-            lines.append(f'                    "{_escape_java(bundle.resource_name)}",')
-            lines.append(f'                    "{_escape_java(bundle.package_name)}",')
-            lines.append(f'                    "{_escape_java(bundle.class_name)}",')
-            if not bundle.entries:
-                lines.append(f"                    List.of()){b_comma}")
-            else:
-                lines.append("                    List.of(")
-                for e_idx, entry in enumerate(bundle.entries):
-                    e_comma = "," if e_idx + 1 < len(bundle.entries) else ""
-                    opt_lit = "true" if entry.optional else "false"
-                    lines.append(
-                        f'                            new EntryDescriptor("{_escape_java(entry.name)}", '
-                        f'"{_escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
-                    )
-                lines.append(f"                    )){b_comma}")
-        lines.append("    );")
-
-    lines.extend(
-        [
-            "",
-            "    private GeneratedCallSiteBundleRegistry() {}",
-            "",
-            "    /** @return immutable list of all generated call-site bundle descriptors */",
-            "    public static List<BundleDescriptor> all() {",
-            "        return BUNDLES;",
-            "    }",
-            "}",
-            "",
-        ]
-    )
-    return "\n".join(lines)
+    return render_registry_java_source(bundles)
 
 
 def collect_bundles(repo_root: Path) -> list[BundleSpec]:

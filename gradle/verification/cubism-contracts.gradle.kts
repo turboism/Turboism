@@ -205,6 +205,7 @@ val checkCallSiteBundlesSelfTest by
         workingDir(rootDir)
         inputs.files(
             "scripts/generate_call_site_bundles.py",
+            "scripts/call_site_bundle_render.py",
             "scripts/test/test_generate_call_site_bundles.py",
         )
         VerificationStamps.apply(this)
