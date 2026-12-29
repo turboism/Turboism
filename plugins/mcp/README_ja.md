@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.43` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 235 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 237 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -374,6 +374,8 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.validation.check` | 事前スナップショットトークンなしで最大 64 個のアクティブモデルオブジェクトに対し、直接ワープ Jacobian 折り返し検査、ArtMesh トポロジー/重複検査、キーフォーム傾き連続性検査を実行します。 |
 | `turboism.validation.interval_scan` | パラメータ経路またはアニメーションタイムラインに沿って、中間ポーズの ArtMesh 反転・縮退・辺ストレッチおよび追跡頂点軌道偏差をラスタライズなしで適応二分スキャンする読み取り専用ツールです。 |
 | `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
+| `turboism.deform_brush.get` | ネイティブ Cubism Editor の変形ブラシ機能と現在の設定スナップショット（単一または対応済み全種類：`DEFORM`、`RESHAPE_WARP_DEFORMER`、`5.3.00+` の `EXPANSION`、`5.3.04+` の `MESH_EDITOR_DEFORM`、`5.3.00+` の形状・回転を含む）を読み取ります。 |
+| `turboism.deform_brush.update` | 指定した変形ブラシ設定（`size`、`hardness`、`level`、`pressureAdjustsSize`、`5.3.00+` の `shape`/`rotationDegrees`）を部分更新します。`kind` が `MESH_EDITOR_DEFORM` で `activateTool=true` の場合はメッシュ編集変形ブラシツールも有効化します。 |
 | `turboism.shape.copy` | ダイアログを開かず、システムクリップボードも変更せずに、指定したモデルオブジェクト ID の現在の補間済みシェイプをヘッドレスセッションのスナップショットへコピーします。 |
 | `turboism.shape.blend_paste` | コピー済みシェイプセッションから単一または複数ターゲットへのブレンドペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します。 |
 | `turboism.shape.mapped_paste` | 明示的なソース・ターゲット対応付けによる複数オブジェクトのシェイプペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します（Cubism `5.2.00+`、`5.3.00+` では `CPart` と `CAlias` に対応）。 |
@@ -554,7 +556,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 235 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 237 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |

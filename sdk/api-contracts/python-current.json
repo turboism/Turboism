@@ -5821,6 +5821,14 @@
                 "return_annotation": "_sdk_cubism_core.CoreRuntimeInfo"
               }
             ],
+            "deform_brush": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_deformbrush.DeformBrushService"
+              }
+            ],
             "deform_paths": [
               {
                 "is_async": false,
@@ -7452,6 +7460,7 @@
         "clipmask",
         "command",
         "core",
+        "deformbrush",
         "deformpath",
         "edit",
         "event",
@@ -19451,6 +19460,606 @@
         "OwnedModel",
         "OwnedParameter",
         "OwnedPart",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.deformbrush": {
+      "classes": {
+        "DeformBrushCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "deform_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "expansion_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "mesh_editor_deform_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "reshape_warp_deformer_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "shape_and_rotation_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushCapabilities"
+              }
+            ]
+          }
+        },
+        "DeformBrushKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DEFORM": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "DEFORM"
+              ]
+            },
+            "EXPANSION": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "EXPANSION"
+              ]
+            },
+            "MESH_EDITOR_DEFORM": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "MESH_EDITOR_DEFORM"
+              ]
+            },
+            "RESHAPE_WARP_DEFORMER": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "RESHAPE_WARP_DEFORMER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformBrushService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformBrushCapabilities"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "read_all": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[DeformBrushKind, DeformBrushSettingsSnapshot]"
+              }
+            ],
+            "set_rotation_degrees": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rotation_degrees"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "set_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "DeformBrushShape",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shape"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushService"
+              }
+            ],
+            "update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "DeformBrushSettingsUpdate",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "update"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ]
+          }
+        },
+        "DeformBrushSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "hardness": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "DeformBrushKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "level": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "pressure_adjusts_size": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "rotation_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "shape": {
+              "annotation": "DeformBrushShape | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "shape_and_rotation_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "size": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformBrushSettingsUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_HARDNESS": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 9,
+              "value": 1.0
+            },
+            "MAX_LEVEL": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 11,
+              "value": 1.0
+            },
+            "MAX_ROTATION_DEGREES": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 13,
+              "value": 180.0
+            },
+            "MAX_SIZE": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 7,
+              "value": 10000.0
+            },
+            "MIN_HARDNESS": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 8,
+              "value": 0.0
+            },
+            "MIN_LEVEL": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 10,
+              "value": 0.009999999776482582
+            },
+            "MIN_ROTATION_DEGREES": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 12,
+              "value": -180.0
+            },
+            "MIN_SIZE": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 6,
+              "value": 0.10000000149011612
+            },
+            "hardness": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "pressure_adjusts_size": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "rotation_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "shape": {
+              "annotation": "DeformBrushShape | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "size": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "builder": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "is_empty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "requires_shape_and_rotation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "DeformBrushSettingsUpdate.Builder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "build": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformBrushSettingsUpdate"
+              }
+            ],
+            "hardness": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "hardness"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "level": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "level"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "pressure_adjusts_size": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "pressure_adjusts_size"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "rotation_degrees": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rotation_degrees"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushShape",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shape"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "size": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "size"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ]
+          }
+        },
+        "DeformBrushShape": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CIRCLE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "CIRCLE"
+              ]
+            },
+            "LINE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "LINE"
+              ]
+            },
+            "SQUARE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "SQUARE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {},
+      "exports": [
+        "ClosableSdkObject",
+        "DeformBrushCapabilities",
+        "DeformBrushKind",
+        "DeformBrushService",
+        "DeformBrushSettingsSnapshot",
+        "DeformBrushSettingsUpdate",
+        "DeformBrushShape",
         "SdkEnum",
         "SdkException",
         "SdkObject",

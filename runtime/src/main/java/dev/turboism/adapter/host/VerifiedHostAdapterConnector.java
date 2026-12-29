@@ -17,6 +17,7 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutProvider;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasLayoutProvider;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
+import dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
@@ -33,7 +34,6 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.ui.appearance.AppearanceHostProvider;
 import dev.turboism.ui.appearance.FlatLafAppearanceHostProvider;
-import dev.turboism.ui.appearance.SwingFlatLafHostOperations;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.host.EditorUiFamily;
@@ -88,6 +88,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EditorCommandResolverFactory editorCommandExportResolverFactory;
     private final EditorCommandResolverFactory editorCommandExtendedResolverFactory;
     private final ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory;
+    private final EditorCommandResolverFactory deformBrushResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final CanvasOverlayResolverFactory canvasOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
@@ -140,6 +141,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.editorCommandExportResolverFactory = builder.editorCommandExportResolverFactory;
         this.editorCommandExtendedResolverFactory = builder.editorCommandExtendedResolverFactory;
         this.shapeCopyPasteResolverFactory = builder.shapeCopyPasteResolverFactory;
+        this.deformBrushResolverFactory = builder.deformBrushResolverFactory;
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = builder.dockMaintenance;
         this.appearanceProviderFactory = builder.appearanceProviderFactory;
@@ -190,10 +192,12 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_EXTENDED.resolverFactory());
         private ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.SHAPE_COPY_PASTE.resolverFactory());
+        private EditorCommandResolverFactory deformBrushResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.DEFORM_BRUSH.resolverFactory());
         private dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance =
                 new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator();
         private AppearanceProviderFactory appearanceProviderFactory =
-                VerifiedHostAdapterConnector::productionAppearanceProvider;
+                VerifiedHostAdapterConnectorSupport::productionAppearanceProvider;
         private WorkspaceResolverFactory workspaceResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory());
         private CoreBackendFactory coreBackendFactory = VerifiedHostAdapterConnector::coreMaterial;
@@ -522,46 +526,51 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         submitWiringTask(lane, parentScope, submitted, () -> controlAppearanceResolver(evidence));
                 final Future<TimedValue<VerifiedMemberResolver>> externalAppFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> externalAppIntegrationResolver(evidence));
-                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandModelingFuture = submitWiringTask(
-                        lane,
-                        parentScope,
-                        submitted,
-                        () -> optionalEditorCommandResolver(
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandModelingFuture =
+                        submitOptionalSlice(
+                                lane,
+                                parentScope,
+                                submitted,
                                 "editor-command-modeling",
                                 evidence.editorCommandModeling(),
-                                editorCommandModelingResolverFactory));
-                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandAnimationFuture = submitWiringTask(
-                        lane,
-                        parentScope,
-                        submitted,
-                        () -> optionalEditorCommandResolver(
+                                editorCommandModelingResolverFactory);
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandAnimationFuture =
+                        submitOptionalSlice(
+                                lane,
+                                parentScope,
+                                submitted,
                                 "editor-command-animation",
                                 evidence.editorCommandAnimation(),
-                                editorCommandAnimationResolverFactory));
-                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExportFuture = submitWiringTask(
+                                editorCommandAnimationResolverFactory);
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExportFuture = submitOptionalSlice(
                         lane,
                         parentScope,
                         submitted,
-                        () -> optionalEditorCommandResolver(
-                                "editor-command-export",
-                                evidence.editorCommandExport(),
-                                editorCommandExportResolverFactory));
-                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExtendedFuture = submitWiringTask(
-                        lane,
-                        parentScope,
-                        submitted,
-                        () -> optionalEditorCommandResolver(
+                        "editor-command-export",
+                        evidence.editorCommandExport(),
+                        editorCommandExportResolverFactory);
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExtendedFuture =
+                        submitOptionalSlice(
+                                lane,
+                                parentScope,
+                                submitted,
                                 "editor-command-extended",
                                 evidence.editorCommandExtended(),
-                                editorCommandExtendedResolverFactory));
-                final Future<TimedValue<EditorCommandSliceResolution>> shapeCopyPasteFuture = submitWiringTask(
+                                editorCommandExtendedResolverFactory);
+                final Future<TimedValue<EditorCommandSliceResolution>> shapeCopyPasteFuture = submitOptionalSlice(
                         lane,
                         parentScope,
                         submitted,
-                        () -> optionalEditorCommandResolver(
-                                "shape-copy-paste",
-                                evidence.shapeCopyPaste(),
-                                shapeCopyPasteResolverFactory == null ? null : shapeCopyPasteResolverFactory::create));
+                        "shape-copy-paste",
+                        evidence.shapeCopyPaste(),
+                        shapeCopyPasteResolverFactory == null ? null : shapeCopyPasteResolverFactory::create);
+                final Future<TimedValue<EditorCommandSliceResolution>> deformBrushFuture = submitOptionalSlice(
+                        lane,
+                        parentScope,
+                        submitted,
+                        "deform-brush",
+                        evidence.deformBrush(),
+                        deformBrushResolverFactory);
                 final Future<TimedValue<OverlayMaterial>> overlayFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence));
                 final Future<TimedValue<CanvasOverlayMaterial>> canvasOverlayFuture =
@@ -622,6 +631,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         awaitEditorCommandSlice(editorCommandExtendedFuture, wiringTimeline, "editorCommandExtended"));
                 final VerifiedMemberResolver shapeCopyPaste =
                         awaitEditorCommandSlice(shapeCopyPasteFuture, wiringTimeline, "shapeCopyPaste");
+                final VerifiedMemberResolver deformBrush =
+                        awaitEditorCommandSlice(deformBrushFuture, wiringTimeline, "deformBrush");
                 final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
                 final CanvasOverlayMaterial canvasOverlay =
                         awaitStep(canvasOverlayFuture, wiringTimeline, "canvasOverlay");
@@ -631,6 +642,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         && fileCommands == null
                         && !editorCommandResolvers.hasAny()
                         && shapeCopyPaste == null
+                        && deformBrush == null
                         && overlay == null
                         && canvasOverlay == null
                         && workspace == null
@@ -659,6 +671,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         externalApp,
                         editorCommandResolvers,
                         shapeCopyPaste,
+                        deformBrush,
                         overlay,
                         canvasOverlay,
                         appearanceProvider,
@@ -1151,6 +1164,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final VerifiedMemberResolver externalApp,
             final EditorCommandResolvers editorCommandResolvers,
             final VerifiedMemberResolver shapeCopyPaste,
+            final VerifiedMemberResolver deformBrush,
             final OverlayMaterial overlay,
             final CanvasOverlayMaterial canvasOverlay,
             final AppearanceHostProvider appearanceProvider,
@@ -1266,6 +1280,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 @Override
                 public Optional<VerifiedMemberResolver> shapeCopyPasteResolver() {
                     return Optional.ofNullable(shapeCopyPaste);
+                }
+
+                @Override
+                public Optional<VerifiedMemberResolver> deformBrushResolver() {
+                    return Optional.ofNullable(deformBrush);
                 }
 
                 @Override
@@ -1759,54 +1778,19 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     }
 
     static AppearanceProviderFactory productionAppearanceProviderFactory() {
-        return VerifiedHostAdapterConnector::productionAppearanceProvider;
+        return VerifiedHostAdapterConnectorSupport::productionAppearanceProvider;
     }
 
     static CoreBackendFactory productionCoreBackendFactory() {
         return VerifiedHostAdapterConnector::coreMaterial;
     }
 
-    private static AppearanceHostProvider unavailableAppearanceProvider() {
-        return new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider();
-    }
-
-    private static AppearanceHostProvider productionAppearanceProvider(final HostVerificationEvidence.Slice slice)
-            throws Exception {
-        if (!java.nio.file.Files.isRegularFile(slice.verifiedArtifact())) {
-            return unavailableAppearanceProvider();
-        }
-        // Compatibility-bound slices resolve the provider against the admitted
-        // contract's source version; exact slices keep the artifact lookup.
-        final String version = slice.contract().isPresent()
-                ? slice.contract().orElseThrow().sourceVersion()
-                : dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest.versionForArtifact(
-                        HostArtifactDigest.cached(slice.verifiedArtifact()));
-        // Preserve ordinary theme application for compatibility-bound, unreviewed artifacts;
-        // their native background keeps the early-bootstrap restart fallback.
-        final java.util.function.Consumer<java.awt.Color> refreshBackground =
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.isReviewed(
-                                HostArtifactDigest.cached(slice.verifiedArtifact()))
-                        ? new dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess(
-                                slice.verifiedArtifact(), slice.hostClassLoader())
-                        : background -> {};
-        return productionAppearanceProviderForVersion(
-                version, new SwingFlatLafHostOperations(slice.hostClassLoader(), refreshBackground));
-    }
-
     static AppearanceHostProvider productionAppearanceProviderForVersion(
             final String version, final FlatLafAppearanceHostProvider.HostOperations hostOperations) {
-        if (!dev.turboism.mapping.verification.ReviewedHostArtifacts.admitsFullRuntime(version)) {
-            return unavailableAppearanceProvider();
-        }
-        return new FlatLafAppearanceHostProvider(version, hostOperations);
+        return VerifiedHostAdapterConnectorSupport.productionAppearanceProviderForVersion(version, hostOperations);
     }
 
-    /**
-     * The identity stamped into a menu-captured {@code ContextMenuSelection}: the live
-     * document/model binding identity when a verified editor binding exists, so a plugin action
-     * can detect that the document or model changed between menu build and invoke. The host
-     * generation is never reused as a document identity; an unbound menu reports {@code "unbound"}.
-     */
+    /** Returns the live document/model binding identity for a menu selection, or {@code "unbound"}. */
     private static String menuBindingIdentity(final CubismModelAccess modelAccess) {
         if (modelAccess instanceof EditorBackedCubismModelAccess editorAccess) {
             try {
@@ -1861,5 +1845,16 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     @FunctionalInterface
     interface ShapeCopyPasteResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    private Future<TimedValue<EditorCommandSliceResolution>> submitOptionalSlice(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final String sliceName,
+            final Optional<HostVerificationEvidence.Slice> slice,
+            final EditorCommandResolverFactory resolverFactory) {
+        return submitWiringTask(
+                lane, parentScope, submitted, () -> optionalEditorCommandResolver(sliceName, slice, resolverFactory));
     }
 }

@@ -32,6 +32,7 @@ import dev.turboism.plugin.mcp.domain.mesh.McpAtlasDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpAutoFaceDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpAutoMeshAlgorithmDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpAutoYureDomain;
+import dev.turboism.plugin.mcp.domain.mesh.McpDeformBrushTools;
 import dev.turboism.plugin.mcp.domain.mesh.McpDeformPathDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpDeformerLifecycleDomain;
 import dev.turboism.plugin.mcp.domain.mesh.McpDrawableDomain;
@@ -406,9 +407,6 @@ public final class McpServerLauncher {
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpExpressionPoseTools expressionPose =
                 new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
-        final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(checked.cubism(), execution);
-        final McpShapeCopyPasteTools shapeCopyPaste = new McpShapeCopyPasteTools(checked.cubism(), execution);
-        final McpOwMotionTools owMotions = new McpOwMotionTools(checked.cubism(), fileGrants, execution);
         final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
         final McpOwModelSettingsTools owModelSettings =
                 new McpOwModelSettingsTools(checked.cubism(), fileGrants, execution);
@@ -542,9 +540,10 @@ public final class McpServerLauncher {
                         spatialSummary.tools(),
                         physics.tools(),
                         expressionPose.tools(),
-                        owHitAreas.tools(),
-                        shapeCopyPaste.tools(),
-                        owMotions.tools(),
+                        new McpOwHitAreaTools(checked.cubism(), execution).tools(),
+                        new McpShapeCopyPasteTools(checked.cubism(), execution).tools(),
+                        new McpDeformBrushTools(checked.cubism(), checked.editorCommands(), execution).tools(),
+                        new McpOwMotionTools(checked.cubism(), fileGrants, execution).tools(),
                         owUserData.tools(),
                         owModelSettings.tools(),
                         owPreview.tools(),

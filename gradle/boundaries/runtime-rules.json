@@ -69,6 +69,7 @@
     "command/multikey": [ ],
     "core": [ ],
     "customtree": [ "optimization" ],
+    "deformbrush": [ ],
     "deformer": [ "optimization" ],
     "deformertree": [ "customtree", "optimization" ],
     "edit": [ "editor/history", "editor/transaction" ],

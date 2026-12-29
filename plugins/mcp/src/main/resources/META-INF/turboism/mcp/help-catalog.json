@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 235,
+  "operationCount": 237,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -103,6 +103,12 @@
     "toolCount": 5,
     "readCount": 1,
     "writeCount": 4,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ]
+  }, {
+    "domain": "deform_brush",
+    "toolCount": 2,
+    "readCount": 1,
+    "writeCount": 1,
     "scopes": [ "all", "read_only", "modeling", "authoring" ]
   }, {
     "domain": "auto_yure",
@@ -37430,6 +37436,430 @@
           }
         },
         "required": [ "action", "blendWeight", "cubismVersion", "ok", "overwriteKeyform", "readbackVerified" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.deform_brush.get",
+    "portableName": "turboism_deform_brush_get",
+    "domain": "deform_brush",
+    "op": "get",
+    "familyTool": "turboism.family.deform_brush",
+    "title": "Read deform brush capabilities and settings",
+    "description": "Reads native Cubism Editor deformation brush capabilities and current settings for one specified brush kind or all supported brush kinds (DEFORM, RESHAPE_WARP_DEFORMER, EXPANSION on 5.3.00+, MESH_EDITOR_DEFORM on 5.3.04+), including 5.3.00+ shape and rotation.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ],
+    "inputFields": [ {
+      "name": "kind",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+          "type": "string"
+        }
+      },
+      "required": [ ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "brushes": {
+            "additionalProperties": false,
+            "properties": {
+              "DEFORM": {
+                "additionalProperties": false,
+                "properties": {
+                  "hardness": {
+                    "type": "number"
+                  },
+                  "kind": {
+                    "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "pressureAdjustsSize": {
+                    "type": "boolean"
+                  },
+                  "rotationDegrees": {
+                    "type": "number"
+                  },
+                  "shape": {
+                    "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+                    "type": "string"
+                  },
+                  "shapeAndRotationSupported": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "hardness", "kind", "level", "pressureAdjustsSize", "shapeAndRotationSupported", "size" ],
+                "type": "object"
+              },
+              "EXPANSION": {
+                "additionalProperties": false,
+                "properties": {
+                  "hardness": {
+                    "type": "number"
+                  },
+                  "kind": {
+                    "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "pressureAdjustsSize": {
+                    "type": "boolean"
+                  },
+                  "rotationDegrees": {
+                    "type": "number"
+                  },
+                  "shape": {
+                    "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+                    "type": "string"
+                  },
+                  "shapeAndRotationSupported": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "hardness", "kind", "level", "pressureAdjustsSize", "shapeAndRotationSupported", "size" ],
+                "type": "object"
+              },
+              "MESH_EDITOR_DEFORM": {
+                "additionalProperties": false,
+                "properties": {
+                  "hardness": {
+                    "type": "number"
+                  },
+                  "kind": {
+                    "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "pressureAdjustsSize": {
+                    "type": "boolean"
+                  },
+                  "rotationDegrees": {
+                    "type": "number"
+                  },
+                  "shape": {
+                    "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+                    "type": "string"
+                  },
+                  "shapeAndRotationSupported": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "hardness", "kind", "level", "pressureAdjustsSize", "shapeAndRotationSupported", "size" ],
+                "type": "object"
+              },
+              "RESHAPE_WARP_DEFORMER": {
+                "additionalProperties": false,
+                "properties": {
+                  "hardness": {
+                    "type": "number"
+                  },
+                  "kind": {
+                    "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "number"
+                  },
+                  "pressureAdjustsSize": {
+                    "type": "boolean"
+                  },
+                  "rotationDegrees": {
+                    "type": "number"
+                  },
+                  "shape": {
+                    "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+                    "type": "string"
+                  },
+                  "shapeAndRotationSupported": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "hardness", "kind", "level", "pressureAdjustsSize", "shapeAndRotationSupported", "size" ],
+                "type": "object"
+              }
+            },
+            "required": [ ],
+            "type": "object"
+          },
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "cubismVersion": {
+                "type": "string"
+              },
+              "deformBrushSupported": {
+                "type": "boolean"
+              },
+              "expansionBrushSupported": {
+                "type": "boolean"
+              },
+              "meshEditorDeformBrushSupported": {
+                "type": "boolean"
+              },
+              "reshapeWarpDeformerBrushSupported": {
+                "type": "boolean"
+              },
+              "shapeAndRotationSupported": {
+                "type": "boolean"
+              }
+            },
+            "required": [ "available", "cubismVersion", "deformBrushSupported", "expansionBrushSupported", "meshEditorDeformBrushSupported", "reshapeWarpDeformerBrushSupported", "shapeAndRotationSupported" ],
+            "type": "object"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [ "available", "brushes", "capabilities", "ok" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.deform_brush.update",
+    "portableName": "turboism_deform_brush_update",
+    "domain": "deform_brush",
+    "op": "update",
+    "familyTool": "turboism.family.deform_brush",
+    "title": "Update deform brush settings",
+    "description": "Applies a partial update to one native Cubism Editor deformation brush setting (size, hardness, level, pressureAdjustsSize, and 5.3.00+ shape/rotationDegrees). When kind is MESH_EDITOR_DEFORM and activateTool is true, also activates EditorCommand.TOOL_MODE_MESH_EDIT_DEFORM_BRUSH.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "authoring" ],
+    "inputFields": [ {
+      "name": "activateTool",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "hardness",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "kind",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "level",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "pressureAdjustsSize",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "rotationDegrees",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "shape",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "size",
+      "type": "number",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "activateTool": {
+          "type": "boolean"
+        },
+        "hardness": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "kind": {
+          "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+          "type": "string"
+        },
+        "level": {
+          "maximum": 1.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "pressureAdjustsSize": {
+          "type": "boolean"
+        },
+        "rotationDegrees": {
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "type": "number"
+        },
+        "shape": {
+          "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+          "type": "string"
+        },
+        "size": {
+          "maximum": 10000.0,
+          "minimum": 0.1,
+          "type": "number"
+        }
+      },
+      "required": [ "kind" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "brush": {
+            "additionalProperties": false,
+            "properties": {
+              "hardness": {
+                "type": "number"
+              },
+              "kind": {
+                "enum": [ "DEFORM", "RESHAPE_WARP_DEFORMER", "EXPANSION", "MESH_EDITOR_DEFORM" ],
+                "type": "string"
+              },
+              "level": {
+                "type": "number"
+              },
+              "pressureAdjustsSize": {
+                "type": "boolean"
+              },
+              "rotationDegrees": {
+                "type": "number"
+              },
+              "shape": {
+                "enum": [ "CIRCLE", "SQUARE", "LINE" ],
+                "type": "string"
+              },
+              "shapeAndRotationSupported": {
+                "type": "boolean"
+              },
+              "size": {
+                "type": "number"
+              }
+            },
+            "required": [ "hardness", "kind", "level", "pressureAdjustsSize", "shapeAndRotationSupported", "size" ],
+            "type": "object"
+          },
+          "capabilities": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "cubismVersion": {
+                "type": "string"
+              },
+              "deformBrushSupported": {
+                "type": "boolean"
+              },
+              "expansionBrushSupported": {
+                "type": "boolean"
+              },
+              "meshEditorDeformBrushSupported": {
+                "type": "boolean"
+              },
+              "reshapeWarpDeformerBrushSupported": {
+                "type": "boolean"
+              },
+              "shapeAndRotationSupported": {
+                "type": "boolean"
+              }
+            },
+            "required": [ "available", "cubismVersion", "deformBrushSupported", "expansionBrushSupported", "meshEditorDeformBrushSupported", "reshapeWarpDeformerBrushSupported", "shapeAndRotationSupported" ],
+            "type": "object"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "toolActivation": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "executed": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [ "command", "executed", "status" ],
+            "type": "object"
+          }
+        },
+        "required": [ "brush", "capabilities", "ok" ],
         "type": "object"
       }, {
         "additionalProperties": false,
