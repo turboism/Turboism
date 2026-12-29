@@ -808,6 +808,7 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-model.model-source.parts",
                                                             "cubism.editor-model.model-source.update-instances",
                                                             "cubism.editor-model.model-source.update-visible-lock-hierarchy",
+                                                            "cubism.editor-model.update-manager.clear-selection",
                                                             "cubism.editor-model.update-manager.selection-guid-list",
                                                             "cubism.editor-model.model.parts",
                                                             "cubism.editor-model.part.class",
