@@ -12,7 +12,9 @@ import java.util.Set;
  */
 public final class EditorWarpMirrorSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.warp-mirror";
 
     /**
@@ -36,6 +38,7 @@ public final class EditorWarpMirrorSelectorContract {
             "cubism.editor-model.deformer-source.set-updated-flag",
             "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = union(
             union(
                     EditorObjectReadSelectorContract.REQUIRED_ALIASES,

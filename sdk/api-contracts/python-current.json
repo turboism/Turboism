@@ -14,6 +14,7 @@
         "SdkInputStream",
         "SdkObject",
         "SdkRecord",
+        "SdkWritableStream",
         "SharedArrayView",
         "action",
         "active_context",
@@ -1020,6 +1021,30 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "SdkWritableStream": {
+          "bases": [
+            "Protocol"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "write": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bytes",
+                    "has_default": false,
+                    "kind": "posonly",
+                    "name": "data"
+                  }
+                ],
+                "return_annotation": "Any"
+              }
+            ]
+          }
+        },
         "SharedArrayView": {
           "bases": [],
           "fields": {},
@@ -1200,6 +1225,7 @@
         "SdkInputStream",
         "SdkObject",
         "SdkRecord",
+        "SdkWritableStream",
         "SharedArrayView",
         "active_context",
         "authoring_transaction",
@@ -1393,11 +1419,12 @@
                 "name": "no_failure_interception"
               }
             ],
-            "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
+            "return_annotation": "Callable[[_EventHandlerT], _EventHandlerT]"
           }
         ]
       },
       "type_vars": {
+        "_EventHandlerT": "Callable[..., None]",
         "_T": "Any",
         "_TClosable": "ClosableSdkObject"
       }
@@ -1550,6 +1577,12 @@
               "annotation": "str",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "scope": {
+              "annotation": "ActionScope",
+              "has_default": true,
+              "order": 4,
               "value": null
             }
           },
@@ -1867,6 +1900,33 @@
                 "return_annotation": "str"
               }
             ],
+            "internal_widget": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "Callable[[ActionRegistry.ActionContext], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "ActionRegistry.Action"
+              }
+            ],
             "label": [
               {
                 "is_async": false,
@@ -1876,6 +1936,43 @@
               }
             ],
             "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "default_shortcut"
+                  },
+                  {
+                    "annotation": "ActionScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "Callable[[ActionRegistry.ActionContext], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handler"
+                  }
+                ],
+                "return_annotation": "ActionRegistry.Action"
+              },
               {
                 "is_async": false,
                 "kind": "staticmethod",
@@ -1932,6 +2029,14 @@
                 ],
                 "return_annotation": "ActionRegistry.Action"
               }
+            ],
+            "scope": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ActionScope"
+              }
             ]
           }
         },
@@ -1964,6 +2069,63 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "UiActionEvent | None"
+              }
+            ]
+          }
+        },
+        "ActionRegistry.ScopedAction": {
+          "bases": [
+            "SdkRecord",
+            "Action"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "handler": {
+              "annotation": "Callable[[ActionRegistry.ActionContext], None]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scope": {
+              "annotation": "ActionScope",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "shortcut": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "default_shortcut": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
               }
             ]
           }
@@ -2016,6 +2178,14 @@
                 "params": [],
                 "return_annotation": "str | None"
               }
+            ],
+            "scope": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ActionScope"
+              }
             ]
           }
         },
@@ -2061,8 +2231,43 @@
                 "params": [],
                 "return_annotation": "str | None"
               }
+            ],
+            "scope": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ActionScope"
+              }
             ]
           }
+        },
+        "ActionScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "GLOBAL_COMMAND": {
+              "annotation": "ActionScope",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.action.ActionScope",
+                "GLOBAL_COMMAND"
+              ]
+            },
+            "INTERNAL_WIDGET": {
+              "annotation": "ActionScope",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.action.ActionScope",
+                "INTERNAL_WIDGET"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "UiActionEvent": {
           "bases": [
@@ -2254,6 +2459,9 @@
         "Family": {
           "annotation": null
         },
+        "ScopedAction": {
+          "annotation": null
+        },
         "SelectionValue": {
           "annotation": null
         },
@@ -2277,11 +2485,13 @@
         "ActionDescriptor",
         "ActionInvocationEvent",
         "ActionRegistry",
+        "ActionScope",
         "BeforeVeto",
         "Callback",
         "CancellableEvent",
         "ClosableSdkObject",
         "Family",
+        "ScopedAction",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -12712,6 +12922,320 @@
             ]
           }
         },
+        "EditorCsvEncoding": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "SHIFT_JIS": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCsvEncoding",
+                "SHIFT_JIS"
+              ]
+            },
+            "UTF_8": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCsvEncoding",
+                "UTF_8"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "charset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Any"
+              }
+            ],
+            "charset_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "supported_versions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "set[str] | list[str]"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cubism_version"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorCsvModelIdsExportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "ALIAS_SUPPORTED_VERSIONS": {
+              "annotation": "ClassVar[set[str] | list[str]]",
+              "has_default": false,
+              "order": 8
+            },
+            "encoding": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "include_aliases": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "include_art_meshes": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "include_art_paths": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "include_glues": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "include_parts": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "include_rotation_deformers": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "include_warp_deformers": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "all_types_including_aliases": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCsvModelIdsExportOptions"
+              }
+            ],
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCsvModelIdsExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorCsvModelIdsImportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "encoding": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCsvModelIdsImportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorCsvParameterExportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "encoding": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCsvParameterExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorCsvParameterImportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "encoding": {
+              "annotation": "EditorCsvEncoding",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorCsvParameterImportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "EditorDeformerValidationResult": {
           "bases": [
             "SdkRecord"
@@ -16997,6 +17521,11 @@
         "EditorConvertIdModelRequest",
         "EditorCreateSceneFromSoundsRequest",
         "EditorCreateYureRequest",
+        "EditorCsvEncoding",
+        "EditorCsvModelIdsExportOptions",
+        "EditorCsvModelIdsImportOptions",
+        "EditorCsvParameterExportOptions",
+        "EditorCsvParameterImportOptions",
         "EditorDeformerValidationResult",
         "EditorDisplayMultiPasteShapeDialogRequest",
         "EditorEditExtensionInterpolationRequest",
@@ -64319,7 +64848,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"
@@ -64332,7 +64861,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"
@@ -64419,7 +64948,7 @@
                     "name": "allow_parallel_strips"
                   },
                   {
-                    "annotation": "Any",
+                    "annotation": "SdkWritableStream",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "output"
@@ -111257,7 +111786,7 @@
               "value": null
             },
             "generation": {
-              "annotation": "Any",
+              "annotation": "int | None",
               "has_default": true,
               "order": 3,
               "value": null

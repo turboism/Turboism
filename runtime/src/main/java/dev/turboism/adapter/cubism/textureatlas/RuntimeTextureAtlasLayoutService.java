@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /** Per-plugin permission checked texture-atlas layout service. */
@@ -60,7 +61,11 @@ public final class RuntimeTextureAtlasLayoutService
             final TextureAtlasLayoutCoordinator coordinator,
             final CubismPermissionGate permissionGate,
             final TextureAtlasNativeInvocationCoordinator nativeInvocations) {
-        this(coordinator, permissionGate, nativeInvocations, new TextureAtlasLifecycleEvents());
+        this(
+                coordinator,
+                permissionGate,
+                nativeInvocations,
+                Objects.requireNonNull(coordinator, "coordinator").lifecycleEvents());
     }
 
     private RuntimeTextureAtlasLayoutService(
@@ -157,29 +162,10 @@ public final class RuntimeTextureAtlasLayoutService
             if (issue.isPresent()) {
                 return failed(TextureAtlasLayoutFailureCode.PLAN_INVALID, issue.orElseThrow());
             }
-            if (lifecycleEvents
-                    .veto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty())
-                    .isPresent()) {
-                return failed(
-                        TextureAtlasLayoutFailureCode.VETOED,
-                        "A subscriber locked the texture atlas layout for this invocation.");
-            }
-            lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty());
-            final TextureAtlasLayoutProvider.ApplyOutcome outcome =
-                    invocation.session().apply(plan);
-            if (outcome == TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
-                lifecycleEvents.after(
-                        TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, java.util.Optional.empty());
-                return failed(
-                        TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
-                        "Native texture atlas invocation rejected the validated plan.");
-            }
-            lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
-            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, true, java.util.Optional.empty());
-            invocation.handled(true);
-            return outcome == TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE
-                    ? TextureAtlasLayoutApplyResult.noChange()
-                    : TextureAtlasLayoutApplyResult.applied();
+            return applyNative(
+                    invocation,
+                    () -> invocation.session().apply(plan),
+                    "Native texture atlas invocation rejected the validated plan.");
         }
         if (!(target instanceof RuntimeTarget runtimeTarget) || !runtimeTarget.ownedBy(ownerToken)) {
             return failed(TextureAtlasLayoutFailureCode.TARGET_STALE, "The texture atlas target is stale.");
@@ -243,17 +229,50 @@ public final class RuntimeTextureAtlasLayoutService
                     TextureAtlasLayoutFailureCode.PLAN_INVALID,
                     violations.get(0).code() + ": " + violations.get(0).message());
         }
-        final TextureAtlasLayoutProvider.ApplyOutcome outcome =
-                invocation.session().applyPolygon(plan);
-        if (outcome == TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
+        return applyNative(
+                invocation,
+                () -> invocation.session().applyPolygon(plan),
+                "Native texture atlas invocation rejected the validated polygon plan.");
+    }
+
+    TextureAtlasLayoutApplyResult applyNative(
+            final TextureAtlasNativeInvocationCoordinator.Invocation invocation,
+            final Supplier<TextureAtlasLayoutProvider.ApplyOutcome> applyAction,
+            final String rejectedMessage) {
+        if (lifecycleEvents
+                .veto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty())
+                .isPresent()) {
             return failed(
-                    TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
-                    "Native texture atlas invocation rejected the validated polygon plan.");
+                    TextureAtlasLayoutFailureCode.VETOED,
+                    "A subscriber locked the texture atlas layout for this invocation.");
         }
-        invocation.handled(true);
-        return outcome == TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE
-                ? TextureAtlasLayoutApplyResult.noChange()
-                : TextureAtlasLayoutApplyResult.applied();
+        lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
+        boolean afterPublished = false;
+        try {
+            final TextureAtlasLayoutProvider.ApplyOutcome outcome =
+                    Objects.requireNonNull(applyAction.get(), "nativeSession.apply()");
+            if (outcome == TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
+                afterPublished = true;
+                lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, Optional.empty());
+                return failed(TextureAtlasLayoutFailureCode.PROVIDER_REJECTED, rejectedMessage);
+            }
+            lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
+            afterPublished = true;
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, true, Optional.empty());
+            invocation.handled(true);
+            return outcome == TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE
+                    ? TextureAtlasLayoutApplyResult.noChange()
+                    : TextureAtlasLayoutApplyResult.applied();
+        } catch (RuntimeException exception) {
+            afterPublished = true;
+            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, Optional.empty());
+            return failed(
+                    TextureAtlasLayoutFailureCode.PROVIDER_FAILED, "Native texture atlas invocation failed safely.");
+        } finally {
+            if (!afterPublished) {
+                lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, Optional.empty());
+            }
+        }
     }
 
     private Optional<String> validate(

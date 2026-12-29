@@ -4,13 +4,16 @@ import java.util.Set;
 
 /** Exact 5.3.02 stored Warp selectors; no calculated/current-form selectors. */
 public final class EditorWarpAuthoringSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(
             "cubism.editor-model.objects.read",
             "cubism.editor-model.parameter-bindings.read",
             "cubism.editor-model.morph-target.read",
             "cubism.editor-model.read",
             "cubism.editor-history.semantic-read");
+    /** Selector alias set {@code READ_ALIASES}. */
     public static final Set<String> READ_ALIASES = Set.of(
             "cubism.editor-model.deformer-source.guid", "cubism.editor-model.guid.value",
             "cubism.editor-model.id.value", "cubism.editor-model.form-guid.value",
@@ -28,7 +31,9 @@ public final class EditorWarpAuthoringSelectorContract {
                     "cubism.editor-history.semantic.key-on-parameter.value",
             "cubism.editor-model.parameter-controllable.morph-target-set",
                     "cubism.editor-model.morph-target-set.morph-targets");
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = EditorObjectWriteSelectorContract.WARP_CAPABILITY_ID;
+    /** Selector alias set {@code WRITE_ALIASES}. */
     public static final Set<String> WRITE_ALIASES = Set.of(
             "cubism.editor-model.warp-form.set-positions",
             "cubism.editor-model.parameter-controllable-source.handler",

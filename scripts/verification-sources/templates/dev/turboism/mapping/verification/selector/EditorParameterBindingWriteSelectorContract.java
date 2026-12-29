@@ -5,9 +5,13 @@ import java.util.Set;
 /** Exact additive contracts for Editor parameter-binding authoring operations. */
 public final class EditorParameterBindingWriteSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier constant {@code ART_MESH_CAPABILITY_ID}. */
     public static final String ART_MESH_CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-bindings.write";
+    /** Capability identifier constant {@code WARP_CAPABILITY_ID}. */
     public static final String WARP_CAPABILITY_ID = "cubism.editor-model.warp-deformer.parameter-bindings.write";
+    /** Capability identifier constant {@code ROTATION_CAPABILITY_ID}. */
     public static final String ROTATION_CAPABILITY_ID =
             "cubism.editor-model.rotation-deformer.parameter-bindings.write";
     /** Additive capability for Cubism 5.0+ ArtPath parameter-binding authoring operations. */

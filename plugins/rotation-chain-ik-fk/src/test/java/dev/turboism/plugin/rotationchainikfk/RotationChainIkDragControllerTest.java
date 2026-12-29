@@ -60,9 +60,11 @@ final class RotationChainIkDragControllerTest {
         assertEquals(OutcomeKind.PREVIEWED, move2.kind());
         assertEquals(Status.SOLVED_DRY_RUN, move2.solveResult().orElseThrow().status());
         assertEquals(0, rig.tx.undoStack.size(), "DRY_RUN preview must not pollute Undo stack");
-        assertEquals(2, rig.tx.dryRunCount.get());
-        assertEquals(origUpperAngle, upper.form.angle(), 1e-4f, "DRY_RUN must roll back upper angle");
-        assertEquals(origLowerAngle, lower.form.angle(), 1e-4f, "DRY_RUN must roll back lower angle");
+        assertEquals(0, rig.tx.dryRunCount.get(), "DRY_RUN preview must not invoke transactions.executeDryRun");
+        assertEquals(0, rig.replaceFormCount.get(), "DRY_RUN preview must not mutate host deformers");
+        assertEquals(0, rig.modelUpdateCount.get(), "DRY_RUN preview must not call model.update()");
+        assertEquals(origUpperAngle, upper.form.angle(), 1e-4f, "DRY_RUN must leave upper angle untouched");
+        assertEquals(origLowerAngle, lower.form.angle(), 1e-4f, "DRY_RUN must leave lower angle untouched");
 
         // Pointer release must commit in a SINGLE Undo transaction.
         final Point2 finalTarget = new Point2(120f, 60f);
@@ -104,6 +106,9 @@ final class RotationChainIkDragControllerTest {
         assertTrue(cancelled.consumed());
         assertFalse(controller.isDragging());
         assertEquals(0, rig.tx.undoStack.size());
+        assertEquals(0, rig.tx.dryRunCount.get());
+        assertEquals(0, rig.replaceFormCount.get());
+        assertEquals(0, rig.modelUpdateCount.get());
         assertEquals(0f, bone.form.angle(), 1e-4f);
     }
 

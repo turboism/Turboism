@@ -5,7 +5,7 @@
   "values": {
     "default": {
       "declarationClassResource": "@{cubism.h}.class",
-      "entryClassResource": "com/live2d/cubism/CEAppCtrl.class",
+      "entryClassResource": "@{cubism.CEAppCtrl}.class",
       "entryBinaryClass": "com.live2d.cubism.CEAppCtrl",
       "topPackagePrefix": "com/live2d/cubism/",
       "productMarker": "Cubism Editor"

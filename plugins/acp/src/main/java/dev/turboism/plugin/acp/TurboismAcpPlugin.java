@@ -251,6 +251,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                                 created.proxyAddress()));
                 created.bindExtendedControls(next::setPermissionMode);
                 created.bindSessionDeletion(next::deleteSession);
+                created.bindSessionManagement(next::renameSession, next::setSessionPinned, next::exportSessionMarkdown);
                 created.bindProjectAccess(new AcpProjectAccess(context().paths().stateDir()), next::reloadSession);
                 created.bindTargetSdkControl(next::setTargetSdk, next::syncTargetSdkFromEditor);
                 created.bindTurnCheckpointAction(next::invokeTurnCheckpoint);

@@ -31,9 +31,6 @@ import reviewed_host_artifacts
 FORMAT = "turboism.host-validation.tasks"
 SCHEMA_VERSION = 1
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-SAFE_REMOTE_ROOT = re.compile(r"^/[A-Za-z0-9._/-]+$")
-BUSY_EXIT = 75
-HEARTBEAT_SECONDS = 30
 WAIT_JOB_READ_RETRY_LIMIT = 3
 WAIT_JOB_READ_BACKOFF_SECONDS = 0.05
 WAIT_JOB_READ_BACKOFF_MAX_SECONDS = 0.2
@@ -129,12 +126,6 @@ def require_string_list(value: Any, label: str) -> tuple[str, ...]:
         raise SchedulerError(f"{label} must be a non-empty array")
     result = tuple(require_string(item, f"{label} entry") for item in value)
     return result
-
-
-def validate_remote_root(value: str) -> str:
-    if not SAFE_REMOTE_ROOT.fullmatch(value) or "//" in value or "/../" in f"{value}/":
-        raise SchedulerError("scheduler root must be a normalized absolute host path")
-    return value.rstrip("/") or "/"
 
 
 def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Manifest:

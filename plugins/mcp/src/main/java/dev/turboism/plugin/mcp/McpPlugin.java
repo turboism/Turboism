@@ -115,10 +115,6 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         return server;
     }
 
-    synchronized McpPluginSettings settingsForTests() {
-        return settings;
-    }
-
     private synchronized void applyRuntimeSettings() {
         final McpHttpServer currentServer = server;
         final McpPluginSettings currentSettings = settings;

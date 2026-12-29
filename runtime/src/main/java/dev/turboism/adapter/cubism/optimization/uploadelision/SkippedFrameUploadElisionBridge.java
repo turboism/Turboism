@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUpload
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -32,7 +32,7 @@ import java.util.function.Supplier;
  * Turboism class is referenced by the rewritten wrappers. The predicate slot
  * receives {@code (wrapper, gl)}; the wrapper's name-holder, payload buffer and
  * the reviewed {@code shader/A.a(Buffer)J} size are resolved once through
- * {@link HostHandleBinder} (the host JAR lives in the unnamed module, so it is open to that
+ * {@link HostTableHandleBinder} (the host JAR lives in the unnamed module, so it is open to that
  * lookup). Signature extraction failures are counted and fall back to the native upload —
  * see {@link SkippedFrameUploadTracker} for the elision rules.</p>
  */
@@ -85,8 +85,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 }
                 try {
                     final boolean isIndex = internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER);
-                    final HostHandleBinder binder =
-                            HostHandleBinder.forLoader("skipped-frame-upload", type.getClassLoader());
+                    final HostTableHandleBinder binder =
+                            HostTableHandleBinder.forLoader("skipped-frame-upload", type.getClassLoader());
                     final MethodHandle handle = binder.virtual(
                             type, isIndex ? "indexPayloadBuffer" : "floatPayloadBuffer", BUFFER_GET_TYPE);
                     return new WrapperMetadata(handle, isIndex ? Kind.INDEX : Kind.FLOAT);
@@ -157,7 +157,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      */
     public SkippedFrameUploadElisionBridge(final ClassLoader loader, final boolean production, final String sizeOwner)
             throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("skipped-frame-upload", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("skipped-frame-upload", loader);
         nameHandle = binder.virtual("bufferName", MethodType.methodType(IntBuffer.class, Object.class));
         final Class<?> helper = binder.loadClass("sizeHelper");
         if (!helper.getName().replace('.', '/').equals(sizeOwner)) {
