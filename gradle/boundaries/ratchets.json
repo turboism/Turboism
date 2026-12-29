@@ -527,7 +527,7 @@
         "dev/turboism/sdk/cubism/model/RotationChainPoseSolver.java": 1292,
         "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1862,
         "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferEngine.java": 1339,
-        "dev/turboism/sdk/geometry/LocalMeshTopologyKernel.java": 1535,
+        "dev/turboism/sdk/geometry/LocalMeshTopologyKernel.java": 1532,
         "dev/turboism/sdk/ui/PanelView.java": 1433
       }
     }

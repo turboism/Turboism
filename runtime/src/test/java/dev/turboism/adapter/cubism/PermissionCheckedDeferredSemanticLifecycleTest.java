@@ -31,7 +31,11 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.Aliases;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -384,6 +388,156 @@ final class PermissionCheckedDeferredSemanticLifecycleTest {
     }
 
     @Test
+    void domain6AnimationParameterGroupsAndVisualFrameStepRespectBeforeVetoShortCircuitsAndAdmission() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = newLifecycle(events);
+        try {
+            final AtomicBoolean veto = new AtomicBoolean(true);
+            final VetoGuardedFixture fixture = new VetoGuardedFixture(veto, null);
+            final CubismModel model =
+                    newFacade(fixture.model, lifecycle).model().active();
+            final AnimationTrack track =
+                    model.animationDocuments().get(0).scenes().get(0).tracks().get(0);
+            final AnimationParameterGroup group = track.parameterGroups().get(0);
+            final AnimationAttribute attr = track.visualFrameStepAttribute().orElseThrow();
+
+            // 1. Vetoed across all 7 write entry points -> zero semantic lifecycle phases.
+            assertThrows(VetoedException.class, () -> group.setShyMode(true));
+            assertThrows(VetoedException.class, () -> group.setFreezeMode(true));
+            assertThrows(VetoedException.class, () -> group.setExpanded(Boolean.TRUE));
+            assertThrows(VetoedException.class, group::getOrCreateFrameStepAttribute);
+            assertThrows(VetoedException.class, () -> group.setFrameStepAttribute(attr));
+            assertThrows(VetoedException.class, group::deleteFrameStepAttribute);
+            assertThrows(VetoedException.class, () -> track.setVisualFrameStepAttribute(attr));
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // 2. Three no-op short-circuits on a VetoGuarded delegate -> zero semantic lifecycle phases.
+            veto.set(false);
+            fixture.paramGroupNoOp.set(true);
+            group.getOrCreateFrameStepAttribute();
+            group.setFrameStepAttribute(attr);
+            assertFalse(group.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // 3. Admitted across all 7 write entry points -> full Before/On/After with TURBOISM_API origin.
+            fixture.paramGroupNoOp.set(false);
+            runAndAwait(lifecycle, () -> group.setShyMode(true));
+            runAndAwait(lifecycle, () -> group.setFreezeMode(true));
+            runAndAwait(lifecycle, () -> group.setExpanded(Boolean.TRUE));
+            runAndAwait(lifecycle, group::getOrCreateFrameStepAttribute);
+            runAndAwait(lifecycle, () -> group.setFrameStepAttribute(attr));
+            assertTrue(group.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            runAndAwait(lifecycle, () -> track.setVisualFrameStepAttribute(attr));
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "on:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "after:UPDATE_ANIMATION_TRACK:AnimParamGroupV",
+                            "before:UPDATE_ANIMATION_TRACK:track-v-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-v-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-v-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void nonVetoGuardedAnimationParameterGroupAndTrackFallBackToEagerSemanticsAndHonorDeletePredicate() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = newLifecycle(events);
+        try {
+            final AtomicBoolean deleteResult = new AtomicBoolean(true);
+            final AnimationAttribute plainAttr =
+                    proxy(AnimationAttribute.class, false, (m, args) -> switch (m.getName()) {
+                        case "guid" -> "attr-plain-1";
+                        default -> defaultReturn(m.getReturnType());
+                    });
+            final AnimationParameterGroup plainGroup =
+                    proxy(AnimationParameterGroup.class, false, (m, args) -> switch (m.getName()) {
+                        case "id" -> "PlainGroup";
+                        case "getOrCreateFrameStepAttribute" -> plainAttr;
+                        case "deleteFrameStepAttribute" -> deleteResult.get();
+                        default -> defaultReturn(m.getReturnType());
+                    });
+            final AnimationTrack plainTrack = proxy(AnimationTrack.class, false, (m, args) -> switch (m.getName()) {
+                case "guid" -> "track-plain-1";
+                case "parameterGroups" -> List.of(plainGroup);
+                case "visualFrameStepAttribute" -> Optional.of(plainAttr);
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationScene plainScene = proxy(AnimationScene.class, false, (m, args) -> switch (m.getName()) {
+                case "guid" -> "scene-plain-1";
+                case "tracks" -> List.of(plainTrack);
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationDocument plainDoc = proxy(AnimationDocument.class, false, (m, args) -> switch (m.getName()) {
+                case "animationName" -> "AnimPlain";
+                case "scenes" -> List.of(plainScene);
+                default -> defaultReturn(m.getReturnType());
+            });
+            final CubismModel plainModel = proxy(CubismModel.class, false, (m, args) -> switch (m.getName()) {
+                case "id" -> new ModelId("ModelPlainAnim");
+                case "animationDocuments" -> List.of(plainDoc);
+                default -> defaultReturn(m.getReturnType());
+            });
+
+            final CubismModel checked = newFacade(plainModel, lifecycle).model().active();
+            final AnimationTrack checkedTrack =
+                    checked.animationDocuments().get(0).scenes().get(0).tracks().get(0);
+            final AnimationParameterGroup checkedGroup =
+                    checkedTrack.parameterGroups().get(0);
+            final AnimationAttribute checkedAttr =
+                    checkedTrack.visualFrameStepAttribute().orElseThrow();
+
+            runAndAwait(lifecycle, () -> checkedGroup.setShyMode(true));
+            assertTrue(checkedGroup.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            deleteResult.set(false);
+            assertFalse(checkedGroup.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            runAndAwait(lifecycle, () -> checkedTrack.setVisualFrameStepAttribute(checkedAttr));
+
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "on:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "after:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "before:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "on:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "after:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "before:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "after:UPDATE_ANIMATION_TRACK:PlainGroup",
+                            "before:UPDATE_ANIMATION_TRACK:track-plain-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-plain-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-plain-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
     void nonVetoGuardedAndConditionalFalseWrappersFallBackToEagerSemanticLifecycle() {
         final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
         final EditorObjectLifecycleCoordinator lifecycle = newLifecycle(events);
@@ -460,6 +614,7 @@ final class PermissionCheckedDeferredSemanticLifecycleTest {
 
     private static final class VetoGuardedFixture {
         final AtomicBoolean meshGenResult = new AtomicBoolean(true);
+        final AtomicBoolean paramGroupNoOp = new AtomicBoolean(false);
         final AtomicReference<CompletableFuture<PhysicsSettings.PhysicsBakeResult>> asyncBakeUpstream =
                 new AtomicReference<>();
         final AtomicBoolean asyncBakeStage1Throws = new AtomicBoolean(false);
@@ -538,8 +693,63 @@ final class PermissionCheckedDeferredSemanticLifecycleTest {
                 }
                 default -> defaultReturn(m.getReturnType());
             });
+            final AnimationAttribute frameStepAttrV =
+                    proxy(AnimationAttribute.class, false, (m, args) -> switch (m.getName()) {
+                        case "guid" -> "attr-v-1";
+                        default -> defaultReturn(m.getReturnType());
+                    });
+            final AnimationParameterGroup animParamGroupV =
+                    proxy(AnimationParameterGroup.class, true, (m, args) -> switch (m.getName()) {
+                        case "id" -> "AnimParamGroupV";
+                        case "setShyMode", "setFreezeMode", "setExpanded" -> {
+                            requireAdmitted(veto, "animParamGroup." + m.getName());
+                            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                            yield null;
+                        }
+                        case "getOrCreateFrameStepAttribute" -> {
+                            if (paramGroupNoOp.get()) {
+                                yield frameStepAttrV;
+                            }
+                            requireAdmitted(veto, "animParamGroup.getOrCreateFrameStepAttribute");
+                            yield DeferredSemanticLifecycleScope.enterIfPresent(() -> frameStepAttrV, ignored -> true);
+                        }
+                        case "setFrameStepAttribute" -> {
+                            if (paramGroupNoOp.get()) {
+                                yield null;
+                            }
+                            requireAdmitted(veto, "animParamGroup.setFrameStepAttribute");
+                            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                            yield null;
+                        }
+                        case "deleteFrameStepAttribute" -> {
+                            if (paramGroupNoOp.get()) {
+                                yield Boolean.FALSE;
+                            }
+                            requireAdmitted(veto, "animParamGroup.deleteFrameStepAttribute");
+                            yield DeferredSemanticLifecycleScope.enterIfPresent(
+                                    () -> Boolean.TRUE, Boolean::booleanValue);
+                        }
+                        default -> defaultReturn(m.getReturnType());
+                    });
+            final AnimationTrack animTrackV = proxy(AnimationTrack.class, true, (m, args) -> switch (m.getName()) {
+                case "guid" -> "track-v-1";
+                case "parameterGroups" -> List.of(animParamGroupV);
+                case "visualFrameStepAttribute" -> Optional.of(frameStepAttrV);
+                case "setVisualFrameStepAttribute" -> {
+                    requireAdmitted(veto, "animTrack.setVisualFrameStepAttribute");
+                    DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                    yield null;
+                }
+                default -> defaultReturn(m.getReturnType());
+            });
+            final AnimationScene animSceneV = proxy(AnimationScene.class, true, (m, args) -> switch (m.getName()) {
+                case "guid" -> "scene-v-1";
+                case "tracks" -> List.of(animTrackV);
+                default -> defaultReturn(m.getReturnType());
+            });
             final AnimationDocument animDoc = proxy(AnimationDocument.class, true, (m, args) -> switch (m.getName()) {
                 case "animationName" -> "AnimDocV";
+                case "scenes" -> List.of(animSceneV);
                 case "renameResource", "createResourceGroup", "renameResourceGroup" -> {
                     requireAdmitted(veto, m.getName());
                     yield DeferredSemanticLifecycleScope.enterIfPresent(() -> null, ignored -> true);
