@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 233 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 235 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -301,6 +301,8 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.expression_pose.pose` | 在活动 Cubism Original Workflow 项目中读取、创建、导入、更新、保存、授权另存与删除原生 `.pose3.json` 配置。 |
 | `turboism.expression_pose.window` | 读取、打开和关闭 OWViewer，通过授权文件句柄打开或保存 `.model3.json` 项目并触发实时表情/姿态预览。 |
 | `turboism.animation.keyframe.batch_write` | 在单次原生 Undo 中跨轨道批量写入动画关键帧、曲线更新与属性编辑。 |
+| `turboism.animation.selection.retime` | 在单次原生 Undo 中围绕 `EARLIEST` 或 `LATEST` 锚点对跨轨道显式关键帧选区、场景标记与用户数据事件执行局部仿射重定时，支持 `dryRun` 预检。 |
+| `turboism.animation.keyframe.paste` | 在单次原生 Undo 中按时间偏移粘贴带入向贝塞尔曲线段或缓动预设的关键帧，按策略自动创建或激活缺失参数轨道，支持 `dryRun` 预检。 |
 | `turboism.animation.effects.read` | 读取 `.can3` 场景上活动的动画轨道效果（眼部闪烁、口型同步与 MotionSync 播放绑定）。 |
 | `turboism.animation.effects.write` | 带原生 Undo 更新 `.can3` 场景的动画轨道效果设置。 |
 | `turboism.animation.bookmark.read` | 读取活动 `.can3` 动画场景上的时间轴书签与标记。 |
@@ -552,7 +554,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 233 个类型化工具工作流。 |
+| `mcp.tools` | 发布 235 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
