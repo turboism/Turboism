@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,7 +19,8 @@ public final class MeshEditLifecycleEvents {
 
     private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Mesh-edit lifecycle events");
 
     /**
      * Returns whether the current thread is already inside an outer mesh-edit lifecycle scope.
@@ -115,13 +116,14 @@ public final class MeshEditLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Mesh-edit lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -133,30 +135,21 @@ public final class MeshEditLifecycleEvents {
      */
     public Optional<String> veto(final MeshEditLifecycleEvent.Operation operation, final int requestedCount) {
         Objects.requireNonNull(operation, "operation");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(MeshEditLifecycleEvent.BeforeVeto.class, () -> {
-                final MeshEditLifecycleEvent.BeforeVeto.Callback callback =
-                        MeshEditLifecycleEvent.BeforeVeto.openCallback(operation, requestedCount);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public MeshEditLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(MeshEditLifecycleEvent.BeforeVeto.class, () -> {
+            final MeshEditLifecycleEvent.BeforeVeto.Callback callback =
+                    MeshEditLifecycleEvent.BeforeVeto.openCallback(operation, requestedCount);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public MeshEditLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -166,7 +159,8 @@ public final class MeshEditLifecycleEvents {
      * @param requestedCount number of requested points or edges, or {@code 1} for whole-mesh operations
      */
     public void before(final MeshEditLifecycleEvent.Operation operation, final int requestedCount) {
-        publishSync(new MeshEditLifecycleEvent.Before(Objects.requireNonNull(operation, "operation"), requestedCount));
+        publisher.publishSync(
+                new MeshEditLifecycleEvent.Before(Objects.requireNonNull(operation, "operation"), requestedCount));
     }
 
     /**
@@ -180,7 +174,7 @@ public final class MeshEditLifecycleEvents {
             final MeshEditLifecycleEvent.Operation operation,
             final int requestedCount,
             final boolean partiallyApplied) {
-        publish(new MeshEditLifecycleEvent.On(
+        publisher.publish(new MeshEditLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"), requestedCount, partiallyApplied));
     }
 
@@ -197,31 +191,7 @@ public final class MeshEditLifecycleEvents {
             final int requestedCount,
             final boolean succeeded,
             final boolean partiallyApplied) {
-        publish(new MeshEditLifecycleEvent.After(
+        publisher.publish(new MeshEditLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"), requestedCount, succeeded, partiallyApplied));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }

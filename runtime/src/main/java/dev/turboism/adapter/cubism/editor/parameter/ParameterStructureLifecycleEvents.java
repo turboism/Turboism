@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -17,7 +17,8 @@ import java.util.Optional;
  */
 public final class ParameterStructureLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Parameter-structure lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned parameter-structure observations and
@@ -26,14 +27,14 @@ public final class ParameterStructureLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException(
-                        "Parameter-structure lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -57,31 +58,22 @@ public final class ParameterStructureLifecycleEvents {
         Objects.requireNonNull(parameterIds, "parameterIds");
         Objects.requireNonNull(groupId, "groupId");
         Objects.requireNonNull(groupName, "groupName");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(ParameterStructureLifecycleEvent.BeforeVeto.class, () -> {
-                final ParameterStructureLifecycleEvent.BeforeVeto.Callback callback =
-                        ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
-                                operation, modelIdentity, parameterIds, groupId, groupName);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public ParameterStructureLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(ParameterStructureLifecycleEvent.BeforeVeto.class, () -> {
+            final ParameterStructureLifecycleEvent.BeforeVeto.Callback callback =
+                    ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
+                            operation, modelIdentity, parameterIds, groupId, groupName);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public ParameterStructureLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -99,7 +91,7 @@ public final class ParameterStructureLifecycleEvents {
             final List<ParameterId> parameterIds,
             final Optional<ParameterGroupId> groupId,
             final Optional<String> groupName) {
-        publishSync(new ParameterStructureLifecycleEvent.Before(
+        publisher.publishSync(new ParameterStructureLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(parameterIds, "parameterIds"),
@@ -122,7 +114,7 @@ public final class ParameterStructureLifecycleEvents {
             final List<ParameterId> parameterIds,
             final Optional<ParameterGroupId> groupId,
             final Optional<String> groupName) {
-        publish(new ParameterStructureLifecycleEvent.On(
+        publisher.publish(new ParameterStructureLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(parameterIds, "parameterIds"),
@@ -147,36 +139,12 @@ public final class ParameterStructureLifecycleEvents {
             final Optional<ParameterGroupId> groupId,
             final Optional<String> groupName,
             final boolean succeeded) {
-        publish(new ParameterStructureLifecycleEvent.After(
+        publisher.publish(new ParameterStructureLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(parameterIds, "parameterIds"),
                 Objects.requireNonNull(groupId, "groupId"),
                 Objects.requireNonNull(groupName, "groupName"),
                 succeeded));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }
