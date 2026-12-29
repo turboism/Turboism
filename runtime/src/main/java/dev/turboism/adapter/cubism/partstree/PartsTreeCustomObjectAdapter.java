@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.partstree;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.customtree.CustomTreeAdapterCore;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeSyntheticEntry;
@@ -52,7 +53,8 @@ final class PartsTreeCustomObjectAdapter {
     PartsTreeCustomObjectAdapter(final ClassLoader loader, final PartsTreeCustomObjectHostProfile profile)
             throws ReflectiveOperationException {
         Objects.requireNonNull(profile, "profile");
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
         this.partSourceClass = binder.loadClass("partSource");
         final Class<?> controllableSourceClass = binder.loadClass("controllableSource");
         final Class<?> cModelClass = binder.loadClass("model");
@@ -60,15 +62,15 @@ final class PartsTreeCustomObjectAdapter {
         Constructor<?> resolvedVisualMetaCtor = null;
         if (resolvedVisualMeta != null) {
             try {
-                resolvedVisualMetaCtor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(
-                        resolvedVisualMeta, controllableSourceClass, cModelClass);
+                resolvedVisualMetaCtor =
+                        HostHandleBinder.publicConstructor(resolvedVisualMeta, controllableSourceClass, cModelClass);
             } catch (final ReflectiveOperationException ignored) {
                 resolvedVisualMeta = null;
             }
         }
         this.visualMetaCtor = resolvedVisualMetaCtor;
-        this.partGetId = HostHandles.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        partSourceClass, hostSymbol("controllableSource.getId")))
+        this.partGetId = HostHandles.unreflect(
+                        HostHandleBinder.publicMethod(partSourceClass, hostSymbol("controllableSource.getId")))
                 .asType(MethodType.methodType(Object.class, Object.class));
         this.partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
         this.core = new CustomTreeAdapterCore<>(binder, coreConfig(resolvedVisualMeta), new PartsTreeDelegate());
@@ -235,9 +237,7 @@ final class PartsTreeCustomObjectAdapter {
                 final Object node, final Object model, final Object fallbackSource, final MethodHandle extraSetter)
                 throws Throwable {
             if (extraSetter != null && visualMetaCtor != null && fallbackSource != null) {
-                extraSetter.invokeExact(
-                        node,
-                        dev.turboism.core.reflect.HostHandleBinder.newInstance(visualMetaCtor, fallbackSource, model));
+                extraSetter.invokeExact(node, HostHandleBinder.newInstance(visualMetaCtor, fallbackSource, model));
             }
         }
 

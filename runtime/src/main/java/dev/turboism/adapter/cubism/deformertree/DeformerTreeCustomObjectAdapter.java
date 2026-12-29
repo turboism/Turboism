@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.deformertree;
 
 import dev.turboism.adapter.cubism.customtree.CustomTreeAdapterCore;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeParentTarget;
 import dev.turboism.ui.deformertree.DeformerTreeSyntheticEntry;
 import dev.turboism.ui.deformertree.NativeDeformerTreeCustomObjectBridge;
@@ -64,7 +64,8 @@ final class DeformerTreeCustomObjectAdapter {
     DeformerTreeCustomObjectAdapter(final ClassLoader loader, final DeformerTreeCustomObjectHostProfile profile)
             throws ReflectiveOperationException {
         Objects.requireNonNull(profile, "profile");
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
         this.core = new CustomTreeAdapterCore<>(binder, CORE_CONFIG, new DeformerTreeDelegate());
     }
 
