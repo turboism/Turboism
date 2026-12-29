@@ -99,7 +99,7 @@ TOTAL=$((TOTAL + 1))
 root="$(make_fixture unmerged)"
 add_worktree "${root}" "wt-unmerged"
 (
-  cd "$(worktree_dir "${root}" wt-unmerged)"
+  cd "$(worktree_dir "${root}" wt-unmerged)" || exit 1
   echo "pending work" >pending.txt
   git add pending.txt
   git commit -qm "unmerged work"
@@ -135,7 +135,7 @@ TOTAL=$((TOTAL + 1))
 root="$(make_fixture forced)"
 add_worktree "${root}" "wt-forced"
 (
-  cd "$(worktree_dir "${root}" wt-forced)"
+  cd "$(worktree_dir "${root}" wt-forced)" || exit 1
   echo "pending work" >pending.txt
   git add pending.txt
   git commit -qm "unmerged work"
@@ -185,7 +185,7 @@ TOTAL=$((TOTAL + 1))
 root="$(make_fixture detached)"
 git -C "${root}/repo" worktree add -q --detach "$(worktree_dir "${root}" wt-det)"
 (
-  cd "$(worktree_dir "${root}" wt-det)"
+  cd "$(worktree_dir "${root}" wt-det)" || exit 1
   echo "detached work" >detached.txt
   git add detached.txt
   git commit -qm "detached work"
@@ -248,7 +248,7 @@ add_worktree "${root}" "wt-aaa"
 git -C "${root}/repo" branch -m master main 2>/dev/null || true
 git -C "${root}/repo" checkout -q -b other
 (
-  cd "$(worktree_dir "${root}" wt-aaa)"
+  cd "$(worktree_dir "${root}" wt-aaa)" || exit 1
   echo "merged work" >merged.txt
   git add merged.txt
   git commit -qm "merged work"

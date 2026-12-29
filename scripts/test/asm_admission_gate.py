@@ -4,12 +4,19 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import re
 import struct
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_file as sha256
+from turboism_dev.java_source import strip_java_comments as strip_comments
 
 COORDINATE = "org.ow2.asm:asm:9.7.1"
 JAR_SHA = "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"
@@ -32,64 +39,6 @@ HEADER = (
 
 def fail(message: str) -> None:
     raise SystemExit(f"ASM supply-chain admission gate: {message}")
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def strip_comments(text: str) -> str:
-    out: list[str] = []
-    i = 0
-    state = "code"
-    quote = ""
-    while i < len(text):
-        if state == "code":
-            if text.startswith("//", i):
-                state = "line"
-                out.extend("  ")
-                i += 2
-            elif text.startswith("/*", i):
-                state = "block"
-                out.extend("  ")
-                i += 2
-            elif text[i] in "\"'":
-                quote = text[i]
-                state = "string"
-                out.append(text[i])
-                i += 1
-            else:
-                out.append(text[i])
-                i += 1
-        elif state == "line":
-            if text[i] == "\n":
-                state = "code"
-                out.append("\n")
-            else:
-                out.append(" ")
-            i += 1
-        elif state == "block":
-            if text.startswith("*/", i):
-                state = "code"
-                out.extend("  ")
-                i += 2
-            else:
-                out.append("\n" if text[i] == "\n" else " ")
-                i += 1
-        else:
-            out.append(text[i])
-            if text[i] == "\\" and i + 1 < len(text):
-                out.append(text[i + 1])
-                i += 2
-            else:
-                if text[i] == quote:
-                    state = "code"
-                i += 1
-    return "".join(out)
 
 
 def source_files(root: Path) -> list[Path]:

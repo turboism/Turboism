@@ -82,8 +82,11 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("deformer.setName");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setName(name));
     }
 
     @Override
@@ -91,7 +94,8 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
         facade.requireModelWrite("deformer.setParentPart");
         final dev.turboism.sdk.cubism.model.Part unwrapped =
                 PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
@@ -102,7 +106,8 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
         facade.requireModelWrite("deformer.setParentDeformer");
         final dev.turboism.sdk.cubism.model.Deformer unwrapped =
                 PermissionCheckedUnwrappers.unwrapDeformer(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
@@ -280,8 +285,11 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
         facade.requireModelWrite("deformer.deleteAndReflectToChildren");
-        return facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), delegate::deleteAndReflectToChildren);
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_DEFORMERS,
+                delegate.id().value(),
+                delegate::deleteAndReflectToChildren);
     }
 
     @Override

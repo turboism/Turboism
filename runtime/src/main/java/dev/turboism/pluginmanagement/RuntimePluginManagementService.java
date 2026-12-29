@@ -2,6 +2,7 @@ package dev.turboism.pluginmanagement;
 
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.VersionRange;
@@ -13,6 +14,7 @@ import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.pluginmanagement.install.InstallThreadFactory;
 import dev.turboism.pluginmanagement.install.PluginInstallOrchestrator;
 import dev.turboism.pluginmanagement.lifecycle.BatchTargets;
+import dev.turboism.pluginmanagement.lifecycle.FrameworkRecoveryCheck;
 import dev.turboism.pluginmanagement.lifecycle.InstalledPluginSummaryCache;
 import dev.turboism.pluginmanagement.lifecycle.LocalDependencyCheck;
 import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
@@ -372,9 +374,31 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      * @param message diagnostic summary message
      * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
      * @param requiresPython optional Python interpreter constraint declared by the archive
+     * @param cubismSidecar parsed Cubism version sidecar verdict, or {@link CubismVersionSidecar.Read.Absent}
      */
     public record PythonZipInspection(
-            boolean valid, String code, String message, PluginDescriptor descriptor, Optional<String> requiresPython) {}
+            boolean valid,
+            String code,
+            String message,
+            PluginDescriptor descriptor,
+            Optional<String> requiresPython,
+            CubismVersionSidecar.Read cubismSidecar) {
+        /**
+         * Creates a new {@code PythonZipInspection} instance, defaulting a {@code null} sidecar verdict to
+         * {@link CubismVersionSidecar.Read.Absent}.
+         *
+         * @param valid whether the archive passed offline validation
+         * @param code machine-readable status or error code
+         * @param message diagnostic summary message
+         * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
+         * @param requiresPython optional Python interpreter constraint declared by the archive
+         * @param cubismSidecar parsed Cubism version sidecar verdict, or {@code null} to default to
+         *     {@link CubismVersionSidecar.Read.Absent}
+         */
+        public PythonZipInspection {
+            cubismSidecar = cubismSidecar != null ? cubismSidecar : new CubismVersionSidecar.Read.Absent();
+        }
+    }
 
     /**
      * Returns the configured hot-reload port, or {@code null} when hot reload is unavailable.
@@ -411,7 +435,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 result.code(),
                 result.message(),
                 validated != null ? validated.descriptor() : null,
-                validated != null ? validated.requiresPython() : Optional.empty());
+                validated != null ? validated.requiresPython() : Optional.empty(),
+                validated != null ? validated.cubismSidecar() : new CubismVersionSidecar.Read.Absent());
     }
 
     /**
@@ -919,7 +944,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (plugin.core()) return Optional.of(PluginMetadataProjection.coreDetails(plugin));
         return installedArchive(pluginId)
                 .flatMap(path -> PluginArchiveMetadata.read(path, metadataLocale.get(), metadataDiagnostics))
-                .map(metadata -> details(plugin, metadata))
+                .map(metadata -> metadata.toDetails(plugin))
                 .or(() -> Optional.of(PluginDetails.summary(plugin)));
     }
 
@@ -1396,7 +1421,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
         synchronized (PluginUpdateGate.rootLock(home)) {
             final PendingChanges snapshot = pending.pendingChanges();
-            return frameworkRecoveryPending()
+            return FrameworkRecoveryCheck.isPending(home)
                     ? new PendingChanges(snapshot.snapshot(), "PLUGIN_FRAMEWORK_RECOVERY_PENDING", snapshot.changes())
                     : snapshot;
         }
@@ -1415,7 +1440,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             synchronized (PluginUpdateGate.rootLock(home)) {
                 if (!active.get())
                     return OperationResult.rejected("PLUGIN_PENDING_UNAVAILABLE", "Plugin management is closed.");
-                if (frameworkRecoveryPending()) {
+                if (FrameworkRecoveryCheck.isPending(home)) {
                     return OperationResult.rejected(
                             "PLUGIN_FRAMEWORK_RECOVERY_PENDING",
                             "Restart through the managed launcher to finish framework recovery before cancelling plugin intent.");
@@ -1423,24 +1448,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 return pending.discardPendingChanges(expectedSnapshot);
             }
         }
-    }
-
-    private boolean frameworkRecoveryPending() {
-        final Path work = dev.turboism.update.FrameworkUpdateHealth.workDirectory(home);
-        for (String name : List.of("pending.json", "journal.json")) {
-            try {
-                Files.readAttributes(
-                        work.resolve(name),
-                        java.nio.file.attribute.BasicFileAttributes.class,
-                        LinkOption.NOFOLLOW_LINKS);
-                return true;
-            } catch (java.nio.file.NoSuchFileException absent) {
-                // Neither queued framework intent nor a health/rollback transaction may be cancelled here.
-            } catch (IOException | RuntimeException uncertain) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override
@@ -1477,29 +1484,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private static Map<String, String> safeMap(final Supplier<Map<String, String>> supplier) {
         final Map<String, String> values = supplier.get();
         return values == null ? Map.of() : values;
-    }
-
-    private static PluginDetails details(final PluginInfo plugin, final PluginArchiveMetadata metadata) {
-        return new PluginDetails(
-                plugin,
-                metadata.turboismApi(),
-                metadata.authors(),
-                metadata.license(),
-                metadata.website(),
-                metadata.dependencies(),
-                metadata.permissions(),
-                metadata.capabilities(),
-                metadata.requiresCubism(),
-                metadata.ui(),
-                metadata.entrypoints(),
-                metadata.resources(),
-                metadata.i18nBaseName(),
-                metadata.locales(),
-                metadata.eventExports(),
-                metadata.eventImports(),
-                metadata.readme(),
-                metadata.hotReload(),
-                metadata.cubismCompatibility());
     }
 
     static void configurePluginJarChooser(final JFileChooser chooser) {

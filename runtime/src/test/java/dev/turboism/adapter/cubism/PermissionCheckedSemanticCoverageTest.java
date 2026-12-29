@@ -94,13 +94,37 @@ class PermissionCheckedSemanticCoverageTest {
             "PermissionCheckedDrawable.ordinaryKeyformWriteSupport",
             "PermissionCheckedDeformer.ordinaryKeyformWriteSupport");
 
+    private static final Set<String> DELEGATE_WRITE_GUARD_ALLOWLIST = Set.of(
+            // Private permission helper methods (not SDK write entry points themselves).
+            "CubismFacadeExpressionAndMotionDelegate.requireExpressionPoseWrite",
+            "CubismFacadeExpressionAndMotionDelegate.requireMotionSyncWrite",
+            "CubismFacadePhysicsAndSkinningDelegate.requirePhysicsWrite",
+            // Factory method whose anonymous class declares the private requirePhysicsWrite( helper signature.
+            "CubismFacadePhysicsAndSkinningDelegate.physicsSimulator",
+            // ModelTemplateService owns ModelTemplateLifecycleEvent.BeforeVeto + semantic lifecycle internally.
+            "CubismFacadePhysicsAndSkinningDelegate.create",
+            "CubismFacadePhysicsAndSkinningDelegate.importTemplate",
+            "CubismFacadePhysicsAndSkinningDelegate.delete",
+            "CubismFacadePhysicsAndSkinningDelegate.apply");
+
     private static final List<String> SEMANTIC_DISPATCH_MARKERS = List.of(
             "facade.runSemantic(",
             "facade.runSemanticComparingTo(",
             "facade.runSemanticConfirmed(",
             "facade.runSemanticWithOutcome(",
             "facade.runSemanticAsyncWithOutcome(",
+            "facade.runVetoGuardedSemantic(",
+            "facade.runVetoGuardedSemanticConfirmed(",
+            "facade.runVetoGuardedSemanticAsync(",
             "write(CubismOperation.");
+
+    private static final List<String> DELEGATE_WRITE_MARKERS =
+            List.of("requireModelWrite(", "requirePhysicsWrite(", "MODEL_WRITE_PERMISSION");
+
+    private static final List<String> DELEGATE_SEMANTIC_DISPATCH_MARKERS = List.of(
+            "CubismFacadeAdapters.runSemantic",
+            "CubismFacadeAdapters.runVetoGuardedSemantic",
+            "CubismFacadeAdapters.runOwWrite");
 
     @Test
     void preservesAllOriginalCubismOperationOrdinalsAndUniqueIds() {
@@ -618,6 +642,144 @@ class PermissionCheckedSemanticCoverageTest {
                 """;
         final List<String> violations = findUninstrumentedWriteMethods("PermissionCheckedFake", uninstrumentedSource);
         assertEquals(List.of("PermissionCheckedFake.mutate"), violations);
+    }
+
+    @Test
+    void everyCubismFacadeDelegateWriteMethodDispatchesThroughSemanticLifecycle() throws IOException {
+        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism");
+        assertTrue(
+                Files.isDirectory(cubismDir),
+                "Expected adapter/cubism source directory at " + cubismDir.toAbsolutePath());
+
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.list(cubismDir)) {
+            final List<Path> delegates = files.filter(p -> {
+                        final String name = p.getFileName().toString();
+                        return name.startsWith("CubismFacade") && name.endsWith("Delegate.java");
+                    })
+                    .sorted()
+                    .toList();
+            assertFalse(delegates.isEmpty(), "Expected CubismFacade*Delegate.java sources");
+            for (final Path delegate : delegates) {
+                final String fileName = delegate.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                violations.addAll(findUninstrumentedDelegateWriteMethods(className, Files.readString(delegate)));
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Found CubismFacade*Delegate write methods bypassing semantic lifecycle dispatch");
+    }
+
+    @Test
+    void delegateCoverageGuardDetectsUninstrumentedWriteMethod() {
+        final String uninstrumentedSource = """
+                final class CubismFacadeFakeDelegate {
+                    boolean uninstrumentedWrite() {
+                        facade.permissionGate.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, "fake");
+                        return facade.source.controlModelTab("a", "b", null);
+                    }
+
+                    void instrumentedWrite() {
+                        requirePhysicsWrite("fake.physics");
+                        CubismFacadeAdapters.runVetoGuardedSemantic(
+                                facade, live, CubismOperation.UPDATE_PHYSICS_SETTINGS, "fake.physics", live::run, r -> true);
+                    }
+                }
+                """;
+        final List<String> violations =
+                findUninstrumentedDelegateWriteMethods("CubismFacadeFakeDelegate", uninstrumentedSource);
+        assertEquals(List.of("CubismFacadeFakeDelegate.uninstrumentedWrite"), violations);
+    }
+
+    @Test
+    void controlModelTabEmitsDocumentSemanticEventsAndHonorsOutcome() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final AtomicBoolean nextOutcome = new AtomicBoolean(true);
+            final HostSnapshotSource base = emptySource();
+            final HostSnapshotSource source = (HostSnapshotSource) Proxy.newProxyInstance(
+                    HostSnapshotSource.class.getClassLoader(),
+                    new Class<?>[] {HostSnapshotSource.class},
+                    (proxy, method, args) -> {
+                        if ("controlModelTab".equals(method.getName())) {
+                            return nextOutcome.get();
+                        }
+                        if ("isHostPresent".equals(method.getName()) || "isForeground".equals(method.getName())) {
+                            return true;
+                        }
+                        return method.invoke(base, args);
+                    });
+            final CubismPermissionGate gate = new CubismPermissionGate(
+                    "plugin.control.tab",
+                    List.of(
+                            Stubs.permission(CubismFacadeImpl.PROJECT_READ_PERMISSION),
+                            Stubs.permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            Stubs.permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                    ignored -> {},
+                    FIXED_CLOCK);
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(source, gate)
+                    .editorObjectLifecycle(lifecycle)
+                    .build();
+
+            runAndAwait(
+                    lifecycle,
+                    () -> assertTrue(facade.controlModelTab(
+                            "expected-1", "target-1", dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.ACTIVATE)));
+            runAndAwait(
+                    lifecycle,
+                    () -> assertTrue(facade.controlModelTab(
+                            "expected-2", " ", dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.CLOSE_CLEAN)));
+            nextOutcome.set(false);
+            runAndAwait(
+                    lifecycle,
+                    () -> assertFalse(facade.controlModelTab(
+                            null, null, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.ACTIVATE)));
+
+            assertEquals(
+                    List.of(
+                            "before:SWITCH_DOCUMENT:target-1",
+                            "on:SWITCH_DOCUMENT:target-1",
+                            "after:SWITCH_DOCUMENT:target-1",
+                            "before:CLOSE_DOCUMENT:expected-2",
+                            "on:CLOSE_DOCUMENT:expected-2",
+                            "after:CLOSE_DOCUMENT:expected-2",
+                            "before:SWITCH_DOCUMENT:controlModelTab",
+                            "after:SWITCH_DOCUMENT:controlModelTab"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    private static List<String> findUninstrumentedDelegateWriteMethods(
+            final String fileClassName, final String source) {
+        final String stripped = stripCommentsAndStrings(source);
+        final List<MethodSlice> methods = extractMethodOwnBodies(stripped);
+        final List<String> violations = new ArrayList<>();
+        for (final MethodSlice method : methods) {
+            final boolean isWrite = DELEGATE_WRITE_MARKERS.stream().anyMatch(method.ownBody()::contains);
+            if (!isWrite) {
+                continue;
+            }
+            final String qualified = fileClassName + "." + method.name();
+            if (DELEGATE_WRITE_GUARD_ALLOWLIST.contains(qualified)) {
+                continue;
+            }
+            final boolean dispatches =
+                    DELEGATE_SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
+            if (!dispatches) {
+                violations.add(qualified);
+            }
+        }
+        return violations;
     }
 
     private static List<String> findUninstrumentedWriteMethods(final String fileClassName, final String source) {

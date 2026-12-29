@@ -181,6 +181,70 @@ public interface PermissionCheckedFacadeSupport {
             CubismOperation operation, String subjectId, Supplier<? extends CompletionStage<T>> invocation);
 
     /**
+     * Runs a value-returning semantic operation deferring lifecycle emission until a
+     * {@code VetoGuarded} delegate admits past {@code BeforeVeto}, falling back to eager semantic
+     * wrapping for non-veto-guarded delegates.
+     *
+     * @param delegate target delegate checked via {@code DeferredSemanticLifecycleScope.isVetoGuarded}
+     * @param operation semantic operation kind
+     * @param subjectId subject identifier
+     * @param invocation mutating invocation
+     * @param <T> return value type
+     * @return invocation result
+     */
+    <T> T runVetoGuardedSemantic(Object delegate, CubismOperation operation, String subjectId, Supplier<T> invocation);
+
+    /**
+     * Runs a value-returning semantic operation with an explicit confirmation predicate, deferring
+     * lifecycle emission until a {@code VetoGuarded} delegate admits past {@code BeforeVeto}.
+     *
+     * @param delegate target delegate checked via {@code DeferredSemanticLifecycleScope.isVetoGuarded}
+     * @param operation semantic operation kind
+     * @param subjectId subject identifier
+     * @param invocation mutating invocation
+     * @param confirmedPredicate predicate deciding whether the result confirms the operation
+     * @param <T> return value type
+     * @return invocation result
+     */
+    <T> T runVetoGuardedSemantic(
+            Object delegate,
+            CubismOperation operation,
+            String subjectId,
+            Supplier<T> invocation,
+            Predicate<T> confirmedPredicate);
+
+    /**
+     * Runs a void semantic operation deferring lifecycle emission until a {@code VetoGuarded}
+     * delegate admits past {@code BeforeVeto}, falling back to eager semantic wrapping for
+     * non-veto-guarded delegates.
+     *
+     * @param delegate target delegate checked via {@code DeferredSemanticLifecycleScope.isVetoGuarded}
+     * @param operation semantic operation kind
+     * @param subjectId subject identifier
+     * @param invocation mutating invocation
+     */
+    void runVetoGuardedSemanticConfirmed(
+            Object delegate, CubismOperation operation, String subjectId, Runnable invocation);
+
+    /**
+     * Runs an asynchronous semantic operation deferring lifecycle emission until a
+     * {@code VetoGuarded} delegate admits past {@code BeforeVeto}, falling back to eager async
+     * semantic wrapping for non-veto-guarded delegates.
+     *
+     * @param delegate target delegate checked via {@code DeferredSemanticLifecycleScope.isVetoGuarded}
+     * @param operation semantic operation kind
+     * @param subjectId subject identifier
+     * @param invocation async mutating invocation
+     * @param <T> completion value type
+     * @return completion stage from the invocation
+     */
+    <T> CompletionStage<T> runVetoGuardedSemanticAsync(
+            Object delegate,
+            CubismOperation operation,
+            String subjectId,
+            Supplier<? extends CompletionStage<T>> invocation);
+
+    /**
      * Runs a synchronous programmatic export wrapped in export lifecycle notifications and veto checks.
      *
      * @param kind export kind

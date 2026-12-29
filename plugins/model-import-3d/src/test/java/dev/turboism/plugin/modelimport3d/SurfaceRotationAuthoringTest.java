@@ -3,6 +3,9 @@ package dev.turboism.plugin.modelimport3d;
 import static dev.turboism.plugin.modelimport3d.SurfaceWarpAuthoringTest.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceRotationAuthoring;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;
@@ -53,7 +56,7 @@ class SurfaceRotationAuthoringTest {
         assertEquals(0, state.batches);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new SurfaceImport.Request(
+                () -> new SurfaceImportRequest(
                         "Apple",
                         new ParameterId("Yaw"),
                         new ParameterId("Pitch"),
@@ -64,7 +67,7 @@ class SurfaceRotationAuthoringTest {
                         Optional.of(new ParameterId("Yaw"))));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new SurfaceImport.Request(
+                () -> new SurfaceImportRequest(
                         "Apple",
                         new ParameterId("Yaw"),
                         new ParameterId("Pitch"),
@@ -97,7 +100,7 @@ class SurfaceRotationAuthoringTest {
                 assertNotNull(properties.getProperty(key));
                 labels.put(key, properties.getProperty(key));
             }
-            var request = new SurfaceImport.Request(
+            var request = new SurfaceImportRequest(
                     base.name(),
                     base.yaw(),
                     base.pitch(),
@@ -121,8 +124,8 @@ class SurfaceRotationAuthoringTest {
         }
     }
 
-    static SurfaceImport.Request request() {
-        return new SurfaceImport.Request(
+    static SurfaceImportRequest request() {
+        return new SurfaceImportRequest(
                 "Apple",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

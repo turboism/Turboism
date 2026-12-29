@@ -11,6 +11,7 @@ import unicodedata
 from typing import Any
 
 from ._plugin_cli_contracts import (
+    _ALLOWED_PEP263_ENCODINGS,
     _AST_SCAN_FILE_TIMEOUT_SECONDS,
     _AST_SCAN_TOTAL_TIMEOUT_SECONDS,
     _ASYNCIO_PROCESS_ATTRS,
@@ -23,6 +24,7 @@ from ._plugin_cli_contracts import (
     _DYNAMIC_BUILTINS,
     _DYNAMIC_MODULES,
     _EXTRA_SENSITIVE_BUILTINS,
+    _FILESYSTEM_MODULES,
     _HIGH_RISK_CATEGORIES,
     _IO_LIKE_MODULES,
     _IO_OPEN_ATTRS,
@@ -34,6 +36,7 @@ from ._plugin_cli_contracts import (
     _MAX_TOTAL_PYTHON_BYTES,
     _MAX_TOTAL_VENDORED_PYTHON_BYTES,
     _MAX_VENDORED_PYTHON_FILES,
+    _NAMESPACE_REFLECTION_BUILTINS,
     _NATIVE_UNSAFE_MODULES,
     _NETWORK_MODULES,
     _OS_LIKE_MODULES,
@@ -53,7 +56,6 @@ from ._plugin_cli_contracts import (
     _PYTHON_SOURCE_EXTENSIONS,
     _RECOMMENDED_PERMS_BY_CATEGORY,
     _REFLECTION_BUILTINS,
-    _REFLECTION_EXTRA_BUILTINS,
     _RISK_HIGH,
     _RISK_LOW,
     _RISK_MEDIUM,
@@ -74,6 +76,10 @@ from ._plugin_cli_contracts import (
 
 _RE_OPEN_WRITE_MODE = re.compile(r"[wax+]")
 _RE_SYS_MODULES_SUBSCRIPT = re.compile(r'^sys\.modules\["([^"]+)"\](?:\.(.+))?$')
+_RE_PEP263_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
+_DYNAMIC_IDENTIFIER_NAMES: frozenset[str] = _DYNAMIC_BUILTINS | frozenset(
+    {"__builtins__", "globals", "locals"}
+)
 
 
 def _normalize_declared_permissions(declared_permissions: Any) -> frozenset[str]:
@@ -126,6 +132,8 @@ def _classify_module_name(module_name: str) -> tuple[str, tuple[str, ...]] | Non
             return _CAT_DYNAMIC_REFLECTION, (_PERM_HOST_UNSAFE,)
         if prefix in _NETWORK_MODULES:
             return _CAT_NETWORK_IO, (_PERM_NETWORK_FETCH,)
+        if prefix in _FILESYSTEM_MODULES:
+            return _CAT_FILESYSTEM_IO, (_PERM_FILE_READ, _PERM_FILE_WRITE)
     return None
 
 
@@ -176,7 +184,7 @@ def _is_sensitive_alias_source(canonical: str) -> bool:
         or clean_root in _IO_LIKE_MODULES
         or clean_root in _DYNAMIC_BUILTINS
         or clean_root in _REFLECTION_BUILTINS
-        or clean_root in _EXTRA_SENSITIVE_BUILTINS
+        or clean_root in _NAMESPACE_REFLECTION_BUILTINS
         or clean_root in _SENSITIVE_WILDCARD_EXTRA_MODULES
         or clean_root
         in (
@@ -190,6 +198,22 @@ def _is_sensitive_alias_source(canonical: str) -> bool:
             "urllib",
         )
     )
+
+
+def _extract_pep263_encoding(source: str) -> str | None:
+    if not source:
+        return None
+    normalized = source[1:] if source.startswith("\ufeff") else source
+    for line in re.split(r"\r\n|\r|\n", normalized, maxsplit=2)[:2]:
+        match = _RE_PEP263_CODING.match(line)
+        if match is not None:
+            return match.group(1)
+    return None
+
+
+def _is_allowed_pep263_encoding(encoding: str) -> bool:
+    normalized = re.sub(r"[_-]+", "-", encoding.strip().lower())
+    return normalized in _ALLOWED_PEP263_ENCODINGS
 
 
 def _extract_sensitive_dunder_attr(canonical: str) -> str | None:
@@ -248,6 +272,8 @@ def _ast_expr_to_target(node: ast.AST) -> str:
     if isinstance(node, ast.Call):
         func_target = _ast_expr_to_target(node.func) or "<expr>"
         return f"{func_target}()"
+    if isinstance(node, ast.NamedExpr):
+        return _ast_expr_to_target(node.value)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
         left = _ast_expr_to_target(node.left)
         if left != "<expr>":
@@ -425,21 +451,85 @@ class _PythonAstCapabilityVisitor(ast.NodeVisitor):
         """Record ``from ... import`` aliases and traverse child nodes."""
         self.imports.append(node)
 
-    def visit_Assign(self, node: ast.Assign) -> None:
-        """Record assignment aliases for capability target resolution."""
-        source_target = _ast_expr_to_target(node.value)
+    def _collect_target_names(self, target: ast.AST, out: list[str]) -> None:
+        if isinstance(target, ast.Name):
+            if target.id != "_":
+                out.append(target.id)
+        elif isinstance(target, ast.Starred):
+            self._collect_target_names(target.value, out)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                self._collect_target_names(elt, out)
+
+    def _collect_value_targets(self, value: ast.AST, out: list[str]) -> None:
+        if isinstance(value, (ast.Tuple, ast.List)):
+            for elt in value.elts:
+                self._collect_value_targets(elt, out)
+            return
+        source_target = _ast_expr_to_target(value)
         if source_target != "<expr>":
-            for target in node.targets:
-                if isinstance(target, ast.Name):
+            out.append(source_target)
+
+    def _record_assign_binding(self, target: ast.AST, value: ast.AST) -> None:
+        if isinstance(target, ast.Name):
+            if target.id == "_":
+                return
+            if isinstance(value, (ast.Tuple, ast.List)):
+                sources: list[str] = []
+                self._collect_value_targets(value, sources)
+                for src in sources:
+                    self.assignments.append((target.id, src))
+            else:
+                source_target = _ast_expr_to_target(value)
+                if source_target != "<expr>":
                     self.assignments.append((target.id, source_target))
+            return
+        if isinstance(target, ast.Starred):
+            self._record_assign_binding(target.value, value)
+            return
+        if isinstance(target, (ast.Tuple, ast.List)):
+            if isinstance(value, (ast.Tuple, ast.List)):
+                t_elts = target.elts
+                v_elts = value.elts
+                star_indices = [i for i, elt in enumerate(t_elts) if isinstance(elt, ast.Starred)]
+                if not star_indices and len(t_elts) == len(v_elts):
+                    for t_elt, v_elt in zip(t_elts, v_elts, strict=True):
+                        self._record_assign_binding(t_elt, v_elt)
+                    return
+                if len(star_indices) == 1 and len(v_elts) >= len(t_elts) - 1:
+                    star_idx = star_indices[0]
+                    suffix_count = len(t_elts) - 1 - star_idx
+                    for i in range(star_idx):
+                        self._record_assign_binding(t_elts[i], v_elts[i])
+                    for i in range(suffix_count):
+                        self._record_assign_binding(t_elts[-1 - i], v_elts[-1 - i])
+                    mid_end = len(v_elts) - suffix_count
+                    for i in range(star_idx, mid_end):
+                        self._record_assign_binding(t_elts[star_idx], v_elts[i])
+                    return
+            target_names: list[str] = []
+            value_sources: list[str] = []
+            self._collect_target_names(target, target_names)
+            self._collect_value_targets(value, value_sources)
+            for name in target_names:
+                for src in value_sources:
+                    self.assignments.append((name, src))
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        """Record assignment aliases (including tuple/list unpacking) for capability resolution."""
+        for target in node.targets:
+            self._record_assign_binding(target, node.value)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         """Record annotated assignment aliases for capability target resolution."""
-        if isinstance(node.target, ast.Name) and node.value is not None:
-            source_target = _ast_expr_to_target(node.value)
-            if source_target != "<expr>":
-                self.assignments.append((node.target.id, source_target))
+        if node.value is not None:
+            self._record_assign_binding(node.target, node.value)
+        self.generic_visit(node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        """Record walrus operator (``:=``) aliases for capability target resolution."""
+        self._record_assign_binding(node.target, node.value)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -468,7 +558,7 @@ class _PythonAstCapabilityVisitor(ast.NodeVisitor):
 
     def visit_Name(self, node: ast.Name) -> None:
         """Record bare identifier references for sensitive builtin detection."""
-        if node.id in _DYNAMIC_BUILTINS or node.id in _REFLECTION_EXTRA_BUILTINS:
+        if node.id in _DYNAMIC_IDENTIFIER_NAMES:
             self.bare_dynamic_names.append(node.id)
         elif node.id == "open" and id(node) not in self._call_func_nodes:
             self.bare_open_names.append(node.id)
@@ -515,9 +605,17 @@ def _scan_python_source_ast(
         findings_by_key[key] = entry
         findings.append(entry)
 
+    # Fail-closed on non-UTF-8 PEP 263 source encoding declarations (e.g. unicode_escape,
+    # raw_unicode_escape, latin-1) that rewrite the character stream before Python lexing.
+    declared_encoding = _extract_pep263_encoding(source_text)
+    if declared_encoding is not None and not _is_allowed_pep263_encoding(declared_encoding):
+        add_finding(_CAT_DYNAMIC_REFLECTION, f"pep263-encoding ({declared_encoding})", ())
+
+    parse_source = source_text[1:] if source_text.startswith("\ufeff") else source_text
+
     try:
         delim_depth, unicode_sensitive = _scan_tokens_for_depth_and_unicode(
-            source_text, deadline=deadline, entry_name=entry_name
+            parse_source, deadline=deadline, entry_name=entry_name
         )
     except _PythonAstTimeoutError as exc:
         reason = str(exc)
@@ -533,7 +631,7 @@ def _scan_python_source_ast(
         return findings, reason, None, None
 
     try:
-        tree = _parse_ast_with_deadline(source_text, entry_name, deadline)
+        tree = _parse_ast_with_deadline(parse_source, entry_name, deadline)
     except _PythonAstTimeoutError as exc:
         reason = str(exc)
         add_finding(_CAT_DYNAMIC_REFLECTION, f"ast-scan-timeout ({reason})", ())
@@ -686,12 +784,16 @@ def _scan_python_source_ast(
             add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
             return
 
-        root_ident = re.split(r"[.([]", canonical, maxsplit=1)[0]
-        if root_ident in _REFLECTION_EXTRA_BUILTINS or (
-            canonical.startswith("builtins.")
-            and re.split(r"[.([]", canonical[9:], maxsplit=1)[0] in _REFLECTION_EXTRA_BUILTINS
-        ):
-            add_finding(_CAT_DYNAMIC_REFLECTION, canonical, (_PERM_HOST_UNSAFE,))
+        call_chain_root = canonical.split("()", 1)[0]
+        is_namespace_builtin_call_or_ref = (
+            call_chain_root in _NAMESPACE_REFLECTION_BUILTINS
+            and (args is not None or canonical.startswith(f"{call_chain_root}()"))
+        ) or (
+            call_chain_root.startswith("builtins.")
+            and call_chain_root[9:] in _NAMESPACE_REFLECTION_BUILTINS
+        )
+        if is_namespace_builtin_call_or_ref:
+            add_finding(_CAT_DYNAMIC_REFLECTION, call_chain_root, (_PERM_HOST_UNSAFE,))
             return
 
         if canonical in _REFLECTION_BUILTINS or (
@@ -830,6 +932,10 @@ def _scan_python_source_ast(
             method_name = canonical.rsplit(".", 1)[1]
             if imported_os_like_modules and method_name in _OS_PROCESS_ATTRS:
                 add_finding(_CAT_PROCESS_EXECUTION, f"*.{method_name}", (_PERM_PROCESS_RUN,))
+            elif imported_os_like_modules and method_name in _OS_WRITE_ATTRS:
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
+            elif imported_os_like_modules and method_name in _OS_READ_ATTRS:
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_READ,))
             elif method_name in _PATHLIB_WRITE_METHODS:
                 add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
             elif method_name in ("read_text", "read_bytes"):

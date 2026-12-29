@@ -11,12 +11,15 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CollapsibleSectionContribution;
+import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.EmbeddedPanelId;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
+import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import dev.turboism.ui.panel.PanelCollapsibleContentCoordinator;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -92,5 +95,53 @@ class RuntimeUiHostPanelActivationTest {
             registration.close();
         }
         assertTrue(coordinator.injectedSections(panel).isEmpty());
+    }
+
+    @Test
+    void repeatedEmbeddedPanelReplacementDetachesOldDisposableScopeEntriesAndStillCleansUpOnScopeClose()
+            throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        final EditorUiContributionAuthority authority =
+                new EditorUiContributionAuthority(new RuntimeEditorUiHostLifecycle());
+        final RuntimeUiHostCapabilityService service = new RuntimeUiHostCapabilityService(
+                PermissionChecker.allowAll(),
+                "plugin-a",
+                UiHostStateSource.DEFAULT,
+                scope,
+                StatusToolbarAdapterImpl.safeMode(),
+                UiSurfaceAdapterImpl.safeMode(),
+                null,
+                authority,
+                new RuntimeEmbeddedPanelActivationCoordinator());
+
+        final Field closeablesField = DisposableScope.class.getDeclaredField("closeables");
+        closeablesField.setAccessible(true);
+
+        Registration current = null;
+        for (int i = 0; i < 20; i++) {
+            final Registration previous = current;
+            current = service.contributeEmbeddedPanel(new EmbeddedPanelContribution(
+                    "rotation-chain-ik-fk.panel",
+                    "Rotation Chain IK/FK",
+                    "right-dock",
+                    140,
+                    PanelView.text("tick-" + i),
+                    false));
+            if (previous != null) {
+                previous.close();
+            }
+            assertEquals(
+                    1,
+                    authority.contributions(EditorUiFamily.PANEL).size(),
+                    "in-place replacement should keep exactly one active panel contribution");
+            final List<?> tracked = (List<?>) closeablesField.get(scope);
+            assertEquals(1, tracked.size(), "closing replaced registration must detach old DisposableScope entry");
+        }
+
+        // Closing the DisposableScope on plugin disable still releases the active remaining contribution.
+        scope.close();
+        assertTrue(
+                authority.contributions(EditorUiFamily.PANEL).isEmpty(),
+                "closing DisposableScope must remove the remaining active panel contribution");
     }
 }

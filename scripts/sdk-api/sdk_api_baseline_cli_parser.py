@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the SDK API baseline CLI."""
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     _add_dump_parser(sub)

@@ -28,6 +28,12 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import strip_inline_comment
+
 REUSABLE_WORKFLOW_REL_PATH = ".github/workflows/reusable-commit-hygiene.yml"
 REUSABLE_WORKFLOW_PREFIX = "turboism/Turboism/.github/workflows/reusable-commit-hygiene.yml"
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -76,21 +82,6 @@ def redact(text: str | bytes) -> str:
     for pattern in SECRET_REDACT_PATTERNS:
         text = pattern.sub("<redacted>", text)
     return text
-
-
-def strip_inline_comment(value: str) -> str:
-    """Remove an unquoted YAML inline `#` comment."""
-    in_single = False
-    in_double = False
-    for index, ch in enumerate(value):
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif ch == "#" and not in_single and not in_double:
-            if index == 0 or value[index - 1].isspace():
-                return value[:index].strip()
-    return value.strip()
 
 
 def unquote(value: str) -> str:

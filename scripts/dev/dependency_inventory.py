@@ -38,6 +38,12 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import strip_java_comments_and_strings as strip_comments_and_strings
+
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "docs/architecture/dependency-inventory.json"
 RUNTIME_SOURCES = ROOT / "runtime/src/main/java"
@@ -53,16 +59,6 @@ JAVA_COMMENT_OR_LITERAL = re.compile(
     r"//[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\])*\""
 )
 INLINE_FQN = re.compile(r"(?<![\w$.])(dev\s*\.\s*turboism(?:\s*\.\s*(?:[A-Za-z_$][\w$]*|\*))+)")
-
-
-def strip_comments_and_strings(text: str) -> str:
-    """Strip Java line/block comments and char/string/text-block literals, preserving newlines."""
-
-    def replace(match: re.Match[str]) -> str:
-        newlines = match.group(0).count("\n")
-        return "\n" * newlines if newlines else " "
-
-    return JAVA_COMMENT_OR_LITERAL.sub(replace, text)
 
 
 def read_project_graph(path: Path) -> dict[str, dict[str, list[str]]]:

@@ -453,6 +453,7 @@ public final class McpHttpServer implements AutoCloseable {
             final McpAccessToken accessToken = McpAccessToken.loadOrCreate(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio bridge publication");
             final Path bridgeFile = McpStdioBridge.publish(checked.stateDir(), logger::warn);
+            McpStdioBridge.publishHelpCatalog(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio launch descriptor");
             final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), instanceId, logger);
             checkedStage.enter("transport construction");
@@ -515,8 +516,7 @@ public final class McpHttpServer implements AutoCloseable {
                     }
                 }
             }
-            final McpStartupFailure reported = checkedStage.failure(failure, profile);
-            throw reported;
+            throw checkedStage.failure(failure, profile);
         }
     }
 
