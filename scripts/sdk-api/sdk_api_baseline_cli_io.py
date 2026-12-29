@@ -15,15 +15,18 @@ SHA_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def die(message: str) -> None:
+    """Exit the CLI with a prefixed SDK API baseline error message."""
     raise SystemExit(f"SDK API baseline: {message}")
 
 
 def write_output(path: Path, data: bytes) -> None:
+    """Write *data* bytes to *path*, creating parent directories as needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
 
 
 def strict_json(path: Path, label: str) -> Any:
+    """Read and parse a UTF-8 (no BOM) JSON file, rejecting duplicate object keys."""
     if not path.is_file():
         raise BaselineError(f"{label} is missing: {path}")
     try:
@@ -45,7 +48,7 @@ def _decode_json(raw: bytes, label: str) -> Any:
 
 
 def _duplicate_rejector(label: str):
-    def reject(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    def _reject(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         for key, value in pairs:
             if key in result:
@@ -53,10 +56,11 @@ def _duplicate_rejector(label: str):
             result[key] = value
         return result
 
-    return reject
+    return _reject
 
 
 def load_baseline(path: Path) -> dict[str, Any]:
+    """Load and validate an SDK API baseline JSON manifest from *path*."""
     value = strict_json(path, "baseline")
     _verify_baseline_shape(value)
     _verify_baseline_versions(value)

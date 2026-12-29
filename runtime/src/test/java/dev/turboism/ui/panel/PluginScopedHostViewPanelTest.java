@@ -14,7 +14,9 @@ import dev.turboism.sdk.ui.PanelView;
 import java.awt.BorderLayout;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.JButton;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class PluginScopedHostViewPanelTest {
@@ -81,5 +83,24 @@ class PluginScopedHostViewPanelTest {
         assertEquals(0, view.getComponentCount(), "the refused attachment is closed instead of orphaned");
         registry.close();
         assertFalse(panels.isAvailable());
+    }
+
+    @Test
+    void attachedControlActionsRouteThroughTheConfiguredHandler() throws Exception {
+        final RuntimeHostViewPanelRegistry registry = new RuntimeHostViewPanelRegistry();
+        final JPanel view = new JPanel(new BorderLayout());
+        registry.ingress(ANCHOR).accept(view);
+        final List<String> invoked = new ArrayList<>();
+        final DisposableScope scope = new DisposableScope();
+        final PluginScopedHostViewPanel panels = new PluginScopedHostViewPanel(
+                registry, PermissionChecker.allowAll(), scope, (actionId, event) -> invoked.add(actionId));
+
+        panels.attach(ANCHOR, PanelView.button("open-btn", "Open", "plugin.open"), 0);
+        final JButton button = (JButton) ((JPanel) view.getComponent(0)).getComponent(0);
+        SwingUtilities.invokeAndWait(button::doClick);
+
+        assertEquals(List.of("plugin.open"), invoked);
+        scope.close();
+        registry.close();
     }
 }

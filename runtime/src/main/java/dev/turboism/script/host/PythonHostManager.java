@@ -1,8 +1,6 @@
 package dev.turboism.script.host;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.script.gateway.GeneratedSdkDispatcher;
 import dev.turboism.script.gateway.ObjectHandleRegistry;
 import dev.turboism.script.gateway.PythonSdkGatewaySession;
@@ -13,7 +11,6 @@ import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
 import java.io.IOException;
@@ -23,26 +20,17 @@ import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
  * Supervises the companion CPython worker process and multiplexes full-duplex MessagePack SDK
  * invocations, shared-memory arenas, reverse async callbacks, and script executions.
- *
  * <p>Uses {@code AF_UNIX} domain sockets (Windows 10/11 and Linux/macOS) with automatic fallback to
  * {@code 127.0.0.1} ephemeral loopback sockets protected by a 256-bit cryptographic one-time
  * authentication token.</p>
@@ -63,41 +51,12 @@ public final class PythonHostManager implements AutoCloseable {
     static final List<String> HOST_CAPABILITIES = List.of(CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR);
     static final String CALLBACK_PHASE_ENABLE = "enable";
 
-    private static final int CALLBACK_QUEUE_CAPACITY = 256;
-    private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
-
     private final PythonHostConfiguration configuration;
-    private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
-    private final Map<String, PythonScriptExecutionCoordinator.ActiveExecution> executions = new ConcurrentHashMap<>();
-    private final Map<String, PythonScriptExecutionCoordinator.PendingCancel> pendingCancels =
-            new ConcurrentHashMap<>();
-    private final Map<Long, PythonWorkerFrameRouter.PendingLifecycleCall> pendingLifecycleCalls =
-            new ConcurrentHashMap<>();
-    private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
-    private final Map<Long, PythonWorkerSession.PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
-    private final AtomicLong callbackReqCounter = new AtomicLong(1L);
-    private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
-    private final Map<String, PythonWorkerFrameRouter.BoundGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
-    private final Map<String, PluginSession> pluginSessionsByKey = new ConcurrentHashMap<>();
-    private final Map<WorkerSession, PluginSession> pluginSessionsByWorker = new ConcurrentHashMap<>();
-    private final Set<WorkerSession> dedicatedScriptWorkers = ConcurrentHashMap.newKeySet();
-    private final ExecutorService writerLane = RuntimeThreads.fixedLane(
-            1,
-            CALLBACK_QUEUE_CAPACITY,
-            RuntimeThreads.daemonThreads(RuntimeThreads.THREAD_NAME_PREFIX + "-python-sdk-writer"));
-    private final AtomicLong generationCounter = new AtomicLong(1L);
-    private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final Consumer<String> diagnostics;
-    private final PythonWorkerTransport transport;
-    private final PythonWorkerFrameRouter frameRouter;
-    private final PythonPluginSessionCoordinator pluginCoordinator;
-    private final PythonScriptExecutionCoordinator scriptCoordinator;
-
+    private final PythonHostManagerState state;
     private volatile PluginCrashListener pluginCrashListener;
 
     /**
      * Creates a Python host manager backed by the generated SDK dispatch table.
-     *
      * @param configuration resolved Python host configuration
      * @param diagnostics diagnostic sink for non-fatal warnings
      */
@@ -106,13 +65,10 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /**
-     * Creates a Python host manager backed by the generated SDK dispatch table and a shared
-     * runtime scheduler for single-shot cancellation grace deadlines.
-     *
+     * Creates a Python host manager backed by the generated SDK dispatch table and a shared scheduler.
      * @param configuration resolved Python host configuration
      * @param diagnostics diagnostic sink for non-fatal warnings
-     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null} to
-     *     create a manager-owned fallback scheduler lazily when needed
+     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null}
      */
     public PythonHostManager(
             final PythonHostConfiguration configuration,
@@ -123,7 +79,6 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Creates a Python host manager with an explicit dispatch table (used by focused unit tests).
-     *
      * @param configuration resolved Python host configuration
      * @param dispatcher SDK dispatch table
      * @param diagnostics diagnostic sink
@@ -137,12 +92,10 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Creates a Python host manager with an explicit dispatch table and shared runtime scheduler.
-     *
      * @param configuration resolved Python host configuration
      * @param dispatcher SDK dispatch table
      * @param diagnostics diagnostic sink
-     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null} to
-     *     create a manager-owned fallback scheduler lazily when needed
+     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null}
      */
     public PythonHostManager(
             final PythonHostConfiguration configuration,
@@ -151,63 +104,20 @@ public final class PythonHostManager implements AutoCloseable {
             final RuntimeScheduler scheduler) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(dispatcher, "dispatcher");
-        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
-        this.transport = new PythonWorkerTransport(configuration);
-        this.frameRouter = new PythonWorkerFrameRouter(
-                this,
-                handles,
-                diagnostics,
-                closed,
-                executions,
-                pendingCancels,
-                pendingLifecycleCalls,
-                pendingCallbacks,
-                sessionsByOwner,
-                pluginSessionsByWorker,
-                dedicatedScriptWorkers);
-        this.pluginCoordinator = new PythonPluginSessionCoordinator(
-                this,
-                configuration,
-                dispatcher,
-                handles,
-                closed,
-                PLUGIN_LIFECYCLE_TIMEOUT,
-                lifecycleReqCounter,
-                pendingLifecycleCalls,
-                sessionsByContextHandle,
-                sessionsByOwner,
-                pluginSessionsByKey,
-                pluginSessionsByWorker);
-        this.scriptCoordinator = new PythonScriptExecutionCoordinator(
-                this,
-                configuration,
-                dispatcher,
-                diagnostics,
-                scheduler,
-                handles,
-                transport,
-                closed,
-                generationCounter,
-                executions,
-                pendingCancels,
-                sessionsByContextHandle,
-                sessionsByOwner,
-                pluginSessionsByWorker,
-                dedicatedScriptWorkers);
+        Objects.requireNonNull(diagnostics, "diagnostics");
+        this.state = new PythonHostManagerState(this, configuration, dispatcher, diagnostics, scheduler);
     }
 
     /**
      * Reports whether a valid Python interpreter is configured and this manager is open.
-     *
      * @return {@code true} when ready to accept script/plugin executions
      */
     public boolean configured() {
-        return !closed.get() && configuration.enabled();
+        return !state.closed.get() && configuration.enabled();
     }
 
     /**
      * Returns the underlying host configuration.
-     *
      * @return immutable host configuration
      */
     public PythonHostConfiguration configuration() {
@@ -216,17 +126,14 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Returns the live handle registry for inspection in tests and diagnostics.
-     *
      * @return handle registry
      */
     public ObjectHandleRegistry handleRegistry() {
-        return handles;
+        return state.handles;
     }
 
     /**
-     * Registers a callback invoked when a full-lifecycle Python plugin's dedicated worker exits
-     * unexpectedly.
-     *
+     * Registers a callback invoked when a full-lifecycle Python plugin's dedicated worker exits unexpectedly.
      * @param listener crash callback, or {@code null} to clear
      */
     public void setPluginCrashListener(final PluginCrashListener listener) {
@@ -235,17 +142,15 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Returns the number of currently registered active full-lifecycle Python plugin sessions.
-     *
      * @return active plugin session count
      */
     public int activePluginSessionCount() {
-        return pluginSessionsByKey.size();
+        return state.pluginSessionsByKey.size();
     }
 
     /**
      * Submits a Python script execution bound to {@code callerContext} and narrowed to
      * {@code scriptDescriptor.permissions()}.
-     *
      * @param scriptDescriptor discovered script metadata and declared permissions
      * @param source UTF-8 Python source text
      * @param sourcePath resolved path to the script entry file (or logical label)
@@ -261,14 +166,12 @@ public final class PythonHostManager implements AutoCloseable {
             final Map<String, String> arguments,
             final PluginContext callerContext,
             final DisposableScope callerScope) {
-        return scriptCoordinator.submitScript(
+        return state.scriptCoordinator.submitScript(
                 scriptDescriptor, source, sourcePath, arguments, callerContext, callerScope);
     }
 
     /**
-     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
-     * to {@code pluginScope}.
-     *
+     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process.
      * @param pluginId unique plugin identifier
      * @param entryPath resolved path to the plugin entry Python file
      * @param entrySymbol optional entry class or factory symbol
@@ -290,15 +193,13 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /**
-     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
-     * to {@code pluginScope} with an optional vendored dependency directory.
-     *
+     * Initializes a full-lifecycle Python plugin with an optional vendored dependency directory.
      * @param pluginId unique plugin identifier
-     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
-     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param entryPath resolved path to the plugin entry Python file
+     * @param entrySymbol optional entry class or factory symbol
      * @param permissions granted permission identifiers for the plugin's gateway session
      * @param pluginContext host plugin context exposed to the Python plugin
-     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param pluginScope disposable scope owning the plugin's handles and dedicated worker
      * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
      * @return handle identifying the initialized plugin session inside its dedicated worker
      * @throws Exception if spawning the worker or running Python {@code init} fails
@@ -316,19 +217,17 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /**
-     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
-     * to {@code pluginScope}, enforcing an optional PEP 440 {@code requiresPython} version constraint.
-     *
+     * Initializes a full-lifecycle Python plugin enforcing an optional PEP 440 {@code requiresPython} constraint.
      * @param pluginId unique plugin identifier
-     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
-     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param entryPath resolved path to the plugin entry Python file
+     * @param entrySymbol optional entry class or factory symbol
      * @param permissions granted permission identifiers for the plugin's gateway session
      * @param pluginContext host plugin context exposed to the Python plugin
-     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param pluginScope disposable scope owning the plugin's handles and dedicated worker
      * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
      * @param requiresPython optional PEP 440 Python version specifier set, or {@code null}
      * @return handle identifying the initialized plugin session inside its dedicated worker
-     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running Python {@code init} fails
+     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running {@code init} fails
      */
     public PluginSession initPlugin(
             final String pluginId,
@@ -353,21 +252,18 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /**
-     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
-     * to {@code pluginScope}, enforcing an optional PEP 440 {@code requiresPython} version constraint
-     * and propagating the approved {@link PluginDescriptor} event-contract context.
-     *
+     * Initializes a full-lifecycle Python plugin with optional version constraint and {@link PluginDescriptor}.
      * @param pluginId unique plugin identifier
-     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
-     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param entryPath resolved path to the plugin entry Python file
+     * @param entrySymbol optional entry class or factory symbol
      * @param permissions granted permission identifiers for the plugin's gateway session
      * @param pluginContext host plugin context exposed to the Python plugin
-     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param pluginScope disposable scope owning the plugin's handles and dedicated worker
      * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
      * @param requiresPython optional PEP 440 Python version specifier set, or {@code null}
      * @param descriptor optional approved plugin descriptor carrying event contracts, or {@code null}
      * @return handle identifying the initialized plugin session inside its dedicated worker
-     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running Python {@code init} fails
+     * @throws Exception if spawning the worker, validating {@code requiresPython}, or running {@code init} fails
      */
     public PluginSession initPlugin(
             final String pluginId,
@@ -380,7 +276,7 @@ public final class PythonHostManager implements AutoCloseable {
             final String requiresPython,
             final PluginDescriptor descriptor)
             throws Exception {
-        return pluginCoordinator.initPlugin(
+        return state.pluginCoordinator.initPlugin(
                 pluginId,
                 entryPath,
                 entrySymbol,
@@ -393,10 +289,8 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /**
-     * Spawns a dedicated companion worker for a full-lifecycle Python plugin, loads its entry
-     * module, and discovers declared hooks and {@code @subscribe_event} metadata without invoking
-     * Python {@code init(ctx)} yet.
-     *
+     * Spawns a dedicated companion worker for a full-lifecycle Python plugin and discovers declared
+     * hooks and {@code @subscribe_event} metadata without invoking Python {@code init(ctx)} yet.
      * @param pluginId unique plugin identifier
      * @param entryPath filesystem path to the Python plugin entry file
      * @param entrySymbol optional entry class or symbol name, or {@code null} for module-level hooks
@@ -420,7 +314,7 @@ public final class PythonHostManager implements AutoCloseable {
             final String requiresPython,
             final PluginDescriptor descriptor)
             throws Exception {
-        return pluginCoordinator.loadPlugin(
+        return state.pluginCoordinator.loadPlugin(
                 pluginId,
                 entryPath,
                 entrySymbol,
@@ -434,53 +328,48 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Invokes Python {@code init(ctx)} on a plugin session previously prepared with {@link #loadPlugin}.
-     *
      * @param session loaded plugin session
      * @throws Exception if Python {@code init(ctx)} fails or the worker is not alive
      */
     public void runPluginInit(final PluginSession session) throws Exception {
-        pluginCoordinator.runPluginInit(session);
+        state.pluginCoordinator.runPluginInit(session);
     }
 
     /**
      * Invokes {@code enable()} on a previously initialized full-lifecycle Python plugin.
-     *
      * @param session active plugin session
      * @throws Exception if enabling fails or the worker is not alive
      */
     public void enablePlugin(final PluginSession session) throws Exception {
-        pluginCoordinator.enablePlugin(session);
+        state.pluginCoordinator.enablePlugin(session);
     }
 
     /**
      * Invokes {@code disable()} on an active full-lifecycle Python plugin, or completes local
      * session teardown cleanly if the plugin's worker process has already terminated.
-     *
      * @param session active plugin session
      * @throws Exception if Python {@code disable()} throws while the worker is alive
      */
     public void disablePlugin(final PluginSession session) throws Exception {
-        pluginCoordinator.disablePlugin(session);
+        state.pluginCoordinator.disablePlugin(session);
     }
 
     /**
      * Invokes {@code shutdown()}, terminates the plugin's dedicated CPython worker process, and
      * releases all local session, handle, socket, and shared-memory resources.
-     *
      * @param session active plugin session
      * @throws Exception if Python {@code shutdown()} raises an error while the worker is alive
      */
     public void shutdownPlugin(final PluginSession session) throws Exception {
-        pluginCoordinator.shutdownPlugin(session);
+        state.pluginCoordinator.shutdownPlugin(session);
     }
 
     @Override
     public void close() {
-        if (!closed.compareAndSet(false, true)) {
+        if (!state.closed.compareAndSet(false, true)) {
             return;
         }
-        scriptCoordinator.closeAllWorkersAndState(
-                pendingLifecycleCalls, pendingCallbacks, pluginSessionsByKey, writerLane);
+        state.closeAll();
     }
 
     // Package-private collaborator accessors and test/wire-contract hooks
@@ -490,24 +379,19 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     PythonWorkerFrameRouter frameRouter() {
-        return frameRouter;
+        return state.frameRouter;
     }
 
     PythonPluginSessionCoordinator pluginCoordinator() {
-        return pluginCoordinator;
+        return state.pluginCoordinator;
     }
 
     PythonScriptExecutionCoordinator scriptCoordinator() {
-        return scriptCoordinator;
+        return state.scriptCoordinator;
     }
 
     static Map<String, Object> buildHelloAckFrame(final HelloHandshakeResult handshake) {
-        final Map<String, Object> helloAck = new LinkedHashMap<>(8);
-        helloAck.put("t", "HELLO_ACK");
-        helloAck.put("v", handshake.negotiatedProtocolVersion());
-        helloAck.put("syncRequired", handshake.tableSyncRequired());
-        helloAck.put("capabilities", HOST_CAPABILITIES);
-        return helloAck;
+        return PythonHostManagerState.buildHelloAckFrame(handshake);
     }
 
     static void validateHelloHandshake(final Object helloRaw, final String expectedToken) throws IOException {
@@ -582,19 +466,19 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     boolean activeWorkerHasMethodIdRemap() {
-        return scriptCoordinator.activeWorkerHasMethodIdRemap();
+        return state.scriptCoordinator.activeWorkerHasMethodIdRemap();
     }
 
     int pendingCancelCount() {
-        return pendingCancels.size();
+        return state.pendingCancels.size();
     }
 
     PythonSdkGatewaySession resolveGatewaySession(final WorkerSession worker, final Map<?, ?> frame) {
-        return frameRouter.resolveGatewaySession(worker, frame);
+        return state.frameRouter.resolveGatewaySession(worker, frame);
     }
 
     Path ensureSdkMaterialized() throws IOException {
-        return transport.ensureSdkMaterialized();
+        return state.transport.ensureSdkMaterialized();
     }
 
     record HelloHandshakeResult(
@@ -607,7 +491,6 @@ public final class PythonHostManager implements AutoCloseable {
     public interface PluginCrashListener {
         /**
          * Invoked after local scope and handle teardown for a crashed Python plugin worker.
-         *
          * @param pluginId identifier of the affected plugin
          * @param reason diagnostic description of the unexpected exit
          */
@@ -627,7 +510,6 @@ public final class PythonHostManager implements AutoCloseable {
             boolean noFailureInterception) {
         /**
          * Backward-compatible constructor defaulting {@code threadAffinity} to {@link EventThreadAffinity#ASYNC}.
-         *
          * @param eventType fully-qualified Java {@code TurboismEvent} class name
          * @param customProviderId optional custom event provider plugin ID, or {@code null}
          * @param customEventId optional custom event topic ID, or {@code null}
@@ -660,7 +542,6 @@ public final class PythonHostManager implements AutoCloseable {
 
         /**
          * Validates discovered Python event subscriber metadata.
-         *
          * @param eventType JVM binary name of the subscribed event type
          * @param customProviderId optional custom event provider identifier
          * @param customEventId optional custom event identifier
@@ -672,23 +553,14 @@ public final class PythonHostManager implements AutoCloseable {
          * @param noFailureInterception whether host failure interception is bypassed
          */
         public DiscoveredEventSubscriber {
-            if (eventType == null || eventType.isBlank()) {
-                throw new IllegalArgumentException("eventType must not be blank");
-            }
-            if ((customProviderId == null) != (customEventId == null)) {
-                throw new IllegalArgumentException(
-                        "customProviderId and customEventId must both be set or both be null");
-            }
+            PythonHostManagerState.validateDiscoveredSubscriber(
+                    eventType, customProviderId, customEventId, canonicalSignature);
             priority = Objects.requireNonNull(priority, "priority");
             threadAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
-            if (canonicalSignature == null || canonicalSignature.isBlank()) {
-                throw new IllegalArgumentException("canonicalSignature must not be blank");
-            }
         }
 
         /**
          * Returns whether this subscriber targets a contracted custom event topic.
-         *
          * @return {@code true} when both custom provider ID and custom event ID are set
          */
         public boolean isCustomEvent() {
@@ -697,23 +569,7 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     /** Handle identifying an initialized full-lifecycle Python plugin inside its dedicated worker. */
-    public static final class PluginSession {
-        final String pluginId;
-        final String pluginKey;
-        final String ownerId;
-        final long ctxHandle;
-        final WorkerSession worker;
-        final DisposableScope scope;
-        final PythonSdkGatewaySession gatewaySession;
-        final AtomicBoolean localCleanedUp = new AtomicBoolean(false);
-        private final List<Registration> standaloneEventRegistrations = new ArrayList<>();
-        private volatile boolean standaloneManaged;
-        private volatile PluginContext standalonePluginContext;
-        volatile boolean initialized;
-        volatile Map<String, Integer> declaredHookCallbacks = Map.of();
-        volatile Set<String> subscribedEventTypes = Set.of();
-        volatile List<DiscoveredEventSubscriber> eventSubscribers = List.of();
-
+    public static final class PluginSession extends PythonPluginSessionBase {
         PluginSession(
                 final String pluginId,
                 final String pluginKey,
@@ -722,13 +578,7 @@ public final class PythonHostManager implements AutoCloseable {
                 final WorkerSession worker,
                 final DisposableScope scope,
                 final PythonSdkGatewaySession gatewaySession) {
-            this.pluginId = pluginId;
-            this.pluginKey = pluginKey;
-            this.ownerId = ownerId;
-            this.ctxHandle = ctxHandle;
-            this.worker = worker;
-            this.scope = scope;
-            this.gatewaySession = gatewaySession;
+            super(pluginId, pluginKey, ownerId, ctxHandle, worker, scope, gatewaySession);
         }
 
         /** @return plugin identifier */
@@ -780,90 +630,6 @@ public final class PythonHostManager implements AutoCloseable {
         public long workerPid() {
             return worker.process.pid();
         }
-
-        void markStandaloneManaged(final PluginContext pluginContext) {
-            this.standalonePluginContext = pluginContext;
-            this.standaloneManaged = true;
-        }
-
-        boolean isStandaloneManaged() {
-            return standaloneManaged && standalonePluginContext != null;
-        }
-
-        PluginContext standalonePluginContext() {
-            return standalonePluginContext;
-        }
-
-        boolean hasStandaloneEventRegistrations() {
-            synchronized (standaloneEventRegistrations) {
-                return !standaloneEventRegistrations.isEmpty();
-            }
-        }
-
-        void setStandaloneEventRegistrations(final List<Registration> registrations) {
-            synchronized (standaloneEventRegistrations) {
-                standaloneEventRegistrations.clear();
-                standaloneEventRegistrations.addAll(registrations);
-            }
-        }
-
-        void closeStandaloneEventRegistrations() {
-            final List<Registration> toClose;
-            synchronized (standaloneEventRegistrations) {
-                if (standaloneEventRegistrations.isEmpty()) {
-                    return;
-                }
-                toClose = new ArrayList<>(standaloneEventRegistrations);
-                standaloneEventRegistrations.clear();
-            }
-            for (int i = toClose.size() - 1; i >= 0; i--) {
-                try {
-                    toClose.get(i).close();
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                }
-            }
-        }
-
-        Process workerProcess() {
-            return worker.process;
-        }
-
-        Path workerUnixSocketDir() {
-            return worker.unixSocketDir;
-        }
-
-        Path workerSharedMemoryFile() {
-            return worker.sharedMemory.path();
-        }
-
-        Path workerDir() {
-            return worker.workerDir;
-        }
-
-        boolean isWorkerCallLaneShutdown() {
-            return worker.callLane.isShutdown();
-        }
-
-        int workerCallLanePoolSize() {
-            return worker.callLane.getPoolSize();
-        }
-
-        int workerCallLaneLargestPoolSize() {
-            return worker.callLane.getLargestPoolSize();
-        }
-
-        boolean isWorkerOsConfined() {
-            return worker.osConfined;
-        }
-
-        String workerOsSandboxBackend() {
-            return worker.osSandboxBackend;
-        }
-
-        WorkerSession workerSession() {
-            return worker;
-        }
     }
 
     /** Terminal transport status of one Python script execution. */
@@ -882,7 +648,6 @@ public final class PythonHostManager implements AutoCloseable {
 
     /**
      * Terminal transport outcome returned by {@link Execution#completion()}.
-     *
      * @param status terminal status
      * @param code machine-readable diagnostic code
      * @param message failure message (empty on success)
@@ -921,33 +686,9 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    static final class StderrTailBuffer {
-        private final int maxLines;
-        private final int maxLineChars;
-        private final Deque<String> lines = new ArrayDeque<>();
-
+    static final class StderrTailBuffer extends PythonWorkerStderrTailBuffer {
         StderrTailBuffer(final int maxLines, final int maxLineChars) {
-            this.maxLines = maxLines;
-            this.maxLineChars = maxLineChars;
-        }
-
-        synchronized void append(final String rawLine) {
-            if (rawLine == null || rawLine.isBlank()) {
-                return;
-            }
-            final String trimmed = rawLine.trim();
-            final String bounded = trimmed.length() <= maxLineChars ? trimmed : trimmed.substring(0, maxLineChars);
-            if (lines.size() >= maxLines) {
-                lines.removeFirst();
-            }
-            lines.addLast(bounded);
-        }
-
-        synchronized String formatSummary() {
-            if (lines.isEmpty()) {
-                return "";
-            }
-            return String.join(" | ", lines);
+            super(maxLines, maxLineChars);
         }
     }
 
@@ -988,12 +729,12 @@ public final class PythonHostManager implements AutoCloseable {
                     osSandboxBackend,
                     methodIdRemap,
                     remappedMemberKeys,
-                    writerLane,
-                    closed,
-                    diagnostics,
-                    callbackReqCounter,
-                    pendingCallbacks,
-                    PLUGIN_LIFECYCLE_TIMEOUT);
+                    state.writerLane,
+                    state.closed,
+                    state.diagnostics,
+                    state.callbackReqCounter,
+                    state.pendingCallbacks,
+                    PythonHostManagerState.PLUGIN_LIFECYCLE_TIMEOUT);
         }
     }
 }

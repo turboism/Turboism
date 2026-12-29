@@ -322,7 +322,27 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
         facade.permissionGate.require(CubismFacadeImpl.PROJECT_READ_PERMISSION, operation);
         facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, operation);
         facade.permissionGate.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, operation);
-        return facade.source.controlModelTab(expectedId, targetId, action);
+        final dev.turboism.sdk.cubism.event.CubismOperation semanticOperation =
+                action == dev.turboism.sdk.cubism.CubismFacade.ModelTabAction.CLOSE_CLEAN
+                        ? dev.turboism.sdk.cubism.event.CubismOperation.CLOSE_DOCUMENT
+                        : dev.turboism.sdk.cubism.event.CubismOperation.SWITCH_DOCUMENT;
+        final String subjectId = resolveModelTabSubjectId(targetId, expectedId);
+        return CubismFacadeAdapters.runSemanticWithOutcome(
+                facade,
+                semanticOperation,
+                subjectId,
+                () -> facade.source.controlModelTab(expectedId, targetId, action),
+                Boolean::booleanValue);
+    }
+
+    private static String resolveModelTabSubjectId(final String targetId, final String expectedId) {
+        if (targetId != null && !targetId.isBlank()) {
+            return targetId;
+        }
+        if (expectedId != null && !expectedId.isBlank()) {
+            return expectedId;
+        }
+        return "controlModelTab";
     }
 
     List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
