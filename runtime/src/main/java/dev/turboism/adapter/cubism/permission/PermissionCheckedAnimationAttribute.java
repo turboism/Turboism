@@ -141,6 +141,15 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setKeyframe(final int frame, final float x, final float y, final boolean corner) {
+        facade.requireModelWrite("model.animationAttribute.setKeyframePoint");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setKeyframe(frame, x, y, corner));
+    }
+
+    @Override
     public void removeKeyframe(final int frame) {
         facade.requireModelWrite("model.animationAttribute.removeKeyframe");
         facade.runSemanticConfirmed(
@@ -260,6 +269,13 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setForceFixSmoothHandle(frame, forceFixSmoothHandle));
+    }
+
+    @Override
+    public void setPointCorner(final int frame, final boolean corner) {
+        facade.requireModelWrite("model.animationAttribute.setPointCorner");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setPointCorner(frame, corner));
     }
 
     @Override

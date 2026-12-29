@@ -5942,6 +5942,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframe(IFFZ)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframes(Ljava/util/Map;)I",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -5953,6 +5963,16 @@
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setOutHandle(ILdev/turboism/sdk/cubism/model/AnimationBezierHandle;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setPointCorner(IZ)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -6333,6 +6353,16 @@
     "reason": "SDK model handle method on AnimationKeyframe accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationKeyframe#outHandle()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationKeyframe accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationKeyframe#pointCorner()Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",

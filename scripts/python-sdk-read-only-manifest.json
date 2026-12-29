@@ -3083,6 +3083,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
+    "method": "pointCorner",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
     "method": "pointValue",
     "readOnly": true
   }, {

@@ -16284,6 +16284,54 @@
         "versions": "5.0.00-5.3.05",
         "template": 19
       }
+    ],
+    "cubism.editor-model.attr-pt.value-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.pt-tns.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 18
+      }
+    ],
+    "cubism.editor-model.pt-tns.corner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.pt-tns.pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.pt-tns.set-corner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.xy-tns-sequence.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 18
+      }
+    ],
+    "cubism.editor-model.xy-tns-sequence.points": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.xy-tns-sequence.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
     ]
   },
   "envelopes": [

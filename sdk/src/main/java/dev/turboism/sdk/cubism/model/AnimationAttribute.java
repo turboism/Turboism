@@ -188,6 +188,24 @@ public interface AnimationAttribute {
     }
 
     /**
+     * Inserts or overwrites a keyframe on a {@link AnimationAttributeKind#POINT} attribute and sets
+     * its spatial corner flag ({@code CPtTNS.setCorner$cubism}) in one host undo step.
+     *
+     * @param frame the frame
+     * @param x finite X coordinate
+     * @param y finite Y coordinate
+     * @param corner {@code true} for a sharp spatial corner, {@code false} for a smooth path point
+     * @throws IllegalArgumentException when coordinates are not finite or the attribute is not a point attribute
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default void setKeyframe(final int frame, final float x, final float y, final boolean corner) {
+        if (!Float.isFinite(x) || !Float.isFinite(y)) {
+            throw new IllegalArgumentException("keyframe coordinates must be finite");
+        }
+        throw unavailable("Animation attribute keyframe writing");
+    }
+
+    /**
      * Removes the keyframe at {@code frame}; absent keys are ignored.
      *
      * @param frame the frame
@@ -395,6 +413,21 @@ public interface AnimationAttribute {
      */
     default void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
         throw unavailable("Animation attribute bezier smooth handle lock editing");
+    }
+
+    /**
+     * Sets whether the spatial corner flag ({@code CPtTNS.setCorner$cubism}) is enabled on the
+     * existing keyframe at {@code frame} of a {@link AnimationAttributeKind#POINT} attribute in
+     * one host undo step.
+     *
+     * @param frame timeline frame index of the existing keyframe
+     * @param corner {@code true} for a sharp spatial corner, {@code false} for a smooth path point
+     * @throws IllegalArgumentException when the attribute is not a point attribute
+     * @throws IllegalStateException when no keyframe exists at {@code frame} or the attribute is not writable
+     * @throws UnsupportedOperationException when point corner writes lack exact verified host evidence
+     */
+    default void setPointCorner(final int frame, final boolean corner) {
+        throw unavailable("Animation attribute point corner editing");
     }
 
     /**

@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
+import static dev.turboism.plugin.mcp.domain.animation.McpAnimationValueCodec.*;
+
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
@@ -475,20 +477,18 @@ public final class McpAnimationDomain {
     private Map<String, Object> resourceWrite(final Map<String, Object> args) {
         return idempotentWrite(RESOURCE_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
+            final String action = requireText(args.get("action"), "action");
             String createdGuid = null;
             switch (action) {
                 case "RENAME_RESOURCE" -> {
-                    final String resourceGuid =
-                            McpAnimationProjection.requireText(args.get("resourceGuid"), "resourceGuid");
-                    final String newName = McpAnimationProjection.requireText(
+                    final String resourceGuid = requireText(args.get("resourceGuid"), "resourceGuid");
+                    final String newName = requireText(
                             args.get("newName") != null ? args.get("newName") : args.get("name"), "newName");
                     document.renameResource(resourceGuid, newName);
                 }
                 case "RELINK_RESOURCE" -> {
-                    final String resourceGuid =
-                            McpAnimationProjection.requireText(args.get("resourceGuid"), "resourceGuid");
-                    final String grantId = McpAnimationProjection.requireText(args.get("grantId"), "grantId");
+                    final String resourceGuid = requireText(args.get("resourceGuid"), "resourceGuid");
+                    final String grantId = requireText(args.get("grantId"), "grantId");
                     if (grants == null) {
                         throw new UnsupportedOperationException("File grant service is unavailable.");
                     }
@@ -501,36 +501,31 @@ public final class McpAnimationDomain {
                     }
                 }
                 case "CREATE_GROUP" -> {
-                    final String parentGroupGuid = McpAnimationProjection.optionalText(args.get("parentGroupGuid"));
-                    final String name = McpAnimationProjection.requireText(args.get("name"), "name");
-                    final int index = args.get("index") == null
-                            ? -1
-                            : McpAnimationProjection.requireInt(args.get("index"), "index");
+                    final String parentGroupGuid = optionalText(args.get("parentGroupGuid"));
+                    final String name = requireText(args.get("name"), "name");
+                    final int index = args.get("index") == null ? -1 : requireInt(args.get("index"), "index");
                     final AnimationResourceGroup created = document.createResourceGroup(parentGroupGuid, name, index);
                     createdGuid = created.guid();
                 }
                 case "RENAME_GROUP" -> {
-                    final String groupGuid = McpAnimationProjection.requireText(args.get("groupGuid"), "groupGuid");
-                    final String newName = McpAnimationProjection.requireText(
+                    final String groupGuid = requireText(args.get("groupGuid"), "groupGuid");
+                    final String newName = requireText(
                             args.get("newName") != null ? args.get("newName") : args.get("name"), "newName");
                     document.renameResourceGroup(groupGuid, newName);
                 }
                 case "MOVE_ENTRY" -> {
-                    final String entryGuid = McpAnimationProjection.requireText(args.get("entryGuid"), "entryGuid");
-                    final String targetGroupGuid = McpAnimationProjection.optionalText(args.get("targetGroupGuid"));
-                    final int index = args.get("index") == null
-                            ? -1
-                            : McpAnimationProjection.requireInt(args.get("index"), "index");
+                    final String entryGuid = requireText(args.get("entryGuid"), "entryGuid");
+                    final String targetGroupGuid = optionalText(args.get("targetGroupGuid"));
+                    final int index = args.get("index") == null ? -1 : requireInt(args.get("index"), "index");
                     document.moveResourceEntry(entryGuid, targetGroupGuid, index);
                 }
                 case "REMOVE_GROUP" -> {
-                    final String groupGuid = McpAnimationProjection.requireText(args.get("groupGuid"), "groupGuid");
+                    final String groupGuid = requireText(args.get("groupGuid"), "groupGuid");
                     document.removeResourceGroup(groupGuid);
                 }
                 default -> throw new IllegalArgumentException("Unsupported resource write action: " + action);
             }
-            return writeResult(
-                    McpAnimationProjection.requireText(args.get("operationId"), "operationId"), action, 1, createdGuid);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, createdGuid);
         });
     }
 
@@ -587,7 +582,7 @@ public final class McpAnimationDomain {
     private Map<String, Object> read(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final String sceneGuid = McpAnimationProjection.optionalText(args.get("sceneGuid"));
+            final String sceneGuid = optionalText(args.get("sceneGuid"));
             final boolean includeKeyframes = !Boolean.FALSE.equals(args.get("includeKeyframes"));
             final boolean includeFormAnimation = Boolean.TRUE.equals(args.get("includeFormAnimation"));
             final boolean includeCapabilities = Boolean.TRUE.equals(args.get("includeCapabilities"));
@@ -618,95 +613,79 @@ public final class McpAnimationDomain {
     private Map<String, Object> sceneWrite(final Map<String, Object> args) {
         return idempotentWrite(SCENE_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
+            final String action = requireText(args.get("action"), "action");
             String createdGuid = null;
             switch (action) {
                 case "rename" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .rename(McpAnimationProjection.requireText(args.get("name"), "name"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .rename(requireText(args.get("name"), "name"));
                 case "activate" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
                             .activate();
                 case "setDefaultCurveType" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setDefaultCurveType(McpAnimationProjection.parseCurveType(args.get("curveType")));
                 case "setDefaultPartCurveType" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setDefaultPartCurveType(McpAnimationProjection.parseCurveType(args.get("curveType")));
                 case "setLockMarker" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setLockMarker(McpAnimationProjection.requireBool(args.get("lockMarker"), "lockMarker"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLockMarker(requireBool(args.get("lockMarker"), "lockMarker"));
                 case "setFreezeMode" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setFreezeMode(McpAnimationProjection.requireBool(args.get("freezeMode"), "freezeMode"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFreezeMode(requireBool(args.get("freezeMode"), "freezeMode"));
                 case "setFreezePos" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setFreezePos(McpAnimationProjection.requireInt(args.get("freezePos"), "freezePos"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFreezePos(requireInt(args.get("freezePos"), "freezePos"));
                 case "setFixAspect" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setFixAspect(McpAnimationProjection.requireBool(args.get("fixAspect"), "fixAspect"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setFixAspect(requireBool(args.get("fixAspect"), "fixAspect"));
                 case "setExportMotionFile" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setExportMotionFile(McpAnimationProjection.requireBool(
-                                    args.get("exportMotionFile"), "exportMotionFile"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setExportMotionFile(requireBool(args.get("exportMotionFile"), "exportMotionFile"));
                 case "setLoopMotionEditAssist" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setLoopMotionEditAssist(McpAnimationProjection.requireBool(
-                                    args.get("loopMotionEditAssist"), "loopMotionEditAssist"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLoopMotionEditAssist(
+                                    requireBool(args.get("loopMotionEditAssist"), "loopMotionEditAssist"));
                 case "create" -> {
-                    final AnimationScene created =
-                            document.createScene(McpAnimationProjection.requireText(args.get("name"), "name"));
+                    final AnimationScene created = document.createScene(requireText(args.get("name"), "name"));
                     if (args.get("startFrame") != null) {
-                        created.setStartFrame(McpAnimationProjection.requireInt(args.get("startFrame"), "startFrame"));
+                        created.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
                     }
                     if (args.get("durationFrames") != null) {
-                        created.setDurationFrames(
-                                McpAnimationProjection.requireInt(args.get("durationFrames"), "durationFrames"));
+                        created.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
                     }
                     if (args.get("framesPerSecond") != null) {
-                        created.setFramesPerSecond((float)
-                                McpAnimationProjection.requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
+                        created.setFramesPerSecond(
+                                (float) requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
                     }
                     createdGuid = created.guid();
                 }
                 case "duplicate" -> {
-                    final AnimationScene source = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final String name = McpAnimationProjection.requireText(args.get("name"), "name");
+                    final AnimationScene source =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final String name = requireText(args.get("name"), "name");
                     createdGuid = document.duplicateScene(source.guid(), name).guid();
                 }
                 case "reorder" ->
                     document.reorderScene(
-                            McpAnimationProjection.requireText(args.get("sceneGuid"), "sceneGuid"),
-                            McpAnimationProjection.requireInt(args.get("targetIndex"), "targetIndex"));
-                case "delete" ->
-                    document.deleteScene(McpAnimationProjection.requireText(args.get("sceneGuid"), "sceneGuid"));
+                            requireText(args.get("sceneGuid"), "sceneGuid"),
+                            requireInt(args.get("targetIndex"), "targetIndex"));
+                case "delete" -> document.deleteScene(requireText(args.get("sceneGuid"), "sceneGuid"));
                 case "setTiming" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
                     boolean updated = false;
                     if (args.get("startFrame") != null) {
-                        scene.setStartFrame(McpAnimationProjection.requireInt(args.get("startFrame"), "startFrame"));
+                        scene.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
                         updated = true;
                     }
                     if (args.get("durationFrames") != null) {
-                        scene.setDurationFrames(
-                                McpAnimationProjection.requireInt(args.get("durationFrames"), "durationFrames"));
+                        scene.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
                         updated = true;
                     }
                     if (args.get("framesPerSecond") != null) {
-                        scene.setFramesPerSecond((float)
-                                McpAnimationProjection.requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
+                        scene.setFramesPerSecond((float) requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
                         updated = true;
                     }
                     if (!updated) {
@@ -715,15 +694,15 @@ public final class McpAnimationDomain {
                     }
                 }
                 case "setCanvas" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
                     boolean updated = false;
                     if (args.get("width") != null) {
-                        scene.setWidth(McpAnimationProjection.requireInt(args.get("width"), "width"));
+                        scene.setWidth(requireInt(args.get("width"), "width"));
                         updated = true;
                     }
                     if (args.get("height") != null) {
-                        scene.setHeight(McpAnimationProjection.requireInt(args.get("height"), "height"));
+                        scene.setHeight(requireInt(args.get("height"), "height"));
                         updated = true;
                     }
                     if (!updated) {
@@ -731,40 +710,33 @@ public final class McpAnimationDomain {
                     }
                 }
                 case "setLoopMotion" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setLoopMotion(McpAnimationProjection.requireBool(args.get("loopMotion"), "loopMotion"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLoopMotion(requireBool(args.get("loopMotion"), "loopMotion"));
                 case "setWorkspaceRange" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setWorkspaceRange(
-                                    McpAnimationProjection.requireInt(args.get("startFrame"), "startFrame"),
-                                    McpAnimationProjection.requireInt(args.get("endFrame"), "endFrame"));
+                                    requireInt(args.get("startFrame"), "startFrame"),
+                                    requireInt(args.get("endFrame"), "endFrame"));
                 case "setTag" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setTag(McpAnimationProjection.optionalText(args.get("tag")));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setTag(optionalText(args.get("tag")));
                 case "setMarker" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .setMarker(
-                                    McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                                    McpAnimationProjection.requireText(args.get("label"), "label"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setMarker(requireInt(args.get("frame"), "frame"), requireText(args.get("label"), "label"));
                 case "removeMarker" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .removeMarker(McpAnimationProjection.requireInt(args.get("frame"), "frame"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .removeMarker(requireInt(args.get("frame"), "frame"));
                 case "addGroupTrack" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    createdGuid = scene.addGroupTrack(McpAnimationProjection.requireText(args.get("name"), "name"))
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    createdGuid = scene.addGroupTrack(requireText(args.get("name"), "name"))
                             .guid();
                 }
                 case "addTrack" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
                     final AnimationTrackKind kind = McpAnimationProjection.parseTrackKind(args.get("trackKind"));
-                    final String trackName = McpAnimationProjection.requireText(args.get("name"), "name");
+                    final String trackName = requireText(args.get("name"), "name");
                     if (hasAssetBindingArgs(args)) {
                         createdGuid = withTrackAssetBinding(
                                 kind,
@@ -778,77 +750,72 @@ public final class McpAnimationDomain {
                         createdGuid = scene.addTrack(
                                         kind,
                                         trackName,
-                                        AnimationTrackAssetBinding.ofText(
-                                                "", McpAnimationProjection.parseTextStyle(args.get("textStyle"))))
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
                                 .guid();
                     } else {
                         createdGuid = scene.addTrack(kind, trackName).guid();
                     }
                 }
                 case "removeTrack" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
-                            .removeTrack(McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .removeTrack(requireText(args.get("trackGuid"), "trackGuid"));
                 case "reorderTrack" ->
-                    McpAnimationProjection.resolveScene(
-                                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")))
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")))
                             .reorderTrack(
-                                    McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                                    McpAnimationProjection.requireInt(args.get("targetIndex"), "targetIndex"));
+                                    requireText(args.get("trackGuid"), "trackGuid"),
+                                    requireInt(args.get("targetIndex"), "targetIndex"));
                 case "setTrackProperties" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     boolean updated = false;
                     if (args.get("name") != null) {
-                        track.setName(McpAnimationProjection.requireText(args.get("name"), "name"));
+                        track.setName(requireText(args.get("name"), "name"));
                         updated = true;
                     }
                     if (args.get("startFrame") != null) {
-                        track.setStartFrame(McpAnimationProjection.requireInt(args.get("startFrame"), "startFrame"));
+                        track.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
                         updated = true;
                     }
                     if (args.get("durationFrames") != null) {
-                        track.setDurationFrames(
-                                McpAnimationProjection.requireInt(args.get("durationFrames"), "durationFrames"));
+                        track.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
                         updated = true;
                     }
                     if (args.get("visible") != null) {
-                        track.setVisible(McpAnimationProjection.requireBool(args.get("visible"), "visible"));
+                        track.setVisible(requireBool(args.get("visible"), "visible"));
                         updated = true;
                     }
                     if (args.get("editable") != null) {
-                        track.setEditable(McpAnimationProjection.requireBool(args.get("editable"), "editable"));
+                        track.setEditable(requireBool(args.get("editable"), "editable"));
                         updated = true;
                     }
                     if (args.get("muted") != null) {
-                        track.setMuted(McpAnimationProjection.requireBool(args.get("muted"), "muted"));
+                        track.setMuted(requireBool(args.get("muted"), "muted"));
                         updated = true;
                     }
                     if (args.get("repeat") != null) {
-                        track.setRepeat(McpAnimationProjection.requireBool(args.get("repeat"), "repeat"));
+                        track.setRepeat(requireBool(args.get("repeat"), "repeat"));
                         updated = true;
                     }
                     if (args.get("guide") != null) {
-                        track.setGuide(McpAnimationProjection.requireBool(args.get("guide"), "guide"));
+                        track.setGuide(requireBool(args.get("guide"), "guide"));
                         updated = true;
                     }
                     if (args.get("soloSwitch") != null) {
-                        track.setSoloSwitch(McpAnimationProjection.requireBool(args.get("soloSwitch"), "soloSwitch"));
+                        track.setSoloSwitch(requireBool(args.get("soloSwitch"), "soloSwitch"));
                         updated = true;
                     }
                     if (args.get("internalOffset") != null) {
-                        track.setInternalOffset(
-                                McpAnimationProjection.requireInt(args.get("internalOffset"), "internalOffset"));
+                        track.setInternalOffset(requireInt(args.get("internalOffset"), "internalOffset"));
                         updated = true;
                     }
                     if (args.get("originPoint") != null) {
-                        track.setOriginPoint(McpAnimationProjection.parseOriginPoint(args.get("originPoint")));
+                        track.setOriginPoint(parseOriginPoint(args.get("originPoint")));
                         updated = true;
                     }
                     if (args.get("textStyle") != null) {
-                        track.setTextStyle(McpAnimationProjection.parseTextStyle(args.get("textStyle")));
+                        track.setTextStyle(parseTextStyle(args.get("textStyle")));
                         updated = true;
                     }
                     if (!updated) {
@@ -856,20 +823,20 @@ public final class McpAnimationDomain {
                     }
                 }
                 case "addChildGroup" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
-                    createdGuid = track.addChildGroup(McpAnimationProjection.requireText(args.get("name"), "name"))
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    createdGuid = track.addChildGroup(requireText(args.get("name"), "name"))
                             .guid();
                 }
                 case "addChildTrack" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     final AnimationTrackKind childKind = McpAnimationProjection.parseTrackKind(args.get("trackKind"));
-                    final String childName = McpAnimationProjection.requireText(args.get("name"), "name");
+                    final String childName = requireText(args.get("name"), "name");
                     if (hasAssetBindingArgs(args)) {
                         createdGuid = withTrackAssetBinding(
                                 childKind,
@@ -883,66 +850,64 @@ public final class McpAnimationDomain {
                         createdGuid = track.addChildTrack(
                                         childKind,
                                         childName,
-                                        AnimationTrackAssetBinding.ofText(
-                                                "", McpAnimationProjection.parseTextStyle(args.get("textStyle"))))
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
                                 .guid();
                     } else {
                         createdGuid = track.addChildTrack(childKind, childName).guid();
                     }
                 }
                 case "bindTrackAsset" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     withTrackAssetBinding(track.kind(), args, binding -> {
                         track.bindAsset(binding);
                         return null;
                     });
                 }
                 case "setTrackUserDataEvent" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     track.setUserDataEvent(
-                            McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                            McpAnimationProjection.requireString(args.get("value"), "value"));
+                            requireInt(args.get("frame"), "frame"), requireString(args.get("value"), "value"));
                 }
                 case "removeTrackUserDataEvent" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
-                    track.removeUserDataEvent(McpAnimationProjection.requireInt(args.get("frame"), "frame"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.removeUserDataEvent(requireInt(args.get("frame"), "frame"));
                 }
                 case "moveChildTrack" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     track.moveChild(
-                            McpAnimationProjection.requireText(args.get("childTrackGuid"), "childTrackGuid"),
-                            McpAnimationProjection.requireInt(args.get("targetIndex"), "targetIndex"));
+                            requireText(args.get("childTrackGuid"), "childTrackGuid"),
+                            requireInt(args.get("targetIndex"), "targetIndex"));
                 }
                 case "removeChildTrack" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
-                    track.removeChild(McpAnimationProjection.requireText(args.get("childTrackGuid"), "childTrackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.removeChild(requireText(args.get("childTrackGuid"), "childTrackGuid"));
                 }
                 case "setSceneTrackSettings" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     final Boolean workAreaReferenced = args.get("workAreaReferenced") == null
                             ? null
-                            : McpAnimationProjection.requireBool(args.get("workAreaReferenced"), "workAreaReferenced");
+                            : requireBool(args.get("workAreaReferenced"), "workAreaReferenced");
                     final Boolean timeRemapped = args.get("timeRemapped") == null
                             ? null
-                            : McpAnimationProjection.requireBool(args.get("timeRemapped"), "timeRemapped");
+                            : requireBool(args.get("timeRemapped"), "timeRemapped");
                     if (workAreaReferenced == null && timeRemapped == null) {
                         throw new IllegalArgumentException(
                                 "setSceneTrackSettings requires workAreaReferenced or timeRemapped");
@@ -955,32 +920,28 @@ public final class McpAnimationDomain {
                     }
                 }
                 case "setTextStyle" -> {
-                    final AnimationScene scene = McpAnimationProjection.resolveScene(
-                            document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-                    final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                            scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
-                    track.setTextStyle(McpAnimationProjection.parseTextStyle(args.get("textStyle")));
+                    final AnimationScene scene =
+                            McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track =
+                            McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.setTextStyle(parseTextStyle(args.get("textStyle")));
                 }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
-            return writeResult(
-                    McpAnimationProjection.requireText(args.get("operationId"), "operationId"),
-                    action,
-                    null,
-                    createdGuid);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
         });
     }
 
     private Map<String, Object> keyframeBatchWrite(final Map<String, Object> args) {
         return idempotentWrite(KEYFRAME_BATCH_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
             final McpAnimationProjection.ParsedBatch parsedBatch =
                     McpAnimationProjection.parseBatchOperations(scene, args.get("operations"));
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
-            out.put("operationId", McpAnimationProjection.requireText(args.get("operationId"), "operationId"));
+            out.put("operationId", requireText(args.get("operationId"), "operationId"));
             out.put("action", "batchWrite");
             if (parsedBatch.operations().isEmpty() && parsedBatch.hasCloseLoop()) {
                 out.put("affectedCount", 0);
@@ -1007,17 +968,17 @@ public final class McpAnimationDomain {
     private Map<String, Object> keyframeWrite(final Map<String, Object> args) {
         return idempotentWrite(KEYFRAME_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final String trackGuid = McpAnimationProjection.optionalText(args.get("trackGuid"));
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String trackGuid = optionalText(args.get("trackGuid"));
             final AnimationAttribute attribute = McpAnimationProjection.resolveAttribute(
-                    scene, trackGuid, McpAnimationProjection.requireText(args.get("attributeGuid"), "attributeGuid"));
+                    scene, trackGuid, requireText(args.get("attributeGuid"), "attributeGuid"));
             Integer affected = null;
             switch (action) {
                 case "setScalar" -> {
-                    final int frame = McpAnimationProjection.requireInt(args.get("frame"), "frame");
-                    final double value = McpAnimationProjection.requireDouble(args.get("value"), "value");
+                    final int frame = requireInt(args.get("frame"), "frame");
+                    final double value = requireDouble(args.get("value"), "value");
                     if (args.get("curveType") != null) {
                         attribute.setKeyframe(
                                 frame, value, McpAnimationProjection.parseCurveType(args.get("curveType")));
@@ -1027,31 +988,36 @@ public final class McpAnimationDomain {
                     affected = 1;
                 }
                 case "setPoint" -> {
-                    attribute.setKeyframe(
-                            McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                            (float) McpAnimationProjection.requireDouble(args.get("x"), "x"),
-                            (float) McpAnimationProjection.requireDouble(args.get("y"), "y"));
+                    final int frame = requireInt(args.get("frame"), "frame");
+                    final float x = (float) requireDouble(args.get("x"), "x");
+                    final float y = (float) requireDouble(args.get("y"), "y");
+                    if (args.get("pointCorner") != null) {
+                        attribute.setKeyframe(frame, x, y, requireBool(args.get("pointCorner"), "pointCorner"));
+                    } else {
+                        attribute.setKeyframe(frame, x, y);
+                    }
+                    affected = 1;
+                }
+                case "setPointCorner" -> {
+                    attribute.setPointCorner(
+                            requireInt(args.get("frame"), "frame"),
+                            requireBool(args.get("pointCorner"), "pointCorner"));
                     affected = 1;
                 }
                 case "remove" -> {
-                    attribute.removeKeyframe(McpAnimationProjection.requireInt(args.get("frame"), "frame"));
+                    attribute.removeKeyframe(requireInt(args.get("frame"), "frame"));
                     affected = 1;
                 }
-                case "offset" ->
-                    affected = attribute.offsetKeyframes(
-                            McpAnimationProjection.requireInt(args.get("frameDelta"), "frameDelta"));
+                case "offset" -> affected = attribute.offsetKeyframes(requireInt(args.get("frameDelta"), "frameDelta"));
                 case "scaleTimes" ->
                     affected = attribute.scaleKeyframeTimes(
-                            McpAnimationProjection.requireDouble(args.get("factor"), "factor"),
-                            McpAnimationProjection.requireInt(args.get("originFrame"), "originFrame"));
+                            requireDouble(args.get("factor"), "factor"),
+                            requireInt(args.get("originFrame"), "originFrame"));
                 case "quantize" ->
-                    affected = attribute.quantizeKeyframes(
-                            McpAnimationProjection.requireInt(args.get("stepFrames"), "stepFrames"));
+                    affected = attribute.quantizeKeyframes(requireInt(args.get("stepFrames"), "stepFrames"));
                 case "copyFrom" -> {
                     final AnimationAttribute source = McpAnimationProjection.resolveAttribute(
-                            scene,
-                            null,
-                            McpAnimationProjection.requireText(args.get("sourceAttributeGuid"), "sourceAttributeGuid"));
+                            scene, null, requireText(args.get("sourceAttributeGuid"), "sourceAttributeGuid"));
                     affected = attribute.copyKeyframesFrom(source, Boolean.TRUE.equals(args.get("replace")));
                 }
                 case "applyCurveType" -> {
@@ -1059,54 +1025,50 @@ public final class McpAnimationDomain {
                     if (args.get("fromFrame") != null || args.get("toFrame") != null) {
                         affected = attribute.applyCurveType(
                                 curveType,
-                                McpAnimationProjection.requireInt(args.get("fromFrame"), "fromFrame"),
-                                McpAnimationProjection.requireInt(args.get("toFrame"), "toFrame"));
+                                requireInt(args.get("fromFrame"), "fromFrame"),
+                                requireInt(args.get("toFrame"), "toFrame"));
                     } else {
                         affected = attribute.applyCurveType(curveType);
                     }
                 }
                 case "setBezierHandles" -> {
-                    final int frame = McpAnimationProjection.requireInt(args.get("frame"), "frame");
-                    final AnimationBezierHandle inHandle = McpAnimationProjection.optionalHandle(args.get("inHandle"));
-                    final AnimationBezierHandle outHandle =
-                            McpAnimationProjection.optionalHandle(args.get("outHandle"));
+                    final int frame = requireInt(args.get("frame"), "frame");
+                    final AnimationBezierHandle inHandle = optionalHandle(args.get("inHandle"));
+                    final AnimationBezierHandle outHandle = optionalHandle(args.get("outHandle"));
                     attribute.setBezierHandles(frame, inHandle, outHandle);
                     affected = 1;
                 }
                 case "setInHandle" -> {
                     attribute.setInHandle(
-                            McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                            McpAnimationProjection.requireHandle(args.get("inHandle"), "inHandle"));
+                            requireInt(args.get("frame"), "frame"), requireHandle(args.get("inHandle"), "inHandle"));
                     affected = 1;
                 }
                 case "setOutHandle" -> {
                     attribute.setOutHandle(
-                            McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                            McpAnimationProjection.requireHandle(args.get("outHandle"), "outHandle"));
+                            requireInt(args.get("frame"), "frame"), requireHandle(args.get("outHandle"), "outHandle"));
                     affected = 1;
                 }
                 case "setForceFixSmoothHandle" -> {
                     attribute.setForceFixSmoothHandle(
-                            McpAnimationProjection.requireInt(args.get("frame"), "frame"),
-                            McpAnimationProjection.requireBool(
-                                    args.get("forceFixSmoothHandle"), "forceFixSmoothHandle"));
+                            requireInt(args.get("frame"), "frame"),
+                            requireBool(args.get("forceFixSmoothHandle"), "forceFixSmoothHandle"));
                     affected = 1;
                 }
                 case "record" -> {
                     final AnimationCurveType curveType = args.get("curveType") != null
                             ? McpAnimationProjection.parseCurveType(args.get("curveType"))
                             : scene.defaultCurveType();
-                    attribute.recordKeyframe(McpAnimationProjection.requireInt(args.get("frame"), "frame"), curveType);
+                    attribute.recordKeyframe(requireInt(args.get("frame"), "frame"), curveType);
                     affected = 1;
                 }
                 case "setAttributeProperties" -> {
                     boolean updated = false;
                     if (args.get("active") != null) {
-                        attribute.setActive(McpAnimationProjection.requireBool(args.get("active"), "active"));
+                        attribute.setActive(requireBool(args.get("active"), "active"));
                         updated = true;
                     }
                     if (args.get("editable") != null) {
-                        attribute.setEditable(McpAnimationProjection.requireBool(args.get("editable"), "editable"));
+                        attribute.setEditable(requireBool(args.get("editable"), "editable"));
                         updated = true;
                     }
                     if (!updated) {
@@ -1122,11 +1084,10 @@ public final class McpAnimationDomain {
                         throw new IllegalArgumentException(
                                 "setFade requires at least one of fadeInMillis or fadeOutMillis");
                     }
-                    final OptionalInt inMillis = hasIn
-                            ? McpAnimationProjection.optionalNullableInt(args.get("fadeInMillis"), "fadeInMillis")
-                            : OptionalInt.empty();
+                    final OptionalInt inMillis =
+                            hasIn ? optionalNullableInt(args.get("fadeInMillis"), "fadeInMillis") : OptionalInt.empty();
                     final OptionalInt outMillis = hasOut
-                            ? McpAnimationProjection.optionalNullableInt(args.get("fadeOutMillis"), "fadeOutMillis")
+                            ? optionalNullableInt(args.get("fadeOutMillis"), "fadeOutMillis")
                             : OptionalInt.empty();
                     if (hasIn && hasOut) {
                         attribute.setFadeMillis(inMillis, outMillis);
@@ -1139,20 +1100,19 @@ public final class McpAnimationDomain {
                 }
                 default -> throw new IllegalArgumentException("Unsupported keyframe action: " + action);
             }
-            return writeResult(
-                    McpAnimationProjection.requireText(args.get("operationId"), "operationId"), action, affected, null);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, affected, null);
         });
     }
 
     private Map<String, Object> playback(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
             switch (action) {
                 case "getPlayhead" -> {}
-                case "seek" -> scene.seekTo(McpAnimationProjection.requireInt(args.get("frame"), "frame"));
+                case "seek" -> scene.seekTo(requireInt(args.get("frame"), "frame"));
                 case "activateScene" -> scene.activate();
                 default -> throw new IllegalArgumentException("Unsupported playback action: " + action);
             }
@@ -1171,7 +1131,7 @@ public final class McpAnimationDomain {
 
     private Map<String, Object> bake(final Map<String, Object> args) {
         return idempotentWrite(BAKE, args, () -> {
-            final String mode = McpAnimationProjection.optionalText(args.get("mode"));
+            final String mode = optionalText(args.get("mode"));
             if (mode == null || "evaluated".equals(mode)) {
                 return execution.ui(() -> bakeEvaluated(args));
             }
@@ -1184,39 +1144,34 @@ public final class McpAnimationDomain {
 
     private Map<String, Object> bakeEvaluated(final Map<String, Object> args) {
         final AnimationDocument document = requireAnimationDocument();
-        final AnimationScene scene = McpAnimationProjection.resolveScene(
-                document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+        final AnimationScene scene = McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
         final AnimationAttribute attribute = McpAnimationProjection.resolveAttribute(
-                scene,
-                McpAnimationProjection.optionalText(args.get("trackGuid")),
-                McpAnimationProjection.requireText(args.get("attributeGuid"), "attributeGuid"));
-        final int fromFrame = McpAnimationProjection.requireInt(args.get("fromFrame"), "fromFrame");
-        final int toFrame = McpAnimationProjection.requireInt(args.get("toFrame"), "toFrame");
-        final int stepFrames = McpAnimationProjection.requireInt(args.get("stepFrames"), "stepFrames");
+                scene, optionalText(args.get("trackGuid")), requireText(args.get("attributeGuid"), "attributeGuid"));
+        final int fromFrame = requireInt(args.get("fromFrame"), "fromFrame");
+        final int toFrame = requireInt(args.get("toFrame"), "toFrame");
+        final int stepFrames = requireInt(args.get("stepFrames"), "stepFrames");
         final AnimationCurveType curveType = args.get("curveType") != null
                 ? McpAnimationProjection.parseCurveType(args.get("curveType"))
                 : scene.defaultCurveType();
         final int baked = attribute.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
-        return writeResult(
-                McpAnimationProjection.requireText(args.get("operationId"), "operationId"), "bake", baked, null);
+        return writeResult(requireText(args.get("operationId"), "operationId"), "bake", baked, null);
     }
 
     private Map<String, Object> formRead(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                    scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track =
+                    McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
             final AnimationFormAnimation formAnim = track.formAnimation()
                     .orElseThrow(() ->
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
             final AnimationFormScope scopeFilter =
                     args.get("scope") != null ? McpAnimationProjection.parseFormScope(args.get("scope")) : null;
-            final String objectGuidFilter = McpAnimationProjection.optionalText(args.get("objectGuid"));
-            final Integer sampleFrame = args.get("sampleFrame") != null
-                    ? McpAnimationProjection.requireInt(args.get("sampleFrame"), "sampleFrame")
-                    : null;
+            final String objectGuidFilter = optionalText(args.get("objectGuid"));
+            final Integer sampleFrame =
+                    args.get("sampleFrame") != null ? requireInt(args.get("sampleFrame"), "sampleFrame") : null;
             final boolean includeLegacyPoints = McpDomainSupport.optionalBoolean(args, "includeLegacyPoints", false);
             final List<AnimationFormObjectSnapshot> snapshots = formAnim.readObjectSnapshots(
                     Optional.ofNullable(scopeFilter),
@@ -1246,26 +1201,25 @@ public final class McpAnimationDomain {
     private Map<String, Object> formWrite(final Map<String, Object> args) {
         return idempotentWrite(FORM_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                    scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track =
+                    McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
             if ("setFormEditEffect".equals(action)) {
                 final AnimationFormEditEffect effect = new AnimationFormEditEffect(
-                        McpAnimationProjection.requireBool(args.get("applyEditResult"), "applyEditResult"),
-                        McpAnimationProjection.requireBool(args.get("localFormAnimation"), "localFormAnimation"),
-                        McpAnimationProjection.requireBool(args.get("flattenView"), "flattenView"));
+                        requireBool(args.get("applyEditResult"), "applyEditResult"),
+                        requireBool(args.get("localFormAnimation"), "localFormAnimation"),
+                        requireBool(args.get("flattenView"), "flattenView"));
                 track.setFormEditEffect(effect);
-                return writeResult(
-                        McpAnimationProjection.requireText(args.get("operationId"), "operationId"), action, 1, null);
+                return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
             }
             final AnimationFormAnimation formAnim = track.formAnimation()
                     .orElseThrow(() ->
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
-            final String objectGuid = McpAnimationProjection.requireText(args.get("objectGuid"), "objectGuid");
+            final String objectGuid = requireText(args.get("objectGuid"), "objectGuid");
             final AnimationFormScope scope = McpAnimationProjection.parseFormScope(args.get("scope"));
-            final int frame = McpAnimationProjection.requireInt(args.get("frame"), "frame");
+            final int frame = requireInt(args.get("frame"), "frame");
             switch (action) {
                 case "createFormKeyframe" -> {
                     final boolean copyPreviousForm = !Boolean.FALSE.equals(args.get("copyPreviousForm"));
@@ -1284,8 +1238,7 @@ public final class McpAnimationDomain {
                 case "resetFormKeyframe" -> formAnim.resetKeyframe(objectGuid, scope, frame);
                 default -> throw new IllegalArgumentException("Unsupported form action: " + action);
             }
-            return writeResult(
-                    McpAnimationProjection.requireText(args.get("operationId"), "operationId"), action, 1, null);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
         });
     }
 
@@ -1299,9 +1252,9 @@ public final class McpAnimationDomain {
             final AnimationTrackKind kind,
             final Map<String, Object> args,
             final java.util.function.Function<AnimationTrackAssetBinding, T> consumer) {
-        final String assetGrantId = McpAnimationProjection.optionalText(args.get("assetGrantId"));
+        final String assetGrantId = optionalText(args.get("assetGrantId"));
         final Object rawTextContent = args.get("textContent");
-        final String linkedSceneGuid = McpAnimationProjection.optionalText(args.get("linkedSceneGuid"));
+        final String linkedSceneGuid = optionalText(args.get("linkedSceneGuid"));
         int provided =
                 (assetGrantId != null ? 1 : 0) + (rawTextContent != null ? 1 : 0) + (linkedSceneGuid != null ? 1 : 0);
         if (provided != 1) {
@@ -1321,11 +1274,10 @@ public final class McpAnimationDomain {
             }
         }
         if (rawTextContent != null) {
-            final String text = McpAnimationProjection.requireString(rawTextContent, "textContent");
+            final String text = requireString(rawTextContent, "textContent");
             final Object rawTextStyle = args.get("textStyle");
             if (rawTextStyle != null) {
-                return consumer.apply(
-                        AnimationTrackAssetBinding.ofText(text, McpAnimationProjection.parseTextStyle(rawTextStyle)));
+                return consumer.apply(AnimationTrackAssetBinding.ofText(text, parseTextStyle(rawTextStyle)));
             }
             return consumer.apply(AnimationTrackAssetBinding.ofText(text));
         }
@@ -1337,15 +1289,15 @@ public final class McpAnimationDomain {
     }
 
     private Map<String, Object> bakePhysics(final Map<String, Object> args) {
-        final String operationId = McpAnimationProjection.requireText(args.get("operationId"), "operationId");
-        final String requestedAnimName = McpAnimationProjection.optionalText(args.get("animationName"));
-        final String requestedSceneGuid = McpAnimationProjection.optionalText(args.get("sceneGuid"));
-        final String requestedTrackGuid = McpAnimationProjection.optionalText(args.get("trackGuid"));
+        final String operationId = requireText(args.get("operationId"), "operationId");
+        final String requestedAnimName = optionalText(args.get("animationName"));
+        final String requestedSceneGuid = optionalText(args.get("sceneGuid"));
+        final String requestedTrackGuid = optionalText(args.get("trackGuid"));
         final Optional<Integer> startFrame = args.get("fromFrame") != null
-                ? Optional.of(McpAnimationProjection.requireInt(args.get("fromFrame"), "fromFrame"))
+                ? Optional.of(requireInt(args.get("fromFrame"), "fromFrame"))
                 : Optional.empty();
         final Optional<Integer> endFrame = args.get("toFrame") != null
-                ? Optional.of(McpAnimationProjection.requireInt(args.get("toFrame"), "toFrame"))
+                ? Optional.of(requireInt(args.get("toFrame"), "toFrame"))
                 : Optional.empty();
         final Set<String> groupIds =
                 new LinkedHashSet<>(parseStringList(args.get("physicsGroupIds"), "physicsGroupIds"));
@@ -1354,7 +1306,7 @@ public final class McpAnimationDomain {
             outputParamIds.add(new ParameterId(paramId));
         }
         final Optional<Double> physicsFps = args.get("physicsFps") != null
-                ? Optional.of(McpAnimationProjection.requireDouble(args.get("physicsFps"), "physicsFps"))
+                ? Optional.of(requireDouble(args.get("physicsFps"), "physicsFps"))
                 : Optional.empty();
         final boolean includeBreath = Boolean.FALSE.equals(args.get("excludeBreathParameter"));
         final PhysicsSettings.CurveMode curveMode = args.get("curveMode") != null
@@ -1460,7 +1412,7 @@ public final class McpAnimationDomain {
     }
 
     static PhysicsSettings.CurveMode parsePhysicsCurveMode(final Object raw) {
-        final String text = McpAnimationProjection.requireText(raw, "curveMode");
+        final String text = requireText(raw, "curveMode");
         try {
             return PhysicsSettings.CurveMode.valueOf(text);
         } catch (IllegalArgumentException failure) {
@@ -1475,7 +1427,7 @@ public final class McpAnimationDomain {
         final String session = McpRequestRegistry.currentSessionId();
         final String operationId;
         try {
-            operationId = McpAnimationProjection.requireText(args.get("operationId"), "operationId");
+            operationId = requireText(args.get("operationId"), "operationId");
         } catch (IllegalArgumentException failure) {
             return error("INVALID_ARGUMENT");
         }
@@ -1518,10 +1470,10 @@ public final class McpAnimationDomain {
     private Map<String, Object> effectsRead(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                    scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track =
+                    McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("sceneGuid", scene.guid());
@@ -1545,41 +1497,39 @@ public final class McpAnimationDomain {
     private Map<String, Object> effectsWrite(final Map<String, Object> args) {
         return idempotentWrite(EFFECTS_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final AnimationTrack track = McpAnimationProjection.resolveTrack(
-                    scene, McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"));
-            final boolean active = McpAnimationProjection.requireBool(args.get("active"), "active");
-            final String name = McpAnimationProjection.requireString(args.get("name"), "name");
-            final List<ParameterId> targetParameterIds =
-                    McpAnimationProjection.parseParameterIds(args.get("targetParameterIds"));
-            final boolean invert = McpAnimationProjection.requireBool(args.get("invert"), "invert");
-            final boolean relative = McpAnimationProjection.requireBool(args.get("relative"), "relative");
+            final String action = requireText(args.get("action"), "action");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationTrack track =
+                    McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            final boolean active = requireBool(args.get("active"), "active");
+            final String name = requireString(args.get("name"), "name");
+            final List<ParameterId> targetParameterIds = parseParameterIds(args.get("targetParameterIds"));
+            final boolean invert = requireBool(args.get("invert"), "invert");
+            final boolean relative = requireBool(args.get("relative"), "relative");
             switch (action) {
                 case "setEyeBlink" ->
                     track.setEyeBlinkEffect(
                             new AnimationEyeBlinkEffect(active, name, targetParameterIds, invert, relative));
                 case "setLipSync" -> {
-                    final String syncGuid = McpAnimationProjection.optionalText(args.get("syncTrackGuid"));
+                    final String syncGuid = optionalText(args.get("syncTrackGuid"));
                     track.setLipSyncEffect(new AnimationLipSyncEffect(
                             active, name, targetParameterIds, Optional.ofNullable(syncGuid), invert, relative));
                 }
                 default -> throw new IllegalArgumentException("Unsupported effects action: " + action);
             }
-            return writeResult(
-                    McpAnimationProjection.requireText(args.get("operationId"), "operationId"), action, 1, null);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
         });
     }
 
     private Map<String, Object> templateRead(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final String trackGuid = McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid");
-            final int startFrame = McpAnimationProjection.requireInt(args.get("startFrame"), "startFrame");
-            final int endFrame = McpAnimationProjection.requireInt(args.get("endFrame"), "endFrame");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String trackGuid = requireText(args.get("trackGuid"), "trackGuid");
+            final int startFrame = requireInt(args.get("startFrame"), "startFrame");
+            final int endFrame = requireInt(args.get("endFrame"), "endFrame");
             final AnimationTemplate template = scene.captureTemplate(trackGuid, startFrame, endFrame);
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
@@ -1601,19 +1551,17 @@ public final class McpAnimationDomain {
     private Map<String, Object> templateApply(final Map<String, Object> args) {
         return idempotentWrite(TEMPLATE_APPLY, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final String targetTrackGuid =
-                    McpAnimationProjection.requireText(args.get("targetTrackGuid"), "targetTrackGuid");
-            final int targetStartFrame =
-                    McpAnimationProjection.requireInt(args.get("targetStartFrame"), "targetStartFrame");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String targetTrackGuid = requireText(args.get("targetTrackGuid"), "targetTrackGuid");
+            final int targetStartFrame = requireInt(args.get("targetStartFrame"), "targetStartFrame");
             final boolean replaceExisting = Boolean.TRUE.equals(args.get("replaceExisting"));
             final AnimationTemplate template = McpAnimationProjection.parseTemplate(args.get("template"));
             final AnimationTemplateApplyResult result =
                     scene.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting);
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
-            out.put("operationId", McpAnimationProjection.requireText(args.get("operationId"), "operationId"));
+            out.put("operationId", requireText(args.get("operationId"), "operationId"));
             out.put("action", "applyTemplate");
             out.put("affectedCount", result.writtenKeyframes());
             out.put("createdGuid", null);
@@ -1627,8 +1575,8 @@ public final class McpAnimationDomain {
     private Map<String, Object> bookmarkRead(final Map<String, Object> args) {
         try {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
             final AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot snapshot =
                     cubism.animationParameterBookmarks().scene(scene.name());
             final Map<String, Object> out = new LinkedHashMap<>();
@@ -1650,59 +1598,59 @@ public final class McpAnimationDomain {
     private Map<String, Object> bookmarkWrite(final Map<String, Object> args) {
         return idempotentWrite(BOOKMARK_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
-            final AnimationScene scene = McpAnimationProjection.resolveScene(
-                    document, McpAnimationProjection.optionalText(args.get("sceneGuid")));
-            final String action = McpAnimationProjection.requireText(args.get("action"), "action");
-            final String operationId = McpAnimationProjection.requireText(args.get("operationId"), "operationId");
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String action = requireText(args.get("action"), "action");
+            final String operationId = requireText(args.get("operationId"), "operationId");
             final AnimationParameterBookmarkService bookmarks = cubism.animationParameterBookmarks();
             final String sceneName = scene.name();
             switch (action) {
                 case "createLabel" ->
                     bookmarks.createLabel(new AnimationParameterBookmarkService.ParameterBookmarkCreateRequest(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireString(args.get("title"), "title"),
-                            McpAnimationProjection.parseParameterIds(args.get("paramIds")),
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireString(args.get("title"), "title"),
+                            parseParameterIds(args.get("paramIds")),
                             McpAnimationProjection.parseBookmarkPosition(args)));
                 case "renameLabel" ->
                     bookmarks.renameLabel(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("labelIndex"), "labelIndex"),
-                            McpAnimationProjection.requireString(args.get("title"), "title"));
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            requireString(args.get("title"), "title"));
                 case "updateParameters" ->
                     bookmarks.updateLabelParameters(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("labelIndex"), "labelIndex"),
-                            McpAnimationProjection.parseParameterIds(args.get("paramIds")));
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            parseParameterIds(args.get("paramIds")));
                 case "updatePosition" ->
                     bookmarks.updateLabelPosition(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("labelIndex"), "labelIndex"),
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
                             McpAnimationProjection.parseBookmarkPosition(args));
                 case "deleteLabel" ->
                     bookmarks.deleteLabel(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("labelIndex"), "labelIndex"));
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"));
                 case "moveLabel" ->
                     bookmarks.moveLabel(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("labelIndex"), "labelIndex"),
-                            McpAnimationProjection.requireInt(args.get("toIndex"), "toIndex"));
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            requireInt(args.get("toIndex"), "toIndex"));
                 case "moveCarrierTrack" ->
                     bookmarks.moveCarrierTrack(
                             sceneName,
-                            McpAnimationProjection.requireText(args.get("trackGuid"), "trackGuid"),
-                            McpAnimationProjection.requireInt(args.get("toIndex"), "toIndex"));
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("toIndex"), "toIndex"));
                 case "copyLabels" -> {
                     final AnimationParameterBookmarkService.ParameterBookmarkCopyResult copied =
                             bookmarks.copyLabels(new AnimationParameterBookmarkService.ParameterBookmarkCopyRequest(
                                     sceneName,
-                                    McpAnimationProjection.requireText(args.get("sourceTrackGuid"), "sourceTrackGuid"),
+                                    requireText(args.get("sourceTrackGuid"), "sourceTrackGuid"),
                                     McpAnimationProjection.requireTextList(
                                             args.get("targetTrackGuids"), "targetTrackGuids"),
                                     McpAnimationProjection.parseIntegerList(args.get("labelIndices")),

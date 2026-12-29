@@ -1915,6 +1915,108 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void pointCornerReadWriteBatchAndTemplateRoundTrip() {
+        final var fixture = new Fixture();
+
+        final var setPointWithCorner = fixture.call(
+                "turboism.animation.keyframe.write",
+                Map.of(
+                        "operationId",
+                        "op-pt-corner-1",
+                        "action",
+                        "setPoint",
+                        "attributeGuid",
+                        "attr-1",
+                        "frame",
+                        5,
+                        "x",
+                        1.5,
+                        "y",
+                        -2.5,
+                        "pointCorner",
+                        true));
+        assertEquals(Boolean.TRUE, setPointWithCorner.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setKeyframePointCorner:5:1.5:-2.5:true"));
+
+        final var setPointCorner = fixture.call(
+                "turboism.animation.keyframe.write",
+                Map.of(
+                        "operationId", "op-pt-corner-2",
+                        "action", "setPointCorner",
+                        "attributeGuid", "attr-1",
+                        "frame", 5,
+                        "pointCorner", false));
+        assertEquals(Boolean.TRUE, setPointCorner.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setPointCorner:5:false"));
+
+        final var batchWrite = fixture.call(
+                "turboism.animation.keyframe.batch_write",
+                Map.of(
+                        "operationId",
+                        "op-batch-pt-corner-1",
+                        "operations",
+                        List.of(
+                                Map.of(
+                                        "action",
+                                        "setPoint",
+                                        "attributeGuid",
+                                        "attr-1",
+                                        "frame",
+                                        10,
+                                        "x",
+                                        3.0,
+                                        "y",
+                                        4.0,
+                                        "pointCorner",
+                                        true),
+                                Map.of(
+                                        "action",
+                                        "setPointCorner",
+                                        "attributeGuid",
+                                        "attr-1",
+                                        "frame",
+                                        10,
+                                        "pointCorner",
+                                        false))));
+        assertEquals(Boolean.TRUE, batchWrite.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyKeyframeBatch:2"));
+
+        final var applyTemplate = fixture.call(
+                "turboism.animation.template.apply",
+                Map.of(
+                        "operationId",
+                        "op-template-pt-corner-1",
+                        "sceneGuid",
+                        "scene-1",
+                        "targetTrackGuid",
+                        "track-1",
+                        "targetStartFrame",
+                        5,
+                        "replaceExisting",
+                        false,
+                        "template",
+                        Map.of(
+                                "startFrame",
+                                0,
+                                "endFrame",
+                                10,
+                                "rows",
+                                List.of(Map.of(
+                                        "attributeId",
+                                        "Pos",
+                                        "keyframes",
+                                        List.of(Map.of(
+                                                "frame",
+                                                0,
+                                                "pointValue",
+                                                Map.of("x", 1.0, "y", 2.0),
+                                                "pointCorner",
+                                                true)))))));
+        assertEquals(Boolean.TRUE, applyTemplate.get("ok"));
+        assertTrue(fixture.calls.contains("scene.applyTemplate:track-1:5:false"));
+    }
+
+    @Test
     void bookmarkReadAndCopyLabelsValidateInputAndOutputSchemas() {
         final var fixture = new Fixture();
         fixture.bookmarkService = new dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService() {
@@ -2229,6 +2331,16 @@ class McpAnimationDomainTest {
                 @Override
                 public void setForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
                     calls.add("attr.setForceFixSmoothHandle:" + frame + ":" + forceFixSmoothHandle);
+                }
+
+                @Override
+                public void setKeyframe(final int frame, final float x, final float y, final boolean corner) {
+                    calls.add("attr.setKeyframePointCorner:" + frame + ":" + x + ":" + y + ":" + corner);
+                }
+
+                @Override
+                public void setPointCorner(final int frame, final boolean corner) {
+                    calls.add("attr.setPointCorner:" + frame + ":" + corner);
                 }
             };
             final AnimationTrack track = new AnimationTrack() {
