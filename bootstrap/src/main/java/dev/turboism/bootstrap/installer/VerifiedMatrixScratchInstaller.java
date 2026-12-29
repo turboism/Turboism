@@ -104,6 +104,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     private final AtomicBoolean admission = new AtomicBoolean();
     private final AtomicReference<Throwable> dependencyRejection = new AtomicReference<>();
     private final Map<Class<?>, List<Body>> dependencies = new LinkedHashMap<>();
+    private final Map<Class<?>, byte[]> verifiedBytes = new LinkedHashMap<>();
     private final List<WeaveTarget> targets = new ArrayList<>();
     private final ClassFileTransformer dependencyGuard;
     private Properties properties;
@@ -394,6 +395,10 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         }
     }
 
+    WeavePlan<ReviewedHostContract.Bound<String>> plan() {
+        return WeavePlan.parallelPrepare((contract, source) -> List.copyOf(targets), this::unchanged);
+    }
+
     /**
      * @return the hook's spec: the dependencies were verified and the restoration baseline captured by
      *     the constructor, so the plan only hands the two registrations over in the order the
@@ -404,7 +409,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedMatrixScratchInstaller::resolve,
-                new WeavePlan<>((contract, source) -> List.copyOf(targets), this::unchanged),
+                plan(),
                 (contract, launch) -> BridgeLayer.of(this::publish, this::withdraw),
                 new WeaveEffects<ReviewedHostContract.Bound<String>>() {
                     @Override
@@ -469,7 +474,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
             }
             bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
-        verifyBodies(type, actual, bodies);
+        verifiedBytes.put(type, actual);
         dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(bodies);
     }
 
@@ -518,7 +523,14 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 "matrix class capture missing",
                 "matrix inspection observer removal failed");
         for (final var dependency : dependencies.entrySet()) {
-            verifyBodies(dependency.getKey(), recheck.get(dependency.getKey()), dependency.getValue());
+            final Class<?> type = dependency.getKey();
+            final byte[] current = recheck.get(type);
+            if (current == null) {
+                throw new IllegalStateException("matrix class capture missing: " + type.getName());
+            }
+            if (!Arrays.equals(verifiedBytes.get(type), current)) {
+                verifyBodies(type, current, dependency.getValue());
+            }
         }
     }
 
