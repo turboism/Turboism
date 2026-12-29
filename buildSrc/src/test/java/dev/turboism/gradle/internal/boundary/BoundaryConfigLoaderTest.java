@@ -26,7 +26,25 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.schemaVersion());
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
+        assertEquals(10, ratchets.moduleRatchets().size());
         assertEquals(49, ratchets.deployablePlugins().size());
+        long totalRuntimeLegacy = ratchets.runtimeTopPackages().values().stream()
+                .mapToLong(r -> r.legacyFileLimits().size())
+                .sum();
+        assertEquals(165, totalRuntimeLegacy);
+        assertTrue(ratchets.moduleRatchets().containsKey(":sdk"));
+        assertEquals(7, ratchets.moduleRatchets().get(":sdk").legacyFileLimits().size());
+        assertTrue(ratchets.moduleRatchets().containsKey(":core-contract"));
+        assertTrue(ratchets.moduleRatchets().containsKey(":persistence-core"));
+        assertTrue(ratchets.moduleRatchets().containsKey(":compatibility-policy"));
+        assertTrue(ratchets.moduleRatchets().containsKey(":event-processor"));
+        assertTrue(ratchets.moduleRatchets().containsKey(":plugins:shared:declarative-mesh"));
+        assertEquals(
+                1,
+                ratchets.moduleRatchets()
+                        .get(":plugins:shared:declarative-mesh")
+                        .legacyFileLimits()
+                        .size());
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismSubPackages".equals(r.id())
                         && Integer.valueOf(2000).equals(r.maxFileLines())
@@ -34,6 +52,18 @@ class BoundaryConfigLoaderTest {
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
                         && Integer.valueOf(59).equals(r.maxFiles())));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "bootstrapInstaller".equals(r.id())
+                        && Integer.valueOf(71).equals(r.maxFiles())));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "bootstrapContributor".equals(r.id())
+                        && Integer.valueOf(47).equals(r.maxFiles())));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "mcpDomainRoot".equals(r.id())
+                        && Integer.valueOf(3).equals(r.maxFiles())
+                        && Integer.valueOf(1500).equals(r.maxFileLines())
+                        && !r.classifiedSubPackages().isEmpty()
+                        && !r.allowedRootFiles().isEmpty()));
 
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
                 BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());
@@ -139,5 +169,23 @@ class BoundaryConfigLoaderTest {
         GradleException trailingEx = assertThrows(
                 GradleException.class, () -> StrictJsonParser.parseObject("{\"a\":1} trailing", "fixture.json"));
         assertTrue(trailingEx.getMessage().contains("unexpected trailing content"));
+    }
+
+    @Test
+    void rejectsLegacyFileLimitNotExceedingDefaultMaxFileLines(@TempDir Path tempDir) throws IOException {
+        Path lowLegacy = tempDir.resolve("low-legacy.json");
+        Files.writeString(
+                lowLegacy,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"ui\": {\"legacyFileLimits\": {\"Small.java\": 1000}}},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException ex =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(lowLegacy, Set.of()));
+        assertTrue(ex.getMessage().contains("must exceed maxFileLines (1000)"));
     }
 }

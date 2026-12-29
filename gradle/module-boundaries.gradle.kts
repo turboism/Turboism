@@ -342,9 +342,6 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
     checkSourceRatchets(project, state)
-    checkShellPackageRatchet(project, state)
-    checkExportSettingsPackageRatchet(project, state)
-    checkPluginManagementPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -359,9 +356,26 @@ private fun checkModuleBoundaries(project: Project) {
     project.logger.lifecycle("Module boundary checks passed.")
 }
 
+private fun isGovernedProductionModule(project: Project): Boolean {
+    val path = project.path
+    if (
+        path == ":runtime" ||
+            path == ":plugins" ||
+            path == ":plugins:shared" ||
+            isDeployablePlugin(path)
+    ) {
+        return false
+    }
+    if (path == ":testing" || path.startsWith(":testing:")) {
+        return false
+    }
+    return project.file("src/main/java").isDirectory
+}
+
 private fun checkSourceRatchets(root: Project, state: BoundaryState) {
     val rootPath = root.projectDir.toPath()
     val enforceExactEntries = root.name == "turboism-root"
+    val defaultMaxFileLines = ratchetsConfig.defaultMaxFileLines()
     ratchetsConfig.directoryRatchets().forEach { spec ->
         SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec, enforceExactEntries)
             .forEach(state::reject)
@@ -369,10 +383,34 @@ private fun checkSourceRatchets(root: Project, state: BoundaryState) {
     val runtimeDevDir = root.file("runtime/src/main/java/dev/turboism").toPath()
     SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
             runtimeDevDir,
+            defaultMaxFileLines,
             ratchetsConfig.runtimeTopPackages(),
             enforceExactEntries,
         )
         .forEach(state::reject)
+    val governedModules = root.subprojects.filter { isGovernedProductionModule(it) }
+    val moduleRatchets = ratchetsConfig.moduleRatchets()
+    if (enforceExactEntries) {
+        SourceRatchetEvaluator.verifyModuleRatchetCompleteness(
+                governedModules.map { it.path }.toSet(),
+                moduleRatchets,
+            )
+            .forEach(state::reject)
+    }
+    governedModules.forEach { module ->
+        val ratchet = moduleRatchets[module.path]
+        if (ratchet != null) {
+            SourceRatchetEvaluator.evaluateModuleLineRatchet(
+                    module.path,
+                    rootPath,
+                    module.file("src/main/java").toPath(),
+                    defaultMaxFileLines,
+                    ratchet,
+                    enforceExactEntries,
+                )
+                .forEach(state::reject)
+        }
+    }
 }
 
 private fun checkProjectDependencies(subproject: Project, state: BoundaryState) {
@@ -901,107 +939,6 @@ private fun checkRuntimeCubismSubPackageClassification(root: Project, state: Bou
         }
 }
 
-private val runtimeClassifiedShellSubPackages =
-    setOf("service", "market", "management", "settings", "updates", "shared")
-private val maxShellRootFiles = 40
-private val maxShellFileLines = 1500
-
-private val runtimeClassifiedExportSettingsSubPackages =
-    setOf("orchestration", "moc3", "watermark", "host", "dialog")
-private val maxExportSettingsRootFiles = 40
-private val maxExportSettingsFileLines = 1700
-
-private val runtimeClassifiedPluginManagementSubPackages =
-    setOf("lifecycle", "install", "catalog", "update")
-private val maxPluginManagementRootFiles = 23
-private val maxPluginManagementFileLines = 1900
-
-private fun checkRuntimeDomainPackageRatchet(
-    root: Project,
-    state: BoundaryState,
-    packageName: String,
-    label: String,
-    classifiedSubPackages: Set<String>,
-    maxRootFiles: Int,
-    maxFileLines: Int,
-) {
-    val pkgRoot = root.file("runtime/src/main/java/dev/turboism/$packageName")
-    if (!pkgRoot.isDirectory) return
-    val subPackages =
-        pkgRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }?.toSortedSet().orEmpty()
-    subPackages
-        .filterNot { it in classifiedSubPackages }
-        .forEach { subPkg ->
-            state.reject(
-                "Unclassified :runtime $packageName sub-package dev.turboism.$packageName.$subPkg: " +
-                    "classify it in gradle/module-boundaries.gradle.kts"
-            )
-        }
-    val directJavaFiles =
-        pkgRoot
-            .listFiles()
-            ?.filter { it.isFile && it.extension == "java" }
-            ?.sortedBy { it.name }
-            .orEmpty()
-    if (directJavaFiles.size > maxRootFiles) {
-        state.reject(
-            "$label root package file-count ratchet exceeded: " +
-                "runtime/src/main/java/dev/turboism/$packageName contains " +
-                "${directJavaFiles.size} direct .java files (limit: $maxRootFiles); " +
-                "place new collaborators in a classified $packageName sub-package"
-        )
-    }
-    pkgRoot
-        .walkTopDown()
-        .filter { it.isFile && it.extension == "java" }
-        .sortedBy { it.relativeTo(pkgRoot).invariantSeparatorsPath }
-        .forEach { file ->
-            val lineCount = file.readLines().size
-            if (lineCount > maxFileLines) {
-                val relative = file.relativeTo(pkgRoot).invariantSeparatorsPath
-                state.reject(
-                    "$label package line-count ratchet exceeded: " +
-                        "runtime/src/main/java/dev/turboism/$packageName/$relative has " +
-                        "$lineCount lines (limit: $maxFileLines); " +
-                        "decompose collaborators instead of growing $packageName monoliths"
-                )
-            }
-        }
-}
-
-private fun checkShellPackageRatchet(root: Project, state: BoundaryState) =
-    checkRuntimeDomainPackageRatchet(
-        root = root,
-        state = state,
-        packageName = "shell",
-        label = "Shell",
-        classifiedSubPackages = runtimeClassifiedShellSubPackages,
-        maxRootFiles = maxShellRootFiles,
-        maxFileLines = maxShellFileLines,
-    )
-
-private fun checkExportSettingsPackageRatchet(root: Project, state: BoundaryState) =
-    checkRuntimeDomainPackageRatchet(
-        root = root,
-        state = state,
-        packageName = "exportsettings",
-        label = "ExportSettings",
-        classifiedSubPackages = runtimeClassifiedExportSettingsSubPackages,
-        maxRootFiles = maxExportSettingsRootFiles,
-        maxFileLines = maxExportSettingsFileLines,
-    )
-
-private fun checkPluginManagementPackageRatchet(root: Project, state: BoundaryState) =
-    checkRuntimeDomainPackageRatchet(
-        root = root,
-        state = state,
-        packageName = "pluginmanagement",
-        label = "PluginManagement",
-        classifiedSubPackages = runtimeClassifiedPluginManagementSubPackages,
-        maxRootFiles = maxPluginManagementRootFiles,
-        maxFileLines = maxPluginManagementFileLines,
-    )
-
 private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundaryState) {
     val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
     if (!bootstrapRoot.isDirectory) return
@@ -1221,100 +1158,12 @@ private fun checkKernelModuleBytecode(
         }
 }
 
-private val mcpDomainClassifiedSubPackages =
-    setOf("animation", "common", "keyform", "mesh", "session", "validation", "visual")
-private val mcpDomainAllowedRootFiles =
-    setOf("McpEventBusBridge.java", "McpServerLauncher.java", "package-info.java")
-private val maxMcpDomainRootFiles = 3
-private val maxMcpDomainRootFileLines = 1500
-private val maxMcpDomainSubPackageFileLines = 2970
-private val maxMcpGeometryFileLines = 1850
-private val maxMcpOtherSubPackageFileLines = 1850
-
-private fun checkMcpDomainAndLineRatchets(root: Project, state: BoundaryState) {
-    val mcpRoot = root.file("plugins/mcp/src/main/java/dev/turboism/plugin/mcp")
-    if (!mcpRoot.isDirectory) return
-    val domainRoot = java.io.File(mcpRoot, "domain")
-    if (domainRoot.isDirectory) {
-        domainRoot
-            .listFiles()
-            ?.filter { it.isDirectory }
-            ?.map { it.name }
-            ?.sorted()
-            ?.filterNot { it in mcpDomainClassifiedSubPackages }
-            ?.forEach { subPkg ->
-                state.reject(
-                    "Unclassified :plugins:mcp domain sub-package dev.turboism.plugin.mcp.domain.$subPkg: " +
-                        "classify it in mcpDomainClassifiedSubPackages inside " +
-                        "gradle/module-boundaries.gradle.kts and gradle/boundaries/plugin-rules.json"
-                )
-            }
-        val directDomainJavaFiles =
-            domainRoot
-                .listFiles()
-                ?.filter { it.isFile && it.extension == "java" }
-                ?.sortedBy { it.name }
-                .orEmpty()
-        if (directDomainJavaFiles.size > maxMcpDomainRootFiles) {
-            state.reject(
-                "MCP domain root package file-count ratchet exceeded: " +
-                    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain contains " +
-                    "${directDomainJavaFiles.size} direct .java files (limit: $maxMcpDomainRootFiles); " +
-                    "place new domain classes in a classified domain/<subpkg> sub-package " +
-                    "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
-            )
-        }
-        directDomainJavaFiles.forEach { file ->
-            if (file.name !in mcpDomainAllowedRootFiles) {
-                state.reject(
-                    "MCP domain root package backflow violation: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} is not an allowed " +
-                        "root assembly file; move it into a classified domain/<subpkg> sub-package " +
-                        "(${mcpDomainClassifiedSubPackages.sorted().joinToString(", ")})"
-                )
-            }
-            val lineCount = file.readLines().size
-            if (lineCount > maxMcpDomainRootFileLines) {
-                state.reject(
-                    "MCP domain root line-count ratchet exceeded: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/${file.name} has " +
-                        "$lineCount lines (limit: $maxMcpDomainRootFileLines); " +
-                        "decompose collaborators instead of growing root assembly files"
-                )
-            }
-        }
-    }
-    mcpRoot
-        .walkTopDown()
-        .filter { it.isFile && it.extension == "java" }
-        .sortedBy { it.relativeTo(mcpRoot).invariantSeparatorsPath }
-        .forEach { file ->
-            val relPath = file.relativeTo(mcpRoot).invariantSeparatorsPath
-            if (relPath.startsWith("domain/") && relPath.count { it == '/' } == 1) {
-                return@forEach
-            }
-            val lineCount = file.readLines().size
-            val limit =
-                when {
-                    relPath.startsWith("domain/") -> maxMcpDomainSubPackageFileLines
-                    relPath.startsWith("geometry/") -> maxMcpGeometryFileLines
-                    else -> maxMcpOtherSubPackageFileLines
-                }
-            if (lineCount > limit) {
-                state.reject(
-                    "MCP sub-package line-count ratchet exceeded: " +
-                        "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/$relPath has " +
-                        "$lineCount lines (limit: $limit); " +
-                        "decompose monoliths into cohesive collaborators instead of exceeding the line ceiling"
-                )
-            }
-        }
-}
-
 private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     val state = BoundaryState(root.logger)
+    val rootPath = root.projectDir.toPath()
+    val enforceExactEntries = root.name == "turboism-root"
     val deployableLimits = ratchetsConfig.deployablePlugins()
-    if (root.name == "turboism-root") {
+    if (enforceExactEntries) {
         SourceRatchetEvaluator.verifyDeployablePluginRatchetCompleteness(
                 plugins.map { it.path }.toSet(),
                 deployableLimits,
@@ -1326,14 +1175,20 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
         checkPluginBytecodeReferences(root, plugin, state)
         checkPluginForbiddenSourceTokens(root, plugin, state)
         checkPluginSubPackageBoundaries(root, plugin, state)
-        if (plugin.path == ":plugins:mcp") {
-            checkMcpDomainAndLineRatchets(root, state)
-        }
+        val pluginRelPrefix =
+            plugin.projectDir.relativeTo(root.projectDir).invariantSeparatorsPath + "/"
+        ratchetsConfig
+            .directoryRatchets()
+            .filter { it.directory().startsWith(pluginRelPrefix) }
+            .forEach { spec ->
+                SourceRatchetEvaluator.evaluateDirectoryRatchet(rootPath, spec, enforceExactEntries)
+                    .forEach(state::reject)
+            }
         val lineLimit = deployableLimits[plugin.path]
         if (lineLimit != null) {
             SourceRatchetEvaluator.evaluatePluginLineRatchet(
                     plugin.path,
-                    root.projectDir.toPath(),
+                    rootPath,
                     plugin.file("src/main/java").toPath(),
                     lineLimit,
                 )

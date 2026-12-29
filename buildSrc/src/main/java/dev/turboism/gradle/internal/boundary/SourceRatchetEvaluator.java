@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,19 +17,22 @@ import java.util.stream.Stream;
 
 /**
  * Deterministic source file-count and line-count ratchet evaluator for {@code :runtime},
- * {@code :bootstrap}, and all deployable plugins.
+ * {@code :bootstrap}, core modules, shared plugin libraries, and all deployable plugins.
  *
  * <p>All filesystem walks sort paths deterministically and perform synchronous, bounded reads with
  * no timers or polling.
  */
 public final class SourceRatchetEvaluator {
 
+    private static final String DEFAULT_LINE_GUIDANCE =
+            "decompose collaborators into package-private helpers instead of exceeding the baseline ceiling";
+
     private SourceRatchetEvaluator() {}
 
     /**
      * Evaluates a single directory-scoped ratchet (for example, editor root, cubism root, cubism
-     * sub-packages, bootstrap root, or script package), enforcing completeness of any configured
-     * {@code legacyFileLimits}.
+     * sub-packages, bootstrap root, script package, or MCP domain), enforcing completeness of any
+     * configured {@code legacyFileLimits}.
      *
      * @param rootDir repository root directory
      * @param spec directory ratchet specification
@@ -40,7 +44,7 @@ public final class SourceRatchetEvaluator {
 
     /**
      * Evaluates a single directory-scoped ratchet (for example, editor root, cubism root, cubism
-     * sub-packages, bootstrap root, or script package).
+     * sub-packages, bootstrap root, script package, or MCP domain).
      *
      * @param rootDir repository root directory
      * @param spec directory ratchet specification
@@ -54,8 +58,38 @@ public final class SourceRatchetEvaluator {
         if (!Files.isDirectory(baseDir)) {
             return List.of();
         }
-        List<Path> javaFiles = collectJavaFiles(baseDir, spec.scope());
         List<String> violations = new ArrayList<>();
+        if (!spec.classifiedSubPackages().isEmpty()) {
+            for (String subPkg : listImmediateSubdirectories(baseDir)) {
+                if (!spec.classifiedSubPackages().contains(subPkg)) {
+                    violations.add("Unclassified "
+                            + spec.label()
+                            + " sub-package "
+                            + spec.directory()
+                            + "/"
+                            + subPkg
+                            + ": classify it in gradle/boundaries/ratchets.json");
+                }
+            }
+        }
+        List<Path> javaFiles = collectJavaFiles(baseDir, spec.scope(), spec.excludedSubDirectories());
+        if (!spec.allowedRootFiles().isEmpty()) {
+            List<Path> directFiles = spec.scope() == Scope.DIRECT_ONLY
+                    ? javaFiles
+                    : collectJavaFiles(baseDir, Scope.DIRECT_ONLY, Set.of());
+            for (Path file : directFiles) {
+                String fileName = file.getFileName().toString();
+                if (!spec.allowedRootFiles().contains(fileName)) {
+                    violations.add(spec.label()
+                            + " root package backflow violation: "
+                            + spec.directory()
+                            + "/"
+                            + fileName
+                            + " is not an allowed root assembly file; "
+                            + spec.fileCountGuidance());
+                }
+            }
+        }
         if (spec.maxFiles() != null && javaFiles.size() > spec.maxFiles()) {
             violations.add(spec.label()
                     + " file-count ratchet exceeded: "
@@ -68,77 +102,23 @@ public final class SourceRatchetEvaluator {
                     + spec.fileCountGuidance());
         }
         if (spec.maxFileLines() != null) {
-            Map<String, Integer> legacyLimits = spec.legacyFileLimits();
-            Set<String> seenLegacyPaths = new HashSet<>();
-            for (Path file : javaFiles) {
-                String relative = toUnixPath(baseDir.relativize(file));
-                int lineCount = countLines(file);
-                Integer legacyLimit = legacyLimits.get(relative);
-                int effectiveLimit = legacyLimit != null ? legacyLimit : spec.maxFileLines();
-                if (legacyLimit != null) {
-                    seenLegacyPaths.add(relative);
-                    if (legacyLimit <= spec.maxFileLines()) {
-                        violations.add(spec.label()
-                                + " line-count allowlist entry is invalid: "
-                                + spec.directory()
-                                + "/"
-                                + relative
-                                + " has legacy limit "
-                                + legacyLimit
-                                + " (<= default ceiling "
-                                + spec.maxFileLines()
-                                + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
-                    } else if (lineCount <= spec.maxFileLines()) {
-                        violations.add(spec.label()
-                                + " line-count allowlist entry is stale: "
-                                + spec.directory()
-                                + "/"
-                                + relative
-                                + " now has "
-                                + lineCount
-                                + " lines (<= default ceiling "
-                                + spec.maxFileLines()
-                                + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
-                    }
-                }
-                if (lineCount > effectiveLimit) {
-                    violations.add(spec.label()
-                            + " line-count ratchet exceeded: "
-                            + spec.directory()
-                            + "/"
-                            + relative
-                            + " has "
-                            + lineCount
-                            + " lines (limit: "
-                            + effectiveLimit
-                            + "); "
-                            + spec.lineCountGuidance());
-                }
-            }
-            if (enforceLegacyCompleteness && !legacyLimits.isEmpty()) {
-                for (String missingPath : new TreeSet<>(legacyLimits.keySet())) {
-                    if (!seenLegacyPaths.contains(missingPath)) {
-                        violations.add(spec.label()
-                                + " line-count allowlist entry is stale: "
-                                + spec.directory()
-                                + "/"
-                                + missingPath
-                                + " no longer exists; remove it from legacyFileLimits in"
-                                + " gradle/boundaries/ratchets.json");
-                    }
-                }
-            }
+            evaluateFileLineLimits(
+                    baseDir,
+                    spec.directory(),
+                    spec.label(),
+                    javaFiles,
+                    spec.maxFileLines(),
+                    spec.legacyFileLimits(),
+                    spec.lineCountGuidance(),
+                    enforceLegacyCompleteness,
+                    violations);
         }
         return violations;
     }
 
     /**
      * Evaluates line-count ratchets across every top-level package under
-     * {@code runtime/src/main/java/dev/turboism}.
-     *
-     * <p>Every discovered top-level package must be present in {@code maxLinesByPackage}; missing
-     * entries fail closed. When {@code enforceExactKeys} is {@code true}, stale package entries in
-     * {@code maxLinesByPackage} that no longer exist on disk are also rejected.
+     * {@code runtime/src/main/java/dev/turboism} using flat per-package ceilings.
      *
      * @param runtimeDevTurboismDir path to {@code runtime/src/main/java/dev/turboism}
      * @param maxLinesByPackage configured maximum line count per top-level package name
@@ -147,36 +127,63 @@ public final class SourceRatchetEvaluator {
      */
     public static List<String> evaluateRuntimeTopPackageRatchets(
             Path runtimeDevTurboismDir, Map<String, Integer> maxLinesByPackage, boolean enforceExactKeys) {
+        Map<String, LineRatchet> converted = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : maxLinesByPackage.entrySet()) {
+            converted.put(entry.getKey(), new LineRatchet(entry.getValue(), Map.of()));
+        }
+        return evaluateRuntimeTopPackageRatchets(runtimeDevTurboismDir, 1000, converted, enforceExactKeys);
+    }
+
+    /**
+     * Evaluates line-count ratchets across every top-level package under
+     * {@code runtime/src/main/java/dev/turboism}, applying {@code defaultMaxFileLines} as the
+     * baseline ceiling and enforcing per-file {@code legacyFileLimits} with automatic stale and
+     * invalid allowlist detection.
+     *
+     * <p>Every discovered top-level package must be present in {@code ratchetsByPackage}; missing
+     * entries fail closed. When {@code enforceExactKeys} is {@code true}, stale package entries and
+     * missing legacy files that no longer exist on disk are also rejected.
+     *
+     * @param runtimeDevTurboismDir path to {@code runtime/src/main/java/dev/turboism}
+     * @param defaultMaxFileLines repository-wide default maximum line count per file
+     * @param ratchetsByPackage configured line ratchet per top-level package name
+     * @param enforceExactKeys whether to reject stale package entries and missing legacy files
+     * @return violation messages in deterministic package and file path order
+     */
+    public static List<String> evaluateRuntimeTopPackageRatchets(
+            Path runtimeDevTurboismDir,
+            int defaultMaxFileLines,
+            Map<String, LineRatchet> ratchetsByPackage,
+            boolean enforceExactKeys) {
         if (!Files.isDirectory(runtimeDevTurboismDir)) {
             return List.of();
         }
         Set<String> discoveredPackages = listImmediateSubdirectories(runtimeDevTurboismDir);
         List<String> violations = new ArrayList<>();
         for (String pkg : discoveredPackages) {
-            Integer limit = maxLinesByPackage.get(pkg);
-            if (limit == null) {
+            LineRatchet ratchet = ratchetsByPackage.get(pkg);
+            if (ratchet == null) {
                 violations.add("Missing :runtime top-level package line-count ratchet for dev.turboism."
                         + pkg
                         + ": register it in gradle/boundaries/ratchets.json");
                 continue;
             }
             Path pkgDir = runtimeDevTurboismDir.resolve(pkg);
-            for (Path file : collectJavaFiles(pkgDir, Scope.RECURSIVE)) {
-                int lineCount = countLines(file);
-                if (lineCount > limit) {
-                    String relative = toUnixPath(runtimeDevTurboismDir.relativize(file));
-                    violations.add("Runtime package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/"
-                            + relative
-                            + " has "
-                            + lineCount
-                            + " lines (limit: "
-                            + limit
-                            + "); decompose collaborators instead of exceeding the baseline ceiling");
-                }
-            }
+            List<Path> javaFiles = collectJavaFiles(pkgDir, Scope.RECURSIVE, Set.of());
+            int effectiveDefault = ratchet.effectiveMaxFileLines(defaultMaxFileLines);
+            evaluateFileLineLimits(
+                    pkgDir,
+                    "runtime/src/main/java/dev/turboism/" + pkg,
+                    "Runtime package",
+                    javaFiles,
+                    effectiveDefault,
+                    ratchet.legacyFileLimits(),
+                    DEFAULT_LINE_GUIDANCE,
+                    enforceExactKeys,
+                    violations);
         }
         if (enforceExactKeys) {
-            for (String configuredPkg : new TreeSet<>(maxLinesByPackage.keySet())) {
+            for (String configuredPkg : new TreeSet<>(ratchetsByPackage.keySet())) {
                 if (!discoveredPackages.contains(configuredPkg)) {
                     violations.add("Stale :runtime top-level package ratchet in gradle/boundaries/ratchets.json: "
                             + configuredPkg
@@ -184,6 +191,75 @@ public final class SourceRatchetEvaluator {
                 }
             }
         }
+        return violations;
+    }
+
+    /**
+     * Verifies fail-closed 1:1 coverage between non-runtime, non-deployable-plugin production
+     * modules in {@code settings.gradle.kts} and the {@code moduleRatchets} map in
+     * {@code gradle/boundaries/ratchets.json}.
+     *
+     * @param productionModulePaths Gradle project paths of all governed production modules
+     * @param configuredModuleRatchets configured line ratchets keyed by Gradle project path
+     * @return violation messages for missing or stale module ratchet entries
+     */
+    public static List<String> verifyModuleRatchetCompleteness(
+            Set<String> productionModulePaths, Map<String, LineRatchet> configuredModuleRatchets) {
+        List<String> violations = new ArrayList<>();
+        for (String modulePath : new TreeSet<>(productionModulePaths)) {
+            if (!configuredModuleRatchets.containsKey(modulePath)) {
+                violations.add("Missing module line-count ratchet for "
+                        + modulePath
+                        + ": register it in moduleRatchets in gradle/boundaries/ratchets.json");
+            }
+        }
+        for (String configuredModule : new TreeSet<>(configuredModuleRatchets.keySet())) {
+            if (!productionModulePaths.contains(configuredModule)) {
+                violations.add("Stale module ratchet in gradle/boundaries/ratchets.json: "
+                        + configuredModule
+                        + " is not a governed production module in settings.gradle.kts");
+            }
+        }
+        return violations;
+    }
+
+    /**
+     * Evaluates the single-file line-count ratchet for one production module's {@code src/main/java}
+     * tree, applying {@code defaultMaxFileLines} and enforcing per-file {@code legacyFileLimits}.
+     *
+     * @param modulePath Gradle project path of the module (e.g. {@code :sdk})
+     * @param rootDir repository root directory for reporting relative paths
+     * @param moduleMainJavaDir path to {@code <moduleDir>/src/main/java}
+     * @param defaultMaxFileLines repository-wide default maximum line count per file
+     * @param ratchet module line ratchet specification
+     * @param enforceLegacyCompleteness whether to reject {@code legacyFileLimits} entries whose
+     *     target file no longer exists
+     * @return violation messages in deterministic sorted path order
+     */
+    public static List<String> evaluateModuleLineRatchet(
+            String modulePath,
+            Path rootDir,
+            Path moduleMainJavaDir,
+            int defaultMaxFileLines,
+            LineRatchet ratchet,
+            boolean enforceLegacyCompleteness) {
+        if (!Files.isDirectory(moduleMainJavaDir)) {
+            return List.of();
+        }
+        List<Path> javaFiles = collectJavaFiles(moduleMainJavaDir, Scope.RECURSIVE, Set.of());
+        String displayPrefix = toUnixPath(rootDir.relativize(moduleMainJavaDir));
+        int effectiveDefault = ratchet.effectiveMaxFileLines(defaultMaxFileLines);
+        List<String> violations = new ArrayList<>();
+        evaluateFileLineLimits(
+                moduleMainJavaDir,
+                displayPrefix,
+                "Module " + modulePath,
+                javaFiles,
+                effectiveDefault,
+                ratchet.legacyFileLimits(),
+                DEFAULT_LINE_GUIDANCE,
+                enforceLegacyCompleteness,
+                violations);
         return violations;
     }
 
@@ -231,7 +307,7 @@ public final class SourceRatchetEvaluator {
             return List.of();
         }
         List<String> violations = new ArrayList<>();
-        for (Path file : collectJavaFiles(pluginMainJavaDir, Scope.RECURSIVE)) {
+        for (Path file : collectJavaFiles(pluginMainJavaDir, Scope.RECURSIVE, Set.of())) {
             int lineCount = countLines(file);
             if (lineCount > maxFileLines) {
                 String relative = toUnixPath(rootDir.relativize(file));
@@ -249,6 +325,77 @@ public final class SourceRatchetEvaluator {
         return violations;
     }
 
+    private static void evaluateFileLineLimits(
+            Path baseDir,
+            String displayPrefix,
+            String label,
+            List<Path> javaFiles,
+            int defaultCeiling,
+            Map<String, Integer> legacyLimits,
+            String lineCountGuidance,
+            boolean enforceLegacyCompleteness,
+            List<String> violations) {
+        Set<String> seenLegacyPaths = new HashSet<>();
+        for (Path file : javaFiles) {
+            String relative = toUnixPath(baseDir.relativize(file));
+            int lineCount = countLines(file);
+            Integer legacyLimit = legacyLimits.get(relative);
+            int effectiveLimit = legacyLimit != null ? legacyLimit : defaultCeiling;
+            if (legacyLimit != null) {
+                seenLegacyPaths.add(relative);
+                if (legacyLimit <= defaultCeiling) {
+                    violations.add(label
+                            + " line-count allowlist entry is invalid: "
+                            + displayPrefix
+                            + "/"
+                            + relative
+                            + " has legacy limit "
+                            + legacyLimit
+                            + " (<= default ceiling "
+                            + defaultCeiling
+                            + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                } else if (lineCount <= defaultCeiling) {
+                    violations.add(label
+                            + " line-count allowlist entry is stale: "
+                            + displayPrefix
+                            + "/"
+                            + relative
+                            + " now has "
+                            + lineCount
+                            + " lines (<= default ceiling "
+                            + defaultCeiling
+                            + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                }
+            }
+            if (lineCount > effectiveLimit) {
+                violations.add(label
+                        + " line-count ratchet exceeded: "
+                        + displayPrefix
+                        + "/"
+                        + relative
+                        + " has "
+                        + lineCount
+                        + " lines (limit: "
+                        + effectiveLimit
+                        + "); "
+                        + lineCountGuidance);
+            }
+        }
+        if (enforceLegacyCompleteness && !legacyLimits.isEmpty()) {
+            for (String missingPath : new TreeSet<>(legacyLimits.keySet())) {
+                if (!seenLegacyPaths.contains(missingPath)) {
+                    violations.add(label
+                            + " line-count allowlist entry is stale: "
+                            + displayPrefix
+                            + "/"
+                            + missingPath
+                            + " no longer exists; remove it from legacyFileLimits in"
+                            + " gradle/boundaries/ratchets.json");
+                }
+            }
+        }
+    }
+
     private static Set<String> listImmediateSubdirectories(Path dir) {
         Set<String> names = new TreeSet<>();
         try (Stream<Path> stream = Files.list(dir)) {
@@ -260,16 +407,29 @@ public final class SourceRatchetEvaluator {
         return names;
     }
 
-    private static List<Path> collectJavaFiles(Path baseDir, Scope scope) {
+    private static List<Path> collectJavaFiles(Path baseDir, Scope scope, Set<String> excludedSubDirectories) {
         try (Stream<Path> stream = scope == Scope.DIRECT_ONLY ? Files.list(baseDir) : Files.walk(baseDir)) {
             return stream.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java"))
                     .filter(path -> scope != Scope.SUBPACKAGES_ONLY || !baseDir.equals(path.getParent()))
+                    .filter(path -> !isInExcludedSubDirectory(baseDir, path, excludedSubDirectories))
                     .sorted(Comparator.comparing(path -> toUnixPath(baseDir.relativize(path))))
                     .toList();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    private static boolean isInExcludedSubDirectory(Path baseDir, Path file, Set<String> excludedSubDirectories) {
+        if (excludedSubDirectories.isEmpty()) {
+            return false;
+        }
+        String relative = toUnixPath(baseDir.relativize(file));
+        int slash = relative.indexOf('/');
+        if (slash < 0) {
+            return false;
+        }
+        return excludedSubDirectories.contains(relative.substring(0, slash));
     }
 
     private static int countLines(Path file) {
@@ -295,7 +455,40 @@ public final class SourceRatchetEvaluator {
     }
 
     /**
-     * Declarative specification for one directory-level file-count and/or line-count ratchet.
+     * Declarative line-count ratchet with optional package/module-specific ceiling override and
+     * per-file transitional {@code legacyFileLimits}.
+     *
+     * @param maxFileLines optional override for the default single-file line ceiling (null inherits
+     *     {@code defaultMaxFileLines})
+     * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+     *     root-relative Unix path
+     */
+    public record LineRatchet(Integer maxFileLines, Map<String, Integer> legacyFileLimits) {
+
+        /**
+         * Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map.
+         *
+         * @param maxFileLines optional override for the default single-file line ceiling
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist
+         */
+        public LineRatchet {
+            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+        }
+
+        /**
+         * Returns the effective default single-file line ceiling for this ratchet.
+         *
+         * @param defaultMaxFileLines repository-wide default maximum line count per file
+         * @return {@link #maxFileLines()} when non-null, otherwise {@code defaultMaxFileLines}
+         */
+        public int effectiveMaxFileLines(int defaultMaxFileLines) {
+            return maxFileLines != null ? maxFileLines : defaultMaxFileLines;
+        }
+    }
+
+    /**
+     * Declarative specification for one directory-level file-count, line-count, sub-package
+     * classification, and/or root-file allowlist ratchet.
      *
      * @param id unique identifier for the ratchet entry
      * @param label human-readable prefix used in violation messages
@@ -303,10 +496,16 @@ public final class SourceRatchetEvaluator {
      * @param scope which {@code .java} files under {@code directory} are evaluated
      * @param maxFiles optional maximum direct file count (null when not enforced)
      * @param maxFileLines optional maximum line count per file (null when not enforced)
-     * @param fileCountGuidance remediation guidance appended to file-count violations
+     * @param fileCountGuidance remediation guidance appended to file-count and backflow violations
      * @param lineCountGuidance remediation guidance appended to line-count violations
      * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
      *     directory-relative Unix path
+     * @param classifiedSubPackages optional exhaustive set of immediate sub-package names allowed
+     *     under {@code directory} (empty when not enforced)
+     * @param allowedRootFiles optional exhaustive set of direct {@code .java} filenames allowed
+     *     directly in {@code directory} (empty when not enforced)
+     * @param excludedSubDirectories optional set of immediate subdirectory names excluded from
+     *     recursive or subpackage-only line-count scans
      */
     public record DirectoryRatchet(
             String id,
@@ -317,10 +516,38 @@ public final class SourceRatchetEvaluator {
             Integer maxFileLines,
             String fileCountGuidance,
             String lineCountGuidance,
-            Map<String, Integer> legacyFileLimits) {
+            Map<String, Integer> legacyFileLimits,
+            Set<String> classifiedSubPackages,
+            Set<String> allowedRootFiles,
+            Set<String> excludedSubDirectories) {
 
         /**
-         * Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map.
+         * Compact constructor normalizing collection fields to immutable copies.
+         *
+         * @param id unique identifier for the ratchet entry
+         * @param label human-readable prefix used in violation messages
+         * @param directory repository-relative directory path
+         * @param scope which {@code .java} files under {@code directory} are evaluated
+         * @param maxFiles optional maximum direct file count (null when not enforced)
+         * @param maxFileLines optional maximum line count per file (null when not enforced)
+         * @param fileCountGuidance remediation guidance appended to file-count and backflow
+         *     violations
+         * @param lineCountGuidance remediation guidance appended to line-count violations
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist
+         * @param classifiedSubPackages optional exhaustive set of immediate sub-packages
+         * @param allowedRootFiles optional exhaustive set of allowed direct root filenames
+         * @param excludedSubDirectories optional set of immediate subdirectories excluded from scan
+         */
+        public DirectoryRatchet {
+            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+            classifiedSubPackages = classifiedSubPackages == null ? Set.of() : Set.copyOf(classifiedSubPackages);
+            allowedRootFiles = allowedRootFiles == null ? Set.of() : Set.copyOf(allowedRootFiles);
+            excludedSubDirectories = excludedSubDirectories == null ? Set.of() : Set.copyOf(excludedSubDirectories);
+        }
+
+        /**
+         * Convenience constructor for directory ratchets with legacy file limits and no sub-package
+         * classification or root-file restrictions.
          *
          * @param id unique identifier for the ratchet entry
          * @param label human-readable prefix used in violation messages
@@ -330,11 +557,31 @@ public final class SourceRatchetEvaluator {
          * @param maxFileLines optional maximum line count per file (null when not enforced)
          * @param fileCountGuidance remediation guidance appended to file-count violations
          * @param lineCountGuidance remediation guidance appended to line-count violations
-         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
-         *     directory-relative Unix path
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist
          */
-        public DirectoryRatchet {
-            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+        public DirectoryRatchet(
+                String id,
+                String label,
+                String directory,
+                Scope scope,
+                Integer maxFiles,
+                Integer maxFileLines,
+                String fileCountGuidance,
+                String lineCountGuidance,
+                Map<String, Integer> legacyFileLimits) {
+            this(
+                    id,
+                    label,
+                    directory,
+                    scope,
+                    maxFiles,
+                    maxFileLines,
+                    fileCountGuidance,
+                    lineCountGuidance,
+                    legacyFileLimits,
+                    Set.of(),
+                    Set.of(),
+                    Set.of());
         }
 
         /**
@@ -358,7 +605,19 @@ public final class SourceRatchetEvaluator {
                 Integer maxFileLines,
                 String fileCountGuidance,
                 String lineCountGuidance) {
-            this(id, label, directory, scope, maxFiles, maxFileLines, fileCountGuidance, lineCountGuidance, Map.of());
+            this(
+                    id,
+                    label,
+                    directory,
+                    scope,
+                    maxFiles,
+                    maxFileLines,
+                    fileCountGuidance,
+                    lineCountGuidance,
+                    Map.of(),
+                    Set.of(),
+                    Set.of(),
+                    Set.of());
         }
     }
 }
