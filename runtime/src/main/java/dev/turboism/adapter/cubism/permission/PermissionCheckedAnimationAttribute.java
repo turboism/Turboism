@@ -111,8 +111,11 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setFreezeMode(final boolean freezeMode) {
         facade.requireModelWrite("model.animationAttribute.setFreezeMode");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setFreezeMode(freezeMode));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setFreezeMode(freezeMode));
     }
 
     @Override
@@ -124,8 +127,8 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setShyMode(final boolean shyMode) {
         facade.requireModelWrite("model.animationAttribute.setShyMode");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setShyMode(shyMode));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setShyMode(shyMode));
     }
 
     @Override
