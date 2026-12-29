@@ -290,6 +290,12 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.modeling.model-source.all-deformers";
         static final String MODELING_MODEL_SOURCE_UPDATE_INSTANCES =
                 "cubism.editor-command.modeling.model-source.update-instances";
+        static final String MODELING_MODEL_SOURCE_ROOT_PART = "cubism.editor-command.modeling.model-source.root-part";
+        static final String MODELING_PART_SOURCE_CLASS = "cubism.editor-command.modeling.part-source.class";
+        static final String MODELING_PART_SOURCE_CHILDREN = "cubism.editor-command.modeling.part-source.children";
+        static final String MODELING_PART_SOURCE_IS_SKETCH = "cubism.editor-command.modeling.part-source.is-sketch";
+        static final String MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP =
+                "cubism.editor-command.modeling.part-source.enable-draw-order-group";
         static final String MODELING_ROTATION_DEFORMER_SOURCE_CLASS =
                 "cubism.editor-command.modeling.rotation-deformer-source.class";
         static final String MODELING_DEFORMER_SOURCE_GUID = "cubism.editor-command.modeling.deformer-source.guid";

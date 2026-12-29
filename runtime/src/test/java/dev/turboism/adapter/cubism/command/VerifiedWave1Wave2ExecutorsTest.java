@@ -312,17 +312,19 @@ class VerifiedWave1Wave2ExecutorsTest {
         VerifiedEditorCommandAdapter adapter5200 = host.adapter("5.2.00");
         assertEquals(
                 EditorCommandResult.Status.UNSUPPORTED_VERSION,
-                adapter5200.execute(new EditorChangeMeshDrawOrderRequest(550)).status());
+                adapter5200
+                        .execute(EditorChangeMeshDrawOrderRequest.of(550, 10))
+                        .status());
         assertEquals(
                 EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter5200
-                        .execute(new EditorChangeAllMeshDrawOrderRequest(600))
+                        .execute(EditorChangeAllMeshDrawOrderRequest.autoStep())
                         .status());
 
         // CHANGE_MESH_DRAW_ORDER updates ONLY the selected ArtMesh and registers SimpleUndo.
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                adapter53.execute(new EditorChangeMeshDrawOrderRequest(550)).status());
+                adapter53.execute(EditorChangeMeshDrawOrderRequest.of(550, 0)).status());
         assertEquals(550, host.form.drawOrder);
         assertEquals(500, host.unselectedForm.drawOrder, "unselected mesh must remain at 500");
         host.undoManager.undo();
@@ -330,25 +332,28 @@ class VerifiedWave1Wave2ExecutorsTest {
         host.undoManager.redo();
         assertEquals(550, host.form.drawOrder, "Redo must restore drawOrder to 550");
 
-        // CHANGE_ALL_MESH_DRAW_ORDER succeeds with empty selection and updates ALL model ArtMeshes.
+        // CHANGE_ALL_MESH_DRAW_ORDER succeeds with empty selection and redistributes ALL eligible
+        // ArtMeshes in part-tree order (2 meshes -> auto step 10, start = 500 + (2/2)*10 = 510 -> 510, 500).
         host.selector.setItems(List.of());
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
-                adapter53.execute(new EditorChangeMeshDrawOrderRequest(600)).status(),
+                adapter53.execute(EditorChangeMeshDrawOrderRequest.of(600, 10)).status(),
                 "selected-only draw order must fail closed when selection is empty");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                adapter53.execute(new EditorChangeAllMeshDrawOrderRequest(650)).status());
-        assertEquals(650, host.form.drawOrder);
-        assertEquals(650, host.unselectedForm.drawOrder);
+                adapter53
+                        .execute(EditorChangeAllMeshDrawOrderRequest.autoStep())
+                        .status());
+        assertEquals(510, host.form.drawOrder);
+        assertEquals(500, host.unselectedForm.drawOrder);
 
         // Undo/Redo on CHANGE_ALL_MESH_DRAW_ORDER restores both meshes accurately.
         host.undoManager.undo();
         assertEquals(550, host.form.drawOrder);
         assertEquals(500, host.unselectedForm.drawOrder);
         host.undoManager.redo();
-        assertEquals(650, host.form.drawOrder);
-        assertEquals(650, host.unselectedForm.drawOrder);
+        assertEquals(510, host.form.drawOrder);
+        assertEquals(500, host.unselectedForm.drawOrder);
 
         // Mid-execution failure on the 2nd ArtMesh rolls back the 1st ArtMesh's drawOrder.
         host.failOnDrawOrderCallNumber = 2;
@@ -356,12 +361,168 @@ class VerifiedWave1Wave2ExecutorsTest {
         int undosBefore = host.undoManager.undoCount;
         assertEquals(
                 EditorCommandResult.Status.FAILED,
-                adapter53.execute(new EditorChangeAllMeshDrawOrderRequest(700)).status());
+                adapter53
+                        .execute(EditorChangeAllMeshDrawOrderRequest.manualStep(25))
+                        .status());
         assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial edit must roll back");
-        assertEquals(650, host.form.drawOrder, "first mesh drawOrder must be restored by rollback");
-        assertEquals(650, host.unselectedForm.drawOrder, "second mesh drawOrder must remain 650");
+        assertEquals(510, host.form.drawOrder, "first mesh drawOrder must be restored by rollback");
+        assertEquals(500, host.unselectedForm.drawOrder, "second mesh drawOrder must remain 500");
         host.failOnDrawOrderCallNumber = 0;
         host.selector.setItems(List.of(host.selectable));
+    }
+
+    @Test
+    void changeMeshDrawOrderFollowsNativePartTreeSemanticsAndSkipsProtectedSubtrees() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter5202 = host.adapter("5.2.02");
+        VerifiedEditorCommandAdapter adapter5203 = host.adapter("5.2.03");
+        VerifiedEditorCommandAdapter adapter5305 = host.adapter("5.3.05");
+
+        FakeForm formA1 = new FakeForm();
+        FakeForm formA2 = new FakeForm();
+        FakeArtMeshSource meshA = new FakeArtMeshSource(host, "mesh-a", "MeshA", formA1);
+        meshA.customForms = List.of(formA1, formA2);
+
+        FakeForm formB = new FakeForm();
+        FakeArtMeshSource meshB = new FakeArtMeshSource(host, "mesh-b", "MeshB", formB);
+
+        FakeForm formC = new FakeForm();
+        FakeArtMeshSource meshC = new FakeArtMeshSource(host, "mesh-c", "MeshC", formC);
+
+        FakeForm formD = new FakeForm();
+        FakeArtMeshSource meshD = new FakeArtMeshSource(host, "mesh-d", "MeshD", formD);
+
+        FakeForm sketchForm = new FakeForm();
+        sketchForm.drawOrder = 777;
+        FakeArtMeshSource sketchMesh = new FakeArtMeshSource(host, "mesh-sketch", "MeshSketch", sketchForm);
+        FakeForm sketchNestedForm = new FakeForm();
+        sketchNestedForm.drawOrder = 778;
+        FakeArtMeshSource sketchNestedMesh =
+                new FakeArtMeshSource(host, "mesh-sketch-nested", "MeshSketchNested", sketchNestedForm);
+
+        FakeForm groupForm = new FakeForm();
+        groupForm.drawOrder = 888;
+        FakeArtMeshSource groupMesh = new FakeArtMeshSource(host, "mesh-group", "MeshGroup", groupForm);
+        FakeForm groupNestedForm = new FakeForm();
+        groupNestedForm.drawOrder = 889;
+        FakeArtMeshSource groupNestedMesh =
+                new FakeArtMeshSource(host, "mesh-group-nested", "MeshGroupNested", groupNestedForm);
+
+        // Part tree DFS order for eligible meshes: [meshA, meshB, meshC, meshD]
+        // Protected subtrees: sketchPart (isSketch = true) and groupPart (enableDrawOrderGroup = true)
+        FakePartSource nestedNormalPart = new FakePartSource(false, false, List.of(meshC));
+        FakePartSource normalPart = new FakePartSource(false, false, List.of(meshB, nestedNormalPart));
+        FakePartSource nestedInsideSketch = new FakePartSource(false, false, List.of(sketchNestedMesh));
+        FakePartSource sketchPart = new FakePartSource(true, false, List.of(sketchMesh, nestedInsideSketch));
+        FakePartSource nestedInsideGroup = new FakePartSource(false, false, List.of(groupNestedMesh));
+        FakePartSource drawOrderGroupPart = new FakePartSource(false, true, List.of(groupMesh, nestedInsideGroup));
+        host.document.rootPart =
+                new FakePartSource(false, false, List.of(meshA, normalPart, sketchPart, drawOrderGroupPart, meshD));
+
+        // 5.2.02 must be rejected by version gate without touching any mesh.
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5202
+                        .execute(EditorChangeAllMeshDrawOrderRequest.autoStep())
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5202
+                        .execute(EditorChangeMeshDrawOrderRequest.of(600, 10))
+                        .status());
+        assertEquals(500, formA1.drawOrder);
+        assertEquals(777, sketchForm.drawOrder);
+        assertEquals(888, groupForm.drawOrder);
+
+        // 1. All-mesh AUTO step on 5.2.03: 4 eligible meshes -> step=10, start=500+(4/2)*10=520 -> 520, 510, 500, 490.
+        host.selector.setItems(List.of());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5203
+                        .execute(EditorChangeAllMeshDrawOrderRequest.autoStep())
+                        .status());
+        assertEquals(520, formA1.drawOrder);
+        assertEquals(520, formA2.drawOrder, "all keyforms of meshA must receive 520");
+        assertEquals(510, formB.drawOrder);
+        assertEquals(500, formC.drawOrder);
+        assertEquals(490, formD.drawOrder);
+        assertEquals(777, sketchForm.drawOrder, "sketch part mesh must be skipped");
+        assertEquals(778, sketchNestedForm.drawOrder, "nested mesh under sketch part must be skipped");
+        assertEquals(888, groupForm.drawOrder, "draw-order-group part mesh must be skipped");
+        assertEquals(889, groupNestedForm.drawOrder, "nested mesh under draw-order-group part must be skipped");
+
+        // Single GroupUndo restores all keyforms across all 4 meshes atomically.
+        host.undoManager.undo();
+        assertEquals(500, formA1.drawOrder);
+        assertEquals(500, formA2.drawOrder);
+        assertEquals(500, formB.drawOrder);
+        assertEquals(500, formC.drawOrder);
+        assertEquals(500, formD.drawOrder);
+
+        // 2. All-mesh MANUAL step on 5.3.05: 4 eligible meshes, step=25 -> start=500+(4/2)*25=550 -> 550, 525, 500,
+        // 475.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5305
+                        .execute(EditorChangeAllMeshDrawOrderRequest.manualStep(25))
+                        .status());
+        assertEquals(550, formA1.drawOrder);
+        assertEquals(550, formA2.drawOrder);
+        assertEquals(525, formB.drawOrder);
+        assertEquals(500, formC.drawOrder);
+        assertEquals(475, formD.drawOrder);
+        assertEquals(777, sketchForm.drawOrder);
+        assertEquals(888, groupForm.drawOrder);
+
+        // 3. Selected-mesh mode: reverse selection [meshD, meshB, meshA] is sorted to part-tree order [meshA, meshB,
+        // meshD].
+        // startValue=15, stepValue=10 -> 15, 5, 0 (clamped at 0). meshC remains untouched (500).
+        host.selector.setItems(List.of(meshD, meshB, meshA));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5305.execute(EditorChangeMeshDrawOrderRequest.of(15, 10)).status());
+        assertEquals(15, formA1.drawOrder);
+        assertEquals(15, formA2.drawOrder);
+        assertEquals(5, formB.drawOrder);
+        assertEquals(500, formC.drawOrder, "unselected meshC must remain untouched");
+        assertEquals(0, formD.drawOrder, "negative computed draw order must clamp to 0");
+
+        // Single GroupUndo restores previous values cleanly.
+        host.undoManager.undo();
+        assertEquals(550, formA1.drawOrder);
+        assertEquals(550, formA2.drawOrder);
+        assertEquals(525, formB.drawOrder);
+        assertEquals(475, formD.drawOrder);
+
+        // 4. Selected-mesh mode with stepValue = 0 aligns all selected meshes to startValue.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5305.execute(EditorChangeMeshDrawOrderRequest.of(720, 0)).status());
+        assertEquals(720, formA1.drawOrder);
+        assertEquals(720, formA2.drawOrder);
+        assertEquals(720, formB.drawOrder);
+        assertEquals(720, formD.drawOrder);
+        assertEquals(500, formC.drawOrder);
+
+        // 5. All-mesh mode upper/lower [0, 1000] clamping: 14 meshes with manualStep(100) -> start = 500 + 7*100 =
+        // 1200.
+        List<FakeForm> clampForms = new ArrayList<>();
+        List<Object> clampMeshes = new ArrayList<>();
+        for (int i = 0; i < 14; i++) {
+            FakeForm f = new FakeForm();
+            clampForms.add(f);
+            clampMeshes.add(new FakeArtMeshSource(host, "clamp-" + i, "Clamp_" + i, f));
+        }
+        host.document.rootPart = new FakePartSource(false, false, clampMeshes);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5305
+                        .execute(EditorChangeAllMeshDrawOrderRequest.manualStep(100))
+                        .status());
+        int[] expectedClamped = {1000, 1000, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100, 0, 0};
+        for (int i = 0; i < expectedClamped.length; i++) {
+            assertEquals(expectedClamped[i], clampForms.get(i).drawOrder, "clamped drawOrder mismatch at index " + i);
+        }
     }
 
     @Test
@@ -1899,6 +2060,33 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
+                            Aliases.MODELING_MODEL_SOURCE_ROOT_PART,
+                            docC,
+                            "getRootPart",
+                            "()L" + FakePartSource.class.getName().replace('.', '/') + ";",
+                            PUB),
+                    StaticSelector.classSelector(
+                            Aliases.MODELING_PART_SOURCE_CLASS,
+                            FakePartSource.class.getName().replace('.', '/')),
+                    StaticSelector.method(
+                            Aliases.MODELING_PART_SOURCE_CHILDREN,
+                            FakePartSource.class.getName().replace('.', '/'),
+                            "getChildren",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PART_SOURCE_IS_SKETCH,
+                            FakePartSource.class.getName().replace('.', '/'),
+                            "isSketch",
+                            "()Z",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP,
+                            FakePartSource.class.getName().replace('.', '/'),
+                            "getEnableDrawOrderGroup",
+                            "()Z",
+                            PUB),
+                    StaticSelector.method(
                             Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, docC, "updateModelInstances", "()V", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER, formC, "getDrawOrder", "()I", PUB),
@@ -2405,10 +2593,46 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakePartSource {
+        final String id;
+        private final boolean sketch;
+        private final boolean enableDrawOrderGroup;
+        private final List<Object> children;
+
+        FakePartSource(final String id) {
+            this(id, false, false, List.of());
+        }
+
+        FakePartSource(final boolean sketch, final boolean enableDrawOrderGroup, final List<?> children) {
+            this("part", sketch, enableDrawOrderGroup, children);
+        }
+
+        FakePartSource(
+                final String id, final boolean sketch, final boolean enableDrawOrderGroup, final List<?> children) {
+            this.id = id;
+            this.sketch = sketch;
+            this.enableDrawOrderGroup = enableDrawOrderGroup;
+            this.children = new ArrayList<>(children);
+        }
+
+        public List<Object> getChildren() {
+            return children;
+        }
+
+        public boolean isSketch() {
+            return sketch;
+        }
+
+        public boolean getEnableDrawOrderGroup() {
+            return enableDrawOrderGroup;
+        }
+    }
+
     public static final class FakeDocument {
         FakeEditModeBase activeEditMode;
         final List<FakeParameter> parameters;
         final List<FakeArtMeshSource> artMeshes;
+        FakePartSource rootPart;
         final List<FakeWarpDeformer> deformers = new ArrayList<>();
         int updateInstancesCalls;
         int dirtyCount;
@@ -2420,6 +2644,11 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.activeEditMode = editMode;
             this.parameters = new ArrayList<>(parameters);
             this.artMeshes = new ArrayList<>(artMeshes);
+            this.rootPart = new FakePartSource(false, false, artMeshes);
+        }
+
+        public FakePartSource getRootPart() {
+            return rootPart;
         }
 
         public FakeEditModeBase editMode() {
@@ -2902,14 +3131,6 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public float getDefaultValue() {
             return defaultValue;
-        }
-    }
-
-    public static final class FakePartSource {
-        final String id;
-
-        FakePartSource(final String id) {
-            this.id = id;
         }
     }
 
