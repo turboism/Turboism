@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.command;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
+import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -64,9 +66,12 @@ final class MediaExportContractCatalog {
             int heightArgIndex,
             int roundedFpsArgIndex,
             int outputFileArgIndex,
+            int colorCountArgIndex,
+            int ditherArgIndex,
             int loopCountArgIndex,
-            int qualityArgIndex,
-            List<Integer> falseFlagArgIndices,
+            int supersamplingArgIndex,
+            int frameOptimizationArgIndex,
+            int physicsMotionSyncArgIndex,
             int transparentBackgroundArgIndex,
             int transparentBackgroundLocalSlot,
             int fpsArgIndex,
@@ -79,7 +84,6 @@ final class MediaExportContractCatalog {
             if (parameterCount <= 0) {
                 throw new IllegalArgumentException("parameterCount must be positive: " + parameterCount);
             }
-            falseFlagArgIndices = List.copyOf(Objects.requireNonNull(falseFlagArgIndices, "falseFlagArgIndices"));
             final boolean[] occupied = new boolean[parameterCount];
             claimSlot(occupied, appCtrlArgIndex, "appCtrlArgIndex");
             claimSlot(occupied, sceneDocArgIndex, "sceneDocArgIndex");
@@ -90,13 +94,16 @@ final class MediaExportContractCatalog {
             claimSlot(occupied, heightArgIndex, "heightArgIndex");
             claimSlot(occupied, roundedFpsArgIndex, "roundedFpsArgIndex");
             claimSlot(occupied, outputFileArgIndex, "outputFileArgIndex");
+            claimSlot(occupied, colorCountArgIndex, "colorCountArgIndex");
+            claimSlot(occupied, ditherArgIndex, "ditherArgIndex");
             claimSlot(occupied, loopCountArgIndex, "loopCountArgIndex");
-            claimSlot(occupied, qualityArgIndex, "qualityArgIndex");
-            for (final Integer falseFlagIndex : falseFlagArgIndices) {
-                if (falseFlagIndex == null) {
-                    throw new IllegalArgumentException("Null entry in falseFlagArgIndices");
-                }
-                claimSlot(occupied, falseFlagIndex, "falseFlagArgIndices");
+            claimSlot(occupied, supersamplingArgIndex, "supersamplingArgIndex");
+            claimSlot(occupied, frameOptimizationArgIndex, "frameOptimizationArgIndex");
+            if (hasExtraBooleanArg) {
+                claimSlot(occupied, physicsMotionSyncArgIndex, "physicsMotionSyncArgIndex");
+            } else if (physicsMotionSyncArgIndex != -1) {
+                throw new IllegalArgumentException("physicsMotionSyncArgIndex must be -1 when hasExtraBooleanArg is"
+                        + " false: " + physicsMotionSyncArgIndex);
             }
             claimSlot(occupied, transparentBackgroundArgIndex, "transparentBackgroundArgIndex");
             claimSlot(occupied, fpsArgIndex, "fpsArgIndex");
@@ -114,6 +121,50 @@ final class MediaExportContractCatalog {
             if (transparentBackgroundLocalSlot == progressMonitorLocalSlot) {
                 throw new IllegalArgumentException("Overlapping GIF local slots: " + transparentBackgroundLocalSlot);
             }
+        }
+
+        boolean hasPhysicsMotionSyncArg() {
+            return physicsMotionSyncArgIndex >= 0;
+        }
+
+        Object[] buildArguments(
+                final Object appCtrlImpl,
+                final Object sceneDoc,
+                final int startFrame,
+                final int endFrame,
+                final Object canvas,
+                final int width,
+                final int height,
+                final double outputFps,
+                final File outputFile,
+                final EditorAnimatedGifExportOptions options,
+                final Object progressMonitor,
+                final Object firstList,
+                final Object secondList) {
+            final Object[] gifArgs = new Object[parameterCount];
+            gifArgs[appCtrlArgIndex] = appCtrlImpl;
+            gifArgs[sceneDocArgIndex] = sceneDoc;
+            gifArgs[startFrameArgIndex] = startFrame;
+            gifArgs[endFrameArgIndex] = endFrame;
+            gifArgs[canvasArgIndex] = canvas;
+            gifArgs[widthArgIndex] = width;
+            gifArgs[heightArgIndex] = height;
+            gifArgs[roundedFpsArgIndex] = (int) Math.max(1L, Math.round(outputFps));
+            gifArgs[outputFileArgIndex] = outputFile;
+            gifArgs[colorCountArgIndex] = options.colorCount();
+            gifArgs[ditherArgIndex] = options.dither();
+            gifArgs[loopCountArgIndex] = options.loop() ? 0 : 1;
+            gifArgs[supersamplingArgIndex] = options.supersampling();
+            gifArgs[frameOptimizationArgIndex] = options.frameOptimization();
+            if (hasExtraBooleanArg) {
+                gifArgs[physicsMotionSyncArgIndex] = options.applyPhysicsAndMotionSync();
+            }
+            gifArgs[transparentBackgroundArgIndex] = options.transparentBackground();
+            gifArgs[fpsArgIndex] = outputFps;
+            gifArgs[progressMonitorArgIndex] = progressMonitor;
+            gifArgs[firstListArgIndex] = firstList;
+            gifArgs[secondListArgIndex] = secondList;
+            return gifArgs;
         }
 
         private static void claimSlot(final boolean[] occupied, final int index, final String field) {
@@ -187,9 +238,13 @@ final class MediaExportContractCatalog {
                 }
                 final RenderContextContract renderContextContract =
                         new RenderContextContract(requireBoolean(renderCtx, "hasExtraBooleanArg"));
+                final boolean hasExtraBooleanArg = requireBoolean(gifExport, "hasExtraBooleanArg");
+                final int physicsMotionSyncArgIndex = hasExtraBooleanArg || gifExport.has("physicsMotionSyncArgIndex")
+                        ? requireInt(gifExport, "physicsMotionSyncArgIndex")
+                        : -1;
                 final GifExportContract gifExportContract = new GifExportContract(
                         requireInt(gifExport, "parameterCount"),
-                        requireBoolean(gifExport, "hasExtraBooleanArg"),
+                        hasExtraBooleanArg,
                         requireInt(gifExport, "appCtrlArgIndex"),
                         requireInt(gifExport, "sceneDocArgIndex"),
                         requireInt(gifExport, "startFrameArgIndex"),
@@ -199,9 +254,12 @@ final class MediaExportContractCatalog {
                         requireInt(gifExport, "heightArgIndex"),
                         requireInt(gifExport, "roundedFpsArgIndex"),
                         requireInt(gifExport, "outputFileArgIndex"),
+                        requireInt(gifExport, "colorCountArgIndex"),
+                        requireInt(gifExport, "ditherArgIndex"),
                         requireInt(gifExport, "loopCountArgIndex"),
-                        requireInt(gifExport, "qualityArgIndex"),
-                        requireIntList(gifExport, "falseFlagArgIndices"),
+                        requireInt(gifExport, "supersamplingArgIndex"),
+                        requireInt(gifExport, "frameOptimizationArgIndex"),
+                        physicsMotionSyncArgIndex,
                         requireInt(gifExport, "transparentBackgroundArgIndex"),
                         requireInt(gifExport, "transparentBackgroundLocalSlot"),
                         requireInt(gifExport, "fpsArgIndex"),
@@ -222,10 +280,6 @@ final class MediaExportContractCatalog {
         } catch (IOException | IllegalArgumentException failure) {
             return new MediaExportContractCatalog(List.of());
         }
-    }
-
-    private static List<Integer> requireIntList(final JsonNode node, final String field) {
-        return RuntimeJsonFields.requireIntList(node, field, IllegalArgumentException::new);
     }
 
     private static boolean requireBoolean(final JsonNode node, final String field) {
