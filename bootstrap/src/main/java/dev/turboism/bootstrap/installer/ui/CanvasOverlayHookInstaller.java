@@ -1,4 +1,4 @@
-package dev.turboism.bootstrap.installer;
+package dev.turboism.bootstrap.installer.ui;
 
 import dev.turboism.adapter.cubism.bytecode.ui.CanvasOverlayHookTransformer;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;

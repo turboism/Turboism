@@ -185,7 +185,7 @@
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
-        "HostVerificationEvidence.java": 1091,
+        "HostVerificationEvidence.java": 1082,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1051,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1052,
@@ -305,7 +305,7 @@
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1305,
-        "host/VerifiedHostAdapterConnector.java": 1898
+        "host/VerifiedHostAdapterConnector.java": 1865
       }
     },
     "automesh": {
@@ -406,7 +406,7 @@
     "task": { },
     "ui": {
       "legacyFileLimits": {
-        "RuntimeUiHostCapabilityService.java": 1580,
+        "RuntimeUiHostCapabilityService.java": 1568,
         "filter/PaletteFilterHostOperations.java": 2270,
         "panel/SharedComponentPortal.java": 1634,
         "panel/SwingPanelViewRenderer.java": 1618,
@@ -601,7 +601,7 @@
     ":plugins:virtual-bone-deformer": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1681
+        "dev/turboism/plugin/virtualbonedeformer/VirtualBoneDeformerPlugin.java": 1622
       }
     },
     ":plugins:warp-deformer-alt-symmetry": 1000,

@@ -1,0 +1,59 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "canvas-overlay",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "updateScene": {
+      "owner": "@targetTable:canvas-overlay#modelingViewInternalName",
+      "method": "@targetTable:canvas-overlay#updateSceneMethod",
+      "descriptor": "@targetTable:canvas-overlay#updateSceneDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "d309753e6a390234cbfe5ad482294104b5b3db4f4ee4818370f3f2d22fc4e4a2",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "expectedShapeSha256": "6451def4473f370a11746df854bce10b14e95eb671df0eb0f49ee7825878d40b"
+        }
+      }
+    },
+    "keyPressed": {
+      "owner": "@targetTable:canvas-overlay#modelingViewInternalName",
+      "method": "@targetTable:canvas-overlay#keyPressedMethod",
+      "descriptor": "@targetTable:canvas-overlay#keyPressedDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "449a8d6f632bd06875d62b02de38e377ce6823da2928fb9a6abfcdf1f50ec0ac",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "expectedShapeSha256": "fc04eabca13b72061e6e4d81c5b3055a8ae9e11b60400b62a7601d7bc1319399"
+        },
+        "5.0.03..5.0.06": {
+          "expectedShapeSha256": "426895be6fe482aeb79fcc0baff07c83e328f93170f9a22ab0207b05514957a0"
+        },
+        "5.1.00..5.1.03": {
+          "expectedShapeSha256": "b44b85c5341a9c9202da6a902dd4045497dc45b170f8f15a45e48ef0915863aa"
+        }
+      }
+    },
+    "mouseAction": {
+      "owner": "@targetTable:canvas-overlay#actionManagerInternalName",
+      "method": "@targetTable:canvas-overlay#mouseActionMethod",
+      "descriptor": "@targetTable:canvas-overlay#mouseActionDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "45eea7e751a266849695dddd7196122958cb71c741ea38d153ebd40764781151"
+    }
+  },
+  "metadata": {
+    "transformer": "CanvasOverlayHookTransformer",
+    "description": "Versioned bytecode method-shape contract for CanvasOverlayHookTransformer."
+  }
+}

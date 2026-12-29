@@ -11,14 +11,13 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
-import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
-import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
-import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
+import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRigMutations;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayInteractionController;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
+import dev.turboism.plugin.virtualbonedeformer.overlay.VirtualBoneCanvasOverlayCoordinator;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
 import dev.turboism.plugin.virtualbonedeformer.solver.SkeletalPhysicsState;
@@ -52,14 +51,6 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.storage.StorageReadResult;
-import dev.turboism.sdk.ui.CanvasOverlayCapabilityStatus;
-import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
-import dev.turboism.sdk.ui.CanvasOverlayScene;
-import dev.turboism.sdk.ui.CanvasOverlaySurface;
-import dev.turboism.sdk.ui.CanvasPointerButton;
-import dev.turboism.sdk.ui.CanvasPointerDisposition;
-import dev.turboism.sdk.ui.CanvasPointerEvent;
-import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
@@ -171,12 +162,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private volatile String selectedBoneNodeId;
     private volatile VirtualBoneExportOrchestrator.ExportBakeReport lastExportReport;
     private volatile boolean lastCompilationSucceeded;
-    private volatile CanvasOverlaySurface overlaySurface;
-    private volatile boolean canvasOverlayReady;
-    private volatile ActiveBoneDrag activeBoneDrag;
-
-    private record ActiveBoneDrag(
-            String modelGuid, BoneOverlayScene.ManipulationHandle handle, VirtualBoneRig initialRig) {}
+    private final VirtualBoneCanvasOverlayCoordinator canvasOverlay =
+            new VirtualBoneCanvasOverlayCoordinator(new CanvasOverlayHostAdapter());
 
     /** Creates a new {@code VirtualBoneDeformerPlugin} instance. */
     public VirtualBoneDeformerPlugin() {}
@@ -233,9 +220,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         selectedBoneNodeId = null;
         exportOrchestrator = null;
         lastCompilationSucceeded = false;
-        activeBoneDrag = null;
-        overlaySurface = null;
-        canvasOverlayReady = false;
+        canvasOverlay.reset();
         logger.info("VirtualBoneDeformerPlugin disabled");
     }
 
@@ -295,7 +280,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
      * @return {@code true} when a live {@link CanvasOverlaySurface} is attached
      */
     public boolean isCanvasOverlayReady() {
-        return canvasOverlayReady;
+        return canvasOverlay.isReady();
     }
 
     /**
@@ -404,10 +389,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         physicsStateByModel.remove(modelGuid);
         overlayCache.removeModel(modelGuid);
         lastSelectionByModel.remove(modelGuid);
-        if (activeBoneDrag != null && modelGuid.equals(activeBoneDrag.modelGuid())) {
-            activeBoneDrag = null;
-        }
-        publishActiveOverlayScene(modelGuid);
+        canvasOverlay.onModelUnloaded(modelGuid, logger);
         if (removed != null) {
             for (final VirtualBoneRig rig : removed.values()) {
                 for (final BoneDefinition bone : rig.bones()) {
@@ -559,7 +541,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         overlayCache.onParameterValueChanged(
                 modelGuid, paramId, event.finalValue(), liveParamValuesByModel, rigsByModel.get(modelGuid));
-        if (this.overlaySurface != null
+        if (canvasOverlay.hasSurface()
                 && !overlayCache.dirtyRigIdsForModel(modelGuid).isEmpty()) {
             publishActiveOverlayScene(modelGuid);
         }
@@ -945,171 +927,71 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     private void registerCanvasOverlay() {
-        if (uiHost == null || !uiHost.isAvailable()) {
-            canvasOverlayReady = false;
-            return;
-        }
-        final OverlayContribution contribution = new OverlayContribution(OVERLAY_ID, "canvas", OVERLAY_PRIORITY);
-        try {
-            final CanvasOverlayCapabilityStatus capabilities = uiHost.canvasOverlayCapabilities();
-            if (capabilities != null && capabilities.isReady()) {
-                final CanvasOverlaySurface surface = uiHost.openCanvasOverlay(contribution);
-                surface.setPointerListener(new BoneCanvasPointerListener());
-                this.overlaySurface = surface;
-                this.canvasOverlayReady = true;
-                registrations.add(surface);
-                return;
-            }
-        } catch (final UnsupportedOperationException | IllegalStateException ex) {
-            this.overlaySurface = null;
-            this.canvasOverlayReady = false;
-            logger.info("Interactive canvas overlay surface unavailable; falling back: " + ex.getMessage());
-        }
-        this.canvasOverlayReady = false;
-        try {
-            registrations.add(uiHost.contributeOverlay(contribution));
-            notifyStatus(
-                    "INFO",
-                    i18n.text(
-                            "status.canvas_overlay_unavailable",
-                            "Canvas overlay bridge is unavailable; tree and Inspector controls remain active."));
-        } catch (final UnsupportedOperationException ignored) {
-            logger.info("Canvas overlay host surface is unavailable in this environment");
-        }
+        canvasOverlay.register(
+                uiHost,
+                OVERLAY_ID,
+                OVERLAY_PRIORITY,
+                registrations,
+                i18n.text(
+                        "status.canvas_overlay_unavailable",
+                        "Canvas overlay bridge is unavailable; tree and Inspector controls remain active."),
+                logger);
     }
 
     private void publishActiveOverlayScene(final String modelGuid) {
-        final CanvasOverlaySurface surface = this.overlaySurface;
-        if (surface == null) {
-            return;
-        }
-        final BoneOverlayScene scene = ensureOverlayUpToDate(modelGuid);
-        try {
-            surface.setScene(scene == null ? CanvasOverlayScene.EMPTY : scene.toCanvasOverlayScene());
-        } catch (final RuntimeException failure) {
-            logger.warn("Failed to publish virtual bone overlay scene: " + failure.getMessage());
-        }
+        canvasOverlay.publishScene(modelGuid, logger);
     }
 
-    private Optional<String> resolveOverlayTargetModelGuid() {
-        final Optional<String> active = activeModelGuid();
-        if (active.isPresent() && rigsByModel.containsKey(active.get())) {
-            return active;
-        }
-        if (rigsByModel.size() == 1) {
-            return Optional.of(rigsByModel.keySet().iterator().next());
-        }
-        return active;
-    }
-
-    private final class BoneCanvasPointerListener implements CanvasOverlayPointerListener {
-
+    private final class CanvasOverlayHostAdapter implements VirtualBoneCanvasOverlayCoordinator.Host {
         @Override
-        public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
-            if (!enabled.get() || event.button() != CanvasPointerButton.PRIMARY) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final Optional<String> modelGuidOpt = resolveOverlayTargetModelGuid();
-            if (modelGuidOpt.isEmpty()) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final String modelGuid = modelGuidOpt.get();
-            final BoneOverlayScene scene = ensureOverlayUpToDate(modelGuid);
-            if (scene == null) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final double x = event.canvasPosition().x();
-            final double y = event.canvasPosition().y();
-            final Optional<BoneOverlayScene.ManipulationHandle> hit =
-                    BoneOverlayInteractionController.hitTest(scene, x, y);
-            if (hit.isEmpty()) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final BoneOverlayScene.ManipulationHandle handle = hit.get();
-            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(modelGuid);
-            if (modelMap == null) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final VirtualBoneRig rig = modelMap.get(handle.rigId());
-            if (rig == null) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            activeBoneDrag = new ActiveBoneDrag(modelGuid, handle, rig);
-            return CanvasPointerDisposition.CONSUMED;
+        public boolean isEnabled() {
+            return enabled.get();
         }
 
         @Override
-        public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
-            final ActiveBoneDrag drag = activeBoneDrag;
-            if (!enabled.get() || drag == null) {
-                return CanvasPointerDisposition.IGNORED;
+        public Optional<String> resolveTargetModelGuid() {
+            final Optional<String> active = activeModelGuid();
+            if (active.isPresent() && rigsByModel.containsKey(active.get())) {
+                return active;
             }
-            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
-            if (modelMap == null) {
-                activeBoneDrag = null;
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final VirtualBoneRig currentRig = modelMap.get(drag.handle().rigId());
-            if (currentRig == null) {
-                activeBoneDrag = null;
-                return CanvasPointerDisposition.IGNORED;
-            }
-            final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(drag.modelGuid(), Map.of());
-            final RigPoseState pose = RigEvaluator.evaluateKinematic(currentRig, paramValues);
-            final VirtualBoneRig updated = BoneOverlayInteractionController.applyHandleDrag(
-                    currentRig,
-                    pose,
-                    drag.handle(),
-                    event.canvasPosition().x(),
-                    event.canvasPosition().y());
-            modelMap.put(updated.rigId(), updated);
-            overlayCache.indexAndMarkRigDirty(updated);
-            publishActiveOverlayScene(drag.modelGuid());
-            return CanvasPointerDisposition.CONSUMED;
+            return rigsByModel.size() == 1
+                    ? Optional.of(rigsByModel.keySet().iterator().next())
+                    : active;
         }
 
         @Override
-        public CanvasPointerDisposition onPointerRelease(final CanvasPointerEvent event) {
-            final ActiveBoneDrag drag = activeBoneDrag;
-            if (!enabled.get() || drag == null) {
-                return CanvasPointerDisposition.IGNORED;
-            }
-            activeBoneDrag = null;
-            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
-            if (modelMap == null) {
-                return CanvasPointerDisposition.CONSUMED;
-            }
-            final VirtualBoneRig currentRig = modelMap.get(drag.handle().rigId());
-            if (currentRig == null) {
-                return CanvasPointerDisposition.CONSUMED;
-            }
-            final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(drag.modelGuid(), Map.of());
-            final RigPoseState pose = RigEvaluator.evaluateKinematic(currentRig, paramValues);
-            final VirtualBoneRig updated = BoneOverlayInteractionController.applyHandleDrag(
-                    currentRig,
-                    pose,
-                    drag.handle(),
-                    event.canvasPosition().x(),
-                    event.canvasPosition().y());
-            upsertRig(updated);
-            return CanvasPointerDisposition.CONSUMED;
+        public BoneOverlayScene ensureOverlayUpToDate(final String modelGuid) {
+            return VirtualBoneDeformerPlugin.this.ensureOverlayUpToDate(modelGuid);
         }
 
         @Override
-        public boolean onDragCancel() {
-            final ActiveBoneDrag drag = activeBoneDrag;
-            if (drag == null) {
-                return false;
-            }
-            activeBoneDrag = null;
-            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
-            if (modelMap != null) {
-                modelMap.put(drag.initialRig().rigId(), drag.initialRig());
-                overlayCache.indexAndMarkRigDirty(drag.initialRig());
-                syncPartsTreeAndDeformerTree(drag.modelGuid());
-                publishActiveOverlayScene(drag.modelGuid());
-            }
-            return true;
+        public Map<String, VirtualBoneRig> rigsForModel(final String modelGuid) {
+            return rigsByModel.get(modelGuid);
+        }
+
+        @Override
+        public Map<String, Double> liveParameterValues(final String modelGuid) {
+            return liveParamValuesByModel.getOrDefault(modelGuid, Map.of());
+        }
+
+        @Override
+        public void markRigDirty(final VirtualBoneRig rig) {
+            overlayCache.indexAndMarkRigDirty(rig);
+        }
+
+        @Override
+        public void commitRig(final VirtualBoneRig rig) {
+            upsertRig(rig);
+        }
+
+        @Override
+        public void syncTrees(final String modelGuid) {
+            syncPartsTreeAndDeformerTree(modelGuid);
+        }
+
+        @Override
+        public void notifyStatus(final String level, final String message) {
+            VirtualBoneDeformerPlugin.this.notifyStatus(level, message);
         }
     }
 
@@ -1628,7 +1510,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         lookupRigAndBone(modelGuid, parentObjectId).ifPresent(pair -> {
             // Prevent cycles: a bone cannot adopt its own native parent (or an ancestor bone's native parent) as child.
-            if (hasAncestorNativeParent(pair.rig, pair.bone, nativeObjectGuid)) {
+            if (VirtualBoneRigMutations.hasAncestorNativeParent(pair.rig, pair.bone, nativeObjectGuid)) {
                 return;
             }
             // Detach nativeObjectGuid from any other bone in the model so each native object has at most one bone
@@ -1638,168 +1520,32 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
                 if (otherRig.rigId().equals(pair.rig.rigId())) {
                     continue;
                 }
-                boolean changed = false;
-                final List<BoneDefinition> updatedOtherBones =
-                        new ArrayList<>(otherRig.bones().size());
-                for (final BoneDefinition otherBone : otherRig.bones()) {
-                    if (otherBone.childNativeObjectGuids().contains(nativeObjectGuid)) {
-                        changed = true;
-                        updatedOtherBones.add(
-                                otherBone.withChildNativeObjectGuids(otherBone.childNativeObjectGuids().stream()
-                                        .filter(g -> !g.equals(nativeObjectGuid))
-                                        .toList()));
-                    } else {
-                        updatedOtherBones.add(otherBone);
-                    }
-                }
-                if (changed) {
-                    upsertRig(otherRig.withBones(updatedOtherBones));
-                }
+                VirtualBoneRigMutations.detachNativeChild(otherRig, nativeObjectGuid)
+                        .ifPresent(this::upsertRig);
             }
-            final List<BoneDefinition> updatedBones =
-                    new ArrayList<>(pair.rig.bones().size());
-            for (final BoneDefinition b : pair.rig.bones()) {
-                if (b.boneId().equals(pair.bone.boneId())) {
-                    if (b.childNativeObjectGuids().contains(nativeObjectGuid)) {
-                        updatedBones.add(b);
-                    } else {
-                        final List<String> nextChildren = new ArrayList<>(b.childNativeObjectGuids());
-                        nextChildren.add(nativeObjectGuid);
-                        updatedBones.add(b.withChildNativeObjectGuids(nextChildren));
-                    }
-                } else if (b.childNativeObjectGuids().contains(nativeObjectGuid)) {
-                    updatedBones.add(b.withChildNativeObjectGuids(b.childNativeObjectGuids().stream()
-                            .filter(g -> !g.equals(nativeObjectGuid))
-                            .toList()));
-                } else {
-                    updatedBones.add(b);
-                }
-            }
-            upsertRig(pair.rig.withBones(updatedBones));
+            upsertRig(VirtualBoneRigMutations.attachNativeChild(pair.rig, pair.bone.boneId(), nativeObjectGuid));
         });
     }
 
     private static boolean isDescendantBone(
             final VirtualBoneRig rig, final String ancestorBoneId, final String candidateBoneId) {
-        String cursor = candidateBoneId;
-        for (int depth = 0; depth < rig.bones().size() + 1 && cursor != null; depth++) {
-            final Optional<BoneDefinition> found = rig.findBone(cursor);
-            if (found.isEmpty()) {
-                return false;
-            }
-            final Optional<String> parent = found.get().parentBoneId();
-            if (parent.isEmpty()) {
-                return false;
-            }
-            if (ancestorBoneId.equals(parent.get())) {
-                return true;
-            }
-            cursor = parent.get();
-        }
-        return true;
-    }
-
-    private static boolean hasAncestorNativeParent(
-            final VirtualBoneRig rig, final BoneDefinition startBone, final String nativeGuid) {
-        BoneDefinition cursor = startBone;
-        for (int depth = 0; depth < rig.bones().size() + 1 && cursor != null; depth++) {
-            if (cursor.parentNativeDeformerGuid().filter(nativeGuid::equals).isPresent()) {
-                return true;
-            }
-            final Optional<String> parentBoneId = cursor.parentBoneId();
-            if (parentBoneId.isEmpty()) {
-                return false;
-            }
-            cursor = rig.findBone(parentBoneId.get()).orElse(null);
-        }
-        return false;
+        return VirtualBoneRigMutations.isDescendantBone(rig, ancestorBoneId, candidateBoneId);
     }
 
     private void addChildBone(final VirtualBoneRig rig, final BoneDefinition parent) {
-        final String childId = "bone_" + UUID.randomUUID().toString().substring(0, 6);
-        final String backingDeformerId = BoneDeformerIdentity.forRigBone(rig.rigId(), childId);
-        final BoneDefinition child = new BoneDefinition(
-                childId,
-                parent.name() + "_Child",
-                Optional.of(parent.boneId()),
-                Math.max(20.0, parent.length() * 0.8),
-                new BoneTransform(parent.length(), 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
-                BoneTransform.IDENTITY,
-                BoneInheritMode.NORMAL,
-                true,
-                false,
-                List.of(backingDeformerId),
-                Optional.empty(),
-                List.of(),
-                Optional.of(backingDeformerId));
-        final List<BoneDefinition> bones = new ArrayList<>(rig.bones());
-        bones.add(child);
-        upsertRig(rig.withBones(bones));
+        upsertRig(VirtualBoneRigMutations.withNewChildBone(rig, parent));
     }
 
     private void addIkConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
-        final String parentBoneId = bone.parentBoneId().orElse(bone.boneId());
-        final Optional<String> childBoneId =
-                bone.parentBoneId().isPresent() ? Optional.of(bone.boneId()) : Optional.empty();
-        final IkConstraintDefinition ik = new IkConstraintDefinition(
-                "ik_" + UUID.randomUUID().toString().substring(0, 6),
-                bone.name() + " IK",
-                rig.ikConstraints().size(),
-                parentBoneId,
-                childBoneId,
-                Optional.empty(),
-                bone.restTransform().x() + bone.length(),
-                bone.restTransform().y(),
-                1,
-                1.0,
-                0.0,
-                false,
-                false,
-                false,
-                true);
-        final List<IkConstraintDefinition> list = new ArrayList<>(rig.ikConstraints());
-        list.add(ik);
-        upsertRig(rig.withIkConstraints(list));
+        upsertRig(VirtualBoneRigMutations.withNewIkConstraint(rig, bone));
     }
 
     private void addTransformConstraint(final VirtualBoneRig rig, final BoneDefinition bone) {
-        final String targetBoneId = bone.parentBoneId().orElse(bone.boneId());
-        final TransformConstraintDefinition tc = new TransformConstraintDefinition(
-                "tc_" + UUID.randomUUID().toString().substring(0, 6),
-                bone.name() + " Transform",
-                rig.transformConstraints().size(),
-                targetBoneId,
-                List.of(bone.boneId()),
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                1.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                false,
-                false,
-                true);
-        final List<TransformConstraintDefinition> list = new ArrayList<>(rig.transformConstraints());
-        list.add(tc);
-        upsertRig(rig.withTransformConstraints(list));
+        upsertRig(VirtualBoneRigMutations.withNewTransformConstraint(rig, bone));
     }
 
     private void enablePhysicsOnBone(final VirtualBoneRig rig, final BoneDefinition bone) {
-        final boolean alreadyExists =
-                rig.physicsConfigs().stream().anyMatch(p -> p.boneId().equals(bone.boneId()));
-        if (alreadyExists) {
-            return;
-        }
-        final List<SkeletalPhysicsConfig> list = new ArrayList<>(rig.physicsConfigs());
-        list.add(SkeletalPhysicsConfig.defaults(
-                "phys_" + UUID.randomUUID().toString().substring(0, 6), bone.name() + " 4-DOF", bone.boneId()));
-        upsertRig(rig.withPhysicsConfigs(list));
+        VirtualBoneRigMutations.withEnabledPhysics(rig, bone).ifPresent(this::upsertRig);
     }
 
     private void resetRigPose(final VirtualBoneRig rig) {

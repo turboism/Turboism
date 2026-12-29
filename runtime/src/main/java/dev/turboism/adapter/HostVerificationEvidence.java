@@ -2,7 +2,7 @@ package dev.turboism.adapter;
 
 import dev.turboism.mapping.verification.SliceContract;
 import java.nio.file.Path;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -57,71 +57,6 @@ public record HostVerificationEvidence(
         Optional<Slice> editorCommandExtended,
         Optional<Slice> shapeCopyPaste,
         Optional<Slice> canvasOverlay) {
-    /**
-     * Compatibility constructor for evidence created before the canvas overlay slice.
-     *
-     * @param projectWorkspace verified project workspace slice
-     * @param clipMask optional verified clip-mask slice
-     * @param editorModel optional verified editor-model slice
-     * @param coreRuntime optional verified core-runtime slice
-     * @param mainToolbar optional verified main-toolbar slice
-     * @param embeddedPanel optional verified embedded-panel slice
-     * @param topMenu optional verified top-menu slice
-     * @param boundingBoxOverlayButton optional verified bounding-box overlay button slice
-     * @param workspaceControl optional verified workspace-control slice
-     * @param statusBar optional verified status-bar slice
-     * @param autoBackup optional verified auto-backup slice
-     * @param editorFileCommands optional verified editor file-commands slice
-     * @param controlAppearance optional verified control-appearance slice
-     * @param externalAppIntegration optional verified external app integration slice
-     * @param editorCommandModeling optional verified modeling-command slice
-     * @param editorCommandAnimation optional verified animation-command slice
-     * @param editorCommandExport optional verified export-command slice
-     * @param editorCommandExtended optional verified extended-command slice
-     * @param shapeCopyPaste optional verified shape copy/paste slice
-     */
-    public HostVerificationEvidence(
-            final Slice projectWorkspace,
-            final Optional<Slice> clipMask,
-            final Optional<Slice> editorModel,
-            final Optional<Slice> coreRuntime,
-            final Optional<Slice> mainToolbar,
-            final Optional<Slice> embeddedPanel,
-            final Optional<Slice> topMenu,
-            final Optional<Slice> boundingBoxOverlayButton,
-            final Optional<Slice> workspaceControl,
-            final Optional<Slice> statusBar,
-            final Optional<Slice> autoBackup,
-            final Optional<Slice> editorFileCommands,
-            final Optional<Slice> controlAppearance,
-            final Optional<Slice> externalAppIntegration,
-            final Optional<Slice> editorCommandModeling,
-            final Optional<Slice> editorCommandAnimation,
-            final Optional<Slice> editorCommandExport,
-            final Optional<Slice> editorCommandExtended,
-            final Optional<Slice> shapeCopyPaste) {
-        this(
-                projectWorkspace,
-                clipMask,
-                editorModel,
-                coreRuntime,
-                mainToolbar,
-                embeddedPanel,
-                topMenu,
-                boundingBoxOverlayButton,
-                workspaceControl,
-                statusBar,
-                autoBackup,
-                editorFileCommands,
-                controlAppearance,
-                externalAppIntegration,
-                editorCommandModeling,
-                editorCommandAnimation,
-                editorCommandExport,
-                editorCommandExtended,
-                shapeCopyPaste,
-                Optional.empty());
-    }
     /**
      * Compatibility constructor for evidence created before the shape copy/paste slice.
      *
@@ -182,6 +117,7 @@ public record HostVerificationEvidence(
                 editorCommandAnimation,
                 editorCommandExport,
                 editorCommandExtended,
+                Optional.empty(),
                 Optional.empty());
     }
     /**
@@ -380,82 +316,30 @@ public record HostVerificationEvidence(
         editorCommandExtended = Objects.requireNonNull(editorCommandExtended, "editorCommandExtended");
         shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
         canvasOverlay = Objects.requireNonNull(canvasOverlay, "canvasOverlay");
-        if (clipMask.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
-        }
-        if (editorModel.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorModel.orElseThrow());
-        }
         if (coreRuntime.isPresent()) {
-            requireSameHostClassLoader(projectWorkspace, coreRuntime.orElseThrow());
+            HostVerificationEvidenceSupport.requireSameHostClassLoader(projectWorkspace, coreRuntime.orElseThrow());
         }
-        if (mainToolbar.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, mainToolbar.orElseThrow());
-        }
-        if (embeddedPanel.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, embeddedPanel.orElseThrow());
-        }
-        if (topMenu.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, topMenu.orElseThrow());
-        }
-        if (boundingBoxOverlayButton.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, boundingBoxOverlayButton.orElseThrow());
-        }
-        if (workspaceControl.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, workspaceControl.orElseThrow());
-        }
-        if (statusBar.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, statusBar.orElseThrow());
-        }
-        if (autoBackup.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, autoBackup.orElseThrow());
-        }
-        if (editorFileCommands.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorFileCommands.orElseThrow());
-        }
-        if (controlAppearance.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, controlAppearance.orElseThrow());
-        }
-        if (externalAppIntegration.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, externalAppIntegration.orElseThrow());
-        }
-        if (editorCommandModeling.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorCommandModeling.orElseThrow());
-        }
-        if (editorCommandAnimation.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorCommandAnimation.orElseThrow());
-        }
-        if (editorCommandExport.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorCommandExport.orElseThrow());
-        }
-        if (editorCommandExtended.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, editorCommandExtended.orElseThrow());
-        }
-        if (shapeCopyPaste.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, shapeCopyPaste.orElseThrow());
-        }
-        if (canvasOverlay.isPresent()) {
-            requireSameHostArtifact(projectWorkspace, canvasOverlay.orElseThrow());
-        }
-    }
-
-    private static void requireSameHostArtifact(final Slice project, final Slice candidate) {
-        requireSameHostClassLoader(project, candidate);
-        final Path projectArtifact = normalize(project.verifiedArtifact());
-        final Path candidateArtifact = normalize(candidate.verifiedArtifact());
-        if (!projectArtifact.toString().equals(candidateArtifact.toString())) {
-            throw new IllegalArgumentException("all Editor verification slices must use the same host artifact");
-        }
-    }
-
-    private static void requireSameHostClassLoader(final Slice project, final Slice candidate) {
-        if (project.hostClassLoader() != candidate.hostClassLoader()) {
-            throw new IllegalArgumentException("all host verification slices must use the same host classloader");
-        }
-    }
-
-    private static Path normalize(final Path path) {
-        return Objects.requireNonNull(path, "path").toAbsolutePath().normalize();
+        HostVerificationEvidenceSupport.validateEditorSlices(
+                projectWorkspace,
+                List.of(
+                        clipMask,
+                        editorModel,
+                        mainToolbar,
+                        embeddedPanel,
+                        topMenu,
+                        boundingBoxOverlayButton,
+                        workspaceControl,
+                        statusBar,
+                        autoBackup,
+                        editorFileCommands,
+                        controlAppearance,
+                        externalAppIntegration,
+                        editorCommandModeling,
+                        editorCommandAnimation,
+                        editorCommandExport,
+                        editorCommandExtended,
+                        shapeCopyPaste,
+                        canvasOverlay));
     }
 
     /**
@@ -1186,22 +1070,8 @@ public record HostVerificationEvidence(
          * @return immutable capability-id set for this slice's admission
          */
         public Set<String> capabilities() {
-            return contract.map(SliceContract::capabilities).orElseGet(() -> declaredCapabilities(reviewedRecord));
-        }
-
-        private static Set<String> declaredCapabilities(final Path record) {
-            try {
-                final com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(java.nio.file.Files.readAllBytes(record));
-                final Set<String> ids = new LinkedHashSet<>();
-                final com.fasterxml.jackson.databind.JsonNode list = root.get("capabilityIds");
-                if (list != null && list.isArray()) {
-                    list.forEach(node -> ids.add(node.asText()));
-                }
-                return Set.copyOf(ids);
-            } catch (java.io.IOException | RuntimeException failure) {
-                return Set.of();
-            }
+            return contract.map(SliceContract::capabilities)
+                    .orElseGet(() -> HostVerificationEvidenceSupport.declaredCapabilities(reviewedRecord));
         }
 
         @Override

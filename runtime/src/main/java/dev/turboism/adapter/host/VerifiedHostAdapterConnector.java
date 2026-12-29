@@ -1,5 +1,12 @@
 package dev.turboism.adapter.host;
 
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.closeAfterFailure;
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.closeCleanup;
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.rethrowConnectionFailure;
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.runAfterFailure;
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.runCleanup;
+import static dev.turboism.adapter.host.connect.VerifiedHostAdapterConnectorSupport.verificationEvidence;
+
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory;
@@ -10,7 +17,6 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutProvider;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasLayoutProvider;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
-import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
@@ -1649,119 +1655,6 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             rethrowConnectionFailure(failure);
             throw new AssertionError("unreachable");
         }
-    }
-
-    private static Throwable runCleanup(final Throwable first, final Runnable operation) {
-        try {
-            operation.run();
-            return first;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return accumulateCleanup(first, failure);
-        }
-    }
-
-    private static Throwable closeCleanup(final Throwable first, final AutoCloseable resource) {
-        try {
-            resource.close();
-            return first;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return accumulateCleanup(first, failure);
-        }
-    }
-
-    private static void runAfterFailure(final Throwable primary, final Runnable operation) {
-        try {
-            operation.run();
-        } catch (Throwable cleanupFailure) {
-            FatalErrors.rethrowIfFatal(cleanupFailure);
-            if (cleanupFailure != primary) {
-                primary.addSuppressed(cleanupFailure);
-            }
-        }
-    }
-
-    private static void closeAfterFailure(final Throwable primary, final AutoCloseable resource) {
-        if (resource == null) {
-            return;
-        }
-        try {
-            resource.close();
-        } catch (Throwable cleanupFailure) {
-            FatalErrors.rethrowIfFatal(cleanupFailure);
-            if (cleanupFailure != primary) {
-                primary.addSuppressed(cleanupFailure);
-            }
-        }
-    }
-
-    private static Throwable accumulateCleanup(final Throwable first, final Throwable next) {
-        if (first == null) {
-            return next;
-        }
-        if (next != first) {
-            first.addSuppressed(next);
-        }
-        return first;
-    }
-
-    private static void rethrowConnectionFailure(final Throwable failure) throws Exception {
-        if (failure == null) {
-            return;
-        }
-        if (failure instanceof Error error) {
-            throw error;
-        }
-        if (failure instanceof Exception exception) {
-            throw exception;
-        }
-        throw new UncheckedThrowableException(failure);
-    }
-
-    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
-            final MainToolbarVerificationManifest.AdmissionEvidence evidence) {
-        return new EditorUiProviderAdmission.VerificationEvidence(
-                evidence.cubismVersion(),
-                evidence.artifactSize(),
-                evidence.artifactSha256(),
-                evidence.adapterSliceId());
-    }
-
-    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
-            final EmbeddedPanelVerificationManifest.AdmissionEvidence evidence) {
-        return new EditorUiProviderAdmission.VerificationEvidence(
-                evidence.cubismVersion(),
-                evidence.artifactSize(),
-                evidence.artifactSha256(),
-                evidence.adapterSliceId());
-    }
-
-    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
-            final TopMenuVerificationManifest.AdmissionEvidence evidence) {
-        return new EditorUiProviderAdmission.VerificationEvidence(
-                evidence.cubismVersion(),
-                evidence.artifactSize(),
-                evidence.artifactSha256(),
-                evidence.adapterSliceId());
-    }
-
-    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
-            final BoundingBoxOverlayButtonVerificationManifest.AdmissionEvidence evidence) {
-        return new EditorUiProviderAdmission.VerificationEvidence(
-                evidence.cubismVersion(),
-                evidence.artifactSize(),
-                evidence.artifactSha256(),
-                evidence.adapterSliceId());
-    }
-
-    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
-            final CanvasOverlayVerificationManifest.AdmissionEvidence evidence) {
-        return new EditorUiProviderAdmission.VerificationEvidence(
-                evidence.cubismVersion(),
-                evidence.artifactSize(),
-                evidence.artifactSha256(),
-                CanvasOverlayVerificationManifest.ADAPTER_SLICE_ID);
     }
 
     private record ToolbarMaterial(

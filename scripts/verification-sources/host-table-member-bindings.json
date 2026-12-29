@@ -11954,10 +11954,20 @@
         "memberKind": "method",
         "descriptor": "()Ljava/awt/event/KeyEvent;"
       },
+      "keyPressedMethod": {
+        "owner": "@cubism.view.context.CEViewContext_ModelingView",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V"
+      },
       "lineShaderFieldName": {
         "owner": "@graphics3d.shader.a",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/graphics3d/shader/a;"
+      },
+      "mouseActionMethod": {
+        "owner": "@cubism.view.context.actionManager.CEActionManager",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V"
       },
       "mouseEventAwtMethod": {
         "owner": "@ui.event.m",
@@ -12008,6 +12018,11 @@
         "owner": "@graphics3d.component.a.c.c",
         "memberKind": "field",
         "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;"
+      },
+      "updateSceneMethod": {
+        "owner": "@cubism.view.context.CEViewContext_ModelingView",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/a;)V"
       },
       "vec4SetMethod": {
         "owner": "@graphics3d.type.GVector4",

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.lang.instrument.ClassFileTransformer;
@@ -36,6 +37,9 @@ import org.objectweb.asm.Opcodes;
  * error fails open and is reported through {@link NativeCanvasOverlayBridge#FAILURE_PROPERTY}.</p>
  */
 public class CanvasOverlayHookTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "canvas-overlay";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UPDATE_SCENE_PROPERTY = NativeCanvasOverlayBridge.UPDATE_SCENE_PROPERTY;
     static final String MOUSE_ACTION_PROPERTY = NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY;

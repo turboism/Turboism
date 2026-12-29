@@ -22,6 +22,7 @@ class VerifiedSliceResolverFactoryTest {
     private static final Map<SliceDescriptor, String> RECORDS = Map.ofEntries(
             Map.entry(SliceRegistry.AUTO_BACKUP, "autobackup"),
             Map.entry(SliceRegistry.BOUNDING_BOX_OVERLAY_BUTTON, "ui-bounding-box-overlay"),
+            Map.entry(SliceRegistry.CANVAS_OVERLAY, "ui-canvas-overlay"),
             Map.entry(SliceRegistry.CLIP_MASK, "clipmask"),
             Map.entry(SliceRegistry.CONTROL_APPEARANCE, "ui-control-appearance"),
             Map.entry(SliceRegistry.CORE_PUBLIC_API, "core-model-read"),

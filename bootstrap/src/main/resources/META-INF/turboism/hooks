@@ -113,7 +113,7 @@ dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor
 # this hook installs, so no other transformer and no ordering constraint is involved.
 dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor
 dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor
-dev.turboism.bootstrap.contributor.CanvasOverlayHookContributor
+dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor
 dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor
 # Measurement-only clipping-mask/transparent-group probe. It injects no
 # behaviour: the woven bytes only consult JDK functional-interface slots, so it
