@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -63,7 +63,7 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
      */
     public WarpPositionProjectionBridge(Class<?> formType, Class<?> vectorType) throws ReflectiveOperationException {
         this.formType = formType;
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, formType.getClassLoader());
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, formType.getClassLoader());
         positions = binder.virtual(formType, "getPositions", MethodType.methodType(float[].class, Object.class));
         source = binder.virtual(formType, "getSource", MethodType.methodType(Object.class, Object.class));
         vector = binder.construct(

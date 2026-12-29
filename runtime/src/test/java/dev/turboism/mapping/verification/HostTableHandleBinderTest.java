@@ -11,10 +11,10 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import org.junit.jupiter.api.Test;
 
-/** Unit tests for {@link HostHandleBinder} handle resolution, optionality, and refusal semantics. */
-final class HostHandleBinderTest {
+/** Unit tests for {@link HostTableHandleBinder} handle resolution, optionality, and refusal semantics. */
+final class HostTableHandleBinderTest {
 
-    /** In-memory synthetic host class exercised by {@link HostHandleBinder}. */
+    /** In-memory synthetic host class exercised by {@link HostTableHandleBinder}. */
     public static final class SampleHost {
         private int count;
         public String label;
@@ -136,7 +136,8 @@ final class HostHandleBinderTest {
     @Test
     void resolvesAllBindingKindsForVersionPinnedBinder() throws Throwable {
         final HostBindingTable.Table table = HostBindingTable.parseForTest("binder-test", TABLE_JSON);
-        final HostHandleBinder binder = HostHandleBinder.forTable(table, "5.3.05", SampleHost.class.getClassLoader());
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forTable(table, "5.3.05", SampleHost.class.getClassLoader());
 
         assertEquals("(I)I", binder.descriptor("addSig"));
         assertSame(SampleHost.class, binder.loadClass("host"));
@@ -172,8 +173,8 @@ final class HostHandleBinderTest {
     @Test
     void enforcesVersionGateAndRefusalSemantics() throws Throwable {
         final HostBindingTable.Table table = HostBindingTable.parseForTest("binder-refusal", TABLE_JSON);
-        final HostHandleBinder binder5203 =
-                HostHandleBinder.forTable(table, "5.2.03", SampleHost.class.getClassLoader());
+        final HostTableHandleBinder binder5203 =
+                HostTableHandleBinder.forTable(table, "5.2.03", SampleHost.class.getClassLoader());
 
         assertNull(binder5203.optionalVirtual("since5300", MethodType.methodType(String.class, Object.class)));
 
@@ -203,7 +204,8 @@ final class HostHandleBinderTest {
     @Test
     void loaderOnlyBinderFallsBackAcrossVersionCandidates() throws Throwable {
         final HostBindingTable.Table table = HostBindingTable.parseForTest("binder-loader", TABLE_JSON);
-        final HostHandleBinder loaderBinder = HostHandleBinder.forTable(table, null, SampleHost.class.getClassLoader());
+        final HostTableHandleBinder loaderBinder =
+                HostTableHandleBinder.forTable(table, null, SampleHost.class.getClassLoader());
 
         final MethodHandle fallback =
                 loaderBinder.virtual("versionedFallback", MethodType.methodType(String.class, Object.class));
