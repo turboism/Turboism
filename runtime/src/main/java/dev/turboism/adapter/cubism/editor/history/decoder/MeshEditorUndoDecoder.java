@@ -108,13 +108,13 @@ final class MeshEditorUndoDecoder {
     }
 
     private static MeshPayloadKind classify(final HistoryDecoderCallSites handles, final Object value) {
-        if (handles.isExactInstance(EDITABLE_MESH_CLASS, value)) {
+        if (handles.isExactClass(EDITABLE_MESH_CLASS, value)) {
             return MeshPayloadKind.EDITABLE_MESH;
         }
-        if (handles.isExactInstance(STROKE_MESH_MEMORY_CLASS, value)) {
+        if (handles.isExactClass(STROKE_MESH_MEMORY_CLASS, value)) {
             return MeshPayloadKind.STROKE_MESH_MEMORY;
         }
-        if (handles.isExactInstance(STROKE_DATA_CLASS, value)) {
+        if (handles.isExactClass(STROKE_DATA_CLASS, value)) {
             return MeshPayloadKind.STROKE_DATA;
         }
         return null;
@@ -126,9 +126,10 @@ final class MeshEditorUndoDecoder {
             case EDITABLE_MESH -> {
                 String id = "";
                 try {
-                    final Object rawGuid = handles.invoke(EDITABLE_MESH_GUID, target);
+                    final Object rawGuid = handles.editableMeshMeshGuid().invoke(target);
                     if (rawGuid != null) {
-                        id = ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, rawGuid));
+                        id = ModelTargetProjection.semanticString(
+                                handles.guidValue().invoke(rawGuid));
                     }
                 } catch (RuntimeException unavailable) {
                     id = "";
@@ -170,7 +171,7 @@ final class MeshEditorUndoDecoder {
             return null;
         }
         try {
-            return handles.invoke(alias, target);
+            return handles.methodByAlias(alias).invoke(target);
         } catch (RuntimeException unavailable) {
             return null;
         }

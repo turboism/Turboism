@@ -114,8 +114,8 @@ final class BasicDataUndoDecoder {
         final HistoryDecoderCallSites handles = context.handles();
         for (final PayloadHandler handler : HANDLERS) {
             if (NativeHistoryDecoderRegistry.authorized(resolver, handler.requiredAliases())
-                    && handles.isExactInstance(handler.classAlias(), undo)
-                    && handles.isExactInstance(handler.classAlias(), target)) {
+                    && handles.isExactClass(handler.classAlias(), undo)
+                    && handles.isExactClass(handler.classAlias(), target)) {
                 return Optional.of(handler.decoder().decode(entry, label, target, undo, redo, context));
             }
         }
@@ -240,7 +240,8 @@ final class BasicDataUndoDecoder {
             return targetOnlyResult(historyTarget, label, context);
         }
         final boolean useLivePost = postState.useLivePost();
-        final Object postHolder = useLivePost ? handles.invoke(LIVE_SCENE_TIMELINE_INFO, source) : postState.holder();
+        final Object postHolder =
+                useLivePost ? handles.methodByAlias(LIVE_SCENE_TIMELINE_INFO).invoke(source) : postState.holder();
         if (postHolder == null) {
             return targetOnlyResult(historyTarget, label, context);
         }
@@ -314,10 +315,11 @@ final class BasicDataUndoDecoder {
             final Object afterRaw;
             if (useLivePost) {
                 if (descriptor.liveInstanceGuardAlias() != null
-                        && !handles.isInstance(descriptor.liveInstanceGuardAlias(), postHolder)) {
+                        && !handles.classCheck(descriptor.liveInstanceGuardAlias())
+                                .isInstance(postHolder)) {
                     afterRaw = null;
                 } else {
-                    afterRaw = handles.invoke(descriptor.liveAlias(), postHolder);
+                    afterRaw = handles.methodByAlias(descriptor.liveAlias()).invoke(postHolder);
                 }
             } else {
                 afterRaw = readMember(resolver, handles, descriptor.undoAlias(), postHolder);
@@ -370,8 +372,8 @@ final class BasicDataUndoDecoder {
         final Object beforeSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, undo);
         final Object afterSet;
         if (postState.useLivePost()) {
-            afterSet = handles.isInstance(LIVE_TRACK_MODEL_CLASS, source)
-                    ? handles.invoke(LIVE_TRACK_FORM_ANIM_SET, source)
+            afterSet = handles.classCheck(LIVE_TRACK_MODEL_CLASS).isInstance(source)
+                    ? handles.methodByAlias(LIVE_TRACK_FORM_ANIM_SET).invoke(source)
                     : null;
         } else {
             afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
@@ -492,7 +494,7 @@ final class BasicDataUndoDecoder {
             final Object source,
             final NativeHistoryDecodeContext context) {
         if (redo != null) {
-            if (!handles.isExactInstance(classAlias, redo)) {
+            if (!handles.isExactClass(classAlias, redo)) {
                 return PostState.unsupportedValue();
             }
             return PostState.fromRedo(redo);
@@ -629,7 +631,7 @@ final class BasicDataUndoDecoder {
             final HistoryDecoderCallSites handles,
             final Object formAnimationSet,
             final Boolean isLocal) {
-        final Object rawMap = handles.invoke(FORM_ANIM_SET_MAP, formAnimationSet, isLocal);
+        final Object rawMap = handles.methodByAlias(FORM_ANIM_SET_MAP).invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> formMap)) {
             return new FormScopeSummary(0, 0, false);
         }
@@ -647,7 +649,8 @@ final class BasicDataUndoDecoder {
             } else if (value instanceof Collection<?> nestedCollection) {
                 keyframes += nestedCollection.size();
             } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
-                final Object rawList = handles.invoke(FORM_KEY_FORMS_KEYFRAMES, value);
+                final Object rawList =
+                        handles.methodByAlias(FORM_KEY_FORMS_KEYFRAMES).invoke(value);
                 if (rawList instanceof Collection<?> keyformList) {
                     keyframes += keyformList.size();
                 }
@@ -668,24 +671,26 @@ final class BasicDataUndoDecoder {
         if (guid == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, guid));
+        return ModelTargetProjection.semanticString(
+                handles.methodByAlias(GUID_VALUE).invoke(guid));
     }
 
     private static String idValue(final HistoryDecoderCallSites handles, final String valueAlias, final Object idObj) {
         if (idObj == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(handles.invoke(valueAlias, idObj));
+        return ModelTargetProjection.semanticString(
+                handles.methodByAlias(valueAlias).invoke(idObj));
     }
 
     private static String formatColor(final HistoryDecoderCallSites handles, final Object colorObj) {
         if (colorObj == null) {
             return "";
         }
-        final Object rRaw = handles.invoke(COLOR_RED, colorObj);
-        final Object gRaw = handles.invoke(COLOR_GREEN, colorObj);
-        final Object bRaw = handles.invoke(COLOR_BLUE, colorObj);
-        final Object aRaw = handles.invoke(COLOR_ALPHA, colorObj);
+        final Object rRaw = handles.methodByAlias(COLOR_RED).invoke(colorObj);
+        final Object gRaw = handles.methodByAlias(COLOR_GREEN).invoke(colorObj);
+        final Object bRaw = handles.methodByAlias(COLOR_BLUE).invoke(colorObj);
+        final Object aRaw = handles.methodByAlias(COLOR_ALPHA).invoke(colorObj);
         if (!(rRaw instanceof Number r)
                 || !(gRaw instanceof Number g)
                 || !(bRaw instanceof Number b)
@@ -703,12 +708,14 @@ final class BasicDataUndoDecoder {
         if (labelColorObj == null) {
             return "";
         }
-        final Object typeRaw = handles.invoke(LABEL_COLOR_TYPE, labelColorObj);
+        final Object typeRaw = handles.methodByAlias(LABEL_COLOR_TYPE).invoke(labelColorObj);
         final String typeName = typeRaw instanceof Enum<?> e
                 ? HistoryEnumValueEncoder.encode(HistoryEnumValueEncoder.Domain.LABEL_COLOR_TYPE, e)
                 : "";
-        final String color = formatColor(handles, handles.invoke(LABEL_COLOR_COLOR, labelColorObj));
-        final String custom = formatColor(handles, handles.invoke(LABEL_COLOR_CUSTOMIZED, labelColorObj));
+        final String color =
+                formatColor(handles, handles.methodByAlias(LABEL_COLOR_COLOR).invoke(labelColorObj));
+        final String custom = formatColor(
+                handles, handles.methodByAlias(LABEL_COLOR_CUSTOMIZED).invoke(labelColorObj));
         if (typeName.isEmpty() && color.isEmpty() && custom.isEmpty()) {
             return "";
         }
@@ -729,8 +736,8 @@ final class BasicDataUndoDecoder {
         if (vecObj == null) {
             return "";
         }
-        final Object xRaw = handles.invoke(VECTOR_X, vecObj);
-        final Object yRaw = handles.invoke(VECTOR_Y, vecObj);
+        final Object xRaw = handles.methodByAlias(VECTOR_X).invoke(vecObj);
+        final Object yRaw = handles.methodByAlias(VECTOR_Y).invoke(vecObj);
         if (!(xRaw instanceof Number xNum) || !(yRaw instanceof Number yNum)) {
             return "";
         }
@@ -774,9 +781,10 @@ final class BasicDataUndoDecoder {
         if (canvas == null) {
             return "";
         }
-        final Object w = handles.invoke(IMAGE_CANVAS_WIDTH, canvas);
-        final Object h = handles.invoke(IMAGE_CANVAS_HEIGHT, canvas);
-        final String bg = formatColor(handles, handles.invoke(IMAGE_CANVAS_BACKGROUND, canvas));
+        final Object w = handles.methodByAlias(IMAGE_CANVAS_WIDTH).invoke(canvas);
+        final Object h = handles.methodByAlias(IMAGE_CANVAS_HEIGHT).invoke(canvas);
+        final String bg = formatColor(
+                handles, handles.methodByAlias(IMAGE_CANVAS_BACKGROUND).invoke(canvas));
         if (!(w instanceof Integer wi) || !(h instanceof Integer hi)) {
             return "";
         }
@@ -792,14 +800,14 @@ final class BasicDataUndoDecoder {
         if (info == null) {
             return "";
         }
-        final Object w = handles.invoke(MOVIE_INFO_WIDTH, info);
-        final Object h = handles.invoke(MOVIE_INFO_HEIGHT, info);
-        final Object fps = handles.invoke(MOVIE_INFO_FPS, info);
-        final Object duration = handles.invoke(MOVIE_INFO_DURATION, info);
-        final Object start = handles.invoke(MOVIE_INFO_START_FRAME, info);
-        final Object loop = handles.invoke(MOVIE_INFO_LOOP_MOTION, info);
-        final Object wsStart = handles.invoke(MOVIE_INFO_WS_START, info);
-        final Object wsEnd = handles.invoke(MOVIE_INFO_WS_END, info);
+        final Object w = handles.methodByAlias(MOVIE_INFO_WIDTH).invoke(info);
+        final Object h = handles.methodByAlias(MOVIE_INFO_HEIGHT).invoke(info);
+        final Object fps = handles.methodByAlias(MOVIE_INFO_FPS).invoke(info);
+        final Object duration = handles.methodByAlias(MOVIE_INFO_DURATION).invoke(info);
+        final Object start = handles.methodByAlias(MOVIE_INFO_START_FRAME).invoke(info);
+        final Object loop = handles.methodByAlias(MOVIE_INFO_LOOP_MOTION).invoke(info);
+        final Object wsStart = handles.methodByAlias(MOVIE_INFO_WS_START).invoke(info);
+        final Object wsEnd = handles.methodByAlias(MOVIE_INFO_WS_END).invoke(info);
         if (!(w instanceof Integer wi) || !(h instanceof Integer hi) || !(fps instanceof Number fpsNum)) {
             return "";
         }
@@ -828,17 +836,25 @@ final class BasicDataUndoDecoder {
                 List.of(
                         HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_UV_RANGE",
-                                formatFloatObj(handles.invoke(TEX_UV_IN_START, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_REPEAT_START, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_REPEAT_END, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_OUT_END, uv))),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_IN_START).invoke(uv)),
+                                formatFloatObj(handles.methodByAlias(TEX_UV_REPEAT_START)
+                                        .invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_REPEAT_END).invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_OUT_END).invoke(uv))),
                         HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_UV_PROFILE",
-                                formatFloatObj(handles.invoke(TEX_UV_UP, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_UP_INTER, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_CENTER, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_DOWN_INTER, uv)),
-                                formatFloatObj(handles.invoke(TEX_UV_DOWN, uv)))));
+                                formatFloatObj(handles.methodByAlias(TEX_UV_UP).invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_UP_INTER).invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_CENTER).invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_DOWN_INTER).invoke(uv)),
+                                formatFloatObj(
+                                        handles.methodByAlias(TEX_UV_DOWN).invoke(uv)))));
     }
 
     private static String formatFixWidthData(final HistoryDecoderCallSites handles, final Object fw) {
@@ -847,18 +863,21 @@ final class BasicDataUndoDecoder {
         }
         return HistoryVocabulary.encodeValueToken(
                 "FIX_WIDTH_RANGE",
-                formatFloatObj(handles.invoke(FIX_WIDTH_UP, fw)),
-                formatFloatObj(handles.invoke(FIX_WIDTH_DOWN, fw)));
+                formatFloatObj(handles.methodByAlias(FIX_WIDTH_UP).invoke(fw)),
+                formatFloatObj(handles.methodByAlias(FIX_WIDTH_DOWN).invoke(fw)));
     }
 
     private static String formatSpriteData(final HistoryDecoderCallSites handles, final Object sprite) {
         if (sprite == null) {
             return "";
         }
-        final String density = formatFloatObj(handles.invoke(SPRITE_DENSITY, sprite));
-        final String mag = formatFloatObj(handles.invoke(SPRITE_MAG, sprite));
-        final String atlasSize = formatIntArraySummary(handles.invoke(SPRITE_ATLAS_SIZE, sprite));
-        final String atlasUv = formatFloatArraySummary(handles.invoke(SPRITE_ATLAS_UV, sprite));
+        final String density =
+                formatFloatObj(handles.methodByAlias(SPRITE_DENSITY).invoke(sprite));
+        final String mag = formatFloatObj(handles.methodByAlias(SPRITE_MAG).invoke(sprite));
+        final String atlasSize =
+                formatIntArraySummary(handles.methodByAlias(SPRITE_ATLAS_SIZE).invoke(sprite));
+        final String atlasUv =
+                formatFloatArraySummary(handles.methodByAlias(SPRITE_ATLAS_UV).invoke(sprite));
         final List<String> parts = new ArrayList<>(4);
         parts.add(HistoryVocabulary.encodeValueToken("SPRITE_DENSITY", density));
         parts.add(HistoryVocabulary.encodeValueToken("SPRITE_MAGNIFICATION", mag));
@@ -903,9 +922,9 @@ final class BasicDataUndoDecoder {
         if (texInput == null) {
             return "";
         }
-        final Object stateRaw = handles.invoke(TEX_INPUT_STATE, texInput);
-        final Object colorRaw = handles.invoke(TEX_INPUT_COLOR_COMP, texInput);
-        final Object inputsRaw = handles.invoke(TEX_INPUT_INPUTS, texInput);
+        final Object stateRaw = handles.methodByAlias(TEX_INPUT_STATE).invoke(texInput);
+        final Object colorRaw = handles.methodByAlias(TEX_INPUT_COLOR_COMP).invoke(texInput);
+        final Object inputsRaw = handles.methodByAlias(TEX_INPUT_INPUTS).invoke(texInput);
         final String state =
                 HistoryEnumValueEncoder.encodeOrUnknown(HistoryEnumValueEncoder.Domain.TEXTURE_STATE, stateRaw);
         final String color =
@@ -922,7 +941,7 @@ final class BasicDataUndoDecoder {
             final String payloadFieldAlias,
             final Object postHolder) {
         return useLivePost
-                ? handles.invoke(liveMethodAlias, postHolder)
+                ? handles.methodByAlias(liveMethodAlias).invoke(postHolder)
                 : readMember(resolver, handles, payloadFieldAlias, postHolder);
     }
 
@@ -932,8 +951,8 @@ final class BasicDataUndoDecoder {
             final String alias,
             final Object instance) {
         return resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.FIELD
-                ? handles.readField(alias, instance)
-                : handles.invoke(alias, instance);
+                ? handles.fieldByAlias(alias).read(instance)
+                : handles.methodByAlias(alias).invoke(instance);
     }
 
     /** Declarative descriptor binding one host undo field + live getter to a semantic property and codec. */
@@ -1129,8 +1148,12 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeGuid = beforeRaw == null ? null : handles.invoke(LIVE_TRACK_GUID, beforeRaw);
-                final Object afterGuid = afterRaw == null ? null : handles.invoke(LIVE_TRACK_GUID, afterRaw);
+                final Object beforeGuid = beforeRaw == null
+                        ? null
+                        : handles.methodByAlias(LIVE_TRACK_GUID).invoke(beforeRaw);
+                final Object afterGuid = afterRaw == null
+                        ? null
+                        : handles.methodByAlias(LIVE_TRACK_GUID).invoke(afterRaw);
                 addChangeIfDifferent(changes, property, guidValue(handles, beforeGuid), guidValue(handles, afterGuid));
             }
         },
@@ -1142,8 +1165,12 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeId = beforeRaw == null ? null : handles.invoke(LIVE_CONTROLLABLE_ID, beforeRaw);
-                final Object afterId = afterRaw == null ? null : handles.invoke(LIVE_CONTROLLABLE_ID, afterRaw);
+                final Object beforeId = beforeRaw == null
+                        ? null
+                        : handles.methodByAlias(LIVE_CONTROLLABLE_ID).invoke(beforeRaw);
+                final Object afterId = afterRaw == null
+                        ? null
+                        : handles.methodByAlias(LIVE_CONTROLLABLE_ID).invoke(afterRaw);
                 addChangeIfDifferent(
                         changes, property, idValue(handles, ID_VALUE, beforeId), idValue(handles, ID_VALUE, afterId));
             }

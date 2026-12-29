@@ -9,13 +9,15 @@ import java.util.Objects;
  * application controller ({@code app -> viewContext (scene-view) -> sceneDoc (scene-document) ->
  * animationContent / animation}).
  */
-final class ActiveSceneContextResolver {
+final class ActiveSceneContextResolver implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final VerifiedCommandCallSites callSites;
     private final String appInstanceAlias;
 
     ActiveSceneContextResolver(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = VerifiedCommandCallSites.open(this.resolver, appInstanceAlias);
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
     }
 
@@ -51,41 +53,46 @@ final class ActiveSceneContextResolver {
     }
 
     Object activeSceneDocument() {
-        final Object app = resolver.invokeStatic(appInstanceAlias);
+        final Object app = callSites.appInstance().invokeStatic();
         if (app == null) {
             return null;
         }
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+        final Object viewContext = callSites.canvasCurrentViewContext().invoke(app);
         return sceneDocument(viewContext);
     }
 
     Object sceneDocument(final Object viewContext) {
-        if (viewContext == null || !resolver.isInstance(Aliases.CANVAS_SCENE_VIEW, viewContext)) {
+        if (viewContext == null || !callSites.canvasSceneViewClass().isInstance(viewContext)) {
             return null;
         }
-        final Object sceneDoc = resolver.invoke(Aliases.CANVAS_SCENE_DOC, viewContext);
-        if (sceneDoc == null || !resolver.isInstance(Aliases.FILE_SCENE_DOCUMENT, sceneDoc)) {
+        final Object sceneDoc = callSites.canvasSceneDoc().invoke(viewContext);
+        if (sceneDoc == null || !callSites.fileSceneDocumentClass().isInstance(sceneDoc)) {
             return null;
         }
         return sceneDoc;
     }
 
     Object animationContent(final Object sceneDoc) {
-        if (sceneDoc == null || !resolver.isInstance(Aliases.FILE_SCENE_DOCUMENT, sceneDoc)) {
+        if (sceneDoc == null || !callSites.fileSceneDocumentClass().isInstance(sceneDoc)) {
             return null;
         }
-        return resolver.invoke(Aliases.FILE_SCENE_CONTENT, sceneDoc);
+        return callSites.fileSceneContent().invoke(sceneDoc);
     }
 
     Object animation(final Object sceneDoc) {
-        if (sceneDoc == null || !resolver.isInstance(Aliases.FILE_SCENE_DOCUMENT, sceneDoc)) {
+        if (sceneDoc == null || !callSites.fileSceneDocumentClass().isInstance(sceneDoc)) {
             return null;
         }
-        return resolver.invoke(VerifiedEditorFileCommandOperations.SCENE_ANIMATION, sceneDoc);
+        return callSites.fileSceneAnimation().invoke(sceneDoc);
     }
 
     Object activeAnimation() {
         final Object sceneDoc = activeSceneDocument();
         return sceneDoc == null ? null : animation(sceneDoc);
+    }
+
+    @Override
+    public void close() {
+        callSites.close();
     }
 }

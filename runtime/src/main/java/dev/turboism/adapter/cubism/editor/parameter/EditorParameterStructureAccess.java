@@ -186,38 +186,35 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         }
         boolean succeeded = false;
         try {
-            final Object hostId = callSites.construct(
-                    "cubism.editor-model.parameter-id.create", definition.id().value());
+            final Object hostId =
+                    callSites.newParameterIdCreate().construct(definition.id().value());
             final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                    ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                    : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
+                    ? callSites.parameterSourceTypeMorphTarget().readStatic()
+                    : callSites.parameterSourceTypeNormal().readStatic();
             final String description = metadata.description().orElse("");
-            final Object hostSource = callSites.construct(
-                    "cubism.editor-model.parameter-source.create",
-                    hostId,
-                    definition.name(),
-                    Float.valueOf(definition.minimumValue()),
-                    Float.valueOf(definition.maximumValue()),
-                    Float.valueOf(definition.defaultValue()),
-                    description,
-                    null,
-                    type);
-            callSites.invoke(
-                    "cubism.editor-model.parameter-source.set-repeat",
-                    hostSource,
-                    Boolean.valueOf(definition.repeat()));
+            final Object hostSource = callSites
+                    .newParameterSourceCreate()
+                    .construct(
+                            hostId,
+                            definition.name(),
+                            Float.valueOf(definition.minimumValue()),
+                            Float.valueOf(definition.maximumValue()),
+                            Float.valueOf(definition.defaultValue()),
+                            description,
+                            null,
+                            type);
+            callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
             if (metadata.decimalPlaces().isPresent()) {
-                resolver.invoke(
-                        "cubism.editor-model.parameter-source.set-decimal-places",
-                        hostSource,
-                        Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                callSites
+                        .parameterSourceSetDecimalPlaces()
+                        .invoke(
+                                hostSource,
+                                Integer.valueOf(metadata.decimalPlaces().getAsInt()));
             }
             final int index = groupChildCount(parentGroup);
-            final java.util.function.Supplier<Object> add = () -> callSites.invoke(
-                    "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                    groupHandler(parentGroup),
-                    hostSource,
-                    Integer.valueOf(index));
+            final java.util.function.Supplier<Object> add = () -> callSites
+                    .parameterGroupHandlerAddParameterChild()
+                    .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index));
             if (authoringCoordinator.ambientScopeActive()) {
                 // On/After(true) below reflect this individual contribution joining the ambient
                 // transaction; if the outer transaction later rolls back, subscribers observe that
@@ -314,33 +311,29 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
             final int firstIndex = groupChildCount(parentGroup);
             for (ParameterDefinition definition : definitions) {
-                final Object hostId = callSites.construct(
-                        "cubism.editor-model.parameter-id.create",
-                        definition.id().value());
+                final Object hostId = callSites
+                        .newParameterIdCreate()
+                        .construct(definition.id().value());
                 final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                        ? callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
-                        : callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
-                final Object hostSource = callSites.construct(
-                        "cubism.editor-model.parameter-source.create",
-                        hostId,
-                        definition.name(),
-                        Float.valueOf(definition.minimumValue()),
-                        Float.valueOf(definition.maximumValue()),
-                        Float.valueOf(definition.defaultValue()),
-                        "",
-                        null,
-                        type);
-                callSites.invoke(
-                        "cubism.editor-model.parameter-source.set-repeat",
-                        hostSource,
-                        Boolean.valueOf(definition.repeat()));
+                        ? callSites.parameterSourceTypeMorphTarget().readStatic()
+                        : callSites.parameterSourceTypeNormal().readStatic();
+                final Object hostSource = callSites
+                        .newParameterSourceCreate()
+                        .construct(
+                                hostId,
+                                definition.name(),
+                                Float.valueOf(definition.minimumValue()),
+                                Float.valueOf(definition.maximumValue()),
+                                Float.valueOf(definition.defaultValue()),
+                                "",
+                                null,
+                                type);
+                callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
                 final int index = firstIndex + hostSources.size();
                 hostSources.add(hostSource);
-                undoSuppliers.add(() -> callSites.invoke(
-                        "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                        groupHandler(parentGroup),
-                        hostSource,
-                        Integer.valueOf(index)));
+                undoSuppliers.add(() -> callSites
+                        .parameterGroupHandlerAddParameterChild()
+                        .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)));
             }
             if (authoringCoordinator.ambientScopeActive()) {
                 for (int i = 0; i < hostSources.size(); i++) {
@@ -404,14 +397,11 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 throw new IllegalArgumentException("Cubism parameter ID is duplicated within the batch: " + id.value());
             }
             final Object current = requireSource(source, model, id);
-            final Object guid = callSites.invoke("cubism.editor-model.parameter-source.guid", current);
+            final Object guid = callSites.parameterSourceGuid().invoke(current);
             final Object parameterSet = requireParameterSet(model);
-            undoSuppliers.add(() -> callSites.invoke(
-                    "cubism.editor-model.model-handler.remove-parameter",
-                    modelHandler(source),
-                    guid,
-                    parameterSet,
-                    Boolean.TRUE));
+            undoSuppliers.add(() -> callSites
+                    .modelHandlerRemoveParameter()
+                    .invoke(modelHandler(source), guid, parameterSet, Boolean.TRUE));
         }
         final List<ParameterId> affectedIds = List.copyOf(ids);
         final ParameterStructureLifecycleEvent.Operation operation =
@@ -460,7 +450,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object current = requireSource(source, model, id);
-        final Object parentGroup = callSites.invoke("cubism.editor-model.parameter-source.parent-group", current);
+        final Object parentGroup = callSites.parameterSourceParentGroup().invoke(current);
         if (parentGroup == null) {
             throw new IllegalStateException("Editor parameter source has no parent group.");
         }
@@ -476,44 +466,44 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         boolean succeeded = false;
         List<ParameterId> settledIds = sourceIds;
         try {
-            final Object hostId = callSites.invokeStatic(
-                    "cubism.editor-model.model-handler.create-free-id-default",
-                    modelHandler(source),
-                    callSites.invoke("cubism.editor-model.parameter-source.id", current),
-                    null,
-                    Integer.valueOf(2),
-                    null);
+            final Object hostId = callSites
+                    .modelHandlerCreateFreeIdDefaultStatic()
+                    .invokeStatic(
+                            modelHandler(source),
+                            callSites.parameterSourceId().invoke(current),
+                            null,
+                            Integer.valueOf(2),
+                            null);
             final Object type = hostType(current);
-            final Object hostSource = callSites.construct(
-                    "cubism.editor-model.parameter-source.create",
-                    hostId,
-                    text(callSites.invoke("cubism.editor-model.parameter-source.name", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.minimum", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.maximum", current)),
-                    number(callSites.invoke("cubism.editor-model.parameter-source.default", current)),
-                    "",
-                    null,
-                    type);
-            final Object repeat = callSites.invoke("cubism.editor-model.parameter-source.repeat", current);
+            final Object hostSource = callSites
+                    .newParameterSourceCreate()
+                    .construct(
+                            hostId,
+                            text(callSites.parameterSourceName().invoke(current)),
+                            number(callSites.parameterSourceMinimum().invoke(current)),
+                            number(callSites.parameterSourceMaximum().invoke(current)),
+                            number(callSites.parameterSourceDefault().invoke(current)),
+                            "",
+                            null,
+                            type);
+            final Object repeat = callSites.parameterSourceRepeat().invoke(current);
             if (!(repeat instanceof Boolean value)) {
                 throw new IllegalStateException("Editor parameter repeat state is unavailable.");
             }
-            callSites.invoke("cubism.editor-model.parameter-source.set-repeat", hostSource, value);
+            callSites.parameterSourceSetRepeat().invoke(hostSource, value);
             final int index = childIndex(parentGroup, current) + 1;
             write(
                     identity,
                     source,
                     model,
                     "Turboism: Duplicate Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.add-parameter-child",
-                            groupHandler(parentGroup),
-                            hostSource,
-                            Integer.valueOf(index)),
+                    () -> callSites
+                            .parameterGroupHandlerAddParameterChild()
+                            .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)),
                     () -> groupChildren(parentGroup).contains(hostSource));
             modelGuard.requireCurrent(identity, model);
             final ParameterId copiedId =
-                    new ParameterId(text(callSites.invoke("cubism.editor-model.id.value", hostId)));
+                    new ParameterId(text(callSites.idValue().invoke(hostId)));
             settledIds = List.of(id, copiedId);
             if (events != null) {
                 events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
@@ -548,7 +538,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object current = requireSource(source, model, id);
-        final Object guid = callSites.invoke("cubism.editor-model.parameter-source.guid", current);
+        final Object guid = callSites.parameterSourceGuid().invoke(current);
         final Object parameterSet = requireParameterSet(model);
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETER;
@@ -565,12 +555,9 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     source,
                     model,
                     "Turboism: Delete Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.model-handler.remove-parameter",
-                            modelHandler(source),
-                            guid,
-                            parameterSet,
-                            Boolean.TRUE),
+                    () -> callSites
+                            .modelHandlerRemoveParameter()
+                            .invoke(modelHandler(source), guid, parameterSet, Boolean.TRUE),
                     () -> !existingSourceIds(model).contains(id));
             modelGuard.requireCurrent(identity, model);
             if (events != null) {
@@ -618,35 +605,33 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         boolean succeeded = false;
         Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
         try {
-            final Object hostGroupId = callSites.invokeStatic(
-                    "cubism.editor-model.model-handler.create-free-id-default",
-                    modelHandler(source),
-                    callSites.construct("cubism.editor-model.parameter-group-id.create", name),
-                    null,
-                    Integer.valueOf(2),
-                    null);
+            final Object hostGroupId = callSites
+                    .modelHandlerCreateFreeIdDefaultStatic()
+                    .invokeStatic(
+                            modelHandler(source),
+                            callSites.newParameterGroupIdCreate().construct(name),
+                            null,
+                            Integer.valueOf(2),
+                            null);
             // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
             // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
             // with CParameterGroupGuid.<init>()V no-arg constructor).
-            final Object guid = callSites.construct("cubism.editor-model.parameter-group-guid.create");
-            final Object hostGroup =
-                    callSites.construct("cubism.editor-model.parameter-group.create", name, guid, hostGroupId);
-            callSites.invoke("cubism.editor-model.parameter-group.set-folder-opened", hostGroup, Boolean.FALSE);
+            final Object guid = callSites.newParameterGroupGuidCreate().construct();
+            final Object hostGroup = callSites.newParameterGroupCreate().construct(name, guid, hostGroupId);
+            callSites.parameterGroupSetFolderOpened().invoke(hostGroup, Boolean.FALSE);
             final int index = groupChildCount(root);
             write(
                     identity,
                     source,
                     model,
                     "Turboism: Create Parameter Folder",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.add-group-child",
-                            groupHandler(root),
-                            hostGroup,
-                            Integer.valueOf(index)),
+                    () -> callSites
+                            .parameterGroupHandlerAddGroupChild()
+                            .invoke(groupHandler(root), hostGroup, Integer.valueOf(index)),
                     () -> groupChildren(root).contains(hostGroup));
             modelGuard.requireCurrent(identity, model);
             final ParameterGroupId createdGroupId =
-                    new ParameterGroupId(text(callSites.invoke("cubism.editor-model.id.value", hostGroupId)));
+                    new ParameterGroupId(text(callSites.idValue().invoke(hostGroupId)));
             createdGroupIdOpt = Optional.of(createdGroupId);
             if (events != null) {
                 events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
@@ -681,7 +666,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object group = requireGroup(source, model, id);
-        final Object parent = callSites.invoke("cubism.editor-model.parameter-group.parent", group);
+        final Object parent = callSites.parameterGroupParent().invoke(group);
         if (parent == null) {
             throw new IllegalArgumentException("The root parameter folder cannot be deleted.");
         }
@@ -701,13 +686,9 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     source,
                     model,
                     "Turboism: Delete Parameter Folder",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.parameter-group-handler.remove-descendant",
-                            groupHandler(parent),
-                            group,
-                            parameterSet,
-                            Boolean.TRUE,
-                            Boolean.TRUE),
+                    () -> callSites
+                            .parameterGroupHandlerRemoveDescendant()
+                            .invoke(groupHandler(parent), group, parameterSet, Boolean.TRUE, Boolean.TRUE),
                     () -> !groupChildren(parent).contains(group));
             modelGuard.requireCurrent(identity, model);
             if (events != null) {
@@ -754,7 +735,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         if (name.isBlank()) throw new IllegalArgumentException("name must not be blank");
         modelGuard.requireCurrent(identity, model);
         final Object group = requireGroup(source, model, id);
-        final Object current = callSites.invoke("cubism.editor-model.parameter-group.name", group);
+        final Object current = callSites.parameterGroupName().invoke(group);
         if (current instanceof String existing && existing.equals(name)) return;
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.RENAME_GROUP;
@@ -773,15 +754,13 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     model,
                     "Turboism: Rename Parameter Folder",
                     () -> {
-                        final Object undo = callSites.construct(
-                                "cubism.editor-model.simple-undo.create",
-                                "Turboism: Rename Parameter Folder",
-                                group,
-                                null);
-                        callSites.invoke("cubism.editor-model.parameter-group.set-name", group, name);
+                        final Object undo = callSites
+                                .newSimpleUndoCreate()
+                                .construct("Turboism: Rename Parameter Folder", group, null);
+                        callSites.parameterGroupSetName().invoke(group, name);
                         return undo;
                     },
-                    () -> name.equals(callSites.invoke("cubism.editor-model.parameter-group.name", group)));
+                    () -> name.equals(callSites.parameterGroupName().invoke(group)));
             modelGuard.requireCurrent(identity, model);
             if (events != null) {
                 events.on(operation, identity, List.of(), groupIdOpt, groupNameOpt);
@@ -829,7 +808,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         Objects.requireNonNull(description, "description");
         modelGuard.requireCurrent(identity, model);
         final Object group = requireGroup(source, model, id);
-        final Object current = resolver.invoke("cubism.editor-model.parameter-group.description", group);
+        final Object current = callSites.parameterGroupDescription().invoke(group);
         if (current instanceof String existing && existing.equals(description)) {
             return;
         }
@@ -839,15 +818,13 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 model,
                 "Turboism: Set Parameter Folder Description",
                 () -> {
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.simple-undo.create",
-                            "Turboism: Set Parameter Folder Description",
-                            group,
-                            null);
-                    resolver.invoke("cubism.editor-model.parameter-group.set-description", group, description);
+                    final Object undo = callSites
+                            .newSimpleUndoCreate()
+                            .construct("Turboism: Set Parameter Folder Description", group, null);
+                    callSites.parameterGroupSetDescription().invoke(group, description);
                     return undo;
                 },
-                () -> description.equals(resolver.invoke("cubism.editor-model.parameter-group.description", group)));
+                () -> description.equals(callSites.parameterGroupDescription().invoke(group)));
         modelGuard.requireCurrent(identity, model);
     }
 
@@ -932,12 +909,9 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     source,
                     model,
                     "Turboism: Move Parameter",
-                    () -> callSites.invoke(
-                            "cubism.editor-model.model-handler.move-parameter",
-                            modelHandler(source),
-                            targetGroup,
-                            current,
-                            Integer.valueOf(index)),
+                    () -> callSites
+                            .modelHandlerMoveParameter()
+                            .invoke(modelHandler(source), targetGroup, current, Integer.valueOf(index)),
                     () -> groupChildren(targetGroup).indexOf(current) == index);
             modelGuard.requireCurrent(identity, model);
             if (events != null) {
@@ -996,24 +970,24 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private Object modelHandler(final Object source) {
-        final Object handler = callSites.invoke("cubism.editor-model.model-source.handler", source);
-        if (!callSites.isInstance("cubism.editor-model.model-handler.class", handler)) {
+        final Object handler = callSites.modelSourceHandler().invoke(source);
+        if (!callSites.modelHandlerClass().isInstance(handler)) {
             throw new IllegalStateException("Editor model handler is unavailable.");
         }
         return handler;
     }
 
     private Object rootGroup(final Object source) {
-        final Object root = callSites.invoke("cubism.editor-model.model-source.root-parameter-group", source);
-        if (!callSites.isInstance("cubism.editor-model.parameter-group.class", root)) {
+        final Object root = callSites.modelSourceRootParameterGroup().invoke(source);
+        if (!callSites.parameterGroupClass().isInstance(root)) {
             throw new IllegalStateException("Editor root parameter folder is unavailable.");
         }
         return root;
     }
 
     private Object groupHandler(final Object group) {
-        final Object handler = callSites.invoke("cubism.editor-model.parameter-group.handler", group);
-        if (!callSites.isInstance("cubism.editor-model.parameter-group-handler.class", handler)) {
+        final Object handler = callSites.parameterGroupHandler().invoke(group);
+        if (!callSites.parameterGroupHandlerClass().isInstance(handler)) {
             throw new IllegalStateException("Editor parameter folder handler is unavailable.");
         }
         return handler;
@@ -1032,7 +1006,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private List<?> groupChildren(final Object group) {
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", group);
+        final Object raw = callSites.parameterGroupChildren().invoke(group);
         if (!(raw instanceof List<?> children)) {
             throw new IllegalStateException("Editor parameter folder children are unavailable.");
         }
@@ -1040,8 +1014,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private ParameterGroupId groupId(final Object group) {
-        final Object hostId = callSites.invoke("cubism.editor-model.parameter-group.id", group);
-        return new ParameterGroupId(text(callSites.invoke("cubism.editor-model.id.value", hostId)));
+        final Object hostId = callSites.parameterGroupId().invoke(group);
+        return new ParameterGroupId(text(callSites.idValue().invoke(hostId)));
     }
 
     private Object requireGroup(final Object source, final Object model, final ParameterGroupId id) {
@@ -1054,12 +1028,12 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
 
     private Object findGroup(final Object group, final ParameterGroupId id) {
         if (groupId(group).equals(id)) return group;
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", group);
+        final Object raw = callSites.parameterGroupChildren().invoke(group);
         if (!(raw instanceof List<?> children)) {
             throw new IllegalStateException("Editor parameter folder children are unavailable.");
         }
         for (Object child : children) {
-            if (!callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+            if (!callSites.parameterGroupClass().isInstance(child)) {
                 continue;
             }
             final Object found = findGroup(child, id);
@@ -1069,8 +1043,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private Object requireParameterSet(final Object model) {
-        final Object parameterSet = callSites.invoke("cubism.editor-model.model.parameter-set", model);
-        if (!callSites.isInstance("cubism.editor-model.parameter-set.class", parameterSet)) {
+        final Object parameterSet = callSites.modelParameterSet().invoke(model);
+        if (!callSites.parameterSetClass().isInstance(parameterSet)) {
             throw new IllegalStateException("Editor parameter set is unavailable.");
         }
         return parameterSet;
@@ -1078,7 +1052,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
 
     private Object findSource(final Object source, final Object model, final ParameterId id) {
         for (Object parameter : parameters(model)) {
-            final Object parameterSource = callSites.invoke("cubism.editor-model.parameter.source", parameter);
+            final Object parameterSource = callSites.parameterSource().invoke(parameter);
             if (parameterSource != null && sourceId(parameterSource).equals(id)) {
                 return parameterSource;
             }
@@ -1089,7 +1063,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     private Set<ParameterId> existingSourceIds(final Object model) {
         final Set<ParameterId> ids = new HashSet<>();
         for (Object parameter : parameters(model)) {
-            final Object parameterSource = callSites.invoke("cubism.editor-model.parameter.source", parameter);
+            final Object parameterSource = callSites.parameterSource().invoke(parameter);
             if (parameterSource != null) {
                 ids.add(sourceId(parameterSource));
             }
@@ -1098,12 +1072,12 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private List<?> parameters(final Object model) {
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-set.parameters", requireParameterSet(model));
+        final Object raw = callSites.parameterSetParameters().invoke(requireParameterSet(model));
         if (!(raw instanceof List<?> parameters)) {
             throw new IllegalStateException("Editor parameter collection is unavailable.");
         }
         for (Object parameter : parameters) {
-            if (!callSites.isInstance("cubism.editor-model.parameter.class", parameter)) {
+            if (!callSites.parameterClass().isInstance(parameter)) {
                 throw new IllegalStateException("Editor parameter collection contains an invalid value.");
             }
         }
@@ -1119,16 +1093,16 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private ParameterId sourceId(final Object parameterSource) {
-        final Object hostId = callSites.invoke("cubism.editor-model.parameter-source.id", parameterSource);
-        return new ParameterId(text(callSites.invoke("cubism.editor-model.id.value", hostId)));
+        final Object hostId = callSites.parameterSourceId().invoke(parameterSource);
+        return new ParameterId(text(callSites.idValue().invoke(hostId)));
     }
 
     private Object hostType(final Object parameterSource) {
-        final Object type = callSites.invoke("cubism.editor-model.parameter-source.param-type", parameterSource);
-        final Object normal = callSites.readStaticField("cubism.editor-model.parameter-source.type-normal");
+        final Object type = callSites.parameterSourceParamType().invoke(parameterSource);
+        final Object normal = callSites.parameterSourceTypeNormal().readStatic();
         return type != null && type.equals(normal)
                 ? normal
-                : callSites.readStaticField("cubism.editor-model.parameter-source.type-morph-target");
+                : callSites.parameterSourceTypeMorphTarget().readStatic();
     }
 
     /** Owns the eager native add before admission can fail; never opens a nested edit. */
@@ -1145,14 +1119,14 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         requireAuthorization(
                 EditorParameterStructureSelectorContract.TRANSACTION_CREATE_REQUIRED_ALIASES,
                 "Transactional parameter creation requires verified recovery and source readback.");
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         activeDocumentFor(source, app);
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
         final Object[] undo = new Object[1];
-        final Object hostId = callSites.construct("cubism.editor-model.parameter-id.create", parameterId.value());
-        final Object sourceSet = callSites.invoke("cubism.editor-model.model-source.parameter-source-set", source);
+        final Object hostId = callSites.newParameterIdCreate().construct(parameterId.value());
+        final Object sourceSet = callSites.modelSourceParameterSourceSet().invoke(source);
         final Supplier<Object> registered =
-                () -> callSites.invoke("cubism.editor-model.parameter-source-set.get-by-id", sourceSet, hostId);
+                () -> callSites.parameterSourceSetGetById().invoke(sourceSet, hostId);
         authoringCoordinator.mutate(
                 binding,
                 new EditorUndoContribution(
@@ -1163,32 +1137,30 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                             modelGuard.requireCurrent(identity, model);
                             activeDocumentFor(source, app);
                             undo[0] = add.get();
-                            if (!Boolean.TRUE.equals(
-                                    callSites.invoke("cubism.editor-model.undo.add", edit, undo[0], Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undo[0], Boolean.TRUE))) {
                                 throw new IllegalStateException("Cubism rejected parameter creation Undo entry.");
                             }
                             final Object listener = resolver.createFunctionalProxy(
                                     "cubism.editor-model.undo-listener.class", ignored -> {
-                                        callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                                        callSites.modelSourceUpdateInstances().invoke(source);
                                         refresh(app);
                                         return null;
                                     });
                             requireListenerAccepted(
-                                    callSites.invoke("cubism.editor-model.undo.add-listener", undo[0], listener),
-                                    "Create Parameter");
+                                    callSites.undoAddListener().invoke(undo[0], listener), "Create Parameter");
                         },
                         () -> {
                             modelGuard.requireCurrent(identity, model);
                             activeDocumentFor(source, app);
                             // Later binding writers in this same root must see the new parameter now.
-                            callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                            callSites.modelSourceUpdateInstances().invoke(source);
                         },
                         () -> registered.get() == hostSource
                                 && hasChild(parentGroup, hostSource)
                                 && findSource(source, model, parameterId) == hostSource,
                         () -> {
-                            if (undo[0] != null) callSites.invoke("cubism.editor-model.undo.execute-undo", undo[0]);
-                            callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                            if (undo[0] != null) callSites.undoExecuteUndo().invoke(undo[0]);
+                            callSites.modelSourceUpdateInstances().invoke(source);
                         },
                         () -> registered.get() == null && !hasChild(parentGroup, hostSource),
                         Set.of(
@@ -1213,7 +1185,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private boolean hasChild(final Object parentGroup, final Object hostSource) {
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", parentGroup);
+        final Object raw = callSites.parameterGroupChildren().invoke(parentGroup);
         if (!(raw instanceof List<?> children)) {
             throw new IllegalStateException("Editor parameter folder children are unavailable.");
         }
@@ -1229,7 +1201,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final BooleanSupplier verifyApplied) {
         requireHostThread(actionName);
         modelGuard.requireCurrent(identity, model);
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         activeDocumentFor(source, app);
         authoringWriter.apply(EditorAuthoringWrite.of(STRUCTURE_OPERATION_ID, actionName)
                 .subject(identity + ":parameter-structure:" + actionName)
@@ -1239,15 +1211,14 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 .admit((edit, transactionLabel) -> {
                     final Object undo = undoSupplier.get();
                     EditorAuthoringWrite.requireUndoAccepted(
-                            callSites.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE), actionName);
+                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), actionName);
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                                callSites.modelSourceUpdateInstances().invoke(source);
                                 refresh(app);
                                 return null;
                             });
-                    requireListenerAccepted(
-                            callSites.invoke("cubism.editor-model.undo.add-listener", undo, listener), actionName);
+                    requireListenerAccepted(callSites.undoAddListener().invoke(undo, listener), actionName);
                 })
                 .mutate(() -> {
                     modelGuard.requireCurrent(identity, model);
@@ -1271,7 +1242,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final BooleanSupplier verifyApplied) {
         requireHostThread(actionName);
         modelGuard.requireCurrent(identity, model);
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         activeDocumentFor(source, app);
         authoringWriter.apply(EditorAuthoringWrite.of(STRUCTURE_BATCH_OPERATION_ID, actionName)
                 .subject(identity + ":parameter-structure-batch:" + actionName)
@@ -1281,18 +1252,17 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 .admit((edit, transactionLabel) -> {
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                                callSites.modelSourceUpdateInstances().invoke(source);
                                 refresh(app);
                                 return null;
                             });
-                    requireListenerAccepted(
-                            callSites.invoke("cubism.editor-model.undo.add-listener", edit, listener), actionName);
+                    requireListenerAccepted(callSites.undoAddListener().invoke(edit, listener), actionName);
                     for (Supplier<Object> undoSupplier : undoSuppliers) {
                         modelGuard.requireCurrent(identity, model);
                         activeDocumentFor(source, app);
                         final Object undo = undoSupplier.get();
                         EditorAuthoringWrite.requireUndoAccepted(
-                                callSites.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE), actionName);
+                                callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), actionName);
                     }
                 })
                 .mutate(() -> {
@@ -1309,8 +1279,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private Object activeDocumentFor(final Object source, final Object app) {
-        final Object document = callSites.invoke("cubism.editor-model.app-controller.current-document", app);
-        final Object activeSource = callSites.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object document = callSites.appControllerCurrentDocument().invoke(app);
+        final Object activeSource = callSites.modelingDocumentModelSource().invoke(document);
         if (activeSource != source) {
             throw new IllegalStateException(
                     "Cubism document reference is stale for the active Editor model generation.");
@@ -1329,9 +1299,9 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private void refresh(final Object app) {
-        final Object completePack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        callSites.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
-        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
+        callSites.completePackUpdateParameter().invoke(completePack, Boolean.TRUE);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     private static String text(final Object value) {

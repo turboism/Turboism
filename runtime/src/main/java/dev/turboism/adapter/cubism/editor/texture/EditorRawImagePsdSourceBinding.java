@@ -70,31 +70,28 @@ final class EditorRawImagePsdSourceBinding implements AutoCloseable {
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(targetId, "targetId");
         try {
-            final Object textureManager = requireObject(
-                    callSites.invoke("cubism.editor-model.model-source.texture-manager", modelSource),
-                    "Editor texture manager");
+            final Object textureManager =
+                    requireObject(callSites.modelSourceTextureManager().invoke(modelSource), "Editor texture manager");
             final List<?> wrappers = snapshotList(
-                    callSites.invoke("cubism.editor-model.texture-manager.raw-images", textureManager),
-                    "Editor raw image collection");
+                    callSites.textureManagerRawImages().invoke(textureManager), "Editor raw image collection");
             final ArrayList<EditorRawImagePsdAccess.RawImageCandidate<Object>> candidates =
                     new ArrayList<>(wrappers.size());
             final Set<RawImageId> ids = new HashSet<>();
             for (final Object wrapper : wrappers) {
                 if (wrapper == null) throw unavailable("Editor raw image collection contains null");
-                final Object layeredImage = requireObject(
-                        callSites.invoke("cubism.editor-model.layered-image-wrapper.image", wrapper),
-                        "Editor raw layered image");
-                if (!callSites.isInstance("cubism.editor-model.layered-image.class", layeredImage)) {
+                final Object layeredImage =
+                        requireObject(callSites.layeredImageWrapperImage().invoke(wrapper), "Editor raw layered image");
+                if (!callSites.layeredImageClass().isInstance(layeredImage)) {
                     throw unavailable("Editor raw image collection contains an invalid CLayeredImage");
                 }
-                final RawImageId id = new RawImageId(guidValue(
-                        callSites.invoke("cubism.editor-model.layered-image.guid", layeredImage), "Editor raw image"));
+                final RawImageId id = new RawImageId(
+                        guidValue(callSites.layeredImageGuid().invoke(layeredImage), "Editor raw image"));
                 if (!ids.add(id)) {
                     return new BindingResult(
                             BindingStatus.DUPLICATE_ID, null, null, "Editor raw image identifiers are not unique");
                 }
                 if (!targetId.equals(id)) continue;
-                final Object nameValue = callSites.invoke("cubism.editor-model.layered-image.name", layeredImage);
+                final Object nameValue = callSites.layeredImageName().invoke(layeredImage);
                 if (!(nameValue instanceof String name)) {
                     throw unavailable("Editor raw image name is invalid");
                 }
@@ -149,7 +146,7 @@ final class EditorRawImagePsdSourceBinding implements AutoCloseable {
 
     private String guidValue(final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
-        final Object raw = callSites.invoke("cubism.editor-model.guid.value", value);
+        final Object raw = callSites.guidValue().invoke(value);
         if (!(raw instanceof String text) || text.isBlank()) {
             throw unavailable(label + " GUID is invalid");
         }

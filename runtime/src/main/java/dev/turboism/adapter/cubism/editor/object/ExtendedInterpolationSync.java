@@ -81,8 +81,8 @@ public final class ExtendedInterpolationSync {
                                 .CAPABILITY_ID,
                         VERIFIED_REBUILD_ALIASES)) {
             EditorObjectCallSites.withHandles(resolver, handles -> {
-                handles.invoke(SETUP_FORMS_ALIAS, extension, Boolean.FALSE, Boolean.FALSE);
-                handles.invoke(UPDATE_FORMS_ALIAS, extension, Boolean.TRUE);
+                handles.extendedInterpolationSetupForms().invoke(extension, Boolean.FALSE, Boolean.FALSE);
+                handles.extendedInterpolationUpdateForms().invoke(extension, Boolean.TRUE);
                 return null;
             });
             return;
@@ -115,8 +115,8 @@ public final class ExtendedInterpolationSync {
                                 .CAPABILITY_ID,
                         VERIFIED_UNDO_ALIASES)) {
             EditorObjectCallSites.withHandles(resolver, handles -> {
-                final Object extUndo = handles.construct(SIMPLE_UNDO_CREATE_ALIAS, label, extension, null);
-                handles.invoke(UNDO_ADD_ALIAS, groupUndo, extUndo, Boolean.TRUE);
+                final Object extUndo = handles.newSimpleUndoCreate().construct(label, extension, null);
+                handles.undoAdd().invoke(groupUndo, extUndo, Boolean.TRUE);
                 return null;
             });
             return;
@@ -213,14 +213,15 @@ public final class ExtendedInterpolationSync {
         }
         try {
             return EditorObjectCallSites.withHandles(resolver, handles -> {
-                final Object result = handles.invoke(EXTENSIONS_ALIAS, controllableSource);
+                final Object result =
+                        handles.parameterControllableSourceExtensions().invoke(controllableSource);
                 if (!(result instanceof List<?> extensions)) {
                     return null;
                 }
                 for (final Object ext : extensions) {
                     if (ext != null
                             && (EXTENSION_CLASS_NAME.equals(ext.getClass().getName())
-                                    || handles.isInstance(EXTENSION_CLASS_ALIAS, ext))) {
+                                    || handles.extendedInterpolationClass().isInstance(ext))) {
                         return ext;
                     }
                 }

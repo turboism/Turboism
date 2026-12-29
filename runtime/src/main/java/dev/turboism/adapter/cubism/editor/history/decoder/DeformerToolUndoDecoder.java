@@ -126,8 +126,8 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     private static NativeHistoryDecodeResult decodeAutoFace(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
         return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-            final Object rawBefore = handles.invoke(AUTO_FACE_BEFORE, entry);
-            final Object rawAfter = handles.invoke(AUTO_FACE_AFTER, entry);
+            final Object rawBefore = handles.autoFaceSliderBefore().invoke(entry);
+            final Object rawAfter = handles.autoFaceSliderAfter().invoke(entry);
             final Optional<String> before =
                     rawBefore instanceof Integer value ? Optional.of(Integer.toString(value)) : Optional.empty();
             final Optional<String> after =
@@ -334,28 +334,28 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.AUTO_FACE_SLIDER_REQUIRED_ALIASES)
                 && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(AUTO_FACE_CLASS, entry));
+                        resolver, handles -> handles.isExactClass(AUTO_FACE_CLASS, entry));
     }
 
     private static boolean isAutoYureManager(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.AUTO_YURE_MANAGER_REQUIRED_ALIASES)
                 && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(AUTO_YURE_MANAGER_CLASS, entry));
+                        resolver, handles -> handles.isExactClass(AUTO_YURE_MANAGER_CLASS, entry));
     }
 
     private static boolean isAutoYureStatus(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.AUTO_YURE_STATUS_REQUIRED_ALIASES)
                 && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(AUTO_YURE_STATUS_CLASS, entry));
+                        resolver, handles -> handles.isExactClass(AUTO_YURE_STATUS_CLASS, entry));
     }
 
     private static boolean isOriginalShape(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES)
                 && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(ORIGINAL_SHAPE_CLASS, entry));
+                        resolver, handles -> handles.isExactClass(ORIGINAL_SHAPE_CLASS, entry));
     }
 
     private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
@@ -363,7 +363,8 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, receiver));
+            return HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.methodByAlias(alias).invoke(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -375,7 +376,8 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.readField(alias, receiver));
+            return HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.fieldByAlias(alias).read(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }

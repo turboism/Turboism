@@ -672,7 +672,7 @@ final class ProjectedAttribute implements AnimationAttribute {
         final Object time = currentTime(sceneInstance);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object viewContext = viewContext(sceneDocument);
-        final Object flags = core.handles().construct("cubism.editor-model.eval-flags.create", Boolean.FALSE);
+        final Object flags = core.handles().animation().newEvalFlagsCreate().construct(Boolean.FALSE);
         final int originalFrame =
                 core.intValue(core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
         final List<BakedSample> samples = new ArrayList<>();

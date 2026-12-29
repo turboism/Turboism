@@ -85,12 +85,13 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object rawObjects = ops.resolver.invoke(MODEL_ALL_OBJECTS, source);
+        final Object rawObjects =
+                ops.callSites(ops.resolver).fileModelAllObjects().invoke(source);
         if (!(rawObjects instanceof List<?> objects)) return failed(command);
         final StringBuilder csv = new StringBuilder("Id,Name\n");
         for (Object obj : objects) {
-            final Object id = ops.resolver.invoke(OBJECT_GET_ID, obj);
-            final Object name = ops.resolver.invoke(OBJECT_GET_NAME, obj);
+            final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
+            final Object name = ops.callSites(ops.resolver).fileObjectGetName().invoke(obj);
             csv.append(escapeCsv(id == null ? "" : id.toString()))
                     .append(',')
                     .append(escapeCsv(name == null ? "" : name.toString()))
@@ -118,11 +119,12 @@ final class VerifiedSnapshotCommandExecutor {
         if (source == null) return invalidState(command);
         final List<String[]> rows = readCsv(command);
         if (rows == null) return failed(command);
-        final Object rawObjects = ops.resolver.invoke(MODEL_ALL_OBJECTS, source);
+        final Object rawObjects =
+                ops.callSites(ops.resolver).fileModelAllObjects().invoke(source);
         if (!(rawObjects instanceof List<?> objects)) return failed(command);
         final Map<String, Object> byId = new HashMap<>();
         for (Object obj : objects) {
-            final Object id = ops.resolver.invoke(OBJECT_GET_ID, obj);
+            final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
             if (id != null) byId.put(id.toString(), obj);
         }
         final Map<String, ObjectRenameChange> plannedById = new LinkedHashMap<>();
@@ -133,7 +135,8 @@ final class VerifiedSnapshotCommandExecutor {
             final String id = row[0].trim();
             final Object target = byId.get(id);
             if (target == null) continue;
-            final String beforeName = stringOrEmpty(ops.resolver.invoke(OBJECT_GET_NAME, target));
+            final String beforeName = stringOrEmpty(
+                    ops.callSites(ops.resolver).fileObjectGetName().invoke(target));
             final String afterName = row[1];
             if (Objects.equals(beforeName, afterName)) {
                 plannedById.remove(id);
@@ -153,13 +156,13 @@ final class VerifiedSnapshotCommandExecutor {
         final List<ObjectRenameChange> changes = List.copyOf(plannedById.values());
         final Runnable applyAll = () -> {
             for (ObjectRenameChange change : changes) {
-                ops.resolver.invoke(OBJECT_SET_NAME, change.target(), change.afterName());
+                ops.callSites(ops.resolver).fileObjectSetName().invoke(change.target(), change.afterName());
             }
         };
         final Runnable restoreAll = () -> {
             for (int i = changes.size() - 1; i >= 0; i--) {
                 final ObjectRenameChange change = changes.get(i);
-                ops.resolver.invoke(OBJECT_SET_NAME, change.target(), change.beforeName());
+                ops.callSites(ops.resolver).fileObjectSetName().invoke(change.target(), change.beforeName());
             }
         };
         try {
@@ -204,17 +207,20 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object rawParams = ops.resolver.invoke(MODEL_ALL_PARAMETERS, source);
+        final Object rawParams =
+                ops.callSites(ops.resolver).fileModelAllParameters().invoke(source);
         if (!(rawParams instanceof List<?> params)) return failed(command);
         final StringBuilder csv = new StringBuilder("Id,Name,Min,Default,Max,Repeat,Description\n");
         for (Object param : params) {
-            final Object id = ops.resolver.invoke(PARAM_GET_ID, param);
-            final Object name = ops.resolver.invoke(PARAM_GET_NAME, param);
-            final Object min = ops.resolver.invoke(PARAM_GET_MIN, param);
-            final Object def = ops.resolver.invoke(PARAM_GET_DEFAULT, param);
-            final Object max = ops.resolver.invoke(PARAM_GET_MAX, param);
-            final Object repeat = ops.resolver.invoke(PARAM_IS_REPEAT, param);
-            final Object desc = ops.resolver.invoke(PARAM_GET_DESCRIPTION, param);
+            final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
+            final Object name = ops.callSites(ops.resolver).fileParamGetName().invoke(param);
+            final Object min = ops.callSites(ops.resolver).fileParamGetMin().invoke(param);
+            final Object def = ops.callSites(ops.resolver).fileParamGetDefault().invoke(param);
+            final Object max = ops.callSites(ops.resolver).fileParamGetMax().invoke(param);
+            final Object repeat =
+                    ops.callSites(ops.resolver).fileParamIsRepeat().invoke(param);
+            final Object desc =
+                    ops.callSites(ops.resolver).fileParamGetDescription().invoke(param);
             csv.append(escapeCsv(id == null ? "" : id.toString()))
                     .append(',')
                     .append(escapeCsv(name == null ? "" : name.toString()))
@@ -263,11 +269,12 @@ final class VerifiedSnapshotCommandExecutor {
         if (source == null) return invalidState(command);
         final List<String[]> rows = readCsv(command);
         if (rows == null) return failed(command);
-        final Object rawParams = ops.resolver.invoke(MODEL_ALL_PARAMETERS, source);
+        final Object rawParams =
+                ops.callSites(ops.resolver).fileModelAllParameters().invoke(source);
         if (!(rawParams instanceof List<?> params)) return failed(command);
         final Map<String, Object> byId = new HashMap<>();
         for (Object param : params) {
-            final Object id = ops.resolver.invoke(PARAM_GET_ID, param);
+            final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
             if (id != null) byId.put(id.toString(), param);
         }
         final Map<String, ParameterChange> plannedById = new LinkedHashMap<>();
@@ -311,14 +318,14 @@ final class VerifiedSnapshotCommandExecutor {
             for (ParameterChange change : changes) {
                 applyParameterSnapshot(change.param(), change.after());
             }
-            ops.resolver.invoke(MODEL_UPDATE_PARAM_INSTANCE, source, true);
+            ops.callSites(ops.resolver).fileModelUpdateParamInstance().invoke(source, true);
         };
         final Runnable restoreAll = () -> {
             for (int i = changes.size() - 1; i >= 0; i--) {
                 final ParameterChange change = changes.get(i);
                 applyParameterSnapshot(change.param(), change.before());
             }
-            ops.resolver.invoke(MODEL_UPDATE_PARAM_INSTANCE, source, true);
+            ops.callSites(ops.resolver).fileModelUpdateParamInstance().invoke(source, true);
         };
         try {
             ops.authoringWriter.apply(EditorAuthoringWrite.of(CSV_PARAM_IDS_OP, CSV_PARAM_IDS_LABEL)
@@ -706,7 +713,9 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object currentModel = ops.editorModelResolver.invoke(MODEL_CURRENT_INSTANCE, source);
+        final Object currentModel = ops.callSites(ops.editorModelResolver)
+                .modelSourceCurrentInstance()
+                .invoke(source);
         if (currentModel == null) return invalidState(command);
         final boolean extendEdge =
                 ops.editorModelResolver.hasAlias(EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS);
@@ -800,12 +809,16 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object physicsSet = ops.resolver.invoke(PHYSICS_SETTINGS_SET, source);
+        final Object physicsSet =
+                ops.callSites(ops.resolver).filePhysicsSettingsSet().invoke(source);
         if (physicsSet == null) return invalidState(command);
-        final Object verified = ops.resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, false);
+        final Object verified =
+                ops.callSites(ops.resolver).filePhysicsVerifiedSet().invoke(physicsSet, source, false);
         if (verified == null) return failed(command);
-        final Object exporter = ops.resolver.construct(PHYSICS_EXPORTER_CREATE);
-        final Object rawJson = ops.resolver.invoke(PHYSICS_EXPORT_JSON, exporter, source, verified);
+        final Object exporter =
+                ops.callSites(ops.resolver).newFilePhysicsExporterCreate().construct();
+        final Object rawJson =
+                ops.callSites(ops.resolver).filePhysicsExportJson().invoke(exporter, source, verified);
         if (!(rawJson instanceof String json) || json.isBlank()) return failed(command);
         return writeUtf8(command, json);
     }
@@ -904,8 +917,10 @@ final class VerifiedSnapshotCommandExecutor {
                         : EditorModelTrackTarget.first();
         final Object modelTrack = ops.resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
-        final Object ref = ops.resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
-        if (ref == null || !ops.resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
+        final Object ref = ops.callSites(ops.resolver).fileTrackResourceRef().invoke(modelTrack);
+        if (ref == null
+                || !ops.callSites(ops.resolver).fileResourceFileBaseClass().isInstance(ref))
+            return invalidState(command);
         try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
                 ops.editorModelResolver,
                 ops.authoringCoordinator(),
@@ -949,10 +964,13 @@ final class VerifiedSnapshotCommandExecutor {
                     refreshAfterUndo(isParameterImport);
                     return null;
                 });
-        final Object factory = ops.editorModelResolver.readStaticField(UNDO_FACTORY_INSTANCE);
-        final Object simpleUndo =
-                ops.editorModelResolver.invoke(UNDO_FACTORY_CREATE, factory, label, Boolean.FALSE, redo, undo, updated);
-        final Object accepted = ops.editorModelResolver.invoke(UNDO_ADD, edit, simpleUndo, Boolean.TRUE);
+        final Object factory = ops.callSites(ops.editorModelResolver)
+                .undoLocalSimpleFactoryInstanceStaticField()
+                .readStatic();
+        final Object simpleUndo = ops.callSites(ops.editorModelResolver)
+                .undoLocalSimpleFactoryCreate()
+                .invoke(factory, label, Boolean.FALSE, redo, undo, updated);
+        final Object accepted = ops.callSites(ops.editorModelResolver).undoAdd().invoke(edit, simpleUndo, Boolean.TRUE);
         EditorAuthoringWrite.requireUndoAccepted(accepted, label);
     }
 
@@ -962,28 +980,37 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object app = ops.appInstance();
         if (app == null) return;
-        final Object completePack = ops.editorModelResolver.invoke(APP_COMPLETE_PACK, app);
+        final Object completePack = ops.callSites(ops.editorModelResolver)
+                .appControllerCompletePack()
+                .invoke(app);
         if (completePack == null) return;
         if (isParameterImport) {
             if (ops.editorModelResolver.hasAlias(UPDATE_PARAMETER_PALETTE)) {
-                ops.editorModelResolver.invoke(UPDATE_PARAMETER_PALETTE, completePack, Boolean.TRUE);
+                ops.callSites(ops.editorModelResolver)
+                        .completePackUpdateParameter()
+                        .invoke(completePack, Boolean.TRUE);
             }
         } else {
             if (ops.editorModelResolver.hasAlias(UPDATE_PART_PALETTE)) {
-                ops.editorModelResolver.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
+                ops.callSites(ops.editorModelResolver)
+                        .completePackUpdatePartPalette()
+                        .invoke(completePack, Boolean.TRUE);
             }
             if (ops.editorModelResolver.hasAlias(UPDATE_DEFORMER_PALETTE)) {
-                ops.editorModelResolver.invoke(UPDATE_DEFORMER_PALETTE, completePack, Boolean.TRUE);
+                ops.callSites(ops.editorModelResolver)
+                        .completePackUpdateDeformerPalette()
+                        .invoke(completePack, Boolean.TRUE);
             }
         }
         if (ops.editorModelResolver.hasAlias(REPAINT_CANVAS)) {
-            ops.editorModelResolver.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            ops.callSites(ops.editorModelResolver).completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
         }
     }
 
     private boolean allObjectNamesMatch(final List<ObjectRenameChange> changes, final boolean expectAfter) {
         for (ObjectRenameChange change : changes) {
-            final String actual = stringOrEmpty(ops.resolver.invoke(OBJECT_GET_NAME, change.target()));
+            final String actual = stringOrEmpty(
+                    ops.callSites(ops.resolver).fileObjectGetName().invoke(change.target()));
             final String expected = expectAfter ? change.afterName() : change.beforeName();
             if (!Objects.equals(actual, expected)) {
                 return false;
@@ -993,22 +1020,28 @@ final class VerifiedSnapshotCommandExecutor {
     }
 
     private ParameterSnapshot snapshotParameter(final Object param) {
-        final String name = stringOrEmpty(ops.resolver.invoke(PARAM_GET_NAME, param));
-        final float min = numberOrZero(ops.resolver.invoke(PARAM_GET_MIN, param));
-        final float def = numberOrZero(ops.resolver.invoke(PARAM_GET_DEFAULT, param));
-        final float max = numberOrZero(ops.resolver.invoke(PARAM_GET_MAX, param));
-        final boolean repeat = Boolean.TRUE.equals(ops.resolver.invoke(PARAM_IS_REPEAT, param));
-        final String desc = stringOrEmpty(ops.resolver.invoke(PARAM_GET_DESCRIPTION, param));
+        final String name =
+                stringOrEmpty(ops.callSites(ops.resolver).fileParamGetName().invoke(param));
+        final float min =
+                numberOrZero(ops.callSites(ops.resolver).fileParamGetMin().invoke(param));
+        final float def =
+                numberOrZero(ops.callSites(ops.resolver).fileParamGetDefault().invoke(param));
+        final float max =
+                numberOrZero(ops.callSites(ops.resolver).fileParamGetMax().invoke(param));
+        final boolean repeat = Boolean.TRUE.equals(
+                ops.callSites(ops.resolver).fileParamIsRepeat().invoke(param));
+        final String desc = stringOrEmpty(
+                ops.callSites(ops.resolver).fileParamGetDescription().invoke(param));
         return new ParameterSnapshot(name, min, def, max, repeat, desc);
     }
 
     private void applyParameterSnapshot(final Object param, final ParameterSnapshot snapshot) {
-        ops.resolver.invoke(PARAM_SET_NAME, param, snapshot.name());
-        ops.resolver.invoke(PARAM_SET_MIN, param, snapshot.min());
-        ops.resolver.invoke(PARAM_SET_DEFAULT, param, snapshot.defaultValue());
-        ops.resolver.invoke(PARAM_SET_MAX, param, snapshot.max());
-        ops.resolver.invoke(PARAM_SET_REPEAT, param, snapshot.repeat());
-        ops.resolver.invoke(PARAM_SET_DESCRIPTION, param, snapshot.description());
+        ops.callSites(ops.resolver).fileParamSetName().invoke(param, snapshot.name());
+        ops.callSites(ops.resolver).fileParamSetMin().invoke(param, snapshot.min());
+        ops.callSites(ops.resolver).fileParamSetDefault().invoke(param, snapshot.defaultValue());
+        ops.callSites(ops.resolver).fileParamSetMax().invoke(param, snapshot.max());
+        ops.callSites(ops.resolver).fileParamSetRepeat().invoke(param, snapshot.repeat());
+        ops.callSites(ops.resolver).fileParamSetDescription().invoke(param, snapshot.description());
     }
 
     private boolean allParametersMatch(final List<ParameterChange> changes, final boolean expectAfter) {

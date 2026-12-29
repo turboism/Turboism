@@ -84,9 +84,9 @@ final class EditorTextureReplacementDiagnostic {
             if (resolver == null) return RawIdentity.unavailable("resolver-unavailable");
             if (incoming == null) return RawIdentity.unavailable("incoming-layered-image-null");
             return EditorTextureCallSites.withHandles(resolver, handles -> {
-                final Object guid = handles.invoke(LAYERED_IMAGE_GUID, incoming);
+                final Object guid = handles.layeredImageGuid().invoke(incoming);
                 if (guid == null) return RawIdentity.unavailable("incoming-guid-null");
-                final Object value = handles.invoke(GUID_VALUE, guid);
+                final Object value = handles.guidValue().invoke(guid);
                 if (!(value instanceof String text) || text.isBlank()) {
                     return RawIdentity.unavailable("incoming-guid-invalid");
                 }
@@ -721,15 +721,17 @@ final class EditorTextureReplacementDiagnostic {
 
                 return EditorTextureCallSites.withHandles(resolver, handles -> {
                     final Object textureManager =
-                            requireObject(handles.invoke(TEXTURE_MANAGER, source), "texture-manager");
-                    final List<?> allImages = list(handles.invoke(ALL_MODEL_IMAGES, textureManager), "model-images");
+                            requireObject(handles.modelSourceTextureManager().invoke(source), "texture-manager");
+                    final List<?> allImages =
+                            list(handles.textureManagerAllModelImages().invoke(textureManager), "model-images");
                     final List<NativeModelImage> modelValues = new ArrayList<>();
                     for (final Object image : allImages) {
                         requireInstance(handles, MODEL_IMAGE_CLASS, image, "model-image");
-                        final String id = guidValue(handles, handles.invoke(MODEL_IMAGE_GUID, image), "model-image");
+                        final String id =
+                                guidValue(handles, handles.modelImageGuid().invoke(image), "model-image");
                         final ValueList linkedRaw = readGuidList(
                                 handles,
-                                handles.invoke(MODEL_IMAGE_LINKED_RAW, image),
+                                handles.modelImageLinkedRawImageGuids().invoke(image),
                                 oldRaw,
                                 incomingRaw,
                                 "model-image-linked-raw");
@@ -755,15 +757,17 @@ final class EditorTextureReplacementDiagnostic {
                     }
 
                     final List<?> rawGroups =
-                            list(handles.invoke(MODEL_IMAGE_GROUPS, textureManager), "model-image-groups");
+                            list(handles.textureManagerModelImageGroups().invoke(textureManager), "model-image-groups");
                     final List<NativeGroup> groupValues = new ArrayList<>();
                     for (final Object group : rawGroups) {
                         requireInstance(handles, GROUP_CLASS, group, "model-image-group");
-                        final String name = stringValue(handles.invoke(GROUP_NAME, group), "model-image-group-name");
-                        final ValueList ids = readModelImageIds(handles, handles.invoke(GROUP_IMAGES, group));
+                        final String name =
+                                stringValue(handles.modelImageGroupGroupName().invoke(group), "model-image-group-name");
+                        final ValueList ids = readModelImageIds(
+                                handles, handles.modelImageGroupModelImages().invoke(group));
                         final ValueList linkedRaw = readGuidList(
                                 handles,
-                                handles.invoke(GROUP_LINKED_RAW, group),
+                                handles.modelImageGroupLinkedRawImageGuids().invoke(group),
                                 oldRaw,
                                 incomingRaw,
                                 "model-image-group-linked-raw");
@@ -778,7 +782,8 @@ final class EditorTextureReplacementDiagnostic {
                             ? List.copyOf(groupValues.subList(0, MAX_ITEMS))
                             : List.copyOf(groupValues);
 
-                    final List<?> wrappers = list(handles.invoke(RAW_IMAGES, textureManager), "raw-image-wrappers");
+                    final List<?> wrappers =
+                            list(handles.textureManagerRawImages().invoke(textureManager), "raw-image-wrappers");
                     final List<NativeRawWrapper> rawValues = new ArrayList<>();
                     boolean rawTruncated = false;
                     final Set<String> requested = new LinkedHashSet<>();
@@ -788,10 +793,11 @@ final class EditorTextureReplacementDiagnostic {
                     int rawTotal = 0;
                     for (final Object wrapper : wrappers) {
                         rawTotal++;
-                        final Object image = requireObject(handles.invoke(WRAPPER_IMAGE, wrapper), "raw-layered-image");
+                        final Object image =
+                                requireObject(handles.layeredImageWrapperImage().invoke(wrapper), "raw-layered-image");
                         requireInstance(handles, LAYERED_IMAGE_CLASS, image, "raw-layered-image");
                         final String id =
-                                guidValue(handles, handles.invoke(LAYERED_IMAGE_GUID, image), "raw-layered-image");
+                                guidValue(handles, handles.layeredImageGuid().invoke(image), "raw-layered-image");
                         if (!requested.contains(id)) continue;
                         if (!found.add(id)) {
                             throw EditorTextureReplacementDiagnostic.unavailable("duplicate-raw-image-id");
@@ -800,7 +806,8 @@ final class EditorTextureReplacementDiagnostic {
                             rawTruncated = true;
                             continue;
                         }
-                        final Object replaced = handles.invoke(WRAPPER_REPLACED, wrapper);
+                        final Object replaced =
+                                handles.layeredImageWrapperReplaced().invoke(wrapper);
                         if (!(replaced instanceof Boolean value)) {
                             throw EditorTextureReplacementDiagnostic.unavailable("raw-image-replaced-is-not-boolean");
                         }
@@ -848,7 +855,7 @@ final class EditorTextureReplacementDiagnostic {
                 final Object image,
                 final RawImageId oldRaw,
                 final RawIdentity incomingRaw) {
-            final Object filterEnv = handles.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, image);
+            final Object filterEnv = handles.modelImageInputFilterEnv().invoke(image);
             if (filterEnv == null) {
                 return new NativeFilter(
                         Value.unavailable("filter-env-null"),
@@ -856,19 +863,22 @@ final class EditorTextureReplacementDiagnostic {
                         Value.unavailable("filter-env-null"));
             }
             requireInstance(handles, FILTER_ENV_CLASS, filterEnv, "model-image-filter-env");
-            final Object hasValue = handles.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv);
+            final Object hasValue =
+                    handles.modelImageFilterEnvHasLayerInputData().invoke(filterEnv);
             final Value hasLayerInputData = hasValue instanceof Boolean value
                     ? Value.available(Boolean.toString(value))
                     : Value.unavailable("has-layer-input-data-is-not-boolean");
 
             final ValueList selectorKeys;
-            final Object selectorMap = handles.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
+            final Object selectorMap =
+                    handles.modelImageFilterEnvLayerInputData().invoke(filterEnv);
             if (selectorMap == null) {
                 selectorKeys = ValueList.unavailable("selector-map-null");
-            } else if (!handles.isInstance(SELECTOR_MAP_CLASS, selectorMap)) {
+            } else if (!handles.layerSelectorMapClass().isInstance(selectorMap)) {
                 selectorKeys = ValueList.unavailable("selector-map-invalid");
             } else {
-                final Object rawMap = handles.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
+                final Object rawMap =
+                        handles.layerSelectorMapImageToLayerInput().invoke(selectorMap);
                 if (!(rawMap instanceof Map<?, ?> map)) {
                     selectorKeys = ValueList.unavailable("selector-map-values-not-map");
                 } else {
@@ -876,14 +886,16 @@ final class EditorTextureReplacementDiagnostic {
                 }
             }
 
-            final Object hasCurrentValue = handles.invoke(FILTER_ENV_HAS_CURRENT, filterEnv);
+            final Object hasCurrentValue =
+                    handles.modelImageFilterEnvHasCurrentImageGuid().invoke(filterEnv);
             final Value currentImageGuid;
             if (!(hasCurrentValue instanceof Boolean hasCurrent)) {
                 currentImageGuid = Value.unavailable("has-current-image-guid-is-not-boolean");
             } else if (!hasCurrent) {
                 currentImageGuid = Value.available("NONE");
             } else {
-                final Object guid = handles.invoke(FILTER_ENV_CURRENT, filterEnv);
+                final Object guid =
+                        handles.modelImageFilterEnvCurrentImageGuid().invoke(filterEnv);
                 currentImageGuid = guid == null
                         ? Value.unavailable("current-image-guid-null")
                         : Value.available(guidValue(handles, guid, "current-image-guid"));
@@ -896,7 +908,7 @@ final class EditorTextureReplacementDiagnostic {
             final List<String> ids = new ArrayList<>();
             for (final Object image : values) {
                 requireInstance(handles, MODEL_IMAGE_CLASS, image, "group-model-image");
-                final String id = guidValue(handles, handles.invoke(MODEL_IMAGE_GUID, image), "group-model-image");
+                final String id = guidValue(handles, handles.modelImageGuid().invoke(image), "group-model-image");
                 if (ids.size() < MAX_ITEMS) ids.add(id);
             }
             return ValueList.available(ids, values.size(), values.size() > MAX_ITEMS, false, false);
@@ -931,7 +943,7 @@ final class EditorTextureReplacementDiagnostic {
 
     private static void requireInstance(
             final EditorTextureCallSites handles, final String alias, final Object value, final String label) {
-        if (!handles.isInstance(alias, value)) throw unavailable(label + " has invalid type");
+        if (!handles.classCheck(alias).isInstance(value)) throw unavailable(label + " has invalid type");
     }
 
     private static Object requireObject(final Object value, final String label) {
@@ -941,7 +953,7 @@ final class EditorTextureReplacementDiagnostic {
 
     private static String guidValue(final EditorTextureCallSites handles, final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
-        final Object text = handles.invoke(GUID_VALUE, value);
+        final Object text = handles.guidValue().invoke(value);
         if (!(text instanceof String result) || result.isBlank()) {
             throw unavailable(label + " GUID is invalid");
         }

@@ -139,12 +139,11 @@ public final class EditorObjectClipMaskAccess implements AutoCloseable {
                 if (mask == null) {
                     throw unavailable("Clip-mask source ArtMesh is outside the active model.");
                 }
-                replacementGuids.add(callSites.invoke("cubism.editor-model.art-mesh-source.guid", mask.source()));
+                replacementGuids.add(callSites.artMeshSourceGuid().invoke(mask.source()));
             }
             final Object replacementClipGuidList = newClipGuidList(replacementGuids);
             final List<?> originalGuids = iterable(
-                    callSites.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", target.source()),
-                    "Editor ArtMesh clipping masks");
+                    callSites.artMeshSourceClipGuidList().invoke(target.source()), "Editor ArtMesh clipping masks");
             final Object originalClipGuidList = newClipGuidList(originalGuids);
             changed |= !actualMasks.equals(replacement.replacementMaskArtMeshIds())
                     || actualInverted != replacement.replacementInverted();
@@ -176,14 +175,12 @@ public final class EditorObjectClipMaskAccess implements AutoCloseable {
                     try {
                         for (ClipMaskPlan plan : plans) {
                             applied.add(plan);
-                            callSites.invoke(
-                                    "cubism.editor-model.art-mesh-source.set-clip-guid-list",
-                                    plan.target().source(),
-                                    plan.replacementClipGuidList());
-                            callSites.invoke(
-                                    "cubism.editor-model.art-mesh-source.set-inverted-mask",
-                                    plan.target().source(),
-                                    Boolean.valueOf(plan.replacementInverted()));
+                            callSites
+                                    .artMeshSourceSetClipGuidList()
+                                    .invoke(plan.target().source(), plan.replacementClipGuidList());
+                            callSites
+                                    .artMeshSourceSetInvertedMask()
+                                    .invoke(plan.target().source(), Boolean.valueOf(plan.replacementInverted()));
                         }
                     } catch (RuntimeException failure) {
                         try {
@@ -220,8 +217,8 @@ public final class EditorObjectClipMaskAccess implements AutoCloseable {
     }
 
     private Object newClipGuidList(final List<?> values) {
-        final Object result = callSites.construct("cubism.editor-model.c-array-list.create", values);
-        if (!callSites.isInstance("cubism.editor-model.c-array-list.class", result)) {
+        final Object result = callSites.newCArrayListCreate().construct(values);
+        if (!callSites.cArrayListClass().isInstance(result)) {
             throw unavailable("Editor clip-mask list type is invalid.");
         }
         return result;
@@ -233,18 +230,14 @@ public final class EditorObjectClipMaskAccess implements AutoCloseable {
         for (int index = applied.size() - 1; index >= 0; index--) {
             final ClipMaskPlan plan = applied.get(index);
             try {
-                callSites.invoke(
-                        "cubism.editor-model.art-mesh-source.set-clip-guid-list",
-                        plan.target().source(),
-                        plan.originalClipGuidList());
+                callSites.artMeshSourceSetClipGuidList().invoke(plan.target().source(), plan.originalClipGuidList());
             } catch (RuntimeException exception) {
                 failure = appendFailure(failure, exception);
             }
             try {
-                callSites.invoke(
-                        "cubism.editor-model.art-mesh-source.set-inverted-mask",
-                        plan.target().source(),
-                        Boolean.valueOf(plan.originalInverted()));
+                callSites
+                        .artMeshSourceSetInvertedMask()
+                        .invoke(plan.target().source(), Boolean.valueOf(plan.originalInverted()));
             } catch (RuntimeException exception) {
                 failure = appendFailure(failure, exception);
             }

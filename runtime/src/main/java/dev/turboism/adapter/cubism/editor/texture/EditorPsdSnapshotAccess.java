@@ -62,21 +62,19 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
         final Map<String, List<ArtMeshId>> bindings = artMeshBindings(identity, source, model);
-        final Object textureManager = callSites.invoke("cubism.editor-model.model-source.texture-manager", source);
+        final Object textureManager = callSites.modelSourceTextureManager().invoke(source);
         final List<PsdClipMaskDocumentSnapshot> result = new ArrayList<>();
-        for (Object wrapper : list(
-                callSites.invoke("cubism.editor-model.texture-manager.raw-images", textureManager),
-                "Editor raw image collection")) {
-            final Object image = callSites.invoke("cubism.editor-model.layered-image-wrapper.image", wrapper);
-            if (!callSites.isInstance("cubism.editor-model.layered-image.class", image)) {
+        for (Object wrapper :
+                list(callSites.textureManagerRawImages().invoke(textureManager), "Editor raw image collection")) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (!callSites.layeredImageClass().isInstance(image)) {
                 continue;
             }
-            final String documentId = guid(callSites.invoke("cubism.editor-model.layered-image.guid", image));
-            final Object psdFile = callSites.invoke("cubism.editor-model.layered-image.psd-file", image);
+            final String documentId = guid(callSites.layeredImageGuid().invoke(image));
+            final Object psdFile = callSites.layeredImagePsdFile().invoke(image);
             final String fileName = psdFile instanceof File file ? file.getName() : String.valueOf(psdFile);
-            final List<Object> roots = list(
-                    callSites.invoke("cubism.editor-model.layered-image.children", image),
-                    "Editor layered image children collection");
+            final List<Object> roots =
+                    list(callSites.layeredImageChildren().invoke(image), "Editor layered image children collection");
             result.add(new PsdClipMaskDocumentSnapshot(documentId, safeFileName(fileName), layers(roots, bindings)));
         }
         currentGuard.requireCurrent(identity, model);
@@ -94,38 +92,38 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
             final Object hostSource = objRef.source();
             final ArtMeshId drawableId = new ArtMeshId(objRef.id());
             final Object extension =
-                    callSites.invoke("cubism.editor-model.art-mesh-source.texture-input-extension", hostSource);
+                    callSites.artMeshSourceTextureInputExtension().invoke(hostSource);
             // An ArtMesh without a PSD texture-input extension is not PSD-bound;
             // that is the genuinely optional case and is skipped.
-            if (!callSites.isInstance("cubism.editor-model.texture-input-extension.class", extension)) {
+            if (!callSites.textureInputExtensionClass().isInstance(extension)) {
                 continue;
             }
             final Object input =
-                    callSites.invoke("cubism.editor-model.texture-input-extension.model-image-input", extension);
-            if (!callSites.isInstance("cubism.editor-model.texture-input-model-image.class", input)) {
+                    callSites.textureInputExtensionModelImageInput().invoke(extension);
+            if (!callSites.textureInputModelImageClass().isInstance(input)) {
                 continue;
             }
             final Object modelImage =
-                    callSites.invoke("cubism.editor-model.texture-input-model-image.model-image", input);
-            if (!callSites.isInstance("cubism.editor-model.model-image.class", modelImage)) {
+                    callSites.textureInputModelImageModelImage().invoke(input);
+            if (!callSites.modelImageClass().isInstance(modelImage)) {
                 continue;
             }
             final Object inputDataValue =
-                    callSites.invoke("cubism.editor-model.model-image.current-layer-input-data", modelImage);
+                    callSites.modelImageCurrentLayerInputData().invoke(modelImage);
             // No layer input data is the genuinely optional case for a PSD-bound
             // ArtMesh without a layer binding; only a non-iterable non-null value
             // is a projection error.
             final List<Object> inputDataList =
                     inputDataValue == null ? List.of() : list(inputDataValue, "Editor layer input data collection");
             for (Object inputData : inputDataList) {
-                if (!callSites.isInstance("cubism.editor-model.layer-input-data.class", inputData)) {
+                if (!callSites.layerInputDataClass().isInstance(inputData)) {
                     throw new IllegalStateException("Editor layer input data collection contains an invalid value.");
                 }
-                final Object layer = callSites.invoke("cubism.editor-model.layer-input-data.layer", inputData);
+                final Object layer = callSites.layerInputDataLayer().invoke(inputData);
                 if (layer == null) {
                     continue;
                 }
-                if (!callSites.isInstance("cubism.editor-model.layer-entry.class", layer)) {
+                if (!callSites.layerEntryClass().isInstance(layer)) {
                     throw new IllegalStateException("Editor layer binding is not a layer entry.");
                 }
                 bindings.computeIfAbsent(layerId(layer), ignored -> new ArrayList<>())
@@ -139,20 +137,18 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
         final List<PsdLayerSnapshot> result = new ArrayList<>();
         for (int index = 0; index < entries.size(); index++) {
             final Object entry = entries.get(index);
-            if (!callSites.isInstance("cubism.editor-model.layer-entry.class", entry)) {
+            if (!callSites.layerEntryClass().isInstance(entry)) {
                 continue;
             }
-            final boolean clipping = booleanValue(callSites.invoke("cubism.editor-model.layer-entry.clipping", entry));
+            final boolean clipping = booleanValue(callSites.layerEntryClipping().invoke(entry));
             final Optional<String> base = clipping ? nearestBase(entries, index).map(this::layerId) : Optional.empty();
-            final List<Object> children = callSites.isInstance("cubism.editor-model.layer-group.class", entry)
-                    ? list(
-                            callSites.invoke("cubism.editor-model.layer-group.children", entry),
-                            "Editor layer group children collection")
+            final List<Object> children = callSites.layerGroupClass().isInstance(entry)
+                    ? list(callSites.layerGroupChildren().invoke(entry), "Editor layer group children collection")
                     : List.of();
             result.add(new PsdLayerSnapshot(
                     layerId(entry),
                     layerName(entry),
-                    booleanValue(callSites.invoke("cubism.editor-model.layer-entry.visible", entry)),
+                    booleanValue(callSites.layerEntryVisible().invoke(entry)),
                     clipping,
                     deduplicate(bindings.getOrDefault(layerId(entry), List.of())),
                     base,
@@ -165,14 +161,14 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
         for (int index = clippingIndex + 1; index < entries.size(); index++) {
             final Object candidate = entries.get(index);
             if (candidate != null
-                    && !booleanValue(callSites.invoke("cubism.editor-model.layer-entry.clipping", candidate))) {
+                    && !booleanValue(callSites.layerEntryClipping().invoke(candidate))) {
                 return Optional.of(candidate);
             }
         }
         for (int index = clippingIndex - 1; index >= 0; index--) {
             final Object candidate = entries.get(index);
             if (candidate != null
-                    && !booleanValue(callSites.invoke("cubism.editor-model.layer-entry.clipping", candidate))) {
+                    && !booleanValue(callSites.layerEntryClipping().invoke(candidate))) {
                 return Optional.of(candidate);
             }
         }
@@ -180,17 +176,17 @@ public final class EditorPsdSnapshotAccess implements AutoCloseable {
     }
 
     private String layerId(final Object entry) {
-        return guid(callSites.invoke("cubism.editor-model.layer-entry.guid", entry));
+        return guid(callSites.layerEntryGuid().invoke(entry));
     }
 
     private String layerName(final Object entry) {
-        final Object value = callSites.invoke("cubism.editor-model.layer-entry.name", entry);
+        final Object value = callSites.layerEntryName().invoke(entry);
         final String name = value instanceof String text ? text.trim() : "";
         return name.isEmpty() ? layerId(entry) : name;
     }
 
     private String guid(final Object value) {
-        final Object raw = callSites.invoke("cubism.editor-model.guid.value", value);
+        final Object raw = callSites.guidValue().invoke(value);
         final String text = raw instanceof String string ? string.trim() : "";
         if (text.isEmpty()) {
             throw new IllegalStateException("Verified PSD identity is unavailable.");

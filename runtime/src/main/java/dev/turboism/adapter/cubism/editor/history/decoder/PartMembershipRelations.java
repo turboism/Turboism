@@ -40,11 +40,11 @@ final class PartMembershipRelations {
      */
     static Optional<HistoryTarget> target(final VerifiedMemberResolver resolver, final Object source) {
         return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-            if (handles.isInstance("cubism.editor-model.part-source.class", source)) {
+            if (handles.partSourceClass().isInstance(source)) {
                 return partTarget(handles, source);
             }
             for (final String alias : SOURCE_TYPE_ALIASES) {
-                if (resolver.hasAlias(alias) && handles.isInstance(alias, source)) {
+                if (resolver.hasAlias(alias) && handles.classCheck(alias).isInstance(source)) {
                     return targetFor(handles, source, typeOf(alias));
                 }
             }
@@ -58,9 +58,9 @@ final class PartMembershipRelations {
     }
 
     private static Optional<HistoryTarget> partTarget(final HistoryDecoderCallSites handles, final Object part) {
-        if (!handles.isInstance("cubism.editor-model.part-source.class", part)) return Optional.empty();
-        final Object id = handles.invoke("cubism.editor-model.part-source.id", part);
-        final Object value = id == null ? null : handles.invoke("cubism.editor-model.part-id.value", id);
+        if (!handles.partSourceClass().isInstance(part)) return Optional.empty();
+        final Object id = handles.partSourceId().invoke(part);
+        final Object value = id == null ? null : handles.partIdValue().invoke(id);
         return build(handles, "PART", value, part);
     }
 
@@ -142,15 +142,15 @@ final class PartMembershipRelations {
 
     private static Optional<HistoryTarget> targetFor(
             final HistoryDecoderCallSites handles, final Object source, final String type) {
-        final Object id = handles.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        final Object value = id == null ? null : handles.invoke("cubism.editor-model.id.value", id);
+        final Object id = handles.controllableSourceId().invoke(source);
+        final Object value = id == null ? null : handles.idValue().invoke(id);
         return build(handles, type, value, source);
     }
 
     private static Optional<HistoryTarget> build(
             final HistoryDecoderCallSites handles, final String type, final Object rawValue, final Object source) {
         if (!(rawValue instanceof String value) || value.isBlank()) return Optional.empty();
-        final Object rawName = handles.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
+        final Object rawName = handles.controllableSourceLocalName().invoke(source);
         final Optional<String> displayName =
                 rawName instanceof String name && !name.isBlank() ? Optional.of(name) : Optional.empty();
         try {

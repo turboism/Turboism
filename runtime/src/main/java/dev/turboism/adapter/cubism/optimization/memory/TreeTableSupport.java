@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Toolkit;
@@ -93,7 +92,7 @@ final class TreeTableSupport {
             handlerKeyListenerField = findUniqueFieldByAssignableType(uiHandlerClass, KeyListener.class);
             handlerFocusListenerField = findUniqueFieldByAssignableType(uiHandlerClass, FocusListener.class);
             final List<HostHandles.HostField> clearables = new ArrayList<>();
-            for (final Field f : uiHandlerClass.getDeclaredFields()) {
+            for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFields(uiHandlerClass)) {
                 if (!Modifier.isStatic(f.getModifiers())
                         && f.getType().getName().startsWith(KOTLIN_FUNCTION_PREFIX)) {
                     clearables.add(HostHandles.field(f));
@@ -265,7 +264,7 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a non-bridge zero-arg method by exact name. */
     static Method findOptionalNoArgMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (final Method m : MethodHandleCache.declaredOverloads(owner, name, 0)) {
+        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredOverloads(owner, name, 0)) {
             if (m.getDeclaringClass() == Object.class) {
                 continue;
             }
@@ -282,7 +281,7 @@ final class TreeTableSupport {
     /** Finds a non-static zero-arg method returning exact {@code returnType}. */
     static Method findSingleMethodByReturn(final Class<?> owner, final Class<?> returnType)
             throws NoSuchMethodException {
-        for (final Method m : owner.getDeclaredMethods()) {
+        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(owner)) {
             if (m.getParameterCount() == 0 && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == returnType) {
                 return m;
             }
@@ -292,7 +291,7 @@ final class TreeTableSupport {
 
     /** Finds a non-static zero-arg method returning {@link List}. */
     static Method findNoArgListMethod(final Class<?> owner) throws NoSuchMethodException {
-        for (final Method m : owner.getDeclaredMethods()) {
+        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(owner)) {
             if (m.getParameterCount() == 0 && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == List.class) {
                 return m;
             }
@@ -303,7 +302,7 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a public, non-static, non-bridge zero-arg void method. */
     static Method findOptionalPublicNoArgVoidMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (final Method m : MethodHandleCache.declaredOverloads(owner, name, 0)) {
+        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredOverloads(owner, name, 0)) {
             if (m.getDeclaringClass() == Object.class) {
                 continue;
             }
@@ -325,7 +324,7 @@ final class TreeTableSupport {
     static HostHandles.HostField findOptionalUniqueFieldByAssignableType(
             final Class<?> owner, final Class<?> targetType) throws ReflectiveOperationException {
         Field match = null;
-        for (final Field f : owner.getDeclaredFields()) {
+        for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFields(owner)) {
             if (!Modifier.isStatic(f.getModifiers()) && targetType.isAssignableFrom(f.getType())) {
                 if (match != null) {
                     return null;
@@ -376,7 +375,7 @@ final class TreeTableSupport {
     static HostHandles.HostField findUniqueFieldByAssignableType(final Class<?> owner, final Class<?> targetType)
             throws ReflectiveOperationException {
         Field match = null;
-        for (final Field f : owner.getDeclaredFields()) {
+        for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFields(owner)) {
             if (!Modifier.isStatic(f.getModifiers()) && targetType.isAssignableFrom(f.getType())) {
                 if (match != null) {
                     throw new NoSuchFieldException(
@@ -394,7 +393,7 @@ final class TreeTableSupport {
     /** Resolves the last mutable instance {@code boolean} field tracking Kotlin panel initialization. */
     static String resolveLastMutableBooleanFieldName(final Class<?> panelClass) {
         String candidate = null;
-        for (final Field f : panelClass.getDeclaredFields()) {
+        for (final Field f : dev.turboism.core.reflect.HostHandleBinder.declaredFields(panelClass)) {
             if (!Modifier.isStatic(f.getModifiers())
                     && !Modifier.isFinal(f.getModifiers())
                     && f.getType() == boolean.class) {

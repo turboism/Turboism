@@ -768,12 +768,10 @@ public final class NativeMotionSyncServiceBridge {
             final Class<?> managerClass = loadHostClass(profile.presetManagerClass(), hostLoader);
             final Method defaultUrlGetter =
                     HostHandleBinder.declaredMethodMember(managerClass, profile.presetManagerDefaultUrlGetter());
-            defaultUrlGetter.setAccessible(true);
             final URL defaultUrl = (URL) HostHandleBinder.invokeMethod(defaultUrlGetter, null);
 
             final Method userFileGetter =
                     HostHandleBinder.declaredMethodMember(managerClass, profile.presetManagerUserFileGetter());
-            userFileGetter.setAccessible(true);
             final File userFile = (File) HostHandleBinder.invokeMethod(userFileGetter, null);
 
             final Constructor<?> ctor = HostHandleBinder.publicConstructor(managerClass, URL.class, File.class);
@@ -838,7 +836,7 @@ public final class NativeMotionSyncServiceBridge {
     private static Object invoke(final Object target, final String methodName, final Object... args) {
         try {
             final Method method = findCompatibleMethod(target.getClass(), methodName, args);
-            method.setAccessible(true);
+            HostHandleBinder.open(method);
             return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();
@@ -855,7 +853,7 @@ public final class NativeMotionSyncServiceBridge {
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object[] args) {
         try {
             final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
-            method.setAccessible(true);
+            HostHandleBinder.open(method);
             return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException invocation) {
             final Throwable cause = invocation.getCause();

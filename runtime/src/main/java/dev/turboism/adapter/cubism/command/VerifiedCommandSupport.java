@@ -15,9 +15,11 @@ import java.util.Objects;
  * pre-mutation selector verification, active modeling-context resolution, modeling edit
  * transactions, inspector refresh, and Undo rollback readback.
  */
-final class VerifiedCommandSupport {
+final class VerifiedCommandSupport implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
+            new java.util.IdentityHashMap<>();
     private final String appInstanceAlias;
     private final ActiveSceneContextResolver sceneContext;
 
@@ -40,23 +42,23 @@ final class VerifiedCommandSupport {
     }
 
     Object appInstance() {
-        return resolver.invokeStatic(appInstanceAlias);
+        return callSites(resolver).appInstance().invokeStatic();
     }
 
     Object modelingDocument(final Object viewContext) {
-        if (!resolver.isInstance(Aliases.CANVAS_MODELING_VIEW, viewContext)) {
+        if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
             return null;
         }
-        return resolver.invoke(Aliases.CANVAS_MODELING_DOC, viewContext);
+        return callSites(resolver).canvasModelingDoc().invoke(viewContext);
     }
 
     boolean isCanvasEditing(final Object editMode) {
-        return (Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        return (Boolean) callSites(resolver).canvasIsEditing().invoke(editMode);
     }
 
     int undoPosition(final Object editMode) {
-        final Object undoManager = resolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-        return (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+        final Object undoManager = callSites(resolver).canvasUndoManager().invoke(editMode);
+        return (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager);
     }
 
     /**
@@ -68,15 +70,15 @@ final class VerifiedCommandSupport {
     void rollbackEdit(final Object editMode, final int undoPosBefore) {
         Throwable failure = null;
         try {
-            resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, editMode, false, null, 1, null);
+            callSites(resolver).canvasEndEditDefaultStatic().invokeStatic(editMode, false, null, 1, null);
         } catch (RuntimeException endFailure) {
             failure = endFailure;
         }
         try {
-            final Object undoManager = resolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-            final int posAfter = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+            final Object undoManager = callSites(resolver).canvasUndoManager().invoke(editMode);
+            final int posAfter = (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager);
             if (posAfter > undoPosBefore) {
-                resolver.invoke(Aliases.CANVAS_UNDO, undoManager);
+                callSites(resolver).canvasUndo().invoke(undoManager);
             }
         } catch (RuntimeException undoFailure) {
             failure = failure == null ? undoFailure : failure;
@@ -84,9 +86,9 @@ final class VerifiedCommandSupport {
         final boolean posRestored;
         final boolean editingClosed;
         try {
-            final Object undoManager = resolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-            posRestored = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager) == undoPosBefore;
-            editingClosed = !(Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+            final Object undoManager = callSites(resolver).canvasUndoManager().invoke(editMode);
+            posRestored = (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager) == undoPosBefore;
+            editingClosed = !(Boolean) callSites(resolver).canvasIsEditing().invoke(editMode);
         } catch (RuntimeException readbackFailure) {
             failure = failure == null ? readbackFailure : failure;
             throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
@@ -119,13 +121,13 @@ final class VerifiedCommandSupport {
      * every metadata edit is reversible by a single Undo.
      */
     Object beginCanvasEdit(final ModelingContext context, final String undoLabel) {
-        return resolver.invoke(Aliases.CANVAS_BEGIN_EDIT, context.editMode(), undoLabel);
+        return callSites(resolver).canvasBeginEdit().invoke(context.editMode(), undoLabel);
     }
 
     /** Closes the canvas-level undo group and marks the document modified. */
     void endCanvasEditAndMarkDirty(final ModelingContext context) {
-        resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, context.editMode(), false, null, 1, null);
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+        callSites(resolver).canvasEndEditDefaultStatic().invokeStatic(context.editMode(), false, null, 1, null);
+        callSites(resolver).canvasMarkDirty().invoke(context.document());
     }
 
     /**
@@ -181,8 +183,8 @@ final class VerifiedCommandSupport {
         if (copyableTarget == null) {
             throw new IllegalStateException("Undo target must not be null for " + undoLabel);
         }
-        final Object undo = resolver.construct(Aliases.CANVAS_SIMPLE_UNDO, undoLabel, copyableTarget, null);
-        resolver.invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, undo);
+        final Object undo = callSites(resolver).newCanvasSimpleUndo().construct(undoLabel, copyableTarget, null);
+        callSites(resolver).canvasGroupAdd().invoke(groupUndo, undo);
     }
 
     /**
@@ -292,15 +294,18 @@ final class VerifiedCommandSupport {
     }
 
     boolean isModelingEditing(final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
-        return (Boolean) modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_IS_EDITING, editMode);
+        return (Boolean)
+                callSites(modelingCommandResolver).modelingEditModeIsEditing().invoke(editMode);
     }
 
     List<?> selectedObjects(final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
-        final Object selector = modelingCommandResolver.invoke(Aliases.MODELING_SELECTOR, editMode);
+        final Object selector =
+                callSites(modelingCommandResolver).modelingSelector().invoke(editMode);
         if (selector == null) {
             return List.of();
         }
-        final Object selected = modelingCommandResolver.invoke(Aliases.MODELING_SELECTED_OBJECTS, selector);
+        final Object selected =
+                callSites(modelingCommandResolver).modelingSelectedObjects().invoke(selector);
         return selected instanceof List<?> list ? list : List.of();
     }
 
@@ -309,16 +314,17 @@ final class VerifiedCommandSupport {
     }
 
     void refreshModelingInspector(final VerifiedMemberResolver modelingCommandResolver, final Object app) {
-        final Object updateManager = modelingCommandResolver.invoke(Aliases.MODELING_UPDATE_MANAGER, app);
+        final Object updateManager =
+                callSites(modelingCommandResolver).modelingUpdateManager().invoke(app);
         if (updateManager != null) {
-            modelingCommandResolver.invokeStatic(Aliases.MODELING_UPDATE_INSPECTOR, updateManager, 0, 1, null);
+            callSites(modelingCommandResolver).modelingUpdateInspectorStatic().invokeStatic(updateManager, 0, 1, null);
         }
     }
 
     void endModelingEditAndRefresh(
             final VerifiedMemberResolver modelingCommandResolver, final Object editMode, final Object document) {
-        modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_END_EDIT, editMode, false, null);
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
+        callSites(modelingCommandResolver).modelingEditModeEndEdit().invoke(editMode, false, null);
+        callSites(resolver).canvasMarkDirty().invoke(document);
         refreshModelingInspector(modelingCommandResolver);
     }
 
@@ -397,14 +403,15 @@ final class VerifiedCommandSupport {
         }
         final int undoPosBefore = meshEditorUndoPosition(modelingCommandResolver, context.editMode());
         try {
-            final Object groupUndo = modelingCommandResolver.invoke(
-                    Aliases.MODELING_EDIT_MODE_BASE_BEGIN_EDIT, context.editMode(), undoLabel);
+            final Object groupUndo = callSites(modelingCommandResolver)
+                    .modelingEditModeBaseBeginEdit()
+                    .invoke(context.editMode(), undoLabel);
             if (!action.execute(context, List.of(), groupUndo)) {
                 rollbackMeshEditorEdit(modelingCommandResolver, context.editMode(), undoPosBefore);
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
             }
-            modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_BASE_END_EDIT, context.editMode(), false, null);
-            resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+            callSites(modelingCommandResolver).modelingEditModeBaseEndEdit().invoke(context.editMode(), false, null);
+            callSites(resolver).canvasMarkDirty().invoke(context.document());
             refreshModelingInspector(modelingCommandResolver);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException | Error failure) {
@@ -415,25 +422,27 @@ final class VerifiedCommandSupport {
     }
 
     private int meshEditorUndoPosition(final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
-        final Object undoManager =
-                modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
-        return (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+        final Object undoManager = callSites(modelingCommandResolver)
+                .modelingEditModeMeshEditorUndoManager()
+                .invoke(editMode);
+        return (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager);
     }
 
     private void rollbackMeshEditorEdit(
             final VerifiedMemberResolver modelingCommandResolver, final Object editMode, final int undoPosBefore) {
         Throwable failure = null;
         try {
-            resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, editMode, false, null, 1, null);
+            callSites(resolver).canvasEndEditDefaultStatic().invokeStatic(editMode, false, null, 1, null);
         } catch (RuntimeException endFailure) {
             failure = endFailure;
         }
         try {
-            final Object undoManager =
-                    modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
-            final int posAfter = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+            final Object undoManager = callSites(modelingCommandResolver)
+                    .modelingEditModeMeshEditorUndoManager()
+                    .invoke(editMode);
+            final int posAfter = (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager);
             if (posAfter > undoPosBefore) {
-                resolver.invoke(Aliases.CANVAS_UNDO, undoManager);
+                callSites(resolver).canvasUndo().invoke(undoManager);
             }
         } catch (RuntimeException undoFailure) {
             failure = failure == null ? undoFailure : failure;
@@ -441,10 +450,11 @@ final class VerifiedCommandSupport {
         final boolean posRestored;
         final boolean editingClosed;
         try {
-            final Object undoManager =
-                    modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
-            posRestored = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager) == undoPosBefore;
-            editingClosed = !(Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+            final Object undoManager = callSites(modelingCommandResolver)
+                    .modelingEditModeMeshEditorUndoManager()
+                    .invoke(editMode);
+            posRestored = (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager) == undoPosBefore;
+            editingClosed = !(Boolean) callSites(resolver).canvasIsEditing().invoke(editMode);
         } catch (RuntimeException readbackFailure) {
             failure = failure == null ? readbackFailure : failure;
             throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
@@ -459,18 +469,21 @@ final class VerifiedCommandSupport {
     }
 
     ModelingContext openMeshEditorContext(final VerifiedMemberResolver modelingCommandResolver) {
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appInstance());
-        if (!resolver.isInstance(Aliases.CANVAS_MODELING_VIEW, viewContext)) {
+        final Object viewContext =
+                callSites(resolver).canvasCurrentViewContext().invoke(appInstance());
+        if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
-        final Object document = resolver.invoke(Aliases.CANVAS_MODELING_DOC, viewContext);
-        final Object editMode = resolver.invoke(Aliases.CANVAS_EDIT_MODE, document);
-        if (!modelingCommandResolver.isInstance(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_CLASS, editMode)) {
+        final Object document = callSites(resolver).canvasModelingDoc().invoke(viewContext);
+        final Object editMode = callSites(resolver).canvasEditMode().invoke(document);
+        if (!callSites(modelingCommandResolver)
+                .modelingEditModeMeshEditorClass()
+                .isInstance(editMode)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
-        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
-        final Object canvas = resolver.invoke(Aliases.CANVAS_CANVAS, modelSource);
-        final Object model = resolver.invoke(Aliases.CANVAS_MODEL, viewContext);
+        final Object modelSource = callSites(resolver).canvasModelSource().invoke(document);
+        final Object canvas = callSites(resolver).canvasCanvas().invoke(modelSource);
+        final Object model = callSites(resolver).canvasModel().invoke(viewContext);
         return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
     }
 
@@ -483,8 +496,9 @@ final class VerifiedCommandSupport {
             final ModelingEditAction action) {
         final int undoPosBefore = undoPosition(context.editMode());
         try {
-            final Object groupUndo = modelingCommandResolver.invoke(
-                    Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, context.editMode(), undoLabel);
+            final Object groupUndo = callSites(modelingCommandResolver)
+                    .modelingEditModeBeginEdit()
+                    .invoke(context.editMode(), undoLabel);
             if (!action.execute(context, selected, groupUndo)) {
                 rollbackEdit(context.editMode(), undoPosBefore);
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
@@ -561,18 +575,19 @@ final class VerifiedCommandSupport {
     }
 
     ModelingContext openModelingContext() {
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appInstance());
-        if (!resolver.isInstance(Aliases.CANVAS_MODELING_VIEW, viewContext)) {
+        final Object viewContext =
+                callSites(resolver).canvasCurrentViewContext().invoke(appInstance());
+        if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
-        final Object document = resolver.invoke(Aliases.CANVAS_MODELING_DOC, viewContext);
-        final Object editMode = resolver.invoke(Aliases.CANVAS_EDIT_MODE, document);
-        if (!resolver.isInstance(Aliases.CANVAS_EDIT_MODE_MAIN, editMode)) {
+        final Object document = callSites(resolver).canvasModelingDoc().invoke(viewContext);
+        final Object editMode = callSites(resolver).canvasEditMode().invoke(document);
+        if (!callSites(resolver).canvasEditModeMainClass().isInstance(editMode)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
-        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
-        final Object canvas = resolver.invoke(Aliases.CANVAS_CANVAS, modelSource);
-        final Object model = resolver.invoke(Aliases.CANVAS_MODEL, viewContext);
+        final Object modelSource = callSites(resolver).canvasModelSource().invoke(document);
+        final Object canvas = callSites(resolver).canvasCanvas().invoke(modelSource);
+        final Object model = callSites(resolver).canvasModel().invoke(viewContext);
         return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
     }
 
@@ -593,4 +608,30 @@ final class VerifiedCommandSupport {
 
     record ModelingContext(
             Object viewContext, Object document, Object editMode, Object modelSource, Object canvas, Object model) {}
+
+    synchronized VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+        return callSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"),
+                r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
+    }
+
+    @Override
+    public synchronized void close() {
+        RuntimeException first = null;
+        for (final VerifiedCommandCallSites sites : callSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        callSitesByResolver.clear();
+        if (first != null) {
+            throw first;
+        }
+    }
 }

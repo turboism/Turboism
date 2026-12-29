@@ -13,7 +13,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 
 /** Exact-version Editor projection of Cubism's model-statistics inputs. */
-final class EditorModelStatisticsAccess {
+final class EditorModelStatisticsAccess implements AutoCloseable {
 
     /** Reviewed table that scopes the offscreen-statistics owner per version. */
     private static final String STATISTICS_TABLE = "editor-model-statistics";
@@ -26,26 +26,33 @@ final class EditorModelStatisticsAccess {
             TargetClassTable.load(STATISTICS_TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
 
     EditorModelStatisticsAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
+        this(resolver, currentGuard, null);
+    }
+
+    EditorModelStatisticsAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
     ModelStatistics statistics(final String identity, final Object source, final Object model) {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final List<?> artMeshes =
-                list(resolver.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
-        final List<?> deformers =
-                list(resolver.invoke("cubism.editor-model.model.all-deformers", model), "Editor Deformer collection");
-        final List<?> parts =
-                list(resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part collection");
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", model);
-        final List<?> parameters = list(
-                resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
-                "Editor parameter collection");
+        final List<?> artMeshes = list(callSites.modelAllArtMeshes().invoke(model), "Editor ArtMesh collection");
+        final List<?> deformers = list(callSites.modelAllDeformers().invoke(model), "Editor Deformer collection");
+        final List<?> parts = list(callSites.modelSourceParts().invoke(source), "Editor Part collection");
+        final Object parameterSet = callSites.modelParameterSet().invoke(model);
+        final List<?> parameters =
+                list(callSites.parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
 
         int vertices = 0;
         int triangles = 0;
@@ -53,33 +60,29 @@ final class EditorModelStatisticsAccess {
         final Set<String> textures = new HashSet<>();
         final Set<List<String>> maskGroups = new HashSet<>();
         for (Object mesh : artMeshes) {
-            final Object meshSource = resolver.invoke("cubism.editor-model.art-mesh.source", mesh);
-            final int positionLength = arrayLength(
-                    resolver.invoke("cubism.editor-model.art-mesh-source.positions", meshSource),
-                    "Editor ArtMesh positions");
+            final Object meshSource = callSites.artMeshSource().invoke(mesh);
+            final int positionLength =
+                    arrayLength(callSites.artMeshSourcePositions().invoke(meshSource), "Editor ArtMesh positions");
             if (positionLength % 2 != 0) {
                 throw new IllegalStateException("Editor ArtMesh positions do not contain XY pairs.");
             }
             final int vertexCount = positionLength / 2;
-            final int[] indices = indices(
-                    resolver.invoke("cubism.editor-model.art-mesh-source.indices", meshSource),
-                    "Editor ArtMesh indices");
+            final int[] indices =
+                    indices(callSites.artMeshSourceIndices().invoke(meshSource), "Editor ArtMesh indices");
             validateTriangleIndices(indices, vertexCount, "Editor ArtMesh indices");
             vertices = Math.addExact(vertices, vertexCount);
             triangles = Math.addExact(triangles, indices.length / 3);
-            final Object texture = resolver.invoke("cubism.editor-model.art-mesh-source.texture", meshSource);
+            final Object texture = callSites.artMeshSourceTexture().invoke(meshSource);
             if (texture != null) {
-                final Object textureGuid = resolver.invoke("cubism.editor-model.texture.guid", texture);
-                if (textureGuid != null)
-                    textures.add(text(resolver.invoke("cubism.editor-model.guid.value", textureGuid)));
+                final Object textureGuid = callSites.textureGuid().invoke(texture);
+                if (textureGuid != null) textures.add(text(callSites.guidValue().invoke(textureGuid)));
             }
-            final List<?> clips = list(
-                    resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", meshSource),
-                    "Editor clipping-mask collection");
+            final List<?> clips =
+                    list(callSites.artMeshSourceClipGuidList().invoke(meshSource), "Editor clipping-mask collection");
             if (!clips.isEmpty()) {
                 masked++;
                 final ArrayList<String> group = new ArrayList<>(clips.size());
-                for (Object clip : clips) group.add(text(resolver.invoke("cubism.editor-model.guid.value", clip)));
+                for (Object clip : clips) group.add(text(callSites.guidValue().invoke(clip)));
                 maskGroups.add(List.copyOf(group));
             }
         }
@@ -122,19 +125,19 @@ final class EditorModelStatisticsAccess {
         int depth = 1;
         final Set<Object> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         visited.add(part);
-        Object parent = resolver.invoke("cubism.editor-model.part-source.parent", part);
+        Object parent = callSites.partSourceParent().invoke(part);
         while (parent != null) {
             if (!visited.add(parent)) {
                 throw new IllegalStateException("Editor Part hierarchy contains a cycle.");
             }
             if (offscreen(parent)) depth++;
-            parent = resolver.invoke("cubism.editor-model.part-source.parent", parent);
+            parent = callSites.partSourceParent().invoke(parent);
         }
         return depth;
     }
 
     private boolean offscreen(final Object part) {
-        final Object value = resolver.invoke("cubism.editor-model.part-source.use-offscreen", part);
+        final Object value = callSites.partSourceUseOffscreen().invoke(part);
         if (!(value instanceof Boolean result)) {
             throw new IllegalStateException("Editor Part offscreen state is invalid.");
         }
@@ -204,5 +207,12 @@ final class EditorModelStatisticsAccess {
     private static String text(final Object value) {
         if (value == null) throw new IllegalStateException("Editor statistics identity is unavailable.");
         return value.toString();
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

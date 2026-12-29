@@ -25,9 +25,11 @@ import java.util.Objects;
  * native wrappers. {@link #invalidate(String)} is the push side of the same contract for callers
  * that do receive a lifecycle signal.</p>
  */
-final class EditorModelGeneration {
+final class EditorModelGeneration implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final String sessionIdentity;
     private final Runnable onRebind;
     private final Object lock = new Object();
@@ -61,7 +63,17 @@ final class EditorModelGeneration {
      */
     EditorModelGeneration(
             final VerifiedMemberResolver resolver, final String sessionIdentity, final Runnable onRebind) {
+        this(resolver, sessionIdentity, onRebind, null);
+    }
+
+    EditorModelGeneration(
+            final VerifiedMemberResolver resolver,
+            final String sessionIdentity,
+            final Runnable onRebind,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.sessionIdentity = Requirements.text(sessionIdentity, "sessionIdentity");
         this.onRebind = onRebind == null ? () -> {} : onRebind;
     }
@@ -74,16 +86,16 @@ final class EditorModelGeneration {
      * @throws IllegalStateException when no verified modeling document and model is active
      */
     BoundModel mint() {
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstance().invokeStatic();
         final Object document =
-                app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+                app == null ? null : callSites.appControllerCurrentDocument().invoke(app);
+        if (!callSites.modelingDocumentClass().isInstance(document)) {
             throw new IllegalStateException("The active Cubism document is not a modeling document.");
         }
-        final Object source = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object source = callSites.modelingDocumentModelSource().invoke(document);
         final Object model =
-                source == null ? null : resolver.invoke("cubism.editor-model.model-source.current-instance", source);
-        if (!resolver.isInstance("cubism.editor-model.model.class", model)) {
+                source == null ? null : callSites.modelSourceCurrentInstance().invoke(source);
+        if (!callSites.modelClass().isInstance(model)) {
             throw new IllegalStateException("No verified active model is available.");
         }
         synchronized (lock) {
@@ -173,8 +185,8 @@ final class EditorModelGeneration {
     }
 
     private String readModelId(final Object document, final Object source) {
-        final Object guid = resolver.invoke("cubism.editor-model.model-source.guid", source);
-        final Object value = resolver.invoke("cubism.editor-model.guid.value", guid);
+        final Object guid = callSites.modelSourceGuid().invoke(source);
+        final Object value = callSites.guidValue().invoke(guid);
         if (!(value instanceof String text) || text.isBlank()) {
             throw new IllegalStateException("Verified Editor identity is unavailable.");
         }
@@ -184,5 +196,12 @@ final class EditorModelGeneration {
     /** @return the cached reference, or {@code null} when it was never bound or has been collected. */
     private static Object cached(final WeakReference<Object> reference) {
         return reference == null ? null : reference.get();
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

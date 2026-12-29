@@ -25,7 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Official exporter boundary. No native objects or borrowed texture arrays escape. */
-public final class EditorMocExportAccess {
+public final class EditorMocExportAccess implements AutoCloseable {
     private static final String INSTANCES = "cubism.editor-model.model-source.model-instances";
     private static final String CURRENT = "cubism.editor-model.model-source.current-instance";
     private static final String MANAGER = "cubism.texture-atlas.model-source.texture-manager";
@@ -96,6 +96,8 @@ public final class EditorMocExportAccess {
     private static final int MAX_HIT_AREAS = 256;
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
     /**
@@ -114,7 +116,16 @@ public final class EditorMocExportAccess {
      * @param modelGuard the model guard
      */
     public EditorMocExportAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
+        this(resolver, modelGuard, null);
+    }
+
+    EditorMocExportAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -280,17 +291,20 @@ public final class EditorMocExportAccess {
         final var exportedModelSelector = resolver.verifiedSelector(EXPORTED_MODEL);
         final Object exportedModel =
                 exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD
-                        ? resolver.readField(EXPORTED_MODEL, result)
-                        : resolver.invoke(EXPORTED_MODEL, result);
-        final Object formatter = resolver.construct(DISPLAY_INFO_CREATE);
+                        ? callSites.officialExportExportedModelField().read(result)
+                        : callSites.officialExportExportedModel().invoke(result);
+        final Object formatter = callSites.newOfficialExportDisplayInfoCreate().construct();
         final Object value = supportsArtMeshNameToggle()
-                ? resolver.invoke(
-                        DISPLAY_INFO_FORMAT,
-                        formatter,
-                        exportedModel,
-                        settings.includeArtMeshNamesInDisplayInfo(),
-                        PRETTY_PRINT_DISPLAY_INFO)
-                : resolver.invoke(DISPLAY_INFO_FORMAT, formatter, exportedModel, PRETTY_PRINT_DISPLAY_INFO);
+                ? callSites
+                        .officialExportDisplayInfoFormat()
+                        .invoke(
+                                formatter,
+                                exportedModel,
+                                settings.includeArtMeshNamesInDisplayInfo(),
+                                PRETTY_PRINT_DISPLAY_INFO)
+                : callSites
+                        .officialExportDisplayInfoFormat()
+                        .invoke(formatter, exportedModel, PRETTY_PRINT_DISPLAY_INFO);
         if (!(value instanceof String json)) {
             throw new IllegalStateException("Official exporter returned no display information.");
         }
@@ -301,16 +315,17 @@ public final class EditorMocExportAccess {
         if (!settings.includePhysicsJson()) {
             return Optional.empty();
         }
-        final Object physicsSet = resolver.invoke(PHYSICS_SETTINGS_SET, source);
+        final Object physicsSet = callSites.officialExportPhysicsSettingsSet().invoke(source);
         if (physicsSet == null) {
             return Optional.empty();
         }
-        final Object verified = resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, settings.ignorePhysicsFps());
+        final Object verified =
+                callSites.officialExportPhysicsVerifiedSet().invoke(physicsSet, source, settings.ignorePhysicsFps());
         if (verified == null) {
             return Optional.empty();
         }
-        final Object formatter = resolver.construct(PHYSICS_JSON_CREATE);
-        final Object value = resolver.invoke(PHYSICS_JSON_FORMAT, formatter, source, verified);
+        final Object formatter = callSites.newOfficialExportPhysicsJsonCreate().construct();
+        final Object value = callSites.officialExportPhysicsJsonFormat().invoke(formatter, source, verified);
         if (!(value instanceof String json) || json.isBlank()) {
             return Optional.empty();
         }
@@ -324,16 +339,19 @@ public final class EditorMocExportAccess {
         if (!settings.includeMotionSyncJson()) {
             return Optional.empty();
         }
-        final Object settingSet = resolver.invoke(MOTION_SYNC_SETTINGS_SET, source);
+        final Object settingSet =
+                callSites.modelSourceMotionSyncSettingSourceSet().invoke(source);
         if (settingSet == null) {
             return Optional.empty();
         }
-        final Object rawVerified = resolver.invoke(MOTION_SYNC_VERIFIED_SOURCES, settingSet);
+        final Object rawVerified =
+                callSites.motionSyncSetVerifiedSourcesForSdk().invoke(settingSet);
         if (!(rawVerified instanceof List<?> verified) || verified.isEmpty()) {
             return Optional.empty();
         }
-        final Object formatter = resolver.readStaticField(MOTION_SYNC_JSON_INSTANCE);
-        final Object value = resolver.invoke(MOTION_SYNC_JSON_FORMAT, formatter, verified);
+        final Object formatter =
+                callSites.officialExportMotionSyncJsonInstanceField().readStatic();
+        final Object value = callSites.officialExportMotionSyncJsonFormat().invoke(formatter, verified);
         return NativeMotionSyncJsonAccess.validateFormattedMotionSyncJson(value);
     }
 
@@ -341,8 +359,9 @@ public final class EditorMocExportAccess {
         if (!settings.includeUserDataJson()) {
             return Optional.empty();
         }
-        final Object formatter = resolver.construct(USER_DATA_JSON_CREATE);
-        final Object value = resolver.invoke(USER_DATA_JSON_FORMAT, formatter, source, PRETTY_PRINT_USER_DATA);
+        final Object formatter = callSites.newOfficialExportUserDataJsonCreate().construct();
+        final Object value =
+                callSites.officialExportUserDataJsonFormat().invoke(formatter, source, PRETTY_PRINT_USER_DATA);
         if (!(value instanceof String json) || json.isBlank()) {
             return Optional.empty();
         }
@@ -356,7 +375,8 @@ public final class EditorMocExportAccess {
         if (!settings.includeModelJson() || !settings.includeHitAreas()) {
             return List.of();
         }
-        final Object rawMeshes = resolver.invoke(HIT_AREAS_ALL_ART_MESHES, source);
+        final Object rawMeshes =
+                callSites.methodByAlias(HIT_AREAS_ALL_ART_MESHES).invoke(source);
         if (!(rawMeshes instanceof List<?> meshes) || meshes.isEmpty()) {
             return List.of();
         }
@@ -365,15 +385,16 @@ public final class EditorMocExportAccess {
             if (mesh == null) {
                 continue;
             }
-            final Object rawId = resolver.invoke(HIT_AREAS_OBJECT_ID, mesh);
+            final Object rawId = callSites.methodByAlias(HIT_AREAS_OBJECT_ID).invoke(mesh);
             if (rawId == null) {
                 continue;
             }
-            final Object idObj = resolver.invoke(HIT_AREAS_ID_VALUE, rawId);
+            final Object idObj = callSites.methodByAlias(HIT_AREAS_ID_VALUE).invoke(rawId);
             if (!(idObj instanceof String id) || !id.contains(HIT_AREA_TOKEN)) {
                 continue;
             }
-            final Object nameObj = resolver.invoke(HIT_AREAS_OBJECT_NAME, mesh);
+            final Object nameObj =
+                    callSites.methodByAlias(HIT_AREAS_OBJECT_NAME).invoke(mesh);
             final String name = (nameObj instanceof String n && !n.isBlank()) ? n : id;
             if (areas.size() >= MAX_HIT_AREAS) {
                 throw new IllegalStateException("Official exporter HitAreas count exceeded budget.");
@@ -390,15 +411,17 @@ public final class EditorMocExportAccess {
         if (!settings.includeTrackCursorJson()) {
             return Optional.empty();
         }
-        final Object viewerSetting = resolver.invoke(MODEL_VIEWER_SETTING, source);
+        final Object viewerSetting =
+                callSites.officialExportModelViewerSetting().invoke(source);
         if (viewerSetting == null) {
             return Optional.empty();
         }
-        final Object rawSettings = resolver.invoke(TRACK_CURSOR_SETTINGS, viewerSetting);
+        final Object rawSettings = callSites.officialExportTrackCursorSettings().invoke(viewerSetting);
         if (!(rawSettings instanceof List<?> cursorSettings) || cursorSettings.isEmpty()) {
             return Optional.empty();
         }
-        final Object parameterSourceSet = resolver.invoke(PARAMETER_SOURCE_SET, source);
+        final Object parameterSourceSet =
+                callSites.methodByAlias(PARAMETER_SOURCE_SET).invoke(source);
         if (parameterSourceSet == null) {
             return Optional.empty();
         }
@@ -407,23 +430,24 @@ public final class EditorMocExportAccess {
             if (item == null) {
                 continue;
             }
-            final Object guid = resolver.invoke(TRACK_CURSOR_GUID, item);
+            final Object guid = callSites.officialExportTrackCursorGuid().invoke(item);
             if (guid == null) {
                 continue;
             }
-            final Object paramSource = resolver.invoke(PARAMETER_SOURCE_SET_GET, parameterSourceSet, guid);
+            final Object paramSource =
+                    callSites.methodByAlias(PARAMETER_SOURCE_SET_GET).invoke(parameterSourceSet, guid);
             if (paramSource == null) {
                 continue;
             }
-            final Object paramId = resolver.invoke(PARAMETER_SOURCE_ID, paramSource);
+            final Object paramId = callSites.methodByAlias(PARAMETER_SOURCE_ID).invoke(paramSource);
             if (paramId == null) {
                 continue;
             }
-            final Object idObj = resolver.invoke(HIT_AREAS_ID_VALUE, paramId);
+            final Object idObj = callSites.methodByAlias(HIT_AREAS_ID_VALUE).invoke(paramId);
             if (!(idObj instanceof String id) || id.isBlank()) {
                 continue;
             }
-            final Object rawValue = resolver.invoke(TRACK_CURSOR_VALUE, item);
+            final Object rawValue = callSites.officialExportTrackCursorValue().invoke(item);
             if (rawValue == null) {
                 continue;
             }
@@ -431,7 +455,7 @@ public final class EditorMocExportAccess {
             if (settingName == null || settingName.isBlank()) {
                 continue;
             }
-            final Object rawWeight = resolver.invoke(TRACK_CURSOR_WEIGHT, item);
+            final Object rawWeight = callSites.officialExportTrackCursorWeight().invoke(item);
             final double weight = (rawWeight instanceof Number n) ? n.doubleValue() : 1.0;
             if (!Double.isFinite(weight)) {
                 continue;
@@ -480,10 +504,14 @@ public final class EditorMocExportAccess {
                 userDataJson.isPresent(),
                 motionSyncJson.isPresent(),
                 trackCursorJson.isPresent());
-        final Object builder = resolver.construct(MODEL_JSON_CREATE);
-        resolver.invoke(MODEL_JSON_SET_FORMAT, builder, resolver.readStaticField(MODEL_JSON_FORMAT_V3));
-        resolver.invoke(MODEL_JSON_SET_MOC, builder, layout.mocFileName());
-        final Object rawTextures = resolver.invoke(MODEL_JSON_TEXTURES, builder);
+        final Object builder = callSites.newOfficialExportModelJsonCreate().construct();
+        callSites
+                .officialExportModelJsonSetFormat()
+                .invoke(
+                        builder,
+                        callSites.officialExportModelJsonFormatV3Field().readStatic());
+        callSites.officialExportModelJsonSetMoc().invoke(builder, layout.mocFileName());
+        final Object rawTextures = callSites.officialExportModelJsonTextures().invoke(builder);
         if (rawTextures instanceof List<?> textureList) {
             // Host texture name list is a verified List<String> from the MOC export model.
             @SuppressWarnings("unchecked")
@@ -491,37 +519,38 @@ public final class EditorMocExportAccess {
             names.addAll(layout.texturePaths());
         }
         if (layout.physicsJsonPath().isPresent()) {
-            resolver.invoke(
-                    MODEL_JSON_SET_PHYSICS, builder, layout.physicsJsonPath().orElseThrow());
+            callSites
+                    .officialExportModelJsonSetPhysics()
+                    .invoke(builder, layout.physicsJsonPath().orElseThrow());
         }
         if (layout.displayInfoJsonPath().isPresent()) {
-            resolver.invoke(
-                    MODEL_JSON_SET_DISPLAY_INFO,
-                    builder,
-                    layout.displayInfoJsonPath().orElseThrow());
+            callSites
+                    .officialExportModelJsonSetDisplayInfo()
+                    .invoke(builder, layout.displayInfoJsonPath().orElseThrow());
         }
         if (layout.userDataJsonPath().isPresent()) {
-            resolver.invoke(
-                    MODEL_JSON_SET_USER_DATA, builder, layout.userDataJsonPath().orElseThrow());
+            callSites
+                    .officialExportModelJsonSetUserData()
+                    .invoke(builder, layout.userDataJsonPath().orElseThrow());
         }
         if (layout.motionSyncJsonPath().isPresent() && resolver.hasAlias(MODEL_JSON_SET_MOTION_SYNC)) {
-            resolver.invoke(
-                    MODEL_JSON_SET_MOTION_SYNC,
-                    builder,
-                    layout.motionSyncJsonPath().orElseThrow());
+            callSites
+                    .officialExportModelJsonSetMotionSync()
+                    .invoke(builder, layout.motionSyncJsonPath().orElseThrow());
         }
         if (resolver.hasAlias(MODEL_JSON_SET_EFFECT_GROUPS)
                 && resolver.hasAlias(MODEL_INFO)
                 && resolver.hasAlias(EFFECT_PARAMETER_GROUPS)) {
-            final Object modelInfo = resolver.invoke(MODEL_INFO, source);
+            final Object modelInfo = callSites.modelSourceModelInfo().invoke(source);
             if (modelInfo != null) {
-                final Object effectGroups = resolver.invoke(EFFECT_PARAMETER_GROUPS, modelInfo);
+                final Object effectGroups =
+                        callSites.modelInfoEffectParameterGroups().invoke(modelInfo);
                 if (effectGroups != null) {
-                    resolver.invoke(MODEL_JSON_SET_EFFECT_GROUPS, builder, effectGroups);
+                    callSites.officialExportModelJsonSetEffectGroups().invoke(builder, effectGroups);
                 }
             }
         }
-        final Object value = resolver.invoke(MODEL_JSON_FORMAT, builder, PRETTY_PRINT_MODEL_JSON);
+        final Object value = callSites.officialExportModelJsonFormat().invoke(builder, PRETTY_PRINT_MODEL_JSON);
         if (!(value instanceof String formatted) || formatted.isBlank()) {
             throw new IllegalStateException("Official exporter returned no model JSON.");
         }
@@ -558,63 +587,46 @@ public final class EditorMocExportAccess {
             final CubismMocExportSettings settings,
             final String formatAlias) {
         modelGuard.requireCurrent(identity, model);
-        final List<?> instances = snapshot(resolver.invoke(INSTANCES, source));
-        final Object current = resolver.invoke(CURRENT, source);
-        final Object manager = resolver.invoke(MANAGER, source);
-        final List<?> atlases = snapshot(resolver.invoke(ATLASES, manager));
+        final List<?> instances = snapshot(callSites.modelSourceModelInstances().invoke(source));
+        final Object current = callSites.modelSourceCurrentInstance().invoke(source);
+        final Object manager = callSites.modelSourceTextureManager().invoke(source);
+        final List<?> atlases = snapshot(callSites.textureManagerAtlases().invoke(manager));
         if (atlases.isEmpty() || atlases.size() > CubismMocExport.MAX_TEXTURES) {
             throw new IllegalStateException("Official MOC export requires a bounded, populated texture atlas library.");
         }
         Throwable primary = null;
         try {
-            final Object nativeSettings = resolver.construct("cubism.editor-model.official-export.settings-create");
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-format",
-                    nativeSettings,
-                    resolver.readStaticField(formatAlias));
-            resolver.invoke("cubism.editor-model.official-export.set-origin-x", nativeSettings, settings.originX());
-            resolver.invoke("cubism.editor-model.official-export.set-origin-y", nativeSettings, settings.originY());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-pixels-per-unit",
-                    nativeSettings,
-                    settings.pixelsPerUnit());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-invisible-part",
-                    nativeSettings,
-                    settings.includeInvisibleParts());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-sketch-part",
-                    nativeSettings,
-                    settings.includeSketchParts());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-invisible-mesh",
-                    nativeSettings,
-                    settings.includeInvisibleMeshes());
+            final Object nativeSettings =
+                    callSites.newOfficialExportSettingsCreate().construct();
+            callSites
+                    .officialExportSetFormat()
+                    .invoke(nativeSettings, callSites.fieldByAlias(formatAlias).readStatic());
+            callSites.officialExportSetOriginX().invoke(nativeSettings, settings.originX());
+            callSites.officialExportSetOriginY().invoke(nativeSettings, settings.originY());
+            callSites.officialExportSetPixelsPerUnit().invoke(nativeSettings, settings.pixelsPerUnit());
+            callSites.officialExportSetInvisiblePart().invoke(nativeSettings, settings.includeInvisibleParts());
+            callSites.officialExportSetSketchPart().invoke(nativeSettings, settings.includeSketchParts());
+            callSites.officialExportSetInvisibleMesh().invoke(nativeSettings, settings.includeInvisibleMeshes());
             if (resolver.hasAlias(EditorMocExportSelectorContract.SET_INVISIBLE_ALIAS_ALIAS)) {
-                resolver.invoke(
-                        EditorMocExportSelectorContract.SET_INVISIBLE_ALIAS_ALIAS,
-                        nativeSettings,
-                        settings.includeInvisibleAliases());
+                callSites.officialExportSetInvisibleAlias().invoke(nativeSettings, settings.includeInvisibleAliases());
             }
             if (resolver.hasAlias(EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS)) {
-                resolver.invoke(
-                        EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS,
-                        nativeSettings,
-                        settings.extendEdgeColors());
+                callSites.officialExportSetExtendEdge().invoke(nativeSettings, settings.extendEdgeColors());
             }
             if (settings.exportType().isPresent()) {
-                final Object nativeExportType = resolver.readStaticField(
-                        exportTypeAlias(settings.exportType().get()));
+                final Object nativeExportType = callSites
+                        .fieldByAlias(exportTypeAlias(settings.exportType().get()))
+                        .readStatic();
                 if (nativeExportType == null) {
                     throw new IllegalStateException(
                             "Official exporter type " + settings.exportType().get() + " resolved to null.");
                 }
             }
-            final Object exporter = resolver.construct("cubism.editor-model.official-export.exporter-create");
-            resolver.invoke("cubism.editor-model.official-export.exporter-settings", exporter, nativeSettings);
+            final Object exporter = callSites.newOfficialExportExporterCreate().construct();
+            callSites.officialExportExporterSettings().invoke(exporter, nativeSettings);
             // The native exporter entry supplies its own progress implementation. The official
             // exporter clones the source before preparing MOC data and texture resources.
-            final Object result = resolver.invoke("cubism.editor-model.official-export.export", exporter, source, null);
+            final Object result = callSites.officialExportExport().invoke(exporter, source, null);
             if (result == null) throw new IllegalStateException("Official exporter returned no result.");
             return copy(identity, mocFileName, source, result, settings);
         } catch (RuntimeException | Error failure) {
@@ -623,10 +635,14 @@ public final class EditorMocExportAccess {
         } finally {
             try {
                 modelGuard.requireCurrent(identity, model);
-                if (resolver.invoke(CURRENT, source) != current
-                        || !sameIdentities(instances, snapshot(resolver.invoke(INSTANCES, source)))
-                        || resolver.invoke(MANAGER, source) != manager
-                        || !sameIdentities(atlases, snapshot(resolver.invoke(ATLASES, manager)))) {
+                if (callSites.modelSourceCurrentInstance().invoke(source) != current
+                        || !sameIdentities(
+                                instances,
+                                snapshot(callSites.modelSourceModelInstances().invoke(source)))
+                        || callSites.modelSourceTextureManager().invoke(source) != manager
+                        || !sameIdentities(
+                                atlases,
+                                snapshot(callSites.textureManagerAtlases().invoke(manager)))) {
                     throw new IllegalStateException(
                             "Official export changed the active model or its resource membership.");
                 }
@@ -647,7 +663,7 @@ public final class EditorMocExportAccess {
             final Object source,
             final Object result,
             final CubismMocExportSettings settings) {
-        final Object rawBytes = resolver.invoke("cubism.editor-model.official-export.moc-bytes", result);
+        final Object rawBytes = callSites.officialExportMocBytes().invoke(result);
         if (!(rawBytes instanceof List<?> bytes)) {
             throw new IllegalStateException("Official exporter returned a non-list MOC byte container: "
                     + (rawBytes == null ? "null" : rawBytes.getClass().getName()) + ".");
@@ -658,7 +674,7 @@ public final class EditorMocExportAccess {
                     + byteCount + ", maximum=" + CubismMocExport.MAX_MOC_BYTES + ".");
         }
         final byte[] moc = copyMocBytes(bytes, byteCount);
-        final Object rawTextures = resolver.invoke("cubism.editor-model.official-export.texture-images", result);
+        final Object rawTextures = callSites.officialExportTextureImages().invoke(result);
         if (!(rawTextures instanceof List<?> images) || images.size() > CubismMocExport.MAX_TEXTURES) {
             throw new IllegalStateException("Official exporter returned invalid or oversized texture data.");
         }
@@ -669,16 +685,15 @@ public final class EditorMocExportAccess {
             if (textures.size() >= CubismMocExport.MAX_TEXTURES) {
                 throw new IllegalStateException("Official texture count changed beyond budget.");
             }
-            final int sourceWidth = dimension(resolver.invoke("cubism.editor-model.image-resource.width", image));
-            final int sourceHeight = dimension(resolver.invoke("cubism.editor-model.image-resource.height", image));
+            final int sourceWidth = dimension(callSites.imageResourceWidth().invoke(image));
+            final int sourceHeight = dimension(callSites.imageResourceHeight().invoke(image));
             if (textureScale == 1) {
                 pixels += (long) sourceWidth * sourceHeight;
                 if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
                     throw new IllegalStateException("Official texture pixel budget exceeded.");
                 }
-                final Object nativeImage = resolver.invoke("cubism.editor-model.image-resource.image", image);
-                final Object rawRaster =
-                        resolver.invoke("cubism.editor-model.writable-image.j-buffered-image", nativeImage);
+                final Object nativeImage = callSites.imageResourceImage().invoke(image);
+                final Object rawRaster = callSites.writableImageJBufferedImage().invoke(nativeImage);
                 if (!(rawRaster instanceof BufferedImage raster)
                         || raster.getWidth() != sourceWidth
                         || raster.getHeight() != sourceHeight) {
@@ -697,14 +712,14 @@ public final class EditorMocExportAccess {
                 if (pixels + (long) expectedWidth * expectedHeight > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
                     throw new IllegalStateException("Official texture pixel budget exceeded.");
                 }
-                final Object nativeImage = resolver.invoke("cubism.editor-model.image-resource.image", image);
-                final Object reduced = resolver.invoke(WRITABLE_IMAGE_CREATE_REDUCED, nativeImage, textureScale, 0);
+                final Object nativeImage = callSites.imageResourceImage().invoke(image);
+                final Object reduced = callSites.writableImageCreateReduced().invoke(nativeImage, textureScale, 0);
                 if (reduced == null) {
                     throw new IllegalStateException("Official texture downscale returned null.");
                 }
                 try {
                     final Object rawRaster =
-                            resolver.invoke("cubism.editor-model.writable-image.j-buffered-image", reduced);
+                            callSites.writableImageJBufferedImage().invoke(reduced);
                     if (!(rawRaster instanceof BufferedImage raster)) {
                         throw new IllegalStateException("Official scaled texture raster is unavailable.");
                     }
@@ -717,7 +732,7 @@ public final class EditorMocExportAccess {
                     textures.add(new CubismExportTexture(width, height, copyArgbPixels(raster, width, height)));
                 } finally {
                     if (reduced != nativeImage) {
-                        resolver.invoke(WRITABLE_IMAGE_FLUSH, reduced);
+                        callSites.writableImageFlush().invoke(reduced);
                     }
                 }
             }
@@ -802,5 +817,12 @@ public final class EditorMocExportAccess {
         if (left.size() != right.size()) return false;
         for (int i = 0; i < left.size(); i++) if (left.get(i) != right.get(i)) return false;
         return true;
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

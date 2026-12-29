@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Verified Editor-native parameter definition, decimal precision, and description write collaborator. */
-public final class EditorParameterDefinitionWriteAccess {
+public final class EditorParameterDefinitionWriteAccess implements AutoCloseable {
 
     private static final Set<String> REQUIRED_WITH_METADATA_ALIASES = Stream.concat(
                     EditorParameterDefinitionWriteSelectorContract.REQUIRED_ALIASES.stream(),
@@ -41,6 +41,8 @@ public final class EditorParameterDefinitionWriteAccess {
             "cubism.editor-model.undo.add");
 
     private final VerifiedMemberResolver resolver;
+    private final EditorParameterCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
@@ -61,11 +63,41 @@ public final class EditorParameterDefinitionWriteAccess {
             final ParameterSourceLookup sourceLookup,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, sourceLookup, authoringCoordinator, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new verified parameter definition and metadata write collaborator sharing a
+     * session call-site table.
+     *
+     * @param resolver verified host member resolver
+     * @param modelGuard active model generation guard
+     * @param sourceLookup parameter source lookup
+     * @param authoringCoordinator authoring transaction coordinator
+     * @param authoringWriter transactional authoring writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     */
+    public EditorParameterDefinitionWriteAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final ParameterSourceLookup sourceLookup,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(resolver);
+        this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.sourceLookup = Objects.requireNonNull(sourceLookup, "sourceLookup");
         this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 
     /**
@@ -88,11 +120,11 @@ public final class EditorParameterDefinitionWriteAccess {
         }
         modelGuard.requireCurrent(expectedIdentity, expectedModel);
         final Object source = sourceLookup.source(expectedModel, id);
-        final float minValue = number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source));
-        final float maxValue = number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source));
+        final float minValue = number(callSites.parameterSourceMinimum().invoke(source));
+        final float maxValue = number(callSites.parameterSourceMaximum().invoke(source));
         ParameterMetadata.validateDecimalPlacesForRange(decimalPlaces, minValue, maxValue);
         final int currentDecimalPlaces = integerValue(
-                resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source),
+                callSites.parameterSourceDecimalPlaces().invoke(source),
                 "Editor parameter decimal places are invalid.");
         if (currentDecimalPlaces == decimalPlaces) {
             return;
@@ -103,31 +135,27 @@ public final class EditorParameterDefinitionWriteAccess {
                 .subject(expectedIdentity + ":parameter:" + id.value())
                 .refusalLabel("Parameter.setDecimalPlaces")
                 .admit((edit, transactionLabel) -> {
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.simple-undo.create", transactionLabel, source, null);
+                    final Object undo = callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
-                            "Editor Parameter Decimal Places");
+                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Editor Parameter Decimal Places");
                 })
-                .mutate(() -> resolver.invoke(
-                        "cubism.editor-model.parameter-source.set-decimal-places",
-                        source,
-                        Integer.valueOf(decimalPlaces)))
+                .mutate(() ->
+                        callSites.parameterSourceSetDecimalPlaces().invoke(source, Integer.valueOf(decimalPlaces)))
                 .verifyApplied(() -> integerValue(
-                                        resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source),
+                                        callSites.parameterSourceDecimalPlaces().invoke(source),
                                         "Editor parameter decimal places are invalid.")
                                 == decimalPlaces
                         && Float.compare(
-                                        number(resolver.invoke(
-                                                "cubism.editor-model.parameter-source.snap-epsilon", source)),
+                                        number(callSites
+                                                .parameterSourceSnapEpsilon()
+                                                .invoke(source)),
                                         expectedSnapEpsilon)
                                 == 0)
-                .compensate(() -> resolver.invoke(
-                        "cubism.editor-model.parameter-source.set-decimal-places",
-                        source,
-                        Integer.valueOf(currentDecimalPlaces)))
+                .compensate(() -> callSites
+                        .parameterSourceSetDecimalPlaces()
+                        .invoke(source, Integer.valueOf(currentDecimalPlaces)))
                 .restored(() -> integerValue(
-                                resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source),
+                                callSites.parameterSourceDecimalPlaces().invoke(source),
                                 "Editor parameter decimal places are invalid.")
                         == currentDecimalPlaces)
                 .refresh(EnumSet.of(
@@ -158,7 +186,7 @@ public final class EditorParameterDefinitionWriteAccess {
         }
         modelGuard.requireCurrent(expectedIdentity, expectedModel);
         final Object source = sourceLookup.source(expectedModel, id);
-        final Object rawCurrent = resolver.invoke("cubism.editor-model.parameter-source.description", source);
+        final Object rawCurrent = callSites.parameterSourceDescription().invoke(source);
         if (rawCurrent != null && !(rawCurrent instanceof String)) {
             throw unavailable("Editor parameter description is invalid.");
         }
@@ -171,20 +199,16 @@ public final class EditorParameterDefinitionWriteAccess {
                 .subject(expectedIdentity + ":parameter:" + id.value())
                 .refusalLabel("Parameter.setDescription")
                 .admit((edit, transactionLabel) -> {
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.simple-undo.create", transactionLabel, source, null);
+                    final Object undo = callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
-                            "Editor Parameter Description");
+                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Editor Parameter Description");
                 })
-                .mutate(() ->
-                        resolver.invoke("cubism.editor-model.parameter-source.set-description", source, description))
-                .verifyApplied(() ->
-                        description.equals(resolver.invoke("cubism.editor-model.parameter-source.description", source)))
-                .compensate(() -> resolver.invoke(
-                        "cubism.editor-model.parameter-source.set-description", source, currentDescription))
+                .mutate(() -> callSites.parameterSourceSetDescription().invoke(source, description))
+                .verifyApplied(() -> description.equals(
+                        callSites.parameterSourceDescription().invoke(source)))
+                .compensate(() -> callSites.parameterSourceSetDescription().invoke(source, currentDescription))
                 .restored(() -> currentDescription.equals(
-                        resolver.invoke("cubism.editor-model.parameter-source.description", source)))
+                        callSites.parameterSourceDescription().invoke(source)))
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.PARAMETER_STRUCTURE,
                         EditorRefreshRequirement.CANVAS,
@@ -233,7 +257,7 @@ public final class EditorParameterDefinitionWriteAccess {
         final boolean definitionChanged = !current.equals(definition);
         final int currentDecimalPlaces = metadata.decimalPlaces().isPresent()
                 ? integerValue(
-                        resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source),
+                        callSites.parameterSourceDecimalPlaces().invoke(source),
                         "Editor parameter decimal places are invalid.")
                 : 0;
         final boolean decimalChanged =
@@ -241,7 +265,7 @@ public final class EditorParameterDefinitionWriteAccess {
         final String currentDescription;
         final boolean descriptionChanged;
         if (metadata.description().isPresent()) {
-            final Object rawDesc = resolver.invoke("cubism.editor-model.parameter-source.description", source);
+            final Object rawDesc = callSites.parameterSourceDescription().invoke(source);
             if (rawDesc != null && !(rawDesc instanceof String)) {
                 throw unavailable("Editor parameter description is invalid.");
             }
@@ -269,34 +293,34 @@ public final class EditorParameterDefinitionWriteAccess {
             return;
         }
 
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
+        final Object palette = callSites.mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = callSites.parameterPaletteView().invoke(palette);
+        final Object operation = callSites.parameterPaletteViewOperation().invoke(paletteView);
         final Object propertyEditor =
-                resolver.invokeStatic("cubism.editor-model.parameter-operation.property-editor", operation);
-        final Object validator = resolver.invokeStatic("cubism.editor-model.parameter-operation.validator", operation);
-        final Object helper = resolver.readStaticField("cubism.editor-model.parameter-helper.instance");
+                callSites.parameterOperationPropertyEditorStatic().invokeStatic(operation);
+        final Object validator = callSites.parameterOperationValidatorStatic().invokeStatic(operation);
+        final Object helper = callSites.parameterHelperInstance().readStatic();
 
         if (!current.id().equals(definition.id())
                 && !booleanValue(
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-validator.valid-id",
-                                validator,
-                                definition.id().value()),
+                        callSites
+                                .parameterValidatorValidId()
+                                .invoke(validator, definition.id().value()),
                         "Editor parameter ID validation is unavailable.")) {
             throw new IllegalArgumentException(
                     "Editor rejected the parameter ID: " + definition.id().value());
         }
-        final Object parameterGuid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
+        final Object parameterGuid = callSites.parameterSourceGuid().invoke(source);
         if (booleanValue(
-                resolver.invoke(
-                        "cubism.editor-model.parameter-validator.keys-outside-range",
-                        validator,
-                        parameterGuid,
-                        Float.valueOf(definition.minimumValue()),
-                        Float.valueOf(definition.maximumValue())),
+                callSites
+                        .parameterValidatorKeysOutsideRange()
+                        .invoke(
+                                validator,
+                                parameterGuid,
+                                Float.valueOf(definition.minimumValue()),
+                                Float.valueOf(definition.maximumValue())),
                 "Editor parameter range validation is unavailable.")) {
             throw new IllegalStateException("The requested range would exclude existing parameter keys.");
         }
@@ -305,10 +329,7 @@ public final class EditorParameterDefinitionWriteAccess {
         final boolean typeChanged = current.type() != definition.type();
         if (typeChanged) {
             if (!booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.supports-type",
-                            validator,
-                            Boolean.valueOf(desiredMorphTarget)),
+                    callSites.parameterValidatorSupportsType().invoke(validator, Boolean.valueOf(desiredMorphTarget)),
                     "Editor parameter type capability is unavailable.")) {
                 throw new IllegalStateException(
                         "The active Editor target does not support the requested parameter type.");
@@ -319,112 +340,105 @@ public final class EditorParameterDefinitionWriteAccess {
             }
             if (desiredMorphTarget
                     && !booleanValue(
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-helper.morph-target-eligible", helper, source),
+                            callSites.parameterHelperMorphTargetEligible().invoke(helper, source),
                             "Editor morph-target eligibility is unavailable.")) {
                 throw new IllegalStateException("The parameter's effect-group role blocks Blend Shape conversion.");
             }
             if (booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.reject-type-change",
-                            validator,
-                            source,
-                            Boolean.valueOf(desiredMorphTarget),
-                            Boolean.FALSE),
+                    callSites
+                            .parameterValidatorRejectTypeChange()
+                            .invoke(validator, source, Boolean.valueOf(desiredMorphTarget), Boolean.FALSE),
                     "Editor parameter type validation is unavailable.")) {
                 throw new IllegalStateException("The Editor rejected the requested parameter type change.");
             }
         }
         if (current.repeat() != definition.repeat()) {
             if (!booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-validator.allow-repeat",
-                            validator,
-                            source,
-                            Boolean.valueOf(definition.repeat())),
+                    callSites
+                            .parameterValidatorAllowRepeat()
+                            .invoke(validator, source, Boolean.valueOf(definition.repeat())),
                     "Editor parameter repeat validation is unavailable.")) {
                 throw new IllegalStateException("The Editor rejected the requested repeat setting.");
             }
         }
 
         if (booleanValue(
-                resolver.invoke(
-                        "cubism.editor-model.parameter-validator.default-change-affects-morph-target",
-                        validator,
-                        source,
-                        Float.valueOf(definition.defaultValue())),
+                callSites
+                        .parameterValidatorDefaultChangeAffectsMorphTarget()
+                        .invoke(validator, source, Float.valueOf(definition.defaultValue())),
                 "Editor morph-target default validation is unavailable.")) {
             throw new IllegalStateException("Changing this default would affect existing morph-target keyforms.");
         }
 
         if (authoringCoordinator.ambientScopeActive()) {
-            final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
+            final Object parameterSet = callSites.modelParameterSet().invoke(expectedModel);
             final boolean currentMorphTarget = current.type() == ParameterType.BLEND_SHAPE;
             authoringWriter.apply(EditorAuthoringWrite.of(
                             "turboism.cubism.parameter.update-definition", "Turboism: Update Parameter Definition")
                     .subject(expectedIdentity + ":parameter:" + currentId.value())
                     .refusalLabel("Parameter.updateDefinition")
                     .admit((edit, transactionLabel) -> {
-                        final Object parameterUndo = resolver.construct(
-                                "cubism.editor-model.simple-undo.create", transactionLabel, parameterSet, null);
+                        final Object parameterUndo =
+                                callSites.newSimpleUndoCreate().construct(transactionLabel, parameterSet, null);
                         EditorAuthoringWrite.requireUndoAccepted(
-                                resolver.invoke("cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE),
+                                callSites.undoAdd().invoke(edit, parameterUndo, Boolean.TRUE),
                                 "Editor Parameter Definition");
                     })
                     .mutate(() -> {
                         applyParameterDefinition(
                                 operation, propertyEditor, source, definition, typeChanged, desiredMorphTarget);
                         if (decimalChanged) {
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-source.set-decimal-places",
-                                    source,
-                                    Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                            callSites
+                                    .parameterSourceSetDecimalPlaces()
+                                    .invoke(
+                                            source,
+                                            Integer.valueOf(
+                                                    metadata.decimalPlaces().getAsInt()));
                         }
                         if (descriptionChanged) {
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-source.set-description",
-                                    source,
-                                    metadata.description().get());
+                            callSites
+                                    .parameterSourceSetDescription()
+                                    .invoke(source, metadata.description().get());
                         }
                     })
                     .verifyApplied(() -> definition(source, definition.id()).equals(definition)
                             && (!decimalChanged
                                     || integerValue(
-                                                    resolver.invoke(
-                                                            "cubism.editor-model.parameter-source.decimal-places",
-                                                            source),
+                                                    callSites
+                                                            .parameterSourceDecimalPlaces()
+                                                            .invoke(source),
                                                     "Editor parameter decimal places are invalid.")
                                             == metadata.decimalPlaces().getAsInt())
                             && (!descriptionChanged
                                     || metadata.description()
                                             .get()
-                                            .equals(resolver.invoke(
-                                                    "cubism.editor-model.parameter-source.description", source))))
+                                            .equals(callSites
+                                                    .parameterSourceDescription()
+                                                    .invoke(source))))
                     .compensate(() -> {
                         applyParameterDefinition(
                                 operation, propertyEditor, source, current, typeChanged, currentMorphTarget);
                         if (decimalChanged) {
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-source.set-decimal-places",
-                                    source,
-                                    Integer.valueOf(currentDecimalPlaces));
+                            callSites
+                                    .parameterSourceSetDecimalPlaces()
+                                    .invoke(source, Integer.valueOf(currentDecimalPlaces));
                         }
                         if (descriptionChanged) {
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-source.set-description", source, currentDescription);
+                            callSites.parameterSourceSetDescription().invoke(source, currentDescription);
                         }
                     })
                     .restored(() -> definition(source, current.id()).equals(current)
                             && (!decimalChanged
                                     || integerValue(
-                                                    resolver.invoke(
-                                                            "cubism.editor-model.parameter-source.decimal-places",
-                                                            source),
+                                                    callSites
+                                                            .parameterSourceDecimalPlaces()
+                                                            .invoke(source),
                                                     "Editor parameter decimal places are invalid.")
                                             == currentDecimalPlaces)
                             && (!descriptionChanged
-                                    || currentDescription.equals(resolver.invoke(
-                                            "cubism.editor-model.parameter-source.description", source))))
+                                    || currentDescription.equals(callSites
+                                            .parameterSourceDescription()
+                                            .invoke(source))))
                     .refresh(EnumSet.of(
                             EditorRefreshRequirement.PARAMETER_STRUCTURE,
                             EditorRefreshRequirement.CANVAS,
@@ -463,58 +477,57 @@ public final class EditorParameterDefinitionWriteAccess {
                 .subject(expectedIdentity + ":parameter:" + id.value())
                 .refusalLabel("Parameter.updateDefinition")
                 .admit((edit, transactionLabel) -> {
-                    final Object undo = resolver.construct(
-                            "cubism.editor-model.simple-undo.create", transactionLabel, source, null);
+                    final Object undo = callSites.newSimpleUndoCreate().construct(transactionLabel, source, null);
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
-                            "Editor Parameter Metadata");
+                            callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Editor Parameter Metadata");
                 })
                 .mutate(() -> {
                     if (decimalChanged) {
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-source.set-decimal-places",
-                                source,
-                                Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                        callSites
+                                .parameterSourceSetDecimalPlaces()
+                                .invoke(
+                                        source,
+                                        Integer.valueOf(metadata.decimalPlaces().getAsInt()));
                     }
                     if (descriptionChanged) {
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-source.set-description",
-                                source,
-                                metadata.description().get());
+                        callSites
+                                .parameterSourceSetDescription()
+                                .invoke(source, metadata.description().get());
                     }
                 })
                 .verifyApplied(() -> (!decimalChanged
                                 || integerValue(
-                                                resolver.invoke(
-                                                        "cubism.editor-model.parameter-source.decimal-places", source),
+                                                callSites
+                                                        .parameterSourceDecimalPlaces()
+                                                        .invoke(source),
                                                 "Editor parameter decimal places are invalid.")
                                         == metadata.decimalPlaces().getAsInt())
                         && (!descriptionChanged
                                 || metadata.description()
                                         .get()
-                                        .equals(resolver.invoke(
-                                                "cubism.editor-model.parameter-source.description", source))))
+                                        .equals(callSites
+                                                .parameterSourceDescription()
+                                                .invoke(source))))
                 .compensate(() -> {
                     if (decimalChanged) {
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-source.set-decimal-places",
-                                source,
-                                Integer.valueOf(currentDecimalPlaces));
+                        callSites
+                                .parameterSourceSetDecimalPlaces()
+                                .invoke(source, Integer.valueOf(currentDecimalPlaces));
                     }
                     if (descriptionChanged) {
-                        resolver.invoke(
-                                "cubism.editor-model.parameter-source.set-description", source, currentDescription);
+                        callSites.parameterSourceSetDescription().invoke(source, currentDescription);
                     }
                 })
                 .restored(() -> (!decimalChanged
                                 || integerValue(
-                                                resolver.invoke(
-                                                        "cubism.editor-model.parameter-source.decimal-places", source),
+                                                callSites
+                                                        .parameterSourceDecimalPlaces()
+                                                        .invoke(source),
                                                 "Editor parameter decimal places are invalid.")
                                         == currentDecimalPlaces)
                         && (!descriptionChanged
                                 || currentDescription.equals(
-                                        resolver.invoke("cubism.editor-model.parameter-source.description", source))))
+                                        callSites.parameterSourceDescription().invoke(source))))
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.PARAMETER_STRUCTURE,
                         EditorRefreshRequirement.CANVAS,
@@ -530,69 +543,67 @@ public final class EditorParameterDefinitionWriteAccess {
             final boolean typeChanged,
             final boolean desiredMorphTarget) {
         final Object refreshCallback =
-                resolver.construct("cubism.editor-model.parameter-refresh-callback.create", operation);
-        final Object updated = resolver.invoke(
-                "cubism.editor-model.parameter-property-editor.update-definition",
-                propertyEditor,
-                source,
-                targetDefinition.name(),
-                Float.valueOf(targetDefinition.minimumValue()),
-                Float.valueOf(targetDefinition.maximumValue()),
-                Float.valueOf(targetDefinition.defaultValue()),
-                targetDefinition.id().value(),
-                Boolean.valueOf(targetDefinition.repeat()),
-                Boolean.valueOf(typeChanged),
-                Boolean.valueOf(desiredMorphTarget),
-                refreshCallback);
+                callSites.newParameterRefreshCallbackCreate().construct(operation);
+        final Object updated = callSites
+                .parameterPropertyEditorUpdateDefinition()
+                .invoke(
+                        propertyEditor,
+                        source,
+                        targetDefinition.name(),
+                        Float.valueOf(targetDefinition.minimumValue()),
+                        Float.valueOf(targetDefinition.maximumValue()),
+                        Float.valueOf(targetDefinition.defaultValue()),
+                        targetDefinition.id().value(),
+                        Boolean.valueOf(targetDefinition.repeat()),
+                        Boolean.valueOf(typeChanged),
+                        Boolean.valueOf(desiredMorphTarget),
+                        refreshCallback);
         if (!booleanValue(updated, "Editor parameter definition update is unavailable.")) {
             throw new IllegalStateException("The Editor rejected the parameter definition update.");
         }
-        resolver.invoke("cubism.editor-model.parameter-property-editor.rebuild-keep-value", propertyEditor);
+        callSites.parameterPropertyEditorRebuildKeepValue().invoke(propertyEditor);
     }
 
     private ParameterDefinition definition(final Object source, final ParameterId id) {
-        final Object rawName = resolver.invoke("cubism.editor-model.parameter-source.name", source);
+        final Object rawName = callSites.parameterSourceName().invoke(source);
         if (!(rawName instanceof String name) || name.isBlank()) {
             throw unavailable("Editor parameter name is invalid.");
         }
         final boolean morphTarget = booleanValue(
-                resolver.invoke("cubism.editor-model.parameter-source.morph-target", source),
-                "Editor parameter type is invalid.");
+                callSites.parameterSourceMorphTarget().invoke(source), "Editor parameter type is invalid.");
         return new ParameterDefinition(
                 id,
                 name,
-                number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.default", source)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source)),
+                number(callSites.parameterSourceMinimum().invoke(source)),
+                number(callSites.parameterSourceDefault().invoke(source)),
+                number(callSites.parameterSourceMaximum().invoke(source)),
                 morphTarget ? ParameterType.BLEND_SHAPE : ParameterType.NORMAL,
                 booleanValue(
-                        resolver.invoke("cubism.editor-model.parameter-source.repeat", source),
-                        "Editor parameter repeat flag is invalid."));
+                        callSites.parameterSourceRepeat().invoke(source), "Editor parameter repeat flag is invalid."));
     }
 
     private boolean hasParameterBindings(final Object source) {
-        final Object modelSource = resolver.invoke("cubism.editor-model.parameter-source.model-source", source);
-        final Object parameterGuid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
-        final Object rawObjects = resolver.invoke("cubism.editor-model.model-source.all-objects", modelSource);
+        final Object modelSource = callSites.parameterSourceModelSource().invoke(source);
+        final Object parameterGuid = callSites.parameterSourceGuid().invoke(source);
+        final Object rawObjects = callSites.modelSourceAllObjects().invoke(modelSource);
         if (!(rawObjects instanceof Iterable<?> objects)) {
             throw unavailable("Editor parameter binding collection is unavailable.");
         }
         for (Object object : objects) {
-            if (!resolver.isInstance("cubism.editor-model.parameter-controllable.class", object)) {
+            if (!callSites.parameterControllableClass().isInstance(object)) {
                 throw unavailable("Editor parameter binding object is invalid.");
             }
             final Object keyformGrid =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", object);
+                    callSites.parameterControllableKeyformGrid().invoke(object);
             if (booleanValue(
-                    resolver.invoke("cubism.editor-model.keyform-grid.contains-parameter", keyformGrid, parameterGuid),
+                    callSites.keyformGridContainsParameter().invoke(keyformGrid, parameterGuid),
                     "Editor keyform binding state is unavailable.")) {
                 return true;
             }
             final Object morphTargetSet =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", object);
+                    callSites.parameterControllableMorphTargetSet().invoke(object);
             if (booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.morph-target-set.contains-parameter", morphTargetSet, parameterGuid),
+                    callSites.morphTargetSetContainsParameter().invoke(morphTargetSet, parameterGuid),
                     "Editor morph-target binding state is unavailable.")) {
                 return true;
             }
@@ -601,7 +612,7 @@ public final class EditorParameterDefinitionWriteAccess {
     }
 
     private void refreshDefinitionUi(final Object operation) {
-        resolver.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        callSites.parameterOperationRefresh().invoke(operation, Boolean.TRUE);
     }
 
     private static float number(final Object value) {

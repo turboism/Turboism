@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  * verification slices. Unverified commands fail closed with
  * {@link EditorCommandResult.Status#UNAVAILABLE}.</p>
  */
-final class VerifiedTypedEditorCommandOperations {
+final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     /** Exact selector aliases pinned in the reviewed verification records. */
     static final class Aliases {
@@ -1315,7 +1315,7 @@ final class VerifiedTypedEditorCommandOperations {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
         }
-        resolver.invoke(Aliases.FILE_OPEN_MODEL, app, targetFile, false);
+        callSites(resolver).fileOpenModel().invoke(app, targetFile, false);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
     }
 
@@ -1352,13 +1352,14 @@ final class VerifiedTypedEditorCommandOperations {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
             }
-            final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+            final Object viewContext =
+                    callSites(resolver).canvasCurrentViewContext().invoke(app);
             final Object document = support.modelingDocument(viewContext);
             if (document == null) {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
             }
-            final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object modelSource = callSites(resolver).canvasModelSource().invoke(document);
             if (modelSource == null) {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
@@ -1483,12 +1484,13 @@ final class VerifiedTypedEditorCommandOperations {
             if (postParseFailure != null) {
                 return postParseFailure;
             }
-            final Object editMode = txResolver.invoke(editModeAlias, document);
+            final Object editMode =
+                    callSites(txResolver).methodByAlias(editModeAlias).invoke(document);
             final UndoPositionReader undoPosReader = resolveUndoPositionReader(useEditorModelTx);
             final Integer undoPosBefore = undoPosReader == null ? null : undoPosReader.read(document, editMode);
             final Object groupUndo = useEditorModelTx
-                    ? editorModelResolver.invoke(MODEL_EDIT_MODE_BEGIN, editMode, PSD_REIMPORT_UNDO_LABEL)
-                    : resolver.invoke(Aliases.CANVAS_BEGIN_EDIT, editMode, PSD_REIMPORT_UNDO_LABEL);
+                    ? callSites(editorModelResolver).editModeBegin().invoke(editMode, PSD_REIMPORT_UNDO_LABEL)
+                    : callSites(resolver).canvasBeginEdit().invoke(editMode, PSD_REIMPORT_UNDO_LABEL);
             if (groupUndo == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
             }
@@ -1536,9 +1538,9 @@ final class VerifiedTypedEditorCommandOperations {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
             }
             if (useEditorModelTx) {
-                editorModelResolver.invoke(MODEL_DOC_MARK_DIRTY, document);
+                callSites(editorModelResolver).modelingDocumentMarkDirty().invoke(document);
             } else {
-                resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
+                callSites(resolver).canvasMarkDirty().invoke(document);
             }
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
         });
@@ -1549,14 +1551,19 @@ final class VerifiedTypedEditorCommandOperations {
                 && editorModelResolver.hasAlias(HISTORY_DOC_UNDO_MANAGER)
                 && editorModelResolver.hasAlias(HISTORY_MANAGER_POSITION)) {
             return (document, editMode) -> {
-                final Object undoManager = editorModelResolver.invoke(HISTORY_DOC_UNDO_MANAGER, document);
-                return (Integer) editorModelResolver.invoke(HISTORY_MANAGER_POSITION, undoManager);
+                final Object undoManager = callSites(editorModelResolver)
+                        .editorHistoryDocumentUndoManager()
+                        .invoke(document);
+                return (Integer) callSites(editorModelResolver)
+                        .editorHistoryManagerPosition()
+                        .invoke(undoManager);
             };
         }
         if (resolver.hasAlias(Aliases.CANVAS_UNDO_MANAGER) && resolver.hasAlias(Aliases.CANVAS_UNDO_POS)) {
             return (document, editMode) -> {
-                final Object undoManager = resolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-                return (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+                final Object undoManager =
+                        callSites(resolver).canvasUndoManager().invoke(editMode);
+                return (Integer) callSites(resolver).canvasUndoPos().invoke(undoManager);
             };
         }
         if (useEditorModelTx
@@ -1564,8 +1571,9 @@ final class VerifiedTypedEditorCommandOperations {
                 && editorModelResolver.hasAlias(Aliases.CANVAS_UNDO_MANAGER)
                 && editorModelResolver.hasAlias(Aliases.CANVAS_UNDO_POS)) {
             return (document, editMode) -> {
-                final Object undoManager = editorModelResolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-                return (Integer) editorModelResolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+                final Object undoManager =
+                        callSites(editorModelResolver).canvasUndoManager().invoke(editMode);
+                return (Integer) callSites(editorModelResolver).canvasUndoPos().invoke(undoManager);
             };
         }
         return null;
@@ -1578,15 +1586,12 @@ final class VerifiedTypedEditorCommandOperations {
 
     private void closeAddLayeredImageEdit(final boolean useEditorModelTx, final Object editMode, final boolean cancel) {
         if (useEditorModelTx) {
-            editorModelResolver.invoke(MODEL_EDIT_MODE_END, editMode, Boolean.valueOf(cancel), null);
+            callSites(editorModelResolver).editModeEnd().invoke(editMode, Boolean.valueOf(cancel), null);
         } else {
-            resolver.invokeStatic(
-                    Aliases.CANVAS_END_EDIT_DEFAULT,
-                    editMode,
-                    Boolean.valueOf(cancel),
-                    null,
-                    CANVAS_END_EDIT_DEFAULT_OMIT_CALLBACK_MASK,
-                    null);
+            callSites(resolver)
+                    .canvasEndEditDefaultStatic()
+                    .invokeStatic(
+                            editMode, Boolean.valueOf(cancel), null, CANVAS_END_EDIT_DEFAULT_OMIT_CALLBACK_MASK, null);
         }
     }
 
@@ -1595,16 +1600,17 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver txResolver,
             final Object editMode,
             final Object expectedGroupUndo) {
-        final Object editing = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        final Object editing = callSites(txResolver).canvasIsEditing().invoke(editMode);
         if (!Boolean.TRUE.equals(editing)) {
             return false;
         }
         if (useEditorModelTx) {
-            final Object currentUndo = editorModelResolver.invoke(MODEL_EDIT_MODE_CURRENT_UNDO, editMode);
+            final Object currentUndo =
+                    callSites(editorModelResolver).editModeCurrentUndo().invoke(editMode);
             return currentUndo == expectedGroupUndo;
         }
         if (resolver.hasAlias(MODEL_EDIT_MODE_CURRENT_UNDO)) {
-            final Object currentUndo = resolver.invoke(MODEL_EDIT_MODE_CURRENT_UNDO, editMode);
+            final Object currentUndo = callSites(resolver).editModeCurrentUndo().invoke(editMode);
             return currentUndo == expectedGroupUndo;
         }
         return true;
@@ -1613,30 +1619,39 @@ final class VerifiedTypedEditorCommandOperations {
     private void resyncAndRefreshAfterRollback(final Object app, final Object modelSource) {
         if (editorModelResolver != null) {
             if (editorModelResolver.hasAlias(MODEL_SOURCE_UPDATE_INSTANCES)) {
-                editorModelResolver.invoke(MODEL_SOURCE_UPDATE_INSTANCES, modelSource);
+                callSites(editorModelResolver).modelSourceUpdateInstances().invoke(modelSource);
             }
             if (editorModelResolver.hasAlias(MODEL_APP_COMPLETE_PACK)) {
-                final Object completePack = editorModelResolver.invoke(MODEL_APP_COMPLETE_PACK, app);
+                final Object completePack = callSites(editorModelResolver)
+                        .appControllerCompletePack()
+                        .invoke(app);
                 if (completePack != null) {
                     if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_PARAMETER)) {
-                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_UPDATE_PARAMETER, completePack, Boolean.TRUE);
+                        callSites(editorModelResolver)
+                                .completePackUpdateParameter()
+                                .invoke(completePack, Boolean.TRUE);
                     }
                     if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_PART_PALETTE)) {
-                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
+                        callSites(editorModelResolver)
+                                .completePackUpdatePartPalette()
+                                .invoke(completePack, Boolean.TRUE);
                     }
                     if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_DEFORMER_PALETTE)) {
-                        editorModelResolver.invoke(
-                                MODEL_COMPLETE_PACK_UPDATE_DEFORMER_PALETTE, completePack, Boolean.TRUE);
+                        callSites(editorModelResolver)
+                                .completePackUpdateDeformerPalette()
+                                .invoke(completePack, Boolean.TRUE);
                     }
                     if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_REPAINT_CANVAS)) {
-                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                        callSites(editorModelResolver)
+                                .completePackRepaintCanvas()
+                                .invoke(completePack, Boolean.TRUE);
                     }
                 }
             }
         } else if (resolver.hasAlias(Aliases.GRID_UPDATE_MANAGER) && resolver.hasAlias(Aliases.GRID_REPAINT_DEFAULT)) {
-            final Object updateManager = resolver.invoke(Aliases.GRID_UPDATE_MANAGER, app);
+            final Object updateManager = callSites(resolver).gridUpdateManager().invoke(app);
             if (updateManager != null) {
-                resolver.invokeStatic(Aliases.GRID_REPAINT_DEFAULT, updateManager, null, 1, null);
+                callSites(resolver).gridRepaintDefaultStatic().invokeStatic(updateManager, null, 1, null);
             }
         }
         PsdModelImporter.refreshEditorPalettes(app);
@@ -1668,9 +1683,9 @@ final class VerifiedTypedEditorCommandOperations {
         if (bracketOwned) {
             try {
                 if (useEditorModelTx) {
-                    editorModelResolver.invoke(MODEL_UNDO_GROUP_UNDO, groupUndo);
+                    callSites(editorModelResolver).undoGroupUndo().invoke(groupUndo);
                 } else {
-                    resolver.invoke(Aliases.CANVAS_GROUP_UNDO, groupUndo);
+                    callSites(resolver).canvasGroupUndo().invoke(groupUndo);
                 }
             } catch (RuntimeException | Error undoFailure) {
                 // @containment-exempt: best-effort undo failure merged with fatal prioritized via
@@ -1685,7 +1700,8 @@ final class VerifiedTypedEditorCommandOperations {
                 cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
             }
             try {
-                final Object editingAfter = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+                final Object editingAfter =
+                        callSites(txResolver).canvasIsEditing().invoke(editMode);
                 editingClosed = Boolean.FALSE.equals(editingAfter);
                 if (undoPosReader != null && undoPosBefore != null) {
                     undoPosRestored = undoPosReader.read(document, editMode) == undoPosBefore;
@@ -1729,24 +1745,27 @@ final class VerifiedTypedEditorCommandOperations {
         if (currentApp != expectedApp) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object currentViewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, currentApp);
+        final Object currentViewContext =
+                callSites(resolver).canvasCurrentViewContext().invoke(currentApp);
         final Object currentDocument = support.modelingDocument(currentViewContext);
         if (currentDocument != expectedDocument) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object currentModelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, currentDocument);
+        final Object currentModelSource =
+                callSites(resolver).canvasModelSource().invoke(currentDocument);
         if (currentModelSource != expectedModelSource) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object editMode = txResolver.invoke(editModeAlias, expectedDocument);
+        final Object editMode =
+                callSites(txResolver).methodByAlias(editModeAlias).invoke(expectedDocument);
         if (editMode == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         if (resolver.hasAlias(Aliases.CANVAS_EDIT_MODE_MAIN)
-                && !resolver.isInstance(Aliases.CANVAS_EDIT_MODE_MAIN, editMode)) {
+                && !callSites(resolver).canvasEditModeMainClass().isInstance(editMode)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object editingValue = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        final Object editingValue = callSites(txResolver).canvasIsEditing().invoke(editMode);
         if (!(editingValue instanceof Boolean editing)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
@@ -1775,7 +1794,8 @@ final class VerifiedTypedEditorCommandOperations {
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+        final Object viewContext =
+                callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
         final File target = command.file().toFile();
         final Object sceneDoc = support.sceneContext().sceneDocument(viewContext);
         if (sceneDoc != null) {
@@ -1783,7 +1803,7 @@ final class VerifiedTypedEditorCommandOperations {
             if (content == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
             }
-            final boolean saved = (Boolean) resolver.invoke(Aliases.FILE_SAVE_SCENE, content, target, false);
+            final boolean saved = (Boolean) callSites(resolver).fileSaveScene().invoke(content, target, false);
             return saved
                     ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())
                     : new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
@@ -1814,11 +1834,11 @@ final class VerifiedTypedEditorCommandOperations {
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .REQUIRED_ALIASES)) {
             support.requireResolvable(Aliases.CANVAS_MODEL_SOURCE);
-            final Object source = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object source = callSites(resolver).canvasModelSource().invoke(document);
             saved = NativeInterpolationSaveCache.save(editorModelResolver, source, () ->
-                    (Boolean) resolver.invoke(Aliases.FILE_SAVE_MODEL, document, target, false));
+                    (Boolean) callSites(resolver).fileSaveModel().invoke(document, target, false));
         } else {
-            saved = (Boolean) resolver.invoke(Aliases.FILE_SAVE_MODEL, document, target, false);
+            saved = (Boolean) callSites(resolver).fileSaveModel().invoke(document, target, false);
         }
         return saved
                 ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())
@@ -1840,5 +1860,14 @@ final class VerifiedTypedEditorCommandOperations {
         RollbackFailed(final String message, final Throwable cause) {
             super(message, cause);
         }
+    }
+
+    VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+        return support.callSites(targetResolver);
+    }
+
+    @Override
+    public void close() {
+        support.close();
     }
 }

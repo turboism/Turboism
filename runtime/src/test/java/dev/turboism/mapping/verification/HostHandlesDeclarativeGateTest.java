@@ -71,6 +71,12 @@ final class HostHandlesDeclarativeGateTest {
     private static final String REFLECT_HANDLES_OWNER = "dev/turboism/core/reflect/ReflectHandles";
     private static final String METHOD_HANDLES_OWNER = "java/lang/invoke/MethodHandles";
     private static final String CLASS_OWNER = "java/lang/Class";
+    private static final Set<String> ACCESSIBLE_OBJECT_OWNERS = Set.of(
+            "java/lang/reflect/AccessibleObject",
+            "java/lang/reflect/Field",
+            "java/lang/reflect/Method",
+            "java/lang/reflect/Constructor",
+            "java/lang/reflect/Executable");
 
     private static final Set<String> ALLOWED_TRACK1_CALLERS = Set.of(
             "dev/turboism/mapping/verification/HostHandleBinder",
@@ -114,6 +120,26 @@ final class HostHandlesDeclarativeGateTest {
                 violations.isEmpty(),
                 "Found direct string-based HostHandles calls outside HostHandleBinder (migrate to "
                         + "dev/turboism/mapping/host-bindings/*.json):\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void noProductionRuntimeOrBootstrapClassInvokesSetAccessibleOutsideCoreReflect() throws Exception {
+        final Path runtimeRoot = runtimeClassesRoot();
+        final Path bootstrapRoot = bootstrapClassesRoot();
+
+        final List<String> violations = new ArrayList<>();
+        final int runtimeScanned =
+                scanLocation(runtimeRoot, in -> scanSetAccessibleClass(RUNTIME_MODULE, in, violations));
+        final int bootstrapScanned =
+                scanLocation(bootstrapRoot, in -> scanSetAccessibleClass(BOOTSTRAP_MODULE, in, violations));
+
+        assertTrue(runtimeScanned > 100, "Expected to scan >100 :runtime classes from " + runtimeRoot);
+        assertTrue(bootstrapScanned > 0, "Expected to scan >0 :bootstrap classes from " + bootstrapRoot);
+        assertTrue(
+                violations.isEmpty(),
+                "Found direct setAccessible(...) calls outside dev/turboism/core/reflect/ "
+                        + "(route through HostHandleBinder):\n  - "
                         + String.join("\n  - ", violations));
     }
 
@@ -548,6 +574,102 @@ final class HostHandlesDeclarativeGateTest {
                                     final String owner, final String name, final String descriptor) {
                                 if (HOST_HANDLES_OWNER.equals(owner)
                                         && FORBIDDEN_STRING_BASED_SIGNATURES.contains(name + descriptor)) {
+                                    violations.add(module
+                                            + ":"
+                                            + currentClass
+                                            + "."
+                                            + methodName
+                                            + methodDescriptor
+                                            + " -> "
+                                            + owner
+                                            + "."
+                                            + name
+                                            + descriptor);
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static void scanSetAccessibleClass(final String module, final InputStream in, final List<String> violations)
+            throws IOException {
+        final ClassReader reader = new ClassReader(in);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    private String currentClass;
+                    private boolean skip;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.currentClass = name;
+                        final String topLevel = topLevelInternalName(name);
+                        this.skip = topLevel == null || topLevel.startsWith(REFLECT_INFRA_PREFIX);
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String methodName,
+                            final String methodDescriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (skip) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String descriptor,
+                                    final boolean isInterface) {
+                                recordIfSetAccessible(owner, name, descriptor);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfSetAccessible(handle.getOwner(), handle.getName(), handle.getDesc());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfSetAccessible(
+                                    final String owner, final String name, final String descriptor) {
+                                if (ACCESSIBLE_OBJECT_OWNERS.contains(owner) && "setAccessible".equals(name)) {
                                     violations.add(module
                                             + ":"
                                             + currentClass

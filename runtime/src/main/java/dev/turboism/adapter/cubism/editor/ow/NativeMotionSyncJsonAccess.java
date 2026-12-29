@@ -205,7 +205,6 @@ public final class NativeMotionSyncJsonAccess {
     private static Object readStaticField(final Class<?> owner, final String fieldName)
             throws ReflectiveOperationException {
         final Field field = HostHandleBinder.declaredField(owner, fieldName);
-        field.setAccessible(true);
         return field.get(null);
     }
 }

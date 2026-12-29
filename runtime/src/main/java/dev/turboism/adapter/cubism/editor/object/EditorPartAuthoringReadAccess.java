@@ -52,7 +52,7 @@ public final class EditorPartAuthoringReadAccess {
         final String sourceGuid =
                 gridReader.guid(gridReader.invoke("cubism.editor-model.art-mesh-source.guid", source));
         final boolean useOffscreen = resolver.hasAlias("cubism.editor-model.part-source.use-offscreen")
-                && Boolean.TRUE.equals(callSites.invoke("cubism.editor-model.part-source.use-offscreen", source));
+                && Boolean.TRUE.equals(callSites.partSourceUseOffscreen().invoke(source));
 
         final var parsedGrid = gridReader.readGrid(source, Axis::new, "duplicate native grid binding");
         final var nativeForms = gridReader.list(gridReader.invoke("cubism.editor-model.part-source.keyforms", source));
@@ -64,7 +64,7 @@ public final class EditorPartAuthoringReadAccess {
                 (formGuid, form) -> {
                     final float opacity =
                             gridReader.number(gridReader.invoke("cubism.editor-model.part-form.opacity", form));
-                    final Object orderObj = callSites.invoke("cubism.editor-model.part-form.draw-order", form);
+                    final Object orderObj = callSites.partFormDrawOrder().invoke(form);
                     final Optional<Integer> drawOrder =
                             orderObj instanceof Integer value ? Optional.of(value) : Optional.empty();
                     final Optional<Color> multiplyColor =

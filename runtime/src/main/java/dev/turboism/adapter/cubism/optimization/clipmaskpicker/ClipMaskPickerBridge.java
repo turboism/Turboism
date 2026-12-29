@@ -149,7 +149,6 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         this.artMeshIcon16Field =
                 HostHandleBinder.declaredField(this.artMeshSourceType, ClipMaskPickerTarget.ART_MESH_ICON16_FIELD);
-        this.artMeshIcon16Field.setAccessible(true);
         this.artMeshSetIcon16 =
                 unreflectMethod(lookup, this.artMeshSourceType, ClipMaskPickerTarget.SET_ICON16_METHOD, cImageIconType);
         this.artMeshGetTexture =
@@ -162,7 +161,6 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         final Field helperField =
                 HostHandleBinder.declaredField(thumbHelperType, ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
-        helperField.setAccessible(true);
         this.thumbnailHelperInstance = Objects.requireNonNull(helperField.get(null), "thumbnailHelperInstance");
         this.thumbnailHelperGenerate = unreflectMethod(
                 lookup,
@@ -173,13 +171,11 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         final Constructor<?> cImageIconConstructor =
                 HostHandleBinder.declaredConstructorMember(cImageIconType, writableImageType);
-        cImageIconConstructor.setAccessible(true);
         this.cImageIconCtor = lookup.unreflectConstructor(cImageIconConstructor);
         this.cImageIconGetJFilledBgIcon =
                 unreflectMethod(lookup, cImageIconType, ClipMaskPickerTarget.GET_JFILLED_BG_ICON_METHOD);
 
         final Constructor<?> cIconConstructor = HostHandleBinder.declaredConstructorMember(cIconType, Icon.class);
-        cIconConstructor.setAccessible(true);
         this.placeholderCIcon = HostHandleBinder.newInstance(cIconConstructor, PLACEHOLDER_SWING_ICON);
 
         this.workerCount = Math.min(MAX_WORKERS, Math.max(1, workerCount));
@@ -460,7 +456,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         } catch (final NoSuchMethodException ignored) {
             method = HostHandleBinder.publicMethod(owner, name, parameterTypes);
         }
-        method.setAccessible(true);
+        HostHandleBinder.open(method);
         return lookup.unreflect(method);
     }
 

@@ -598,6 +598,105 @@ public final class HostHandleBinder {
     }
 
     /**
+     * Finds and opens a field declared on {@code type} or any of its superclasses.
+     *
+     * @param type target class
+     * @param name field name
+     * @return the opened field
+     * @throws NoSuchFieldException if the field does not exist in the hierarchy
+     */
+    public static Field declaredFieldUp(final Class<?> type, final String name) throws NoSuchFieldException {
+        return ReflectAccess.open(MethodHandleCache.declaredFieldUp(type, name));
+    }
+
+    /**
+     * Finds and opens a method declared on {@code type} or any of its superclasses.
+     *
+     * @param type target class
+     * @param name method name
+     * @param parameterTypes exact parameter types
+     * @return the opened method
+     * @throws NoSuchMethodException if the method does not exist in the hierarchy
+     */
+    public static Method declaredMethodUpMember(
+            final Class<?> type, final String name, final Class<?>... parameterTypes) throws NoSuchMethodException {
+        return MethodHandleCache.declaredUp(type, name, parameterTypes);
+    }
+
+    /**
+     * Returns all public methods on {@code type} matching {@code name} and {@code arity}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param arity expected parameter count
+     * @return immutable list of matching public methods
+     */
+    public static List<Method> overloads(final Class<?> type, final String name, final int arity) {
+        return MethodHandleCache.overloads(type, name, arity);
+    }
+
+    /**
+     * Returns all declared methods on {@code type} and its superclasses matching {@code name} and
+     * {@code arity}.
+     *
+     * @param type target class
+     * @param name method name
+     * @param arity expected parameter count
+     * @return immutable list of matching declared methods
+     */
+    public static List<Method> declaredOverloads(final Class<?> type, final String name, final int arity) {
+        return MethodHandleCache.declaredOverloads(type, name, arity);
+    }
+
+    /**
+     * Unreflects a discovered {@link Method} via {@link MethodHandles#privateLookupIn} with
+     * fallback to {@link #open(AccessibleObject)} and caller lookup.
+     *
+     * @param method discovered method
+     * @return unreflected method handle
+     * @throws IllegalAccessException if the method cannot be unreflected
+     */
+    public static MethodHandle unreflectMethod(final Method method) throws IllegalAccessException {
+        return HostHandleBinderSupport.unreflectMethod(method);
+    }
+
+    /**
+     * Unreflects a getter for a discovered {@link Field} via {@link MethodHandles#privateLookupIn}
+     * with fallback to {@link #open(AccessibleObject)} and caller lookup.
+     *
+     * @param field discovered field
+     * @return unreflected getter handle
+     * @throws IllegalAccessException if the field getter cannot be unreflected
+     */
+    public static MethodHandle unreflectGetter(final Field field) throws IllegalAccessException {
+        return HostHandleBinderSupport.unreflectGetter(field);
+    }
+
+    /**
+     * Unreflects a setter for a discovered {@link Field} via {@link MethodHandles#privateLookupIn}
+     * with fallback to {@link #open(AccessibleObject)} and caller lookup.
+     *
+     * @param field discovered field
+     * @return unreflected setter handle
+     * @throws IllegalAccessException if the field setter cannot be unreflected
+     */
+    public static MethodHandle unreflectSetter(final Field field) throws IllegalAccessException {
+        return HostHandleBinderSupport.unreflectSetter(field);
+    }
+
+    /**
+     * Unreflects a discovered {@link Constructor} via {@link MethodHandles#privateLookupIn} with
+     * fallback to public lookup or {@link #open(AccessibleObject)} and caller lookup.
+     *
+     * @param constructor discovered constructor
+     * @return unreflected constructor handle
+     * @throws IllegalAccessException if the constructor cannot be unreflected
+     */
+    public static MethodHandle unreflectConstructor(final Constructor<?> constructor) throws IllegalAccessException {
+        return HostHandleBinderSupport.unreflectConstructor(constructor);
+    }
+
+    /**
      * Reads the value of field {@code name} on {@code target}, tolerating failures.
      *
      * @param target receiver instance
@@ -1497,12 +1596,15 @@ public final class HostHandleBinder {
 
     private static final class TypeCache {
         private final Class<?> owner;
-        private final ConcurrentHashMap<MethodKey, Optional<MethodHandle>> methods = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<MethodKey, Optional<MethodHandle>> declaredMethods = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<MethodKey, Optional<MethodHandle>> declaredMethodsUp =
+        private final ConcurrentHashMap<HostHandleBinderSupport.MethodKey, Optional<MethodHandle>> methods =
                 new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<ParamKey, Optional<MethodHandle>> constructors = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<ParamKey, Optional<MethodHandle>> declaredConstructors =
+        private final ConcurrentHashMap<HostHandleBinderSupport.MethodKey, Optional<MethodHandle>> declaredMethods =
+                new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.MethodKey, Optional<MethodHandle>> declaredMethodsUp =
+                new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.ParamKey, Optional<MethodHandle>> constructors =
+                new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.ParamKey, Optional<MethodHandle>> declaredConstructors =
                 new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<MethodHandle>> staticFields = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<MethodHandle>> declaredFieldGetters =
@@ -1514,15 +1616,19 @@ public final class HostHandleBinder {
         private final ConcurrentHashMap<String, Optional<MethodHandle>> declaredFieldSettersUp =
                 new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<MethodHandle>> zeroArgByReturn = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<ArityKey, Optional<MethodHandle>> byNameAndArity = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.ArityKey, Optional<MethodHandle>> byNameAndArity =
+                new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<BoundMember>> zeroArgMembers = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<MemberKey, Optional<BoundMember>> exactMembers = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<SingleArgKey, Optional<BoundMember>> singleArgMembers =
+        private final ConcurrentHashMap<HostHandleBinderSupport.SingleArgKey, Optional<BoundMember>> singleArgMembers =
                 new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<PairArgKey, Optional<BoundMember>> twoArgMembers = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.PairArgKey, Optional<BoundMember>> twoArgMembers =
+                new ConcurrentHashMap<>();
         private final ConcurrentHashMap<MemberKey, Optional<BoundMember>> matchedMembers = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<SetterKey, Optional<BoundMember>> nullableSetters = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<ArityKey, List<BoundMember>> candidateLists = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.SetterKey, Optional<BoundMember>> nullableSetters =
+                new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<HostHandleBinderSupport.ArityKey, List<BoundMember>> candidateLists =
+                new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<BoundMember>> fieldReaders = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<MemberKey, Optional<BoundMember>> boundConstructors = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Optional<Class<?>>> enumParameters = new ConcurrentHashMap<>();
@@ -1548,18 +1654,21 @@ public final class HostHandleBinder {
         }
 
         private Optional<BoundMember> singleArgMember(final String name, final Class<?> argumentType) {
-            return singleArgMembers.computeIfAbsent(new SingleArgKey(name, argumentType), key -> {
-                COLD_RESOLUTIONS.incrementAndGet();
-                return declaredMatch(key.name, Match.LENIENT, new Class<?>[] {key.argumentType});
-            });
+            return singleArgMembers.computeIfAbsent(
+                    new HostHandleBinderSupport.SingleArgKey(name, argumentType), key -> {
+                        COLD_RESOLUTIONS.incrementAndGet();
+                        return declaredMatch(key.name(), Match.LENIENT, new Class<?>[] {key.argumentType()});
+                    });
         }
 
         private Optional<BoundMember> twoArgMember(
                 final String name, final Class<?> firstType, final Class<?> secondType) {
-            return twoArgMembers.computeIfAbsent(new PairArgKey(name, firstType, secondType), key -> {
-                COLD_RESOLUTIONS.incrementAndGet();
-                return declaredMatch(key.name, Match.LENIENT, new Class<?>[] {key.firstType, key.secondType});
-            });
+            return twoArgMembers.computeIfAbsent(
+                    new HostHandleBinderSupport.PairArgKey(name, firstType, secondType), key -> {
+                        COLD_RESOLUTIONS.incrementAndGet();
+                        return declaredMatch(
+                                key.name(), Match.LENIENT, new Class<?>[] {key.firstType(), key.secondType()});
+                    });
         }
 
         private Optional<BoundMember> matchingMember(
@@ -1574,24 +1683,25 @@ public final class HostHandleBinder {
 
         private Optional<BoundMember> nullableSetter(
                 final String name, final Class<?> argumentType, final boolean nullArgument) {
-            return nullableSetters.computeIfAbsent(new SetterKey(name, argumentType, nullArgument), key -> {
-                COLD_RESOLUTIONS.incrementAndGet();
-                for (final Method candidate : owner.getMethods()) {
-                    if (!candidate.getName().equals(key.name) || candidate.getParameterCount() != 1) {
-                        continue;
-                    }
-                    final Class<?> parameter = candidate.getParameterTypes()[0];
-                    if ((key.nullArgument && key.argumentType == Object.class && !parameter.isPrimitive())
-                            || parameter.isAssignableFrom(key.argumentType)) {
-                        return resolveBound(candidate);
-                    }
-                }
-                return Optional.empty();
-            });
+            return nullableSetters.computeIfAbsent(
+                    new HostHandleBinderSupport.SetterKey(name, argumentType, nullArgument), key -> {
+                        COLD_RESOLUTIONS.incrementAndGet();
+                        for (final Method candidate : owner.getMethods()) {
+                            if (!candidate.getName().equals(key.name()) || candidate.getParameterCount() != 1) {
+                                continue;
+                            }
+                            final Class<?> parameter = candidate.getParameterTypes()[0];
+                            if ((key.nullArgument() && key.argumentType() == Object.class && !parameter.isPrimitive())
+                                    || parameter.isAssignableFrom(key.argumentType())) {
+                                return resolveBound(candidate);
+                            }
+                        }
+                        return Optional.empty();
+                    });
         }
 
         private List<BoundMember> declaredCandidates(final String name, final int parameterCount) {
-            return candidateLists.computeIfAbsent(new ArityKey(name, parameterCount), key -> {
+            return candidateLists.computeIfAbsent(new HostHandleBinderSupport.ArityKey(name, parameterCount), key -> {
                 COLD_RESOLUTIONS.incrementAndGet();
                 final List<BoundMember> members = new ArrayList<>();
                 for (final Method candidate : owner.getDeclaredMethods()) {
@@ -1731,11 +1841,11 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> method(final String name, final Class<?>[] parameterTypes) {
-            final MethodKey key =
-                    new MethodKey(name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            final HostHandleBinderSupport.MethodKey key = new HostHandleBinderSupport.MethodKey(
+                    name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
             return methods.computeIfAbsent(key, k -> {
                 try {
-                    return Optional.of(unreflectPublicMethod(owner, k.name, k.parameterTypes));
+                    return Optional.of(HostHandleBinderSupport.unreflectPublicMethod(owner, k.name, k.parameterTypes));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1743,11 +1853,12 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> declaredMethod(final String name, final Class<?>[] parameterTypes) {
-            final MethodKey key =
-                    new MethodKey(name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            final HostHandleBinderSupport.MethodKey key = new HostHandleBinderSupport.MethodKey(
+                    name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
             return declaredMethods.computeIfAbsent(key, k -> {
                 try {
-                    return Optional.of(unreflectMethod(owner.getDeclaredMethod(k.name, k.parameterTypes)));
+                    return Optional.of(HostHandleBinderSupport.unreflectTableMethod(
+                            owner.getDeclaredMethod(k.name, k.parameterTypes)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1755,13 +1866,13 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> declaredMethodUp(final String name, final Class<?>[] parameterTypes) {
-            final MethodKey key =
-                    new MethodKey(name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            final HostHandleBinderSupport.MethodKey key = new HostHandleBinderSupport.MethodKey(
+                    name, parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
             return declaredMethodsUp.computeIfAbsent(key, k -> {
                 for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
                     try {
                         final Method candidate = current.getDeclaredMethod(k.name, k.parameterTypes);
-                        return Optional.of(unreflectMethod(candidate));
+                        return Optional.of(HostHandleBinderSupport.unreflectTableMethod(candidate));
                     } catch (NoSuchMethodException absent) {
                         // Continue walking superclasses.
                     } catch (IllegalAccessException | RuntimeException refused) {
@@ -1773,10 +1884,12 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> constructor(final Class<?>[] parameterTypes) {
-            final ParamKey key = new ParamKey(parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            final HostHandleBinderSupport.ParamKey key = new HostHandleBinderSupport.ParamKey(
+                    parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
             return constructors.computeIfAbsent(key, k -> {
                 try {
-                    return Optional.of(unreflectConstructor(owner.getConstructor(k.parameterTypes)));
+                    return Optional.of(
+                            HostHandleBinderSupport.unreflectTableConstructor(owner.getConstructor(k.parameterTypes)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1784,10 +1897,12 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> declaredConstructor(final Class<?>[] parameterTypes) {
-            final ParamKey key = new ParamKey(parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
+            final HostHandleBinderSupport.ParamKey key = new HostHandleBinderSupport.ParamKey(
+                    parameterTypes.length == 0 ? EMPTY_TYPES : parameterTypes.clone());
             return declaredConstructors.computeIfAbsent(key, k -> {
                 try {
-                    return Optional.of(unreflectConstructor(owner.getDeclaredConstructor(k.parameterTypes)));
+                    return Optional.of(HostHandleBinderSupport.unreflectTableConstructor(
+                            owner.getDeclaredConstructor(k.parameterTypes)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1797,7 +1912,7 @@ public final class HostHandleBinder {
         private Optional<MethodHandle> staticFieldGetter(final String name) {
             return staticFields.computeIfAbsent(name, fieldName -> {
                 try {
-                    return Optional.of(unreflectFieldGetter(owner.getField(fieldName)));
+                    return Optional.of(HostHandleBinderSupport.unreflectTableFieldGetter(owner.getField(fieldName)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1807,7 +1922,8 @@ public final class HostHandleBinder {
         private Optional<MethodHandle> declaredFieldGetter(final String name) {
             return declaredFieldGetters.computeIfAbsent(name, fieldName -> {
                 try {
-                    return Optional.of(unreflectFieldGetter(owner.getDeclaredField(fieldName)));
+                    return Optional.of(
+                            HostHandleBinderSupport.unreflectTableFieldGetter(owner.getDeclaredField(fieldName)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1817,7 +1933,8 @@ public final class HostHandleBinder {
         private Optional<MethodHandle> declaredFieldSetter(final String name) {
             return declaredFieldSetters.computeIfAbsent(name, fieldName -> {
                 try {
-                    return Optional.of(unreflectFieldSetter(owner.getDeclaredField(fieldName)));
+                    return Optional.of(
+                            HostHandleBinderSupport.unreflectTableFieldSetter(owner.getDeclaredField(fieldName)));
                 } catch (ReflectiveOperationException | RuntimeException missing) {
                     return Optional.empty();
                 }
@@ -1826,12 +1943,12 @@ public final class HostHandleBinder {
 
         private Optional<MethodHandle> declaredFieldGetterUp(final String name) {
             return declaredFieldGettersUp.computeIfAbsent(name, fieldName -> {
-                final Field field = findDeclaredFieldUp(owner, fieldName);
+                final Field field = HostHandleBinderSupport.findDeclaredFieldUp(owner, fieldName);
                 if (field == null) {
                     return Optional.empty();
                 }
                 try {
-                    return Optional.of(unreflectFieldGetter(field));
+                    return Optional.of(HostHandleBinderSupport.unreflectTableFieldGetter(field));
                 } catch (IllegalAccessException | RuntimeException refused) {
                     return Optional.empty();
                 }
@@ -1840,12 +1957,12 @@ public final class HostHandleBinder {
 
         private Optional<MethodHandle> declaredFieldSetterUp(final String name) {
             return declaredFieldSettersUp.computeIfAbsent(name, fieldName -> {
-                final Field field = findDeclaredFieldUp(owner, fieldName);
+                final Field field = HostHandleBinderSupport.findDeclaredFieldUp(owner, fieldName);
                 if (field == null) {
                     return Optional.empty();
                 }
                 try {
-                    return Optional.of(unreflectFieldSetter(field));
+                    return Optional.of(HostHandleBinderSupport.unreflectTableFieldSetter(field));
                 } catch (IllegalAccessException | RuntimeException refused) {
                     return Optional.empty();
                 }
@@ -1858,7 +1975,7 @@ public final class HostHandleBinder {
                     if (candidate.getParameterCount() == 0
                             && targetReturn.equals(candidate.getReturnType().getName())) {
                         try {
-                            return Optional.of(unreflectMethod(candidate));
+                            return Optional.of(HostHandleBinderSupport.unreflectTableMethod(candidate));
                         } catch (IllegalAccessException | RuntimeException ignored) {
                             return Optional.empty();
                         }
@@ -1869,11 +1986,11 @@ public final class HostHandleBinder {
         }
 
         private Optional<MethodHandle> publicMethodByNameAndArity(final String name, final int arity) {
-            return byNameAndArity.computeIfAbsent(new ArityKey(name, arity), key -> {
+            return byNameAndArity.computeIfAbsent(new HostHandleBinderSupport.ArityKey(name, arity), key -> {
                 for (final Method candidate : owner.getMethods()) {
-                    if (key.name.equals(candidate.getName()) && candidate.getParameterCount() == key.arity) {
+                    if (key.name().equals(candidate.getName()) && candidate.getParameterCount() == key.arity()) {
                         try {
-                            return Optional.of(unreflectMethod(candidate));
+                            return Optional.of(HostHandleBinderSupport.unreflectTableMethod(candidate));
                         } catch (IllegalAccessException | RuntimeException ignored) {
                             return Optional.empty();
                         }
@@ -1882,145 +1999,7 @@ public final class HostHandleBinder {
                 return Optional.empty();
             });
         }
-
-        private static Field findDeclaredFieldUp(final Class<?> owner, final String name) {
-            for (Class<?> current = owner; current != null; current = current.getSuperclass()) {
-                try {
-                    return current.getDeclaredField(name);
-                } catch (NoSuchFieldException absent) {
-                    // Continue walking superclasses.
-                }
-            }
-            return null;
-        }
-
-        private static MethodHandle unreflectPublicMethod(
-                final Class<?> owner, final String name, final Class<?>[] parameterTypes)
-                throws ReflectiveOperationException {
-            final Method publicTarget = findPubliclyAccessibleMethod(owner, name, parameterTypes);
-            if (publicTarget != null) {
-                return MethodHandles.publicLookup().unreflect(publicTarget);
-            }
-            return unreflectMethod(owner.getMethod(name, parameterTypes));
-        }
-
-        private static Method findPubliclyAccessibleMethod(
-                final Class<?> type, final String name, final Class<?>[] parameterTypes) {
-            if (type == null) {
-                return null;
-            }
-            if (Modifier.isPublic(type.getModifiers())) {
-                try {
-                    final Method method = type.getMethod(name, parameterTypes);
-                    if (Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
-                        return method;
-                    }
-                } catch (NoSuchMethodException ignored) {
-                    return null;
-                }
-            }
-            for (final Class<?> iface : type.getInterfaces()) {
-                final Method candidate = findPubliclyAccessibleMethod(iface, name, parameterTypes);
-                if (candidate != null) {
-                    return candidate;
-                }
-            }
-            return findPubliclyAccessibleMethod(type.getSuperclass(), name, parameterTypes);
-        }
-
-        private static MethodHandle unreflectMethod(final Method method) throws IllegalAccessException {
-            try {
-                return MethodHandles.publicLookup().unreflect(method);
-            } catch (IllegalAccessException nonPublicOwner) {
-                if (!method.trySetAccessible()) {
-                    throw nonPublicOwner;
-                }
-                return MethodHandles.lookup().unreflect(method);
-            }
-        }
-
-        private static MethodHandle unreflectConstructor(final Constructor<?> ctor) throws IllegalAccessException {
-            try {
-                return MethodHandles.publicLookup().unreflectConstructor(ctor);
-            } catch (IllegalAccessException nonPublicOwner) {
-                if (!ctor.trySetAccessible()) {
-                    throw nonPublicOwner;
-                }
-                return MethodHandles.lookup().unreflectConstructor(ctor);
-            }
-        }
-
-        private static MethodHandle unreflectFieldGetter(final Field field) throws IllegalAccessException {
-            try {
-                return MethodHandles.publicLookup().unreflectGetter(field);
-            } catch (IllegalAccessException nonPublicOwner) {
-                if (!field.trySetAccessible()) {
-                    throw nonPublicOwner;
-                }
-                return MethodHandles.lookup().unreflectGetter(field);
-            }
-        }
-
-        private static MethodHandle unreflectFieldSetter(final Field field) throws IllegalAccessException {
-            try {
-                return MethodHandles.publicLookup().unreflectSetter(field);
-            } catch (IllegalAccessException nonPublicOwner) {
-                if (!field.trySetAccessible()) {
-                    throw nonPublicOwner;
-                }
-                return MethodHandles.lookup().unreflectSetter(field);
-            }
-        }
     }
-
-    private static final class MethodKey {
-        final String name;
-        final Class<?>[] parameterTypes;
-        final int hash;
-
-        MethodKey(final String name, final Class<?>[] parameterTypes) {
-            this.name = name;
-            this.parameterTypes = parameterTypes;
-            this.hash = 31 * name.hashCode() + Arrays.hashCode(parameterTypes);
-        }
-
-        @Override
-        public int hashCode() {
-            return hash;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return other instanceof MethodKey that
-                    && hash == that.hash
-                    && name.equals(that.name)
-                    && Arrays.equals(parameterTypes, that.parameterTypes);
-        }
-    }
-
-    private static final class ParamKey {
-        final Class<?>[] parameterTypes;
-        final int hash;
-
-        ParamKey(final Class<?>[] parameterTypes) {
-            this.parameterTypes = parameterTypes;
-            this.hash = Arrays.hashCode(parameterTypes);
-        }
-
-        @Override
-        public int hashCode() {
-            return hash;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return other instanceof ParamKey that
-                    && hash == that.hash
-                    && Arrays.equals(parameterTypes, that.parameterTypes);
-        }
-    }
-
-    private record ArityKey(String name, int arity) {}
 
     private static final class MemberKey {
 
@@ -2050,10 +2029,4 @@ public final class HostHandleBinder {
                     && Arrays.equals(types, that.types);
         }
     }
-
-    private record SingleArgKey(String name, Class<?> argumentType) {}
-
-    private record PairArgKey(String name, Class<?> firstType, Class<?> secondType) {}
-
-    private record SetterKey(String name, Class<?> argumentType, boolean nullArgument) {}
 }

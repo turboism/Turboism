@@ -184,27 +184,28 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             }
             boolean succeeded = false;
             try {
-                final Object app = callSites.invokeStatic(APP_INSTANCE);
-                final Object uuUndo = callSites.readStaticField(UU_UNDO_INSTANCE);
+                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                final Object uuUndo = callSites.uuUndoInstance().readStatic();
                 authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
                         .subject("texture:mode:" + mode.name())
                         .refusalLabel("Set Texture Input Mode")
                         .admit((edit, transactionLabel) -> {
-                            final Object undoable = callSites.invoke(
-                                    UU_UNDO_CREATE,
-                                    uuUndo,
-                                    transactionLabel,
-                                    Boolean.FALSE,
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                        applyTextureInputMode(manager, mode);
-                                        return null;
-                                    }),
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                        restoreTextureInputMode(manager, previousMode);
-                                        return null;
-                                    }),
-                                    null);
-                            final Object accepted = callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            final Object undoable = callSites
+                                    .uuUndoLocalSimpleCreate()
+                                    .invoke(
+                                            uuUndo,
+                                            transactionLabel,
+                                            Boolean.FALSE,
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                applyTextureInputMode(manager, mode);
+                                                return null;
+                                            }),
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                restoreTextureInputMode(manager, previousMode);
+                                                return null;
+                                            }),
+                                            null);
+                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
                             if (!Boolean.TRUE.equals(accepted)) {
                                 throw new IllegalStateException("Cubism rejected the texture mode Undo entry.");
                             }
@@ -263,34 +264,41 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             }
             boolean succeeded = false;
             try {
-                final Object app = callSites.invokeStatic(APP_INSTANCE);
-                final Object uuUndo = callSites.readStaticField(UU_UNDO_INSTANCE);
+                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                final Object uuUndo = callSites.uuUndoInstance().readStatic();
                 authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
                         .subject("texture:preview-ratio:" + ratio)
                         .refusalLabel("Set Preview Reduction Ratio")
                         .admit((edit, transactionLabel) -> {
-                            final Object undoable = callSites.invoke(
-                                    UU_UNDO_CREATE,
-                                    uuUndo,
-                                    transactionLabel,
-                                    Boolean.FALSE,
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                        callSites.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio);
-                                        return null;
-                                    }),
-                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                        callSites.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, previousRatio);
-                                        return null;
-                                    }),
-                                    null);
-                            final Object accepted = callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            final Object undoable = callSites
+                                    .uuUndoLocalSimpleCreate()
+                                    .invoke(
+                                            uuUndo,
+                                            transactionLabel,
+                                            Boolean.FALSE,
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                callSites
+                                                        .textureManagerSetPreviewReductionRatio()
+                                                        .invoke(manager, ratio);
+                                                return null;
+                                            }),
+                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                callSites
+                                                        .textureManagerSetPreviewReductionRatio()
+                                                        .invoke(manager, previousRatio);
+                                                return null;
+                                            }),
+                                            null);
+                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
                             if (!Boolean.TRUE.equals(accepted)) {
                                 throw new IllegalStateException(
                                         "Cubism rejected the preview reduction ratio Undo entry.");
                             }
                             attachSimpleRefreshListener(undoable, source, app);
                         })
-                        .mutate(() -> callSites.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio))
+                        .mutate(() -> callSites
+                                .textureManagerSetPreviewReductionRatio()
+                                .invoke(manager, ratio))
                         .verifyApplied(() -> readPreviewReductionRatio(manager) == ratio)
                         .refresh(EnumSet.of(
                                 EditorRefreshRequirement.MODEL_INSTANCES,
@@ -319,9 +327,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
         return EditorHostThread.dispatch("Cubism texture restore from atlas", () -> {
             requireGenerateRawImagesAuthorization();
             modelGuard.requireCurrent(identity, model);
-            final Object app = callSites.invokeStatic(APP_INSTANCE);
-            final Object document = callSites.invoke(CURRENT_DOCUMENT, app);
-            if (!callSites.isInstance(MODELING_DOCUMENT_CLASS, document)) {
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+            final Object document = callSites.appControllerCurrentDocument().invoke(app);
+            if (!callSites.modelingDocumentClass().isInstance(document)) {
                 throw new IllegalStateException("Active Cubism document is not a modeling document.");
             }
             final Object manager = textureManager(source);
@@ -340,7 +348,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
                     if (meshSource == null) {
                         throw new NoSuchElementException("ArtMesh not found: " + target.value());
                     }
-                    if (Boolean.TRUE.equals(callSites.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
+                    if (Boolean.TRUE.equals(callSites
+                            .parameterControllableSourceLockedInHierarchy()
+                            .invoke(meshSource))) {
                         throw new IllegalStateException("ArtMesh is locked in hierarchy: " + target.value());
                     }
                     final Object atlas = resolveAtlasForArtMesh(meshSource, atlasesByGuid);
@@ -355,7 +365,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             } else {
                 for (Map.Entry<String, Object> entry : meshesById.entrySet()) {
                     final Object meshSource = entry.getValue();
-                    if (Boolean.TRUE.equals(callSites.invoke(LOCKED_IN_HIERARCHY, meshSource))) {
+                    if (Boolean.TRUE.equals(callSites
+                            .parameterControllableSourceLockedInHierarchy()
+                            .invoke(meshSource))) {
                         continue;
                     }
                     final Object atlas = resolveAtlasForArtMesh(meshSource, atlasesByGuid);
@@ -386,13 +398,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
                         .subject("texture:generate-raw-images-from-atlas")
                         .refusalLabel("Generate Raw Images From Texture Atlas")
                         .admit((edit, transactionLabel) -> {
-                            callSites.invoke(
-                                    GENERATE_RAW_IMAGES_FROM_ATLAS,
-                                    handler(source),
-                                    app,
-                                    document,
-                                    resolvedMeshSources,
-                                    edit);
+                            callSites
+                                    .textureHandlerGenerateRawImagesFromAtlas()
+                                    .invoke(handler(source), app, document, resolvedMeshSources, edit);
                             attachFullRefreshListener(edit, source, app);
                         })
                         .mutate(() -> {})
@@ -410,11 +418,12 @@ final class EditorTextureModeAndAtlasRestoreAccess {
 
                 String createdGroupName = "";
                 for (Object group : list(MODEL_IMAGE_GROUPS, manager, "model image group")) {
-                    if (!callSites.isInstance(MODEL_IMAGE_GROUP_CLASS, group)) {
+                    if (!callSites.modelImageGroupClass().isInstance(group)) {
                         continue;
                     }
                     if (!beforeGroups.contains(group)) {
-                        final Object rawName = callSites.invoke(MODEL_IMAGE_GROUP_NAME, group);
+                        final Object rawName =
+                                callSites.modelImageGroupGroupName().invoke(group);
                         if (rawName instanceof String value) {
                             createdGroupName = value;
                         }
@@ -454,7 +463,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private ModelTextures.TextureInputMode readTextureInputMode(final Object manager) {
-        final Object raw = callSites.invoke(IS_MODEL_IMAGE_MODE, manager);
+        final Object raw = callSites.textureManagerIsModelImageMode().invoke(manager);
         if (raw == null) {
             return ModelTextures.TextureInputMode.UNSET;
         }
@@ -466,9 +475,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
 
     private void applyTextureInputMode(final Object manager, final ModelTextures.TextureInputMode mode) {
         if (mode == ModelTextures.TextureInputMode.MODEL_IMAGE) {
-            callSites.invoke(CHANGE_INPUT_TO_MODEL_IMAGE, manager);
+            callSites.textureManagerChangeInputToModelImage().invoke(manager);
         } else if (mode == ModelTextures.TextureInputMode.TEXTURE_ATLAS) {
-            callSites.invoke(CHANGE_INPUT_TO_ATLAS, manager);
+            callSites.textureManagerChangeInputToAtlas().invoke(manager);
         } else {
             throw new IllegalArgumentException("Unsupported TextureInputMode: " + mode);
         }
@@ -476,14 +485,15 @@ final class EditorTextureModeAndAtlasRestoreAccess {
 
     private void restoreTextureInputMode(final Object manager, final ModelTextures.TextureInputMode previousMode) {
         switch (previousMode) {
-            case TEXTURE_ATLAS -> callSites.invoke(CHANGE_INPUT_TO_ATLAS, manager);
-            case MODEL_IMAGE -> callSites.invoke(CHANGE_INPUT_TO_MODEL_IMAGE, manager);
+            case TEXTURE_ATLAS -> callSites.textureManagerChangeInputToAtlas().invoke(manager);
+            case MODEL_IMAGE ->
+                callSites.textureManagerChangeInputToModelImage().invoke(manager);
             case UNSET -> throw new IllegalStateException("Cannot undo texture input mode transition back to UNSET.");
         }
     }
 
     private int readPreviewReductionRatio(final Object manager) {
-        final Object raw = callSites.invoke(PREVIEW_REDUCTION_RATIO, manager);
+        final Object raw = callSites.textureManagerPreviewReductionRatio().invoke(manager);
         if (!(raw instanceof Integer value)) {
             throw new IllegalStateException("Editor preview reduction ratio returned a non-integer value.");
         }
@@ -537,33 +547,33 @@ final class EditorTextureModeAndAtlasRestoreAccess {
 
     private void attachSimpleRefreshListener(final Object undoable, final Object source, final Object app) {
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            callSites.invoke(UPDATE_INSTANCES, source);
-            final Object completePack = callSites.invoke(COMPLETE_PACK, app);
-            callSites.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            callSites.modelSourceUpdateInstances().invoke(source);
+            final Object completePack = callSites.appControllerCompletePack().invoke(app);
+            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
             return null;
         });
-        callSites.invoke(UNDO_ADD_LISTENER, undoable, listener);
+        callSites.undoAddListener().invoke(undoable, listener);
     }
 
     private void attachFullRefreshListener(final Object undoable, final Object source, final Object app) {
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            callSites.invoke(UPDATE_INSTANCES, source);
-            final Object completePack = callSites.invoke(COMPLETE_PACK, app);
-            callSites.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
-            callSites.invoke(UPDATE_PROJECT, completePack);
-            callSites.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            callSites.modelSourceUpdateInstances().invoke(source);
+            final Object completePack = callSites.appControllerCompletePack().invoke(app);
+            callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+            callSites.completePackUpdateProject().invoke(completePack);
+            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
             return null;
         });
-        callSites.invoke(UNDO_ADD_LISTENER, undoable, listener);
+        callSites.undoAddListener().invoke(undoable, listener);
     }
 
     private Map<String, Object> indexAtlasesByGuid(final Object manager) {
         final Map<String, Object> index = new LinkedHashMap<>();
         for (Object atlas : list(TEXTURE_ATLASES, manager, "texture atlas")) {
-            if (!callSites.isInstance(TEXTURE_ATLAS_CLASS, atlas)) {
+            if (!callSites.textureAtlasClass().isInstance(atlas)) {
                 throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
             }
-            final String guid = guidValue(callSites.invoke(TEXTURE_ATLAS_GUID, atlas), "texture atlas");
+            final String guid = guidValue(callSites.textureAtlasGuid_method().invoke(atlas), "texture atlas");
             index.put(guid, atlas);
         }
         return index;
@@ -572,11 +582,11 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private Map<String, Object> indexArtMeshesById(final Object source) {
         final Map<String, Object> index = new LinkedHashMap<>();
         for (Object meshSource : list(ALL_ART_MESHES, source, "art mesh")) {
-            if (!callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
+            if (!callSites.artMeshSourceClass().isInstance(meshSource)) {
                 throw new IllegalStateException("Editor art mesh collection contains an invalid value.");
             }
-            final Object idObj = callSites.invoke(SOURCE_ID, meshSource);
-            final Object rawId = idObj != null ? callSites.invoke(ID_VALUE, idObj) : null;
+            final Object idObj = callSites.parameterControllableSourceId().invoke(meshSource);
+            final Object rawId = idObj != null ? callSites.idValue().invoke(idObj) : null;
             if (rawId instanceof String id && !id.isBlank()) {
                 index.put(id, meshSource);
             }
@@ -585,15 +595,17 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private Object resolveAtlasForArtMesh(final Object meshSource, final Map<String, Object> atlasesByGuid) {
-        final Object extension = callSites.invoke(MESH_TEXTURE_INPUT, meshSource);
+        final Object extension = callSites.artMeshSourceTextureInputExtension().invoke(meshSource);
         if (extension == null) {
             return null;
         }
-        final Object currentInput = callSites.invoke(EXTENSION_CURRENT_INPUT, extension);
-        if (currentInput == null || !callSites.isInstance(ATLAS_REGION_INPUT_CLASS, currentInput)) {
+        final Object currentInput =
+                callSites.textureInputExtensionCurrentInput().invoke(extension);
+        if (currentInput == null
+                || !callSites.textureInputTextureAtlasRegionClass().isInstance(currentInput)) {
             return null;
         }
-        final Object atlasGuid = callSites.invoke(ATLAS_REGION_GUID, currentInput);
+        final Object atlasGuid = callSites.textureAtlasGuid().invoke(currentInput);
         if (atlasGuid == null) {
             return null;
         }
@@ -604,11 +616,11 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private List<RawImageId> collectCreatedRawImageIds(final Object manager, final Set<String> beforeRawIds) {
         final List<RawImageId> createdRawImageIds = new ArrayList<>();
         for (Object wrapper : list(RAW_IMAGES, manager, "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            if (!callSites.isInstance(LAYERED_IMAGE_CLASS, image)) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (!callSites.layeredImageClass().isInstance(image)) {
                 continue;
             }
-            final String rawId = guidValue(callSites.invoke(LAYERED_IMAGE_GUID, image), "raw image");
+            final String rawId = guidValue(callSites.layeredImageGuid().invoke(image), "raw image");
             if (!beforeRawIds.contains(rawId)) {
                 createdRawImageIds.add(new RawImageId(rawId));
             }
@@ -620,21 +632,21 @@ final class EditorTextureModeAndAtlasRestoreAccess {
         if (atlas == null) {
             return false;
         }
-        final Object locked = callSites.invoke(ATLAS_LOCK_CACHED_IMAGE, atlas);
+        final Object locked = callSites.textureAtlasLockCachedAtlasImage().invoke(atlas);
         if (!Boolean.TRUE.equals(locked)) {
             return false;
         }
-        return callSites.invoke(ATLAS_CACHED_IMAGE, atlas) != null;
+        return callSites.textureAtlasCachedAtlasImage().invoke(atlas) != null;
     }
 
     private Set<String> snapshotRawImageIds(final Object manager) {
         final Set<String> ids = new HashSet<>();
         for (Object wrapper : list(RAW_IMAGES, manager, "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            if (!callSites.isInstance(LAYERED_IMAGE_CLASS, image)) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (!callSites.layeredImageClass().isInstance(image)) {
                 continue;
             }
-            ids.add(guidValue(callSites.invoke(LAYERED_IMAGE_GUID, image), "raw image"));
+            ids.add(guidValue(callSites.layeredImageGuid().invoke(image), "raw image"));
         }
         return ids;
     }
@@ -646,7 +658,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private Object textureManager(final Object source) {
-        final Object manager = callSites.invoke(TEXTURE_MANAGER, source);
+        final Object manager = callSites.modelSourceTextureManager().invoke(source);
         if (manager == null) {
             throw new IllegalStateException("Editor texture manager is unavailable.");
         }
@@ -654,7 +666,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private Object handler(final Object source) {
-        final Object handler = callSites.invoke(HANDLER, textureManager(source));
+        final Object handler = callSites.textureManagerHandler().invoke(textureManager(source));
         if (handler == null) {
             throw new IllegalStateException("Editor texture handler is unavailable.");
         }
@@ -662,7 +674,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private List<?> list(final String alias, final Object target, final String label) {
-        final Object raw = callSites.invoke(alias, target);
+        final Object raw = callSites.methodByAlias(alias).invoke(target);
         if (!(raw instanceof List<?> values)) {
             throw new IllegalStateException("Editor " + label + " collection is unavailable.");
         }
@@ -670,7 +682,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private String guidValue(final Object guid, final String label) {
-        final Object raw = callSites.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.guidValue().invoke(guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }

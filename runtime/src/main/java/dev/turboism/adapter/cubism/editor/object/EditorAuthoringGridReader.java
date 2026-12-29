@@ -212,7 +212,7 @@ final class EditorAuthoringGridReader {
         if (!readable) {
             return Optional.empty();
         }
-        final Object nativeColor = callSites.invoke(colorAlias, form);
+        final Object nativeColor = callSites.methodByAlias(colorAlias).invoke(form);
         if (nativeColor == null) {
             return Optional.empty();
         }
@@ -241,7 +241,7 @@ final class EditorAuthoringGridReader {
     }
 
     public Object invoke(final String alias, final Object target, final Object... arguments) {
-        return callSites.invoke(alias, Objects.requireNonNull(target, alias), arguments);
+        return callSites.methodByAlias(alias).invoke(Objects.requireNonNull(target, alias), arguments);
     }
 
     public String guid(final Object value) {

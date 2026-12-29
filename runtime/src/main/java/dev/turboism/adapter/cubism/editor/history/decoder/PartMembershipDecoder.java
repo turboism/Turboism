@@ -70,10 +70,10 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             final PartMembershipVariant variant) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object rawPart = handles.invoke(variant.partAlias(), entry);
-        final Object rawChild = handles.invoke(variant.childAlias(), entry);
-        handles.invoke(variant.indexAlias(), entry);
-        final Object rawIsAdd = handles.invoke(variant.isAddAlias(), entry);
+        final Object rawPart = handles.methodByAlias(variant.partAlias()).invoke(entry);
+        final Object rawChild = handles.methodByAlias(variant.childAlias()).invoke(entry);
+        handles.methodByAlias(variant.indexAlias()).invoke(entry);
+        final Object rawIsAdd = handles.methodByAlias(variant.isAddAlias()).invoke(entry);
         if (!(rawIsAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.part-membership-shape-invalid");
         }
@@ -112,7 +112,7 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
         return HistoryDecoderCallSites.withHandles(resolver, handles -> {
             for (final PartMembershipVariant variant : VARIANTS) {
                 if (NativeHistoryDecoderRegistry.authorized(resolver, variant.requiredAliases())
-                        && handles.isExactInstance(variant.classAlias(), entry)) {
+                        && handles.isExactClass(variant.classAlias(), entry)) {
                     return Optional.of(variant);
                 }
             }

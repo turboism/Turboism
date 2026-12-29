@@ -137,16 +137,14 @@ abstract class EditorAliasProjectionSupport {
         }
 
         private Object currentForm(final AliasBinding binding) {
-            if (binding.instance() != null
-                    && handles().isInstance("cubism.editor-model.alias.class", binding.instance())) {
-                final Object form = handles().invoke("cubism.editor-model.alias.current-keyform", binding.instance());
-                if (form != null && handles().isInstance("cubism.editor-model.alias-form.class", form)) {
+            if (binding.instance() != null && handles().aliasClass().isInstance(binding.instance())) {
+                final Object form = handles().aliasCurrentKeyform().invoke(binding.instance());
+                if (form != null && handles().aliasFormClass().isInstance(form)) {
                     return form;
                 }
             }
-            final Object fallback =
-                    handles().invoke("cubism.editor-model.alias-source.default-key-form", binding.source());
-            if (fallback != null && handles().isInstance("cubism.editor-model.alias-form.class", fallback)) {
+            final Object fallback = handles().aliasSourceDefaultKeyForm().invoke(binding.source());
+            if (fallback != null && handles().aliasFormClass().isInstance(fallback)) {
                 return fallback;
             }
             throw new IllegalStateException("Editor Alias has no active or default keyform.");
@@ -165,8 +163,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public String name() {
             final AliasBinding cur = current();
-            final Object raw =
-                    handles().invoke("cubism.editor-model.parameter-controllable-source.local-name", cur.source());
+            final Object raw = handles().parameterControllableSourceLocalName().invoke(cur.source());
             return raw instanceof String s && !s.isBlank() ? s : cur.id().value();
         }
 
@@ -193,16 +190,12 @@ abstract class EditorAliasProjectionSupport {
                                 cur,
                                 "Turboism: Set Alias Name",
                                 () -> handles()
-                                        .invoke(
-                                                "cubism.editor-model.parameter-controllable-source.set-local-name",
-                                                cur.source(),
-                                                checked),
+                                        .parameterControllableSourceSetLocalName()
+                                        .invoke(cur.source(), checked),
                                 () -> checked.equals(name()),
                                 () -> handles()
-                                        .invoke(
-                                                "cubism.editor-model.parameter-controllable-source.set-local-name",
-                                                cur.source(),
-                                                prev),
+                                        .parameterControllableSourceSetLocalName()
+                                        .invoke(cur.source(), prev),
                                 () -> prev.equals(name()));
                         return null;
                     }));
@@ -226,16 +219,14 @@ abstract class EditorAliasProjectionSupport {
                         cur,
                         "Turboism: Set Alias ID",
                         () -> {
-                            final Object hostId =
-                                    handles().construct("cubism.editor-model.alias-id.create", checked.value());
-                            handles().invoke("cubism.editor-model.alias-source.set-id", cur.source(), hostId);
+                            final Object hostId = handles().newAliasIdCreate().construct(checked.value());
+                            handles().aliasSourceSetId().invoke(cur.source(), hostId);
                             verifyModel(source);
                         },
                         () -> current().id().equals(checked),
                         () -> {
-                            final Object hostId =
-                                    handles().construct("cubism.editor-model.alias-id.create", prevIdText);
-                            handles().invoke("cubism.editor-model.alias-source.set-id", cur.source(), hostId);
+                            final Object hostId = handles().newAliasIdCreate().construct(prevIdText);
+                            handles().aliasSourceSetId().invoke(cur.source(), hostId);
                             verifyModel(source);
                         },
                         () -> current().id().value().equals(prevIdText));
@@ -250,9 +241,8 @@ abstract class EditorAliasProjectionSupport {
             if (parent == null) {
                 return Optional.empty();
             }
-            final Object hostId = handles().invoke("cubism.editor-model.part-source.id", parent);
-            return Optional.of(
-                    new PartId(text(handles().invoke("cubism.editor-model.part-id.value", hostId), "Part ID")));
+            final Object hostId = handles().partSourceId().invoke(parent);
+            return Optional.of(new PartId(text(handles().partIdValue().invoke(hostId), "Part ID")));
         }
 
         @Override
@@ -277,37 +267,23 @@ abstract class EditorAliasProjectionSupport {
                                 "Turboism: Reparent Alias",
                                 () -> {
                                     if (oldParent != null) {
-                                        handles()
-                                                .invoke(
-                                                        "cubism.editor-model.part-source.remove-child",
-                                                        oldParent,
-                                                        cur.source());
+                                        handles().partSourceRemoveChild().invoke(oldParent, cur.source());
                                     }
                                     if (newParent != null) {
                                         handles()
-                                                .invoke(
-                                                        "cubism.editor-model.part-source.add-child",
-                                                        newParent,
-                                                        cur.source(),
-                                                        Integer.valueOf(index));
+                                                .partSourceAddChild()
+                                                .invoke(newParent, cur.source(), Integer.valueOf(index));
                                     }
                                 },
                                 () -> findParentPartSource(source, cur.source()) == newParent,
                                 () -> {
                                     if (newParent != null) {
-                                        handles()
-                                                .invoke(
-                                                        "cubism.editor-model.part-source.remove-child",
-                                                        newParent,
-                                                        cur.source());
+                                        handles().partSourceRemoveChild().invoke(newParent, cur.source());
                                     }
                                     if (oldParent != null) {
                                         handles()
-                                                .invoke(
-                                                        "cubism.editor-model.part-source.add-child",
-                                                        oldParent,
-                                                        cur.source(),
-                                                        Integer.valueOf(-1));
+                                                .partSourceAddChild()
+                                                .invoke(oldParent, cur.source(), Integer.valueOf(-1));
                                     }
                                 },
                                 () -> findParentPartSource(source, cur.source()) == oldParent);
@@ -317,10 +293,8 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public Optional<String> referenceObjectGuid() {
-            return optionalGuid(handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.reference-object-guid",
-                            current().source()));
+            return optionalGuid(
+                    handles().aliasSourceReferenceObjectGuid().invoke(current().source()));
         }
 
         @Override
@@ -350,35 +324,23 @@ abstract class EditorAliasProjectionSupport {
                     throw new IllegalArgumentException("Alias reference creates a circular dependency: " + checked);
                 }
                 final Object prevGuidObj =
-                        handles().invoke("cubism.editor-model.alias-source.reference-object-guid", cur.source());
+                        handles().aliasSourceReferenceObjectGuid().invoke(cur.source());
                 writeAlias(
                         source,
                         cur,
                         "Turboism: Set Alias Reference",
                         () -> {
-                            handles()
-                                    .invoke(
-                                            "cubism.editor-model.alias-source.set-reference-object-guid",
-                                            cur.source(),
-                                            nextGuidObj);
+                            handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), nextGuidObj);
                             if (Boolean.TRUE.equals(
-                                    handles().invoke("cubism.editor-model.alias-source.circulated", cur.source()))) {
-                                handles()
-                                        .invoke(
-                                                "cubism.editor-model.alias-source.set-reference-object-guid",
-                                                cur.source(),
-                                                prevGuidObj);
+                                    handles().aliasSourceCirculated().invoke(cur.source()))) {
+                                handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), prevGuidObj);
                                 throw new IllegalArgumentException(
                                         "Alias reference creates a circular dependency: " + checked);
                             }
                             verifyModel(source);
                         },
                         () -> Optional.of(nextGuidText).equals(referenceObjectGuid()),
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-reference-object-guid",
-                                        cur.source(),
-                                        prevGuidObj),
+                        () -> handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), prevGuidObj),
                         () -> Objects.equals(optionalGuid(prevGuidObj), referenceObjectGuid()));
                 return null;
             });
@@ -386,18 +348,15 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public boolean circulated() {
-            return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.circulated",
-                            current().source()));
+            return Boolean.TRUE.equals(
+                    handles().aliasSourceCirculated().invoke(current().source()));
         }
 
         @Override
         public boolean visible() {
             return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.parameter-controllable-source.visible",
-                            current().source()));
+                    .parameterControllableSourceVisible()
+                    .invoke(current().source()));
         }
 
         @Override
@@ -412,9 +371,8 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public boolean locked() {
             return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.parameter-controllable-source.locked",
-                            current().source()));
+                    .parameterControllableSourceLocked()
+                    .invoke(current().source()));
         }
 
         @Override
@@ -429,17 +387,15 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public boolean visibleInHierarchy() {
             return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy",
-                            current().source()));
+                    .parameterControllableSourceVisibleInHierarchy()
+                    .invoke(current().source()));
         }
 
         @Override
         public boolean lockedInHierarchy() {
             return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
-                            current().source()));
+                    .parameterControllableSourceLockedInHierarchy()
+                    .invoke(current().source()));
         }
 
         @Override
@@ -464,12 +420,10 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         "Turboism: Set Alias Opacity",
-                        () -> handles()
-                                .invoke("cubism.editor-model.alias-form.set-opacity", form, Float.valueOf(opacity)),
+                        () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(opacity)),
                         () -> Float.compare(number(invoke("cubism.editor-model.alias-form.opacity", form)), opacity)
                                 == 0,
-                        () -> handles()
-                                .invoke("cubism.editor-model.alias-form.set-opacity", form, Float.valueOf(before)),
+                        () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(before)),
                         () -> Float.compare(number(invoke("cubism.editor-model.alias-form.opacity", form)), before)
                                 == 0);
                 return null;
@@ -502,29 +456,18 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         "Turboism: Set Alias Draw Order",
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-form.set-draw-order",
-                                        form,
-                                        Integer.valueOf(drawOrder)),
-                        () -> Objects.equals(
-                                handles().invoke("cubism.editor-model.alias-form.draw-order", form),
-                                Integer.valueOf(drawOrder)),
-                        () -> handles()
-                                .invoke("cubism.editor-model.alias-form.set-draw-order", form, Integer.valueOf(before)),
-                        () -> Objects.equals(
-                                handles().invoke("cubism.editor-model.alias-form.draw-order", form),
-                                Integer.valueOf(before)));
+                        () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(drawOrder)),
+                        () -> Objects.equals(handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(drawOrder)),
+                        () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(before)),
+                        () -> Objects.equals(handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(before)));
                 return null;
             });
         }
 
         @Override
         public boolean useOffscreen() {
-            return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.use-offscreen",
-                            current().source()));
+            return Boolean.TRUE.equals(
+                    handles().aliasSourceUseOffscreen().invoke(current().source()));
         }
 
         @Override
@@ -538,10 +481,8 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public boolean invertClippingMask() {
-            return Boolean.TRUE.equals(handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.invert-clipping-mask",
-                            current().source()));
+            return Boolean.TRUE.equals(
+                    handles().aliasSourceInvertClippingMask().invoke(current().source()));
         }
 
         @Override
@@ -556,9 +497,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public List<ArtMeshId> maskIds() {
             final AliasBinding cur = current();
-            final List<?> raw = list(
-                    handles().invoke("cubism.editor-model.alias-source.clip-guid-list", cur.source()),
-                    "Alias clip-guid list");
+            final List<?> raw = list(handles().aliasSourceClipGuidList().invoke(cur.source()), "Alias clip-guid list");
             if (raw.isEmpty()) {
                 return List.of();
             }
@@ -578,8 +517,7 @@ abstract class EditorAliasProjectionSupport {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
                 final List<Object> targetGuids = resolveArtMeshGuids(source, requested);
-                final Object clipListObj =
-                        handles().invoke("cubism.editor-model.alias-source.clip-guid-list", cur.source());
+                final Object clipListObj = handles().aliasSourceClipGuidList().invoke(cur.source());
                 if (!(clipListObj instanceof List<?> currentList)) {
                     throw new IllegalStateException("Alias clip-guid list is unavailable.");
                 }
@@ -589,16 +527,16 @@ abstract class EditorAliasProjectionSupport {
                         cur,
                         "Turboism: Set Alias Clipping Masks",
                         () -> {
-                            handles().invoke("cubism.editor-model.id-list.clear", clipListObj);
+                            handles().idListClear().invoke(clipListObj);
                             if (!targetGuids.isEmpty()) {
-                                handles().invoke("cubism.editor-model.id-list.add-all", clipListObj, targetGuids);
+                                handles().idListAddAll().invoke(clipListObj, targetGuids);
                             }
                         },
                         () -> clipListObj instanceof List<?> actual && actual.equals(targetGuids),
                         () -> {
-                            handles().invoke("cubism.editor-model.id-list.clear", clipListObj);
+                            handles().idListClear().invoke(clipListObj);
                             if (!before.isEmpty()) {
-                                handles().invoke("cubism.editor-model.id-list.add-all", clipListObj, before);
+                                handles().idListAddAll().invoke(clipListObj, before);
                             }
                         },
                         () -> clipListObj instanceof List<?> actual && actual.equals(before));
@@ -608,10 +546,8 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public BlendMode blendMode() {
-            final Object host = handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.color-composition",
-                            current().source());
+            final Object host =
+                    handles().aliasSourceColorComposition().invoke(current().source());
             return EditorAliasAccess.blendModeOf(host);
         }
 
@@ -623,8 +559,7 @@ abstract class EditorAliasProjectionSupport {
                 final AliasBinding cur = current();
                 final Object targetHost = resolveHostEnum(
                         "cubism.editor-model.color-composition.values", checked.name(), "ColorComposition");
-                final Object prevHost =
-                        handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source());
+                final Object prevHost = handles().aliasSourceColorComposition().invoke(cur.source());
                 if (prevHost == targetHost) {
                     return null;
                 }
@@ -632,30 +567,18 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         "Turboism: Set Alias Color Composition",
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-color-composition",
-                                        cur.source(),
-                                        targetHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source())
-                                == targetHost,
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-color-composition",
-                                        cur.source(),
-                                        prevHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source())
-                                == prevHost);
+                        () -> handles().aliasSourceSetColorComposition().invoke(cur.source(), targetHost),
+                        () -> handles().aliasSourceColorComposition().invoke(cur.source()) == targetHost,
+                        () -> handles().aliasSourceSetColorComposition().invoke(cur.source(), prevHost),
+                        () -> handles().aliasSourceColorComposition().invoke(cur.source()) == prevHost);
                 return null;
             });
         }
 
         @Override
         public AlphaComposition alphaComposition() {
-            final Object host = handles()
-                    .invoke(
-                            "cubism.editor-model.alias-source.alpha-composition",
-                            current().source());
+            final Object host =
+                    handles().aliasSourceAlphaComposition().invoke(current().source());
             return EditorAliasAccess.alphaCompositionOf(host);
         }
 
@@ -670,8 +593,7 @@ abstract class EditorAliasProjectionSupport {
                 final AliasBinding cur = current();
                 final Object targetHost = resolveHostEnum(
                         "cubism.editor-model.alpha-composition.values", checked.name(), "AlphaComposition");
-                final Object prevHost =
-                        handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source());
+                final Object prevHost = handles().aliasSourceAlphaComposition().invoke(cur.source());
                 if (prevHost == targetHost) {
                     return null;
                 }
@@ -679,20 +601,10 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         "Turboism: Set Alias Alpha Composition",
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-alpha-composition",
-                                        cur.source(),
-                                        targetHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source())
-                                == targetHost,
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-alpha-composition",
-                                        cur.source(),
-                                        prevHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source())
-                                == prevHost);
+                        () -> handles().aliasSourceSetAlphaComposition().invoke(cur.source(), targetHost),
+                        () -> handles().aliasSourceAlphaComposition().invoke(cur.source()) == targetHost,
+                        () -> handles().aliasSourceSetAlphaComposition().invoke(cur.source(), prevHost),
+                        () -> handles().aliasSourceAlphaComposition().invoke(cur.source()) == prevHost);
                 return null;
             });
         }
@@ -852,17 +764,13 @@ abstract class EditorAliasProjectionSupport {
                                 item.edit()
                                         .opacity()
                                         .ifPresent(v -> handles()
-                                                .invoke(
-                                                        "cubism.editor-model.alias-form.set-opacity",
-                                                        item.nativeForm(),
-                                                        Float.valueOf(v)));
+                                                .aliasFormSetOpacity()
+                                                .invoke(item.nativeForm(), Float.valueOf(v)));
                                 item.edit()
                                         .drawOrder()
                                         .ifPresent(v -> handles()
-                                                .invoke(
-                                                        "cubism.editor-model.alias-form.set-draw-order",
-                                                        item.nativeForm(),
-                                                        Integer.valueOf(v)));
+                                                .aliasFormSetDrawOrder()
+                                                .invoke(item.nativeForm(), Integer.valueOf(v)));
                                 item.edit()
                                         .multiplyColor()
                                         .ifPresent(c -> applyColor(
@@ -877,17 +785,15 @@ abstract class EditorAliasProjectionSupport {
                         () -> {
                             for (final PlannedAliasEdit item : planned) {
                                 handles()
+                                        .aliasFormSetOpacity()
                                         .invoke(
-                                                "cubism.editor-model.alias-form.set-opacity",
                                                 item.nativeForm(),
                                                 Float.valueOf(item.before().opacity()));
                                 item.before()
                                         .drawOrder()
                                         .ifPresent(v -> handles()
-                                                .invoke(
-                                                        "cubism.editor-model.alias-form.set-draw-order",
-                                                        item.nativeForm(),
-                                                        Integer.valueOf(v)));
+                                                .aliasFormSetDrawOrder()
+                                                .invoke(item.nativeForm(), Integer.valueOf(v)));
                                 item.before()
                                         .multiplyColor()
                                         .ifPresent(c -> applyColor(
@@ -908,7 +814,8 @@ abstract class EditorAliasProjectionSupport {
             EditorHostThread.dispatch(actionName, () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
-                final boolean before = Boolean.TRUE.equals(handles().invoke(readAlias, cur.source()));
+                final boolean before =
+                        Boolean.TRUE.equals(handles().methodByAlias(readAlias).invoke(cur.source()));
                 if (before == value) {
                     return null;
                 }
@@ -916,10 +823,14 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         actionName,
-                        () -> handles().invoke(writeAlias, cur.source(), Boolean.valueOf(value)),
-                        () -> Boolean.TRUE.equals(handles().invoke(readAlias, cur.source())) == value,
-                        () -> handles().invoke(writeAlias, cur.source(), Boolean.valueOf(before)),
-                        () -> Boolean.TRUE.equals(handles().invoke(readAlias, cur.source())) == before);
+                        () -> handles().methodByAlias(writeAlias).invoke(cur.source(), Boolean.valueOf(value)),
+                        () -> Boolean.TRUE.equals(
+                                        handles().methodByAlias(readAlias).invoke(cur.source()))
+                                == value,
+                        () -> handles().methodByAlias(writeAlias).invoke(cur.source(), Boolean.valueOf(before)),
+                        () -> Boolean.TRUE.equals(
+                                        handles().methodByAlias(readAlias).invoke(cur.source()))
+                                == before);
                 return null;
             });
         }
@@ -959,7 +870,7 @@ abstract class EditorAliasProjectionSupport {
         if (value == null) {
             return Optional.empty();
         }
-        final Object raw = handles().invoke("cubism.editor-model.guid.value", value);
+        final Object raw = handles().guidValue().invoke(value);
         return raw instanceof String s && !s.isBlank() ? Optional.of(s) : Optional.empty();
     }
 

@@ -53,10 +53,10 @@ public final class EditorArtPathAuthoringReadAccess {
                 gridReader.guid(gridReader.invoke("cubism.editor-model.art-mesh-source.guid", source));
         final boolean closed =
                 Boolean.TRUE.equals(gridReader.invoke("cubism.editor-model.art-path-source.closed", source));
-        final Optional<String> brushGuid = optionalGuid(callSites.invoke(
-                "cubism.editor-model.art-path-source.brush-guid", Objects.requireNonNull(source, "source")));
+        final Optional<String> brushGuid =
+                optionalGuid(callSites.artPathSourceBrushGuid().invoke(Objects.requireNonNull(source, "source")));
         final Optional<String> curveType =
-                optionalEnumName(callSites.invoke("cubism.editor-model.art-path-source.line-algorithm", source));
+                optionalEnumName(callSites.artPathSourceLineAlgorithm().invoke(source));
 
         final var parsedGrid = gridReader.readGrid(source, Axis::new, "duplicate native grid binding");
         final boolean opacityReadable = gridReader.isOpacityReadable(
@@ -110,10 +110,10 @@ public final class EditorArtPathAuthoringReadAccess {
                 gridReader.list(gridReader.invoke("cubism.editor-model.art-path-form.positions", form));
         final var result = new ArrayList<ArtPathPoint>(rawPoints.size());
         for (final Object point : rawPoints) {
-            if (!callSites.isInstance("cubism.editor-model.art-path-point.class", point)) {
+            if (!callSites.artPathPointClass().isInstance(point)) {
                 throw new IllegalStateException("stored ArtPath control point type is invalid");
             }
-            final Object rawPointId = callSites.invoke("cubism.editor-model.art-path-point.id", point);
+            final Object rawPointId = callSites.artPathPointId().invoke(point);
             final Optional<String> pointId = (rawPointId instanceof String value && !value.isBlank())
                     ? Optional.of(value.trim())
                     : Optional.empty();
@@ -141,7 +141,7 @@ public final class EditorArtPathAuthoringReadAccess {
         if (value == null) {
             return Optional.empty();
         }
-        final Object raw = callSites.invoke("cubism.editor-model.guid.value", value);
+        final Object raw = callSites.guidValue().invoke(value);
         if (!(raw instanceof String text) || text.isBlank()) {
             return Optional.empty();
         }

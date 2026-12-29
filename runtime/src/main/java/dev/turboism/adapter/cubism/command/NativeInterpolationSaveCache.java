@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,34 +31,51 @@ final class NativeInterpolationSaveCache {
         if (dev.turboism.adapter.cubism.optimization.interpolation.DerivedCacheSerializationBridge.availableForModel(
                 source)) return nativeSave.get();
         // Resolve every member before clearing the first cache.
-        for (String alias : List.of(
-                "cubism.editor-model.model-source.all-art-meshes",
-                "cubism.editor-model.parameter-controllable-source.extensions",
-                "cubism.editor-model.extended-interpolation.owner",
-                "cubism.editor-model.extended-interpolation.forms",
-                "cubism.editor-model.art-mesh-form.positions")) {
-            resolver.bind(alias);
-        }
-        resolver.verifiedSelector("cubism.editor-model.extended-interpolation.class");
         var caches = new ArrayList<List<Object>>();
         long vertices = 0;
-        for (Object mesh : list(resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source))) {
-            for (Object ext :
-                    list(resolver.invoke("cubism.editor-model.parameter-controllable-source.extensions", mesh))) {
-                if (!resolver.isInstance("cubism.editor-model.extended-interpolation.class", ext)) continue;
-                if (resolver.invoke("cubism.editor-model.extended-interpolation.owner", ext) != mesh)
-                    throw new IllegalStateException("Foreign interpolation cache owner.");
-                List<Object> forms = list(resolver.invoke("cubism.editor-model.extended-interpolation.forms", ext));
-                for (Object form : forms) {
-                    Object positions = resolver.invoke("cubism.editor-model.art-mesh-form.positions", form);
-                    if (!(positions instanceof float[] xy) || xy.length % 2 != 0)
-                        throw new IllegalStateException("Invalid interpolation cache positions.");
-                    vertices = Math.addExact(vertices, xy.length / 2);
+        try (SaveCacheHandles handles = VerifiedCallSiteBundle.build(resolver, SaveCacheHandles::new)) {
+            for (Object mesh : list(handles.allArtMeshes.invoke(source))) {
+                for (Object ext : list(handles.extensions.invoke(mesh))) {
+                    if (!handles.extendedClass.isInstance(ext)) continue;
+                    if (handles.extendedOwner.invoke(ext) != mesh)
+                        throw new IllegalStateException("Foreign interpolation cache owner.");
+                    List<Object> forms = list(handles.extendedForms.invoke(ext));
+                    for (Object form : forms) {
+                        Object positions = handles.formPositions.invoke(form);
+                        if (!(positions instanceof float[] xy) || xy.length % 2 != 0)
+                            throw new IllegalStateException("Invalid interpolation cache positions.");
+                        vertices = Math.addExact(vertices, xy.length / 2);
+                    }
+                    caches.add(forms);
                 }
-                caches.add(forms);
             }
         }
         return vertices <= MAX_SERIALIZED_CACHE_VERTICES ? nativeSave.get() : withoutCaches(caches, nativeSave);
+    }
+
+    private static final class SaveCacheHandles implements AutoCloseable {
+        private final VerifiedCallSiteBundle bundle;
+        final VerifiedMethodCallSite allArtMeshes;
+        final VerifiedMethodCallSite extensions;
+        final VerifiedMethodCallSite extendedOwner;
+        final VerifiedMethodCallSite extendedForms;
+        final VerifiedMethodCallSite formPositions;
+        final VerifiedClassCheck extendedClass;
+
+        SaveCacheHandles(final VerifiedCallSiteBundle bundle) {
+            this.bundle = bundle;
+            this.allArtMeshes = bundle.bind("cubism.editor-model.model-source.all-art-meshes");
+            this.extensions = bundle.bind("cubism.editor-model.parameter-controllable-source.extensions");
+            this.extendedOwner = bundle.bind("cubism.editor-model.extended-interpolation.owner");
+            this.extendedForms = bundle.bind("cubism.editor-model.extended-interpolation.forms");
+            this.formPositions = bundle.bind("cubism.editor-model.art-mesh-form.positions");
+            this.extendedClass = bundle.bindClass("cubism.editor-model.extended-interpolation.class");
+        }
+
+        @Override
+        public void close() {
+            bundle.close();
+        }
     }
 
     static <T> T withoutCaches(List<List<Object>> caches, Supplier<T> save) {

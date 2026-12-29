@@ -242,7 +242,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedMemberResolver resolver = support.resolver();
-        if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
+        if ((Boolean) support.callSites(resolver).canvasIsEditing().invoke(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         if (hasV52) {

@@ -96,7 +96,7 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
         }
         try {
             final Object value = EditorObjectCallSites.withHandles(
-                    resolver, h -> h.invoke("cubism.editor-model.model-source.default-keyform-locked", modelSource));
+                    resolver, h -> h.modelSourceDefaultKeyformLocked().invoke(modelSource));
             return !(value instanceof Boolean locked) || locked;
         } catch (final RuntimeException ignored) {
             return true;
@@ -140,7 +140,7 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
             return;
         }
 
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         final boolean before = locked(source);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
                 .subject(expectedIdentity + ":model:default-keyform-locked")
@@ -162,7 +162,7 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
     }
 
     private boolean locked(final Object source) {
-        final Object value = callSites.invoke("cubism.editor-model.model-source.default-keyform-locked", source);
+        final Object value = callSites.modelSourceDefaultKeyformLocked().invoke(source);
         if (!(value instanceof Boolean locked)) {
             throw unavailable("Editor default-keyform lock state is unavailable.");
         }
@@ -184,34 +184,34 @@ public final class EditorDefaultKeyformLockAccess implements AutoCloseable {
             refreshUi(app);
             return null;
         });
-        final Object factory = callSites.readStaticField("cubism.editor-model.undo.local-simple-factory-instance");
+        final Object factory =
+                callSites.undoLocalSimpleFactoryInstanceStaticField().readStatic();
         final Object valueUndo =
-                callSites.invoke(factoryAlias, factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
-        final Object accepted = callSites.invoke("cubism.editor-model.undo.add", edit, valueUndo, Boolean.TRUE);
+                callSites.methodByAlias(factoryAlias).invoke(factory, ACTION_NAME, Boolean.FALSE, redo, undo, updated);
+        final Object accepted = callSites.undoAdd().invoke(edit, valueUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the default-keyform lock Undo entry.");
         }
     }
 
     private void setLocked(final Object source, final boolean locked) {
-        callSites.invoke(
-                "cubism.editor-model.model-source.set-default-keyform-locked", source, Boolean.valueOf(locked));
+        callSites.modelSourceSetDefaultKeyformLocked().invoke(source, Boolean.valueOf(locked));
     }
 
     /** Undo/redo notification: the envelope updated the parameter palette and repainted the canvas. */
     private void refreshUi(final Object app) {
-        final Object completePack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        callSites.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
-        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
+        callSites.completePackUpdateParameter().invoke(completePack, Boolean.TRUE);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
         refreshPaletteOperation(app);
     }
 
     private void refreshPaletteOperation(final Object app) {
-        final Object mainFrame = callSites.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = callSites.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = callSites.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = callSites.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        callSites.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
+        final Object palette = callSites.mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = callSites.parameterPaletteView().invoke(palette);
+        final Object operation = callSites.parameterPaletteViewOperation().invoke(paletteView);
+        callSites.parameterOperationRefresh().invoke(operation, Boolean.TRUE);
     }
 
     private void requireReadAuthorization() {

@@ -321,10 +321,8 @@ public final class EditorRawImagePsdReimportAccess {
                 && resolver.hasAlias(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS)) {
             try {
                 final Object value = EditorTextureCallSites.withHandles(resolver, handles -> {
-                    final Object guid = handles.invoke("cubism.editor-model.model-source.guid", modelSource);
-                    return guid == null
-                            ? null
-                            : handles.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
+                    final Object guid = handles.modelSourceGuid().invoke(modelSource);
+                    return guid == null ? null : handles.guidValue().invoke(guid);
                 });
                 if (value instanceof String text && !text.isBlank()) {
                     return CubismModelIdentity.resolveForDocument(document, modelSource, text);
@@ -349,7 +347,8 @@ public final class EditorRawImagePsdReimportAccess {
         try (EditorTextureCallSites handles = EditorTextureCallSites.open(editorModelResolver)) {
             final EditorCurrentGuard currentGuard = (identity, model) -> {
                 if (editorModelResolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-                    final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+                    final Object currentDoc =
+                            handles.appControllerCurrentDocument().invoke(appController);
                     if (currentDoc != document) {
                         throw new IllegalStateException("active Cubism document changed during PSD re-import");
                     }
@@ -449,7 +448,7 @@ public final class EditorRawImagePsdReimportAccess {
             final EditorRawImagePsdSourceBinding sourceBinding,
             final String commandId) {
         if (resolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-            final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+            final Object currentDoc = handles.appControllerCurrentDocument().invoke(appController);
             if (currentDoc != document) {
                 return new PreCheck(new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId), null);
             }
@@ -489,7 +488,7 @@ public final class EditorRawImagePsdReimportAccess {
             final Path stagedFile,
             final String commandId) {
         if (resolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
-            final Object currentDoc = handles.invoke(CURRENT_DOCUMENT_ALIAS, appController);
+            final Object currentDoc = handles.appControllerCurrentDocument().invoke(appController);
             if (currentDoc != document) {
                 return ExecutionOutcome.unobserved(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId));
@@ -556,10 +555,8 @@ public final class EditorRawImagePsdReimportAccess {
 
     private static RawImageId readRawImageId(final EditorTextureCallSites handles, final Object layeredImage) {
         try {
-            final Object guid =
-                    handles.invoke(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_GUID_ALIAS, layeredImage);
-            final Object value =
-                    guid == null ? null : handles.invoke(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS, guid);
+            final Object guid = handles.layeredImageGuid().invoke(layeredImage);
+            final Object value = guid == null ? null : handles.guidValue().invoke(guid);
             if (value instanceof String text && !text.isBlank()) {
                 return new RawImageId(text);
             }
@@ -597,11 +594,11 @@ public final class EditorRawImagePsdReimportAccess {
         final Object editMode;
         final Object editingValue;
         try {
-            editMode = handles.invoke(EditorRawImagePsdReplaceSelectorContract.CURRENT_EDIT_MODE_ALIAS, document);
+            editMode = handles.editorCommandCanvasEditMode().invoke(document);
             if (editMode == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
-            editingValue = handles.invoke(EditorRawImagePsdReplaceSelectorContract.EDITING_STATE_ALIAS, editMode);
+            editingValue = handles.editorCommandCanvasIsEditing().invoke(editMode);
         } catch (RuntimeException failure) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }

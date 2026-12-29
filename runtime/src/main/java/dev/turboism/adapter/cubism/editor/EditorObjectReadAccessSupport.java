@@ -58,6 +58,13 @@ abstract class EditorObjectReadAccessSupport {
     VerifiedMemberResolver resolver;
     EditorObjectCallSites objectCallSites;
     boolean ownsObjectCallSites;
+    EditorCoreCallSites coreCallSites;
+    boolean ownsCoreCallSites;
+
+    final EditorCoreCallSites coreHandles() {
+        return coreCallSites;
+    }
+
     EditorCurrentGuard currentGuard;
     EditorMorphTargetAccess morphTargetAccess;
 
@@ -139,23 +146,22 @@ abstract class EditorObjectReadAccessSupport {
                 throw unavailable("ArtMesh hit-test state is unavailable without exact verified host evidence.");
             }
             final Object extension =
-                    resolver.invoke("cubism.editor-model.art-mesh-source.texture-input-extension", meshSource);
-            if (extension == null
-                    || !resolver.isInstance("cubism.editor-model.texture-input-extension.class", extension)) {
+                    coreHandles().artMeshSourceTextureInputExtension().invoke(meshSource);
+            if (extension == null || !coreHandles().textureInputExtensionClass().isInstance(extension)) {
                 return false;
             }
             final Object currentInput =
-                    resolver.invoke("cubism.editor-model.texture-input-extension.current-input", extension);
+                    coreHandles().textureInputExtensionCurrentInput().invoke(extension);
             if (currentInput == null
-                    || !resolver.isInstance("cubism.editor-model.texture-input-model-image.class", currentInput)) {
+                    || !coreHandles().textureInputModelImageClass().isInstance(currentInput)) {
                 return false;
             }
             final Object inputGuid =
-                    resolver.invoke("cubism.editor-model.texture-input-model-image.model-image-guid", currentInput);
+                    coreHandles().textureInputModelImageModelImageGuid().invoke(currentInput);
             if (inputGuid == null) {
                 return false;
             }
-            final Object emptyGuid = resolver.invokeStatic("cubism.editor-model.model-image-guid.empty");
+            final Object emptyGuid = coreHandles().modelImageGuidEmpty().invokeStatic();
             if (emptyGuid == null) {
                 return false;
             }
@@ -186,8 +192,8 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public String guid() {
             current();
-            return core.guidValue(resolver.invoke(
-                    "cubism.editor-model.art-mesh-source.guid", current().source()));
+            return core.guidValue(
+                    coreHandles().artMeshSourceGuid().invoke(current().source()));
         }
 
         @Override
@@ -256,9 +262,9 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public float getOpacity() {
             return number(
-                    resolver.invoke(
-                            "cubism.editor-model.drawable-form.opacity",
-                            core.artMeshForm(current().instance())),
+                    coreHandles()
+                            .drawableFormOpacity()
+                            .invoke(core.artMeshForm(current().instance())),
                     "ArtMesh opacity");
         }
 
@@ -357,9 +363,9 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public int drawOrder() {
             return integer(
-                    resolver.invoke(
-                            "cubism.editor-model.drawable-form.draw-order",
-                            core.artMeshForm(current().instance())),
+                    coreHandles()
+                            .drawableFormDrawOrder()
+                            .invoke(core.artMeshForm(current().instance())),
                     "ArtMesh draw order");
         }
 
@@ -526,8 +532,8 @@ abstract class EditorObjectReadAccessSupport {
 
         @Override
         public String userData() {
-            final Object value = resolver.invoke(
-                    "cubism.editor-model.art-mesh-source.user-data", current().source());
+            final Object value =
+                    coreHandles().artMeshSourceUserData().invoke(current().source());
             return value == null ? "" : string(value, "ArtMesh user data");
         }
 
@@ -573,8 +579,9 @@ abstract class EditorObjectReadAccessSupport {
         public BlendMode blendMode() {
             // PSD imports can expose Inspector settings before Cubism publishes a Core model.
             if (!resolver.hasAlias(COLOR_COMPOSITION)) return evaluated().blendMode();
-            final Object composition =
-                    resolver.invoke(COLOR_COMPOSITION, current().source());
+            final Object composition = coreHandles()
+                    .artMeshSourceColorComposition()
+                    .invoke(current().source());
             if (!(composition instanceof Enum<?> mode)) return BlendMode.UNKNOWN;
             if (ColorComposition.NORMAL.name().equals(mode.name())) return BlendMode.NORMAL;
             if (ColorComposition.ADD.name().equals(mode.name())) return BlendMode.ADDITIVE;
@@ -927,11 +934,8 @@ abstract class EditorObjectReadAccessSupport {
                     },
                     () -> {
                         current();
-                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
-                        writes.refresh(
-                                resolver.invokeStatic("cubism.editor-model.app-controller.instance"),
-                                Kind.ART_MESH,
-                                true);
+                        coreHandles().modelSourceUpdateInstances().invoke(modelSource);
+                        writes.refresh(coreHandles().appControllerInstance().invokeStatic(), Kind.ART_MESH, true);
                     });
         }
     }

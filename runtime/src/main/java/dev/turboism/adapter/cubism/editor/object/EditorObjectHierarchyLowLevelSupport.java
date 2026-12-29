@@ -119,7 +119,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     }
 
     void initializeGlue(final Object source, final Object modelSource) {
-        final Object form = handles().construct("cubism.editor-model.glue-form.create", source, null);
+        final Object form = handles().constructors().newGlueFormCreate().construct(source, null);
         initializeKeyformSource(source, form, modelSource, "cubism.editor-model.glue-source.keyforms");
     }
 
@@ -837,28 +837,28 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     }
 
     void setObjectId(final Object source, final String family, final String id) {
-        final String idAlias;
+        final dev.turboism.mapping.verification.VerifiedConstructorCallSite idConstructor;
         final String setterAlias;
         switch (family) {
             case "Part" -> {
-                idAlias = "cubism.editor-model.part-id.create";
+                idConstructor = handles().constructors().newPartIdCreate();
                 setterAlias = "cubism.editor-model.part-source.set-id";
             }
             case "ArtMesh", "ArtPath" -> {
-                idAlias = "cubism.editor-model.drawable-id.create";
+                idConstructor = handles().constructors().newDrawableIdCreate();
                 setterAlias = "cubism.editor-model.drawable-source.set-id";
             }
             case "Deformer" -> {
-                idAlias = "cubism.editor-model.deformer-id.create";
+                idConstructor = handles().constructors().newDeformerIdCreate();
                 setterAlias = "cubism.editor-model.deformer-source.set-id";
             }
             case "Glue" -> {
-                idAlias = "cubism.editor-model.glue-id.create";
+                idConstructor = handles().constructors().newGlueIdCreate();
                 setterAlias = "cubism.editor-model.glue-source.set-id";
             }
             default -> throw new IllegalArgumentException("Unsupported Editor object ID family: " + family);
         }
-        handles().idSetterSite(setterAlias).invoke(source, handles().construct(idAlias, id));
+        handles().idSetterSite(setterAlias).invoke(source, idConstructor.construct(id));
     }
 
     String objectId(final Object source) {

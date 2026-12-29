@@ -132,31 +132,30 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
      * @return current selection result
      */
     public HostSelection currentSelection() {
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         if (app == null) {
             clearCache();
             return HostSelection.empty();
         }
-        final Object updateManager = callSites.invoke("cubism.editor-model.app-controller.update-manager", app);
+        final Object updateManager = callSites.appControllerUpdateManager().invoke(app);
         if (updateManager == null) {
             throw unavailable("Editor update manager is unavailable.");
         }
-        final List<?> guidElements = list(
-                callSites.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager),
-                "Editor selection GUID list");
+        final List<?> guidElements =
+                list(callSites.updateManagerSelectionGuidList().invoke(updateManager), "Editor selection GUID list");
         final List<Object> paletteSources = parameterPaletteSelection.get();
         if (guidElements.isEmpty() && paletteSources.isEmpty()) {
             validateOrClearCacheOnEmptySelection(app);
             traceProjection(0, 0);
             return HostSelection.empty();
         }
-        final Object document = callSites.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!callSites.isInstance("cubism.editor-model.modeling-document.class", document)) {
+        final Object document = callSites.appControllerCurrentDocument().invoke(app);
+        if (!callSites.modelingDocumentClass().isInstance(document)) {
             clearCache();
             if (guidElements.isEmpty()) return HostSelection.empty();
             throw unavailable("Editor selection cannot be projected without an active modeling document.");
         }
-        final Object modelSource = callSites.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object modelSource = callSites.modelingDocumentModelSource().invoke(document);
         if (modelSource == null) {
             clearCache();
             throw unavailable("Editor model source is unavailable.");
@@ -239,21 +238,20 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
             clearCache();
             return;
         }
-        final Object document = callSites.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!callSites.isInstance("cubism.editor-model.modeling-document.class", document)) {
+        final Object document = callSites.appControllerCurrentDocument().invoke(app);
+        if (!callSites.modelingDocumentClass().isInstance(document)) {
             clearCache();
             return;
         }
-        final Object modelSource = callSites.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object modelSource = callSites.modelingDocumentModelSource().invoke(document);
         if (modelSource == null || modelSource != cachedSource) {
             clearCache();
         }
     }
 
     private SourceGuidCache controllableSourcesByGuid(final Object modelSource, final ModelSelectionCache activeCache) {
-        final List<?> sources = list(
-                callSites.invoke("cubism.editor-model.model-source.all-objects", modelSource),
-                "Editor object source collection");
+        final List<?> sources =
+                list(callSites.modelSourceAllObjects().invoke(modelSource), "Editor object source collection");
         if (matchesSourceIdentity(sources, activeCache.objectSources)) {
             return activeCache.objectSources;
         }
@@ -265,9 +263,8 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
             final Object source = sources.get(index);
             final WeakReference<Object> sourceRef = new WeakReference<>(source);
             snapshot[index] = sourceRef;
-            final Object guid = callSites.invoke("cubism.editor-model.parameter-controllable-source.guid", source);
-            final String guidValue =
-                    text(callSites.invoke("cubism.editor-model.guid.value", guid), "Editor object GUID");
+            final Object guid = callSites.parameterControllableSourceGuid().invoke(source);
+            final String guidValue = text(callSites.guidValue().invoke(guid), "Editor object GUID");
             if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor object GUIDs are not unique.");
             }
@@ -276,14 +273,12 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
     }
 
     private String controllableId(final Object source) {
-        final Object id = callSites.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        return text(callSites.invoke("cubism.editor-model.id.value", id), "Editor object ID");
+        final Object id = callSites.parameterControllableSourceId().invoke(source);
+        return text(callSites.idValue().invoke(id), "Editor object ID");
     }
 
     private List<?> parameterSources(final Object modelSource) {
-        return list(
-                callSites.invoke("cubism.editor-model.model-source.all-parameters", modelSource),
-                "Editor parameter source collection");
+        return list(callSites.modelSourceAllParameters().invoke(modelSource), "Editor parameter source collection");
     }
 
     private SourceGuidCache parameterSourcesByGuid(final List<?> sources, final ModelSelectionCache activeCache) {
@@ -298,9 +293,8 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
             final Object source = sources.get(index);
             final WeakReference<Object> sourceRef = new WeakReference<>(source);
             snapshot[index] = sourceRef;
-            final Object guid = callSites.invoke("cubism.editor-model.parameter-source.guid", source);
-            final String guidValue =
-                    text(callSites.invoke("cubism.editor-model.guid.value", guid), "Editor parameter GUID");
+            final Object guid = callSites.parameterSourceGuid().invoke(source);
+            final String guidValue = text(callSites.guidValue().invoke(guid), "Editor parameter GUID");
             if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor parameter GUIDs are not unique.");
             }
@@ -309,8 +303,8 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
     }
 
     private String parameterId(final Object source) {
-        final Object id = callSites.invoke("cubism.editor-model.parameter-source.id", source);
-        return text(callSites.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
+        final Object id = callSites.parameterSourceId().invoke(source);
+        return text(callSites.idValue().invoke(id), "Editor parameter ID");
     }
 
     private static boolean matchesSourceIdentity(final List<?> sources, final SourceGuidCache cached) {
@@ -334,7 +328,7 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
         if (element instanceof String value) {
             return value;
         }
-        return text(callSites.invoke("cubism.editor-model.guid.value", element), "Editor selection GUID");
+        return text(callSites.guidValue().invoke(element), "Editor selection GUID");
     }
 
     private static final class SourceGuidCache {

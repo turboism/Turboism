@@ -91,8 +91,8 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
             throw new UnsupportedOperationException(
                     "Parameter-group access is unavailable without exact verified host evidence.");
         }
-        final Object root = callSites.invoke("cubism.editor-model.model-source.root-parameter-group", source);
-        if (!callSites.isInstance("cubism.editor-model.parameter-group.class", root)) {
+        final Object root = callSites.modelSourceRootParameterGroup().invoke(source);
+        if (!callSites.parameterGroupClass().isInstance(root)) {
             throw unavailable("Editor root parameter group is unavailable.");
         }
         return root;
@@ -119,7 +119,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
             final List<Object> kids = children(candidate);
             for (int i = kids.size() - 1; i >= 0; i--) {
                 final Object child = kids.get(i);
-                if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                if (callSites.parameterGroupClass().isInstance(child)) {
                     stack.push(child);
                 }
             }
@@ -143,7 +143,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
             }
             found |= candidate == expected;
             for (Object child : children(candidate)) {
-                if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                if (callSites.parameterGroupClass().isInstance(child)) {
                     pending.addLast(child);
                 }
             }
@@ -152,7 +152,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
     }
 
     private List<Object> children(final Object group) {
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", group);
+        final Object raw = callSites.parameterGroupChildren().invoke(group);
         if (!(raw instanceof List<?> children)) {
             throw unavailable("Editor parameter group children are unavailable.");
         }
@@ -160,8 +160,8 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
     }
 
     private ParameterGroupId groupId(final Object group) {
-        final Object rawId = callSites.invoke("cubism.editor-model.parameter-group.id", group);
-        return new ParameterGroupId(text(callSites.invoke("cubism.editor-model.id.value", rawId)));
+        final Object rawId = callSites.parameterGroupId().invoke(group);
+        return new ParameterGroupId(text(callSites.idValue().invoke(rawId)));
     }
 
     private final class EditorParameterGroups implements ParameterGroups {
@@ -256,7 +256,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
                 final Object candidate = pending.removeFirst();
                 if (groupId(candidate).equals(id)) return candidate;
                 for (Object child : children(candidate)) {
-                    if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                    if (callSites.parameterGroupClass().isInstance(child)) {
                         pending.addLast(child);
                     }
                 }
@@ -281,8 +281,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
 
         private void current() {
             modelGuard.accept(identity, model);
-            if (!callSites.isInstance("cubism.editor-model.parameter-group.class", group)
-                    || !treeContains(source, group)) {
+            if (!callSites.parameterGroupClass().isInstance(group) || !treeContains(source, group)) {
                 throw unavailable("Editor parameter group is unavailable.");
             }
         }
@@ -296,7 +295,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         @Override
         public Optional<String> name() {
             current();
-            final Object value = callSites.invoke("cubism.editor-model.parameter-group.name", group);
+            final Object value = callSites.parameterGroupName().invoke(group);
             if (value == null) {
                 return Optional.empty();
             }
@@ -313,7 +312,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
                     .allMatch(resolver::hasAlias)) {
                 return Optional.empty();
             }
-            final Object value = resolver.invoke("cubism.editor-model.parameter-group.description", group);
+            final Object value = callSites.parameterGroupDescription().invoke(group);
             if (value == null) {
                 return Optional.empty();
             }
@@ -333,11 +332,11 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         @Override
         public Optional<ParameterGroupId> parentId() {
             current();
-            final Object parent = callSites.invoke("cubism.editor-model.parameter-group.parent", group);
+            final Object parent = callSites.parameterGroupParent().invoke(group);
             if (parent == null) {
                 return Optional.empty();
             }
-            if (!callSites.isInstance("cubism.editor-model.parameter-group.class", parent)) {
+            if (!callSites.parameterGroupClass().isInstance(parent)) {
                 throw unavailable("Editor parent parameter group is invalid.");
             }
             return Optional.of(groupId(parent));
@@ -347,7 +346,7 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         public List<ParameterGroupId> childGroupIds() {
             current();
             return children(group).stream()
-                    .filter(child -> callSites.isInstance("cubism.editor-model.parameter-group.class", child))
+                    .filter(child -> callSites.parameterGroupClass().isInstance(child))
                     .map(EditorParameterGroupsAccess.this::groupId)
                     .toList();
         }
@@ -356,10 +355,10 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         public List<ParameterId> parameterIds() {
             current();
             return children(group).stream()
-                    .filter(child -> callSites.isInstance("cubism.editor-model.parameter-source.class", child))
-                    .map(child -> new ParameterId(text(callSites.invoke(
-                            "cubism.editor-model.id.value",
-                            callSites.invoke("cubism.editor-model.parameter-source.id", child)))))
+                    .filter(child -> callSites.parameterSourceClass().isInstance(child))
+                    .map(child -> new ParameterId(text(callSites
+                            .idValue()
+                            .invoke(callSites.parameterSourceId().invoke(child)))))
                     .toList();
         }
 
@@ -368,14 +367,16 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
             current();
             return children(group).stream()
                     .map(child -> {
-                        if (callSites.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                        if (callSites.parameterGroupClass().isInstance(child)) {
                             return dev.turboism.sdk.cubism.model.ParameterGroupChild.group(groupId(child));
                         }
-                        if (callSites.isInstance("cubism.editor-model.parameter-source.class", child)) {
+                        if (callSites.parameterSourceClass().isInstance(child)) {
                             return dev.turboism.sdk.cubism.model.ParameterGroupChild.parameter(
-                                    new ParameterId(text(callSites.invoke(
-                                            "cubism.editor-model.id.value",
-                                            callSites.invoke("cubism.editor-model.parameter-source.id", child)))));
+                                    new ParameterId(text(callSites
+                                            .idValue()
+                                            .invoke(callSites
+                                                    .parameterSourceId()
+                                                    .invoke(child)))));
                         }
                         throw unavailable("Editor parameter folder contains an unknown entry type.");
                     })

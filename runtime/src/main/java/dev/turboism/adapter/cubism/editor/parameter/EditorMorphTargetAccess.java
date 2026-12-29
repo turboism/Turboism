@@ -122,34 +122,33 @@ public final class EditorMorphTargetAccess
     }
 
     private Object currentSet(final Object objectSource) {
-        final Object set =
-                callSites.invoke("cubism.editor-model.parameter-controllable.morph-target-set", objectSource);
-        if (!callSites.isInstance("cubism.editor-model.morph-target-set.class", set)) {
+        final Object set = callSites.parameterControllableMorphTargetSet().invoke(objectSource);
+        if (!callSites.morphTargetSetClass().isInstance(set)) {
             throw new IllegalStateException("Editor Morph Target set is unavailable.");
         }
         return set;
     }
 
     private Object parameterSourceSet(final Object source) {
-        final Object set = callSites.invoke("cubism.editor-model.model-source.parameter-source-set", source);
-        if (!callSites.isInstance("cubism.editor-model.parameter-source-set.class", set)) {
+        final Object set = callSites.modelSourceParameterSourceSet().invoke(source);
+        if (!callSites.parameterSourceSetClass().isInstance(set)) {
             throw new IllegalStateException("Editor parameter source collection is unavailable.");
         }
         return set;
     }
 
     private ParameterId parameterId(final Object source, final Object target) {
-        final Object parameterGuid = callSites.invoke("cubism.editor-model.morph-target.parameter-guid", target);
+        final Object parameterGuid = callSites.morphTargetParameterGuid().invoke(target);
         if (parameterGuid == null) {
             throw new IllegalStateException("Editor Morph Target parameter is unavailable.");
         }
-        final Object parameterSource = callSites.invoke(
-                "cubism.editor-model.parameter-source-set.get", parameterSourceSet(source), parameterGuid);
+        final Object parameterSource =
+                callSites.parameterSourceSetGet().invoke(parameterSourceSet(source), parameterGuid);
         if (parameterSource == null) {
             throw new IllegalStateException("Editor Morph Target parameter is outside the active model.");
         }
-        final Object hostId = callSites.invoke("cubism.editor-model.parameter-source.id", parameterSource);
-        final Object value = callSites.invoke("cubism.editor-model.id.value", hostId);
+        final Object hostId = callSites.parameterSourceId().invoke(parameterSource);
+        final Object value = callSites.idValue().invoke(hostId);
         if (!(value instanceof String id) || id.isBlank()) {
             throw new IllegalStateException("Editor Morph Target parameter identity is unavailable.");
         }
@@ -157,17 +156,16 @@ public final class EditorMorphTargetAccess
     }
 
     private Object parameterGuid(final Object source, final ParameterId id) {
-        final Object hostId = callSites.construct("cubism.editor-model.parameter-id.create", id.value());
-        final Object parameterSource = callSites.invoke(
-                "cubism.editor-model.parameter-source-set.get-by-id", parameterSourceSet(source), hostId);
+        final Object hostId = callSites.newParameterIdCreate().construct(id.value());
+        final Object parameterSource = callSites.parameterSourceSetGetById().invoke(parameterSourceSet(source), hostId);
         if (parameterSource == null) {
             throw new NoSuchElementException("Cubism parameter is absent: " + id.value());
         }
-        return callSites.invoke("cubism.editor-model.parameter-source.guid", parameterSource);
+        return callSites.parameterSourceGuid().invoke(parameterSource);
     }
 
     private float keyValue(final Object target) {
-        final Object value = callSites.invoke("cubism.editor-model.morph-target.key-value", target);
+        final Object value = callSites.morphTargetKeyValue().invoke(target);
         if (!(value instanceof Float keyValue) || !Float.isFinite(keyValue)) {
             throw new IllegalStateException("Editor Morph Target key value is unavailable.");
         }
@@ -175,9 +173,9 @@ public final class EditorMorphTargetAccess
     }
 
     private Optional<String> keyformGuid(final Object target) {
-        final Object value = callSites.invoke("cubism.editor-model.morph-target.keyform-guid", target);
+        final Object value = callSites.morphTargetKeyformGuid().invoke(target);
         if (value == null) return Optional.empty();
-        final Object guidValue = callSites.invoke("cubism.editor-model.form-guid.value", value);
+        final Object guidValue = callSites.formGuidValue().invoke(value);
         if (!(guidValue instanceof String guid) || guid.isBlank()) {
             throw new IllegalStateException("Editor Morph Target keyform GUID is invalid.");
         }
@@ -185,12 +183,12 @@ public final class EditorMorphTargetAccess
     }
 
     private List<Object> targets(final Object set) {
-        final Object raw = callSites.invoke("cubism.editor-model.morph-target-set.morph-targets", set);
+        final Object raw = callSites.morphTargetSetMorphTargets().invoke(set);
         if (!(raw instanceof List<?> targets)) {
             throw new IllegalStateException("Editor Morph Target collection is unavailable.");
         }
         for (Object target : targets) {
-            if (!callSites.isInstance("cubism.editor-model.morph-target.class", target)) {
+            if (!callSites.morphTargetClass().isInstance(target)) {
                 throw new IllegalStateException("Editor Morph Target collection contains an invalid value.");
             }
         }
@@ -198,9 +196,9 @@ public final class EditorMorphTargetAccess
     }
 
     private void refresh(final Object app) {
-        final Object completePack = callSites.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        callSites.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        callSites.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
+        callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     private final class EditorMorphTargets implements MorphTargets {
@@ -336,7 +334,7 @@ public final class EditorMorphTargetAccess
             if (parameterId().equals(id) && Float.compare(keyValue(), value) == 0) return;
             final ParameterId beforeId = parameterId();
             final float beforeValue = keyValue();
-            final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
             // Host mechanism: MorphTargetParameterUtils.changeMorphTargetParameter_exe wraps the
             // binding change in ChangeMorphTargetParameterUndoRedo whose constructor captures the
             // old parameter/key value and applies the new binding immediately (construct-and-redo);
@@ -347,15 +345,14 @@ public final class EditorMorphTargetAccess
                     .admit((edit, transactionLabel) -> {
                         final Object undo = changeParameter(id, value);
                         EditorAuthoringWrite.requireUndoAccepted(
-                                callSites.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
-                                "Morph Target");
+                                callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), "Morph Target");
                         final Object listener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    callSites.invoke("cubism.editor-model.model-source.update-instances", source);
+                                    callSites.modelSourceUpdateInstances().invoke(source);
                                     refresh(app);
                                     return null;
                                 });
-                        callSites.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                        callSites.undoAddListener().invoke(undo, listener);
                     })
                     .mutate(() -> {})
                     .verifyApplied(() -> parameterId().equals(id) && Float.compare(keyValue(), value) == 0)
@@ -372,13 +369,10 @@ public final class EditorMorphTargetAccess
 
         /** Construct-and-redo: the native factory applies the binding and returns its Undo entry. */
         private Object changeParameter(final ParameterId id, final float value) {
-            final Object utils = callSites.readStaticField("cubism.editor-model.morph-target-utils.instance");
-            return callSites.invoke(
-                    "cubism.editor-model.morph-target.change-parameter",
-                    utils,
-                    expected,
-                    parameterGuid(source, id),
-                    Float.valueOf(value));
+            final Object utils = callSites.morphTargetUtilsInstance().readStatic();
+            return callSites
+                    .morphTargetChangeParameter()
+                    .invoke(utils, expected, parameterGuid(source, id), Float.valueOf(value));
         }
     }
 }

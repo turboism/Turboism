@@ -71,21 +71,21 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
         }
         final int oldPort = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance);
         final boolean oldRemote = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE);
-        final Object config = resolver.readStaticField(Aliases.CONFIG_INSTANCE);
-        final Object oldConfigRemote = resolver.invoke(
-                Aliases.CONFIG_READ,
-                config,
-                VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
-                false);
+        final Object config =
+                support.callSites(resolver).configInstanceStaticField().readStatic();
+        final Object oldConfigRemote = support.callSites(resolver)
+                .configRead()
+                .invoke(config, VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY, false);
         final Object companion = external.readStaticField(Aliases.EXTERNAL_COMPANION);
         try {
             external.invoke(Aliases.EXTERNAL_SET_PORT, instance, settings.port());
             external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, settings.allowRemoteConnections());
-            resolver.invoke(
-                    Aliases.CONFIG_WRITE,
-                    config,
-                    VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
-                    settings.allowRemoteConnections());
+            support.callSites(resolver)
+                    .configWrite()
+                    .invoke(
+                            config,
+                            VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
+                            settings.allowRemoteConnections());
             external.invoke(Aliases.EXTERNAL_START, instance);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
@@ -119,11 +119,12 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
         try {
             external.invoke(Aliases.EXTERNAL_SET_PORT, instance, oldPort);
             external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, oldRemote);
-            resolver.invoke(
-                    Aliases.CONFIG_WRITE,
-                    config,
-                    VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
-                    oldConfigRemote);
+            support.callSites(resolver)
+                    .configWrite()
+                    .invoke(
+                            config,
+                            VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
+                            oldConfigRemote);
         } catch (RuntimeException restoreFailure) {
             failure = failure == null ? restoreFailure : failure;
         }
@@ -134,11 +135,9 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
             portRestored = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance) == oldPort;
             remoteRestored = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE) == oldRemote;
             configRestored = Objects.equals(
-                    resolver.invoke(
-                            Aliases.CONFIG_READ,
-                            config,
-                            VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
-                            false),
+                    support.callSites(resolver)
+                            .configRead()
+                            .invoke(config, VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY, false),
                     oldConfigRemote);
         } catch (RuntimeException readbackFailure) {
             failure = failure == null ? readbackFailure : failure;

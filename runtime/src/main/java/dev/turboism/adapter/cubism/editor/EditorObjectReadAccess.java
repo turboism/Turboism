@@ -55,9 +55,14 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
     @Override
     public void close() {
         RuntimeException first = null;
-        for (final AutoCloseable resource :
-                new AutoCloseable[] {writes, core, clipMasks, bindingReads, ownsObjectCallSites ? objectCallSites : null
-                }) {
+        for (final AutoCloseable resource : new AutoCloseable[] {
+            writes,
+            core,
+            clipMasks,
+            bindingReads,
+            ownsObjectCallSites ? objectCallSites : null,
+            ownsCoreCallSites ? coreCallSites : null
+        }) {
             if (resource == null) {
                 continue;
             }
@@ -188,6 +193,8 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         this.ownsObjectCallSites = sharedObjectCallSites == null;
         this.objectCallSites =
                 sharedObjectCallSites != null ? sharedObjectCallSites : EditorObjectCallSites.open(this.resolver);
+        this.ownsCoreCallSites = true;
+        this.coreCallSites = EditorCoreCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
         this.core = new EditorObjectReadCore(resolver, currentGuard, evaluatedJoin, lazyPublish, authoringCoordinator);
@@ -283,23 +290,20 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
     }
 
     List<ModelNamingIndex.ParameterEntry> parameterNamingEntries(final Object model) {
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", model);
+        final Object parameterSet = coreHandles().modelParameterSet().invoke(model);
         final List<?> parameters = EditorObjectReadCore.list(
-                resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
-                "Editor parameter collection");
+                coreHandles().parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
         final boolean namesAuthorized = resolver.authorizesFeature(
                 EditorParameterStructureSelectorContract.ADAPTER_SLICE_ID,
                 EditorParameterStructureSelectorContract.CAPABILITY_ID,
                 EditorParameterStructureSelectorContract.REQUIRED_ALIASES);
         final ArrayList<ModelNamingIndex.ParameterEntry> entries = new ArrayList<>(parameters.size());
         for (Object parameter : parameters) {
-            if (!resolver.isInstance("cubism.editor-model.parameter.class", parameter)) {
+            if (!coreHandles().parameterClass().isInstance(parameter)) {
                 throw unavailable("Editor parameter collection contains an invalid value.");
             }
             final String id = EditorObjectReadCore.text(
-                    resolver.invoke(
-                            "cubism.editor-model.id.value",
-                            resolver.invoke("cubism.editor-model.parameter.id", parameter)),
+                    coreHandles().idValue().invoke(coreHandles().parameterId().invoke(parameter)),
                     "Editor parameter ID");
             entries.add(new ModelNamingIndex.ParameterEntry(
                     new ParameterId(id), namesAuthorized ? parameterName(parameter, id) : id));
@@ -308,9 +312,9 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
     }
 
     String parameterName(final Object parameter, final String id) {
-        final Object parameterSource = resolver.invoke("cubism.editor-model.parameter.source", parameter);
+        final Object parameterSource = coreHandles().parameterSource().invoke(parameter);
         if (parameterSource == null) return id;
-        final Object value = resolver.invoke("cubism.editor-model.parameter-source.name", parameterSource);
+        final Object value = coreHandles().parameterSourceName().invoke(parameterSource);
         if (value == null) return id;
         if (!(value instanceof String name)) throw unavailable("Editor parameter name is invalid.");
         return name.isBlank() ? id : name;
@@ -318,20 +322,20 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
 
     List<ModelNamingIndex.PartEntry> partNamingEntries(final Object source, final Object model) {
         final List<?> partSources = EditorObjectReadCore.list(
-                resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part source collection");
+                coreHandles().modelSourceParts().invoke(source), "Editor Part source collection");
         final boolean namesAuthorized = resolver.authorizesFeature(
                 EditorPartNameSelectorContract.ADAPTER_SLICE_ID,
                 EditorPartNameSelectorContract.CAPABILITY_ID,
                 EditorPartNameSelectorContract.REQUIRED_ALIASES);
         final ArrayList<ModelNamingIndex.PartEntry> entries = new ArrayList<>(partSources.size());
         for (Object partSource : partSources) {
-            if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) {
+            if (!coreHandles().partSourceClass().isInstance(partSource)) {
                 throw unavailable("Editor Part source type is invalid.");
             }
             final PartId id = new PartId(EditorObjectReadCore.text(
-                    resolver.invoke(
-                            "cubism.editor-model.part-id.value",
-                            resolver.invoke("cubism.editor-model.part-source.id", partSource)),
+                    coreHandles()
+                            .partIdValue()
+                            .invoke(coreHandles().partSourceId().invoke(partSource)),
                     "Editor Part ID"));
             entries.add(new ModelNamingIndex.PartEntry(id, namesAuthorized ? partName(partSource, id) : id.value()));
         }
@@ -339,7 +343,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
     }
 
     String partName(final Object partSource, final PartId id) {
-        final Object value = resolver.invoke("cubism.editor-model.part-source.local-name", partSource);
+        final Object value = coreHandles().partSourceLocalName().invoke(partSource);
         if (value == null) return id.value();
         if (!(value instanceof String name)) throw unavailable("Editor Part display name is invalid.");
         return name.isBlank() ? id.value() : name;
@@ -490,8 +494,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                         + shift.artMeshId().value());
             }
             final Object form = core.artMeshForm(ref.instance());
-            final int original = integer(
-                    resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtMesh draw order");
+            final int original = integer(coreHandles().drawableFormDrawOrder().invoke(form), "ArtMesh draw order");
             final int resolved = shift.resolve(original);
             targets.add(new EditorObjectWriteAccess.DrawOrderShiftTarget(ref.source(), form, original, resolved));
         }
@@ -730,7 +733,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final java.util.IdentityHashMap<Object, String> deformerIds) {
         final Object target = core.targetDeformerSource(source);
         final String targetId = target == null ? null : deformerIds.get(target);
-        final Object locked = resolver.invoke("cubism.editor-model.parameter-controllable-source.locked", source);
+        final Object locked = coreHandles().parameterControllableSourceLocked().invoke(source);
         return new EditorNativeObjectSummary(id, source, instance, kind.name(), targetId, Boolean.TRUE.equals(locked));
     }
 

@@ -108,7 +108,8 @@ final class ProjectedSceneTemplateSupport {
                     order++;
                     continue;
                 }
-                final Object attrIdObj = core.handles().construct("cubism.editor-model.attr-id.create", pa.id());
+                final Object attrIdObj =
+                        core.handles().animation().newAttrIdCreate().construct(pa.id());
                 final List<Object> kfList = newNativeList(core, "Editor animation template keyframes");
                 final List<Object> valList = newNativeList(core, "Editor animation template values");
                 final List<Object> ptList = newNativeList(core, "Editor animation template points");
@@ -118,8 +119,7 @@ final class ProjectedSceneTemplateSupport {
                     kfList.add(key.frame() - startFrame);
                     if (pa.kind() == AnimationAttributeKind.POINT) {
                         valList.add(null);
-                        ptList.add(core.handles()
-                                .construct("cubism.editor-model.vector2.create", key.pointX(), key.pointY()));
+                        ptList.add(core.handles().animation().newVector2Create().construct(key.pointX(), key.pointY()));
                     } else {
                         valList.add(key.value());
                         ptList.add(null);
@@ -132,17 +132,9 @@ final class ProjectedSceneTemplateSupport {
                     handleList.add(new TemplateBezierState(inH, outH, key.forceFixSmoothHandle()));
                 }
                 final Object rowInfo = core.handles()
-                        .construct(
-                                "cubism.editor-model.selected-attr-row-info.create",
-                                attrIdObj,
-                                kfList,
-                                valList,
-                                ptList,
-                                typeList,
-                                handleList,
-                                null,
-                                null,
-                                order++);
+                        .animation()
+                        .newSelectedAttrRowInfoCreate()
+                        .construct(attrIdObj, kfList, valList, ptList, typeList, handleList, null, null, order++);
                 core.requireInstance(
                         "cubism.editor-model.selected-attr-row-info.class",
                         rowInfo,
@@ -150,7 +142,9 @@ final class ProjectedSceneTemplateSupport {
                 nativeRows.add(rowInfo);
             }
             final Object templateData = core.handles()
-                    .construct("cubism.editor-model.animation-template-data.create", nativeRows, startFrame, endFrame);
+                    .animation()
+                    .newAnimationTemplateDataCreate()
+                    .construct(nativeRows, startFrame, endFrame);
             core.requireInstance(
                     "cubism.editor-model.animation-template-data.class",
                     templateData,

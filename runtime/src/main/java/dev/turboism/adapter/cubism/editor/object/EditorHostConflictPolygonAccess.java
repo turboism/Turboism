@@ -4,7 +4,12 @@ import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.HostConflictPolygonsVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Color;
@@ -94,7 +99,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
     private final EditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final VerifiedMemberResolver conflictPolygonResolver;
-    private final EditorObjectCallSites conflictPolygonCallSites;
+    private final HostConflictPolygonCallSites conflictPolygonCallSites;
     private final EditorCurrentGuard currentGuard;
 
     /**
@@ -153,8 +158,9 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         this.ownsCallSites = sharedCallSites == null;
         this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
         this.conflictPolygonResolver = conflictPolygonResolver;
-        this.conflictPolygonCallSites =
-                this.conflictPolygonResolver == null ? null : EditorObjectCallSites.open(this.conflictPolygonResolver);
+        this.conflictPolygonCallSites = this.conflictPolygonResolver == null
+                ? null
+                : HostConflictPolygonCallSites.open(this.conflictPolygonResolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
@@ -195,8 +201,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         final String version = requireSupportedVersion();
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final List<?> artMeshes =
-                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+        final List<?> artMeshes = list(callSites.modelAllArtMeshes().invoke(model), "Editor ArtMesh collection");
 
         final boolean useSliceResolver =
                 authorizesSlice(HostConflictPolygonsVerificationManifest.READ_CAPABILITY_ID, SLICE_COUNT_ALIASES);
@@ -212,11 +217,11 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
             }
             final int count;
             if (useSliceResolver) {
-                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.conflictInterface().isInstance(mesh)) {
                     continue;
                 }
                 count = asNonNegativeInt(
-                        conflictPolygonCallSites.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count");
+                        conflictPolygonCallSites.getCalcCount().invoke(mesh), "Host conflict-polygon count");
             } else {
                 if (!conflictInterface.isInstance(mesh)) {
                     continue;
@@ -245,8 +250,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         final String version = requireSupportedVersion();
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final List<?> artMeshes =
-                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+        final List<?> artMeshes = list(callSites.modelAllArtMeshes().invoke(model), "Editor ArtMesh collection");
 
         final Set<String> requiredAliases =
                 query.includeVertices() ? SLICE_DIAGNOSE_VERTICES_ALIASES : SLICE_COUNT_ALIASES;
@@ -268,7 +272,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
                 continue;
             }
             if (useSliceResolver) {
-                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.conflictInterface().isInstance(mesh)) {
                     continue;
                 }
             } else if (!conflictInterface.isInstance(mesh)) {
@@ -282,7 +286,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
 
             final int count = useSliceResolver
                     ? asNonNegativeInt(
-                            conflictPolygonCallSites.invoke(SLICE_COUNT_ALIAS, mesh), "Host conflict-polygon count")
+                            conflictPolygonCallSites.getCalcCount().invoke(mesh), "Host conflict-polygon count")
                     : asNonNegativeInt(invokeMethod(countMethod, mesh), "Host conflict-polygon count");
             if (!query.includeZeroCounts() && count == 0) {
                 continue;
@@ -293,7 +297,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
             final boolean truncated;
             if (query.includeVertices()) {
                 final Object rawVertices = useSliceResolver
-                        ? conflictPolygonCallSites.invoke(SLICE_VERTICES_ALIAS, mesh)
+                        ? conflictPolygonCallSites.getVertices().invoke(mesh)
                         : invokeMethod(verticesMethod, mesh);
                 final float[] coords = asFloatArrayOrNull(rawVertices);
                 if (coords == null || coords.length == 0) {
@@ -339,8 +343,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
      * @return update result
      */
     public int update(final String identity, final Object model, final List<ArtMeshId> drawableIds) {
-        return invokeCacheControl(
-                identity, model, drawableIds, SLICE_UPDATE_ALIASES, SLICE_UPDATE_ALIAS, UPDATE_METHOD_KEY);
+        return invokeCacheControl(identity, model, drawableIds, SLICE_UPDATE_ALIASES, true, UPDATE_METHOD_KEY);
     }
 
     /**
@@ -352,8 +355,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
      * @return clear result
      */
     public int clear(final String identity, final Object model, final List<ArtMeshId> drawableIds) {
-        return invokeCacheControl(
-                identity, model, drawableIds, SLICE_CLEAR_ALIASES, SLICE_CLEAR_ALIAS, CLEAR_METHOD_KEY);
+        return invokeCacheControl(identity, model, drawableIds, SLICE_CLEAR_ALIASES, false, CLEAR_METHOD_KEY);
     }
 
     private int invokeCacheControl(
@@ -361,15 +363,14 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
             final Object model,
             final List<ArtMeshId> drawableIds,
             final Set<String> sliceAliases,
-            final String sliceMethodAlias,
+            final boolean isUpdate,
             final String tableMethodKey) {
         Objects.requireNonNull(drawableIds, "drawableIds");
         final Set<String> filterIds = toIdFilter(drawableIds);
         final String version = requireSupportedVersion();
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);
-        final List<?> artMeshes =
-                list(callSites.invoke("cubism.editor-model.model.all-art-meshes", model), "Editor ArtMesh collection");
+        final List<?> artMeshes = list(callSites.modelAllArtMeshes().invoke(model), "Editor ArtMesh collection");
 
         final boolean useSliceResolver =
                 authorizesSlice(HostConflictPolygonsVerificationManifest.CONTROL_CAPABILITY_ID, sliceAliases);
@@ -383,7 +384,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
                 continue;
             }
             if (useSliceResolver) {
-                if (!conflictPolygonCallSites.isInstance(SLICE_INTERFACE_ALIAS, mesh)) {
+                if (!conflictPolygonCallSites.conflictInterface().isInstance(mesh)) {
                     continue;
                 }
             } else if (!conflictInterface.isInstance(mesh)) {
@@ -393,7 +394,11 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
                 continue;
             }
             if (useSliceResolver) {
-                conflictPolygonCallSites.invoke(sliceMethodAlias, mesh);
+                if (isUpdate) {
+                    conflictPolygonCallSites.update().invoke(mesh);
+                } else {
+                    conflictPolygonCallSites.clear().invoke(mesh);
+                }
             } else {
                 invokeMethod(controlMethod, mesh);
             }
@@ -416,12 +421,12 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         final boolean enabled;
         final Object rawColor;
         if (useSliceResolver) {
-            final Object singleton =
-                    requireNonNullSingleton(conflictPolygonCallSites.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
+            final Object singleton = requireNonNullSingleton(
+                    conflictPolygonCallSites.highlightInstance().readStatic());
             enabled = asBoolean(
-                    conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_GET_ENABLED_ALIAS, singleton),
+                    conflictPolygonCallSites.highlightIsEnabled().invoke(singleton),
                     "Host conflict-polygon highlight enabled");
-            rawColor = conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_GET_COLOR_ALIAS, singleton);
+            rawColor = conflictPolygonCallSites.highlightGetColor().invoke(singleton);
         } else {
             final Class<?> highlightClass = resolveClass(version, HIGHLIGHT_OWNER_KEY);
             final Object singleton = requireNonNullSingleton(readStaticField(highlightClass, version));
@@ -451,10 +456,10 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
         final boolean useSliceResolver = authorizesSlice(
                 HostConflictPolygonsVerificationManifest.CONTROL_CAPABILITY_ID, SLICE_HIGHLIGHT_WRITE_ALIASES);
         if (useSliceResolver) {
-            final Object singleton =
-                    requireNonNullSingleton(conflictPolygonCallSites.readStaticField(SLICE_HIGHLIGHT_INSTANCE_ALIAS));
-            conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_SET_ENABLED_ALIAS, singleton, validated.enabled());
-            conflictPolygonCallSites.invoke(SLICE_HIGHLIGHT_SET_COLOR_ALIAS, singleton, hostColor);
+            final Object singleton = requireNonNullSingleton(
+                    conflictPolygonCallSites.highlightInstance().readStatic());
+            conflictPolygonCallSites.highlightSetEnabled().invoke(singleton, validated.enabled());
+            conflictPolygonCallSites.highlightSetColor().invoke(singleton, hostColor);
         } else {
             final Class<?> highlightClass = resolveClass(version, HIGHLIGHT_OWNER_KEY);
             final Object singleton = requireNonNullSingleton(readStaticField(highlightClass, version));
@@ -498,22 +503,21 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
     }
 
     private String drawableIdOf(final Object mesh) {
-        final Object meshSource = callSites.invoke("cubism.editor-model.art-mesh.source", mesh);
-        final Object idObj = callSites.invoke("cubism.editor-model.parameter-controllable-source.id", meshSource);
-        return text(callSites.invoke("cubism.editor-model.id.value", idObj));
+        final Object meshSource = callSites.artMeshSource().invoke(mesh);
+        final Object idObj = callSites.parameterControllableSourceId().invoke(meshSource);
+        return text(callSites.idValue().invoke(idObj));
     }
 
     private Color toSdkColor(final Object hostColor) {
-        final float r = asUnitFloat(callSites.invoke("cubism.editor-model.color.red", hostColor), "red");
-        final float g = asUnitFloat(callSites.invoke("cubism.editor-model.color.green", hostColor), "green");
-        final float b = asUnitFloat(callSites.invoke("cubism.editor-model.color.blue", hostColor), "blue");
-        final float a = asUnitFloat(callSites.invoke("cubism.editor-model.color.alpha", hostColor), "alpha");
+        final float r = asUnitFloat(callSites.colorRed().invoke(hostColor), "red");
+        final float g = asUnitFloat(callSites.colorGreen().invoke(hostColor), "green");
+        final float b = asUnitFloat(callSites.colorBlue().invoke(hostColor), "blue");
+        final float a = asUnitFloat(callSites.colorAlpha().invoke(hostColor), "alpha");
         return new Color(r, g, b, a);
     }
 
     private Object toHostColor(final Color color) {
-        return callSites.construct(
-                "cubism.editor-model.color.create", color.red(), color.green(), color.blue(), color.alpha());
+        return callSites.newColorCreate().construct(color.red(), color.green(), color.blue(), color.alpha());
     }
 
     private Class<?> resolveClass(final String version, final String ownerKey) {
@@ -655,5 +659,98 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
             throw new IllegalStateException("Editor drawable ID was blank.");
         }
         return value;
+    }
+
+    /** Prebound host call sites, field handles, and class checks for {@link EditorHostConflictPolygonAccess}. */
+    private static final class HostConflictPolygonCallSites implements AutoCloseable {
+
+        private final VerifiedCallSiteBundle bundle;
+        final VerifiedClassCheck conflictInterface;
+        final VerifiedMethodCallSite getCalcCount;
+        final VerifiedMethodCallSite getVertices;
+        final VerifiedMethodCallSite update;
+        final VerifiedMethodCallSite clear;
+        final VerifiedFieldHandle highlightInstance;
+        final VerifiedMethodCallSite highlightIsEnabled;
+        final VerifiedMethodCallSite highlightSetEnabled;
+        final VerifiedMethodCallSite highlightGetColor;
+        final VerifiedMethodCallSite highlightSetColor;
+
+        private HostConflictPolygonCallSites(final VerifiedCallSiteBundle bundle) {
+            this.bundle = bundle;
+            this.conflictInterface = bundle.bindClassOptional("cubism.host-conflict-polygons.interface");
+            this.getCalcCount = bundle.bindOptional("cubism.host-conflict-polygons.get-calc-count");
+            this.getVertices = bundle.bindOptional("cubism.host-conflict-polygons.get-vertices");
+            this.update = bundle.bindOptional("cubism.host-conflict-polygons.update");
+            this.clear = bundle.bindOptional("cubism.host-conflict-polygons.clear");
+            this.highlightInstance =
+                    bundle.bindStaticFieldOptional("cubism.host-conflict-polygons.highlight-settings.instance");
+            this.highlightIsEnabled =
+                    bundle.bindOptional("cubism.host-conflict-polygons.highlight-settings.is-enabled");
+            this.highlightSetEnabled =
+                    bundle.bindOptional("cubism.host-conflict-polygons.highlight-settings.set-enabled");
+            this.highlightGetColor = bundle.bindOptional("cubism.host-conflict-polygons.highlight-settings.get-color");
+            this.highlightSetColor = bundle.bindOptional("cubism.host-conflict-polygons.highlight-settings.set-color");
+        }
+
+        static HostConflictPolygonCallSites open(final VerifiedMemberResolver resolver) {
+            return VerifiedCallSiteBundle.build(resolver, HostConflictPolygonCallSites::new);
+        }
+
+        VerifiedClassCheck conflictInterface() {
+            return require("cubism.host-conflict-polygons.interface", conflictInterface);
+        }
+
+        VerifiedMethodCallSite getCalcCount() {
+            return require("cubism.host-conflict-polygons.get-calc-count", getCalcCount);
+        }
+
+        VerifiedMethodCallSite getVertices() {
+            return require("cubism.host-conflict-polygons.get-vertices", getVertices);
+        }
+
+        VerifiedMethodCallSite update() {
+            return require("cubism.host-conflict-polygons.update", update);
+        }
+
+        VerifiedMethodCallSite clear() {
+            return require("cubism.host-conflict-polygons.clear", clear);
+        }
+
+        VerifiedFieldHandle highlightInstance() {
+            return require("cubism.host-conflict-polygons.highlight-settings.instance", highlightInstance);
+        }
+
+        VerifiedMethodCallSite highlightIsEnabled() {
+            return require("cubism.host-conflict-polygons.highlight-settings.is-enabled", highlightIsEnabled);
+        }
+
+        VerifiedMethodCallSite highlightSetEnabled() {
+            return require("cubism.host-conflict-polygons.highlight-settings.set-enabled", highlightSetEnabled);
+        }
+
+        VerifiedMethodCallSite highlightGetColor() {
+            return require("cubism.host-conflict-polygons.highlight-settings.get-color", highlightGetColor);
+        }
+
+        VerifiedMethodCallSite highlightSetColor() {
+            return require("cubism.host-conflict-polygons.highlight-settings.set-color", highlightSetColor);
+        }
+
+        @Override
+        public void close() {
+            bundle.close();
+        }
+
+        private static <T> T require(final String alias, final T handle) {
+            if (handle == null) {
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Verified host selector is unavailable in the access plan.",
+                        null);
+            }
+            return handle;
+        }
     }
 }

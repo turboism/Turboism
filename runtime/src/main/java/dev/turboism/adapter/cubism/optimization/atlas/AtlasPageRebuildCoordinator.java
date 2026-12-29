@@ -361,11 +361,9 @@ public final class AtlasPageRebuildCoordinator {
                 Field foundModel = null;
                 for (final Field field : taskClass.getDeclaredFields()) {
                     if (atlasClass.equals(field.getType())) {
-                        field.setAccessible(true);
-                        foundAtlas = field;
+                        foundAtlas = HostHandleBinder.open(field);
                     } else if (taeClass.equals(field.getType())) {
-                        field.setAccessible(true);
-                        foundModel = field;
+                        foundModel = HostHandleBinder.open(field);
                     }
                 }
                 if (foundAtlas == null || foundModel == null) {

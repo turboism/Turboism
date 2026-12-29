@@ -57,36 +57,43 @@ final class VerifiedGridSettingsCommandExecutor implements VerifiedParameterized
                 Aliases.GRID_REPAINT_DEFAULT,
                 support.appInstanceAlias());
         final VerifiedMemberResolver resolver = support.resolver();
-        final Object entity = resolver.readStaticField(Aliases.GRID_ENTITY);
-        final Object developerSetting = resolver.readStaticField(Aliases.GRID_DEVELOPER_SETTING);
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+        final Object entity =
+                support.callSites(resolver).gridEntityStaticField().readStatic();
+        final Object developerSetting =
+                support.callSites(resolver).gridDeveloperSettingStaticField().readStatic();
+        final Object viewContext =
+                support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
         final Object document = support.modelingDocument(viewContext);
         if (document == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int currentSpacing = (Integer) resolver.invoke(Aliases.GRID_GET_SPACING, entity);
+        final int currentSpacing =
+                (Integer) support.callSites(resolver).gridGetSpacing().invoke(entity);
         final int currentRgb = currentColorRgb(developerSetting);
         if (currentSpacing == settings.spacingPixels() && currentRgb == rgb(settings.color())) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
-        final int minimum = (Integer) resolver.invoke(Aliases.GRID_GET_BOLD, entity);
+        final int minimum = (Integer) support.callSites(resolver).gridGetBold().invoke(entity);
         if (settings.spacingPixels() < minimum) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object documentSize = resolver.invoke(Aliases.CANVAS_DOC_SIZE, viewContext);
-        final int documentWidth = (Integer) resolver.invoke(Aliases.CANVAS_SIZE_WIDTH, documentSize);
-        final int documentHeight = (Integer) resolver.invoke(Aliases.CANVAS_SIZE_HEIGHT, documentSize);
+        final Object documentSize = support.callSites(resolver).canvasDocSize().invoke(viewContext);
+        final int documentWidth =
+                (Integer) support.callSites(resolver).canvasSizeWidth().invoke(documentSize);
+        final int documentHeight =
+                (Integer) support.callSites(resolver).canvasSizeHeight().invoke(documentSize);
         if (settings.spacingPixels() > Math.min(documentWidth, documentHeight)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object hostColor = resolver.construct(
-                Aliases.GRID_COLOR_CREATE,
-                Math.round(settings.color().red() * 255.0f),
-                Math.round(settings.color().green() * 255.0f),
-                Math.round(settings.color().blue() * 255.0f));
+        final Object hostColor = support.callSites(resolver)
+                .newGridColorCreate()
+                .construct(
+                        Math.round(settings.color().red() * 255.0f),
+                        Math.round(settings.color().green() * 255.0f),
+                        Math.round(settings.color().blue() * 255.0f));
         try {
-            resolver.invoke(Aliases.GRID_SET_COLOR, developerSetting, hostColor);
-            resolver.invoke(Aliases.GRID_SET_SPACING, entity, settings.spacingPixels());
+            support.callSites(resolver).gridSetColor().invoke(developerSetting, hostColor);
+            support.callSites(resolver).gridSetSpacing().invoke(entity, settings.spacingPixels());
             refreshGrid();
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
@@ -106,10 +113,11 @@ final class VerifiedGridSettingsCommandExecutor implements VerifiedParameterized
         final VerifiedMemberResolver resolver = support.resolver();
         Throwable failure = null;
         try {
-            final Object oldColor = resolver.construct(
-                    Aliases.GRID_COLOR_CREATE, (oldRgb >> 16) & 0xFF, (oldRgb >> 8) & 0xFF, oldRgb & 0xFF);
-            resolver.invoke(Aliases.GRID_SET_COLOR, developerSetting, oldColor);
-            resolver.invoke(Aliases.GRID_SET_SPACING, entity, oldSpacing);
+            final Object oldColor = support.callSites(resolver)
+                    .newGridColorCreate()
+                    .construct((oldRgb >> 16) & 0xFF, (oldRgb >> 8) & 0xFF, oldRgb & 0xFF);
+            support.callSites(resolver).gridSetColor().invoke(developerSetting, oldColor);
+            support.callSites(resolver).gridSetSpacing().invoke(entity, oldSpacing);
         } catch (RuntimeException restoreFailure) {
             failure = restoreFailure;
         }
@@ -121,7 +129,8 @@ final class VerifiedGridSettingsCommandExecutor implements VerifiedParameterized
         final boolean spacingRestored;
         final boolean colorRestored;
         try {
-            spacingRestored = (Integer) resolver.invoke(Aliases.GRID_GET_SPACING, entity) == oldSpacing;
+            spacingRestored =
+                    (Integer) support.callSites(resolver).gridGetSpacing().invoke(entity) == oldSpacing;
             colorRestored = currentColorRgb(developerSetting) == oldRgb;
         } catch (RuntimeException readbackFailure) {
             failure = failure == null ? readbackFailure : failure;
@@ -138,23 +147,27 @@ final class VerifiedGridSettingsCommandExecutor implements VerifiedParameterized
     private void refreshGrid() {
         final VerifiedMemberResolver resolver = support.resolver();
         final Object app = support.appInstance();
-        final Object pack = resolver.invoke(Aliases.CANVAS_COMPLETE_PACK, app);
-        final List<?> viewContexts = (List<?>) resolver.invoke(Aliases.GRID_ALL_VIEW_CONTEXTS, pack);
+        final Object pack = support.callSites(resolver).canvasCompletePack().invoke(app);
+        final List<?> viewContexts =
+                (List<?>) support.callSites(resolver).gridAllViewContexts().invoke(pack);
         for (Object candidate : viewContexts) {
-            if (resolver.isInstance(Aliases.CANVAS_MODELING_VIEW, candidate)) {
-                final Object drawImpl = resolver.invoke(Aliases.GRID_MODELING_DRAW, candidate);
-                final Object gridEntity = resolver.invoke(Aliases.GRID_ENTITY_FROM_DRAW, drawImpl);
-                resolver.invoke(Aliases.GRID_SET_RESET, gridEntity, true);
+            if (support.callSites(resolver).canvasModelingViewClass().isInstance(candidate)) {
+                final Object drawImpl =
+                        support.callSites(resolver).gridModelingDraw().invoke(candidate);
+                final Object gridEntity =
+                        support.callSites(resolver).gridEntityFromDraw().invoke(drawImpl);
+                support.callSites(resolver).gridSetReset().invoke(gridEntity, true);
             }
         }
-        final Object updateManager = resolver.invoke(Aliases.GRID_UPDATE_MANAGER, pack);
-        resolver.invokeStatic(Aliases.GRID_REPAINT_DEFAULT, updateManager, null, 1, null);
+        final Object updateManager =
+                support.callSites(resolver).gridUpdateManager().invoke(pack);
+        support.callSites(resolver).gridRepaintDefaultStatic().invokeStatic(updateManager, null, 1, null);
     }
 
     private int currentColorRgb(final Object developerSetting) {
         final VerifiedMemberResolver resolver = support.resolver();
-        final Object hostColor = resolver.invoke(Aliases.GRID_GET_COLOR, developerSetting);
-        final Object jColor = resolver.invoke(Aliases.GRID_GET_JCOLOR, hostColor);
+        final Object hostColor = support.callSites(resolver).gridGetColor().invoke(developerSetting);
+        final Object jColor = support.callSites(resolver).gridGetJcolor().invoke(hostColor);
         return ((java.awt.Color) jColor).getRGB() & 0xFFFFFF;
     }
 

@@ -53,8 +53,8 @@ final class NativeSelectionProjection {
                     resolver,
                     handles -> project(
                             label,
-                            selected(handles.invoke(PRE_SELECTION, entry), resolver, handles),
-                            selected(handles.invoke(POST_SELECTION, entry), resolver, handles)));
+                            selected(handles.entryPreSelection().invoke(entry), resolver, handles),
+                            selected(handles.entryPostSelection().invoke(entry), resolver, handles)));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
@@ -110,15 +110,16 @@ final class NativeSelectionProjection {
         final Map<HistoryTarget, Set<Integer>> result = new LinkedHashMap<>();
         int remainingPoints = MAX_POINTS;
         for (final Object saved : snapshots) {
-            if (!handles.isExactInstance(SNAPSHOT_CLASS, saved)) continue;
-            if (!(handles.readField(SNAPSHOT_COPY, saved) instanceof List<?> entries) || entries.size() > MAX_TARGETS) {
+            if (!handles.isExactClass(SNAPSHOT_CLASS, saved)) continue;
+            if (!(handles.selectionSnapshotCopyField().read(saved) instanceof List<?> entries)
+                    || entries.size() > MAX_TARGETS) {
                 return null;
             }
             for (final Object selected : entries) {
-                if (!handles.isInstance(MESH_SELECTION_CLASS, selected)) continue;
+                if (!handles.artMeshSelectionClass().isInstance(selected)) continue;
                 if (result.size() >= MAX_TARGETS) return null;
                 final var target = ModelTargetProjection.resolve(
-                                resolver, handles.invoke(MESH_SELECTION_SOURCE, selected))
+                                resolver, handles.artMeshSelectionSource().invoke(selected))
                         .filter(mesh -> mesh.id().isPresent());
                 if (target.isEmpty()) return null;
                 final Set<Integer> indexes = indexes(handles, selected, remainingPoints);
@@ -132,15 +133,16 @@ final class NativeSelectionProjection {
 
     private static Set<Integer> indexes(
             final HistoryDecoderCallSites handles, final Object selection, final int limit) {
-        final Object selector = handles.invoke(MESH_SELECTION_POINT_SELECTOR, selection);
+        final Object selector = handles.artMeshSelectionPointSelector().invoke(selection);
         if (selector == null) return null;
-        if (!(handles.invoke(SELECTED_POINTS, selector) instanceof List<?> selected) || selected.size() > limit) {
+        if (!(handles.pointSelectorSelectedPoints().invoke(selector) instanceof List<?> selected)
+                || selected.size() > limit) {
             return null;
         }
         final Set<Integer> result = new HashSet<>();
         for (final Object point : selected) {
-            if (!handles.isInstance(MESH_POINT_CLASS, point)) return null;
-            result.add((Integer) handles.invoke(MESH_POINT_INDEX, point));
+            if (!handles.modelingMeshPointClass().isInstance(point)) return null;
+            result.add((Integer) handles.modelingMeshPointIndex().invoke(point));
         }
         return result;
     }

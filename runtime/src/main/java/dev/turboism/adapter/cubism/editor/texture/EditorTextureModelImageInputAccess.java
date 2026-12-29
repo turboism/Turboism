@@ -106,16 +106,19 @@ final class EditorTextureModelImageInputAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorTextureRelationsAccess relationAccess;
+    private final EditorTextureCallSites callSites;
 
     EditorTextureModelImageInputAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
-            final EditorTextureRelationsAccess relationAccess) {
+            final EditorTextureRelationsAccess relationAccess,
+            final EditorTextureCallSites callSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
         this.relationAccess = Objects.requireNonNull(relationAccess, "relationAccess");
+        this.callSites = Objects.requireNonNull(callSites, "callSites");
     }
 
     boolean supportsModelImageInputAuthoring(final String identity, final Object model) {
@@ -143,37 +146,42 @@ final class EditorTextureModelImageInputAccess {
                 return readRelation(identity, source, model, modelImageId, modelImage);
             }
 
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+            final Object uuUndo = callSites.uuUndoInstance().readStatic();
             authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SWITCH_RAW_SOURCE)
                     .subject("texture:model-image-raw-source:" + modelImageId.value())
                     .refusalLabel("Switch Model Image Raw Source")
                     .admit((edit, transactionLabel) -> {
-                        final Object undoable = resolver.invoke(
-                                UU_UNDO_CREATE,
-                                uuUndo,
-                                transactionLabel,
-                                Boolean.FALSE,
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                    resolver.invoke(FILTER_ENV_SET_CURRENT, filterEnv, rawRef.guid);
-                                    resolver.invoke(MODEL_IMAGE_RESET, modelImage);
-                                    return null;
-                                }),
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                    resolver.invoke(FILTER_ENV_SET_CURRENT, filterEnv, previousGuid);
-                                    resolver.invoke(MODEL_IMAGE_RESET, modelImage);
-                                    return null;
-                                }),
-                                null);
-                        final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                        final Object undoable = callSites
+                                .uuUndoLocalSimpleCreate()
+                                .invoke(
+                                        uuUndo,
+                                        transactionLabel,
+                                        Boolean.FALSE,
+                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                            callSites
+                                                    .modelImageFilterEnvSetCurrentImageGuid()
+                                                    .invoke(filterEnv, rawRef.guid);
+                                            callSites.modelImageReset().invoke(modelImage);
+                                            return null;
+                                        }),
+                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                            callSites
+                                                    .modelImageFilterEnvSetCurrentImageGuid()
+                                                    .invoke(filterEnv, previousGuid);
+                                            callSites.modelImageReset().invoke(modelImage);
+                                            return null;
+                                        }),
+                                        null);
+                        final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
                         if (!Boolean.TRUE.equals(accepted)) {
                             throw new IllegalStateException("Cubism rejected the raw-source switch Undo entry.");
                         }
                         attachFullRefreshListener(undoable, source, app, null);
                     })
                     .mutate(() -> {
-                        resolver.invoke(FILTER_ENV_SET_CURRENT, filterEnv, rawRef.guid);
-                        resolver.invoke(MODEL_IMAGE_RESET, modelImage);
+                        callSites.modelImageFilterEnvSetCurrentImageGuid().invoke(filterEnv, rawRef.guid);
+                        callSites.modelImageReset().invoke(modelImage);
                     })
                     .verifyApplied(() -> currentRawImageMatches(filterEnv, rawImageId))
                     .refresh(fullRefreshRequirements())
@@ -209,7 +217,7 @@ final class EditorTextureModelImageInputAccess {
             final Object filterEnv = requireFilterEnv(modelImage);
             final Object selectorMap = requireSelectorMap(filterEnv);
 
-            final Object existingRaw = resolver.invoke(SELECTOR_MAP_GET, selectorMap, rawRef.guid);
+            final Object existingRaw = callSites.layerSelectorMapGet().invoke(selectorMap, rawRef.guid);
             final List<?> existingList;
             if (existingRaw == null) {
                 existingList = null;
@@ -224,10 +232,10 @@ final class EditorTextureModelImageInputAccess {
             if (existingList != null) {
                 for (final Object layerInput : existingList) {
                     requireInstance(LAYER_INPUT_CLASS, layerInput, "model image layer input");
-                    final Object layer = resolver.invoke(LAYER_INPUT_LAYER, layerInput);
+                    final Object layer = callSites.layerInputDataLayer().invoke(layerInput);
                     requireInstance(LAYER_ENTRY_CLASS, layer, "model image layer entry");
                     final RawLayerId existingId =
-                            new RawLayerId(guidValue(resolver.invoke(LAYER_ENTRY_GUID, layer), "raw layer"));
+                            new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(layer), "raw layer"));
                     existingByLayerId.put(existingId, layerInput);
                     existingOrder.add(existingId);
                 }
@@ -247,7 +255,7 @@ final class EditorTextureModelImageInputAccess {
                                 + "' does not belong to raw image: "
                                 + rawImageId.value());
                     }
-                    if (!resolver.isInstance(LAYER_CLASS, layerEntry)) {
+                    if (!callSites.layerClass().isInstance(layerEntry)) {
                         throw new IllegalArgumentException("Raw layer '" + layerId.value() + "' is not a pixel layer.");
                     }
                 }
@@ -258,8 +266,9 @@ final class EditorTextureModelImageInputAccess {
 
             final List<Object> preparedUndoables = new ArrayList<>();
             if (existingList != null) {
-                preparedUndoables.add(
-                        resolver.construct(LAYER_INPUT_UNDO_CREATE, selectorMap, rawRef.guid, null, Boolean.FALSE));
+                preparedUndoables.add(callSites
+                        .newTextureUndoLayerInputCreate()
+                        .construct(selectorMap, rawRef.guid, null, Boolean.FALSE));
             }
             if (!requestedLayerIds.isEmpty()) {
                 final Map<RawLayerId, Object> layersById = collectRawLayers(rawRef.image);
@@ -270,28 +279,29 @@ final class EditorTextureModelImageInputAccess {
                         desiredInputs.add(preserved);
                     } else {
                         final Object layerObj = layersById.get(layerId);
-                        final Object affine = resolver.construct(CAFFINE_CREATE);
-                        desiredInputs.add(resolver.construct(LAYER_INPUT_CREATE, layerObj, affine, null));
+                        final Object affine = callSites.newCaffineCreate().construct();
+                        desiredInputs.add(callSites.newLayerInputDataCreate().construct(layerObj, affine, null));
                     }
                 }
-                preparedUndoables.add(resolver.construct(
-                        LAYER_INPUT_UNDO_CREATE, selectorMap, rawRef.guid, desiredInputs, Boolean.TRUE));
+                preparedUndoables.add(callSites
+                        .newTextureUndoLayerInputCreate()
+                        .construct(selectorMap, rawRef.guid, desiredInputs, Boolean.TRUE));
             }
 
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
             authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_UPDATE_LAYER_INPUTS)
                     .subject("texture:model-image-layer-inputs:" + modelImageId.value())
                     .refusalLabel("Update Model Image Layer Inputs")
                     .admit((edit, transactionLabel) -> {
                         for (final Object undoable : preparedUndoables) {
-                            final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
                             if (!Boolean.TRUE.equals(accepted)) {
                                 throw new IllegalStateException(
                                         "Cubism rejected the model-image layer-input Undo entry.");
                             }
-                            resolver.invoke(UNDO_FORCE_REDO, undoable);
+                            callSites.textureUndoForceRedo().invoke(undoable);
                         }
-                        resolver.invoke(MODEL_IMAGE_RESET, modelImage);
+                        callSites.modelImageReset().invoke(modelImage);
                         attachFullRefreshListener(edit, source, app, modelImage);
                     })
                     .mutate(() -> {})
@@ -319,33 +329,34 @@ final class EditorTextureModelImageInputAccess {
             if (previousMemo.equals(memo)) {
                 return null;
             }
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+            final Object uuUndo = callSites.uuUndoInstance().readStatic();
             authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_MEMO)
                     .subject("texture:model-image-memo:" + modelImageId.value())
                     .refusalLabel("Set Model Image Memo")
                     .admit((edit, transactionLabel) -> {
-                        final Object undoable = resolver.invoke(
-                                UU_UNDO_CREATE,
-                                uuUndo,
-                                transactionLabel,
-                                Boolean.FALSE,
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                    resolver.invoke(MODEL_IMAGE_SET_MEMO, modelImage, memo);
-                                    return null;
-                                }),
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                    resolver.invoke(MODEL_IMAGE_SET_MEMO, modelImage, previousMemo);
-                                    return null;
-                                }),
-                                null);
-                        final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                        final Object undoable = callSites
+                                .uuUndoLocalSimpleCreate()
+                                .invoke(
+                                        uuUndo,
+                                        transactionLabel,
+                                        Boolean.FALSE,
+                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                            callSites.modelImageSetMemo().invoke(modelImage, memo);
+                                            return null;
+                                        }),
+                                        resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                            callSites.modelImageSetMemo().invoke(modelImage, previousMemo);
+                                            return null;
+                                        }),
+                                        null);
+                        final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
                         if (!Boolean.TRUE.equals(accepted)) {
                             throw new IllegalStateException("Cubism rejected the model-image memo Undo entry.");
                         }
                         attachFullRefreshListener(undoable, source, app, null);
                     })
-                    .mutate(() -> resolver.invoke(MODEL_IMAGE_SET_MEMO, modelImage, memo))
+                    .mutate(() -> callSites.modelImageSetMemo().invoke(modelImage, memo))
                     .verifyApplied(() -> memo.equals(readMemo(modelImage)))
                     .refresh(fullRefreshRequirements())
                     .build());
@@ -381,16 +392,16 @@ final class EditorTextureModelImageInputAccess {
             final Object undoable, final Object source, final Object app, final Object modelImageToReset) {
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
             if (modelImageToReset != null) {
-                resolver.invoke(MODEL_IMAGE_RESET, modelImageToReset);
+                callSites.modelImageReset().invoke(modelImageToReset);
             }
-            resolver.invoke(UPDATE_INSTANCES, source);
-            final Object completePack = resolver.invoke(COMPLETE_PACK, app);
-            resolver.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
-            resolver.invoke(UPDATE_PROJECT, completePack);
-            resolver.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            callSites.modelSourceUpdateInstances().invoke(source);
+            final Object completePack = callSites.appControllerCompletePack().invoke(app);
+            callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+            callSites.completePackUpdateProject().invoke(completePack);
+            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
             return null;
         });
-        resolver.invoke(UNDO_ADD_LISTENER, undoable, listener);
+        callSites.undoAddListener().invoke(undoable, listener);
     }
 
     private ModelImageRelation readRelation(
@@ -411,16 +422,17 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private ModelImageRelation readRelationDirectly(final ModelImageId id, final Object modelImage) {
-        final String name = stringValue(resolver.invoke(MODEL_IMAGE_NAME, modelImage), "model image name");
-        final int width = dimension(resolver.invoke(MODEL_IMAGE_WIDTH, modelImage), "model image width");
-        final int height = dimension(resolver.invoke(MODEL_IMAGE_HEIGHT, modelImage), "model image height");
+        final String name = stringValue(callSites.modelImageName().invoke(modelImage), "model image name");
+        final int width = dimension(callSites.modelImageWidth().invoke(modelImage), "model image width");
+        final int height = dimension(callSites.modelImageHeight().invoke(modelImage), "model image height");
         final String memo = readMemo(modelImage);
         final ModelImageEntry entry = new SimpleModelImageEntry(id, name, width, height, memo);
         final List<RawImageId> linkedRawImageIds = new ArrayList<>();
-        for (final Object guid : list(resolver.invoke(MODEL_IMAGE_LINKED_RAW, modelImage), "linked raw images")) {
+        for (final Object guid :
+                list(callSites.modelImageLinkedRawImageGuids().invoke(modelImage), "linked raw images")) {
             linkedRawImageIds.add(new RawImageId(guidValue(guid, "linked raw image")));
         }
-        final Object filterEnv = resolver.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, modelImage);
+        final Object filterEnv = callSites.modelImageInputFilterEnv().invoke(modelImage);
         final Optional<RawImageId> currentRawImageId;
         final Map<RawImageId, List<RawLayerBinding>> inputsByRawImage;
         if (filterEnv == null) {
@@ -439,12 +451,13 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private Map<RawImageId, List<RawLayerBinding>> readLayerInputs(final Object filterEnv) {
-        if (!Boolean.TRUE.equals(resolver.invoke(FILTER_ENV_HAS_LAYER_INPUT, filterEnv))) {
+        if (!Boolean.TRUE.equals(
+                callSites.modelImageFilterEnvHasLayerInputData().invoke(filterEnv))) {
             return Map.of();
         }
-        final Object selectorMap = resolver.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
+        final Object selectorMap = callSites.modelImageFilterEnvLayerInputData().invoke(filterEnv);
         requireInstance(SELECTOR_MAP_CLASS, selectorMap, "model image layer selector map");
-        final Object rawMap = resolver.invoke(SELECTOR_MAP_IMAGE_INPUTS, selectorMap);
+        final Object rawMap = callSites.layerSelectorMapImageToLayerInput().invoke(selectorMap);
         if (!(rawMap instanceof Map<?, ?> map)) {
             throw new IllegalStateException("Model image layer selector map is not a map.");
         }
@@ -456,16 +469,17 @@ final class EditorTextureModelImageInputAccess {
             for (int inputOrder = 0; inputOrder < layerInputs.size(); inputOrder++) {
                 final Object layerInput = layerInputs.get(inputOrder);
                 requireInstance(LAYER_INPUT_CLASS, layerInput, "model image layer input");
-                final Object layer = resolver.invoke(LAYER_INPUT_LAYER, layerInput);
+                final Object layer = callSites.layerInputDataLayer().invoke(layerInput);
                 requireInstance(LAYER_ENTRY_CLASS, layer, "model image layer entry");
                 final RawLayerId rawLayerId =
-                        new RawLayerId(guidValue(resolver.invoke(LAYER_ENTRY_GUID, layer), "model image raw layer"));
+                        new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(layer), "model image raw layer"));
                 bindings.add(new RawLayerBinding(
                         rawImageId,
                         rawLayerId,
                         inputOrder,
-                        detailAvailability(resolver.invoke(LAYER_INPUT_AFFINE, layerInput)),
-                        detailAvailability(resolver.invoke(LAYER_INPUT_CLIPPING, layerInput))));
+                        detailAvailability(callSites.layerInputDataAffine().invoke(layerInput)),
+                        detailAvailability(
+                                callSites.layerInputDataClippingOnTexturePx().invoke(layerInput))));
             }
             values.put(rawImageId, List.copyOf(bindings));
         }
@@ -479,10 +493,11 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private Object currentRawImageGuid(final Object filterEnv) {
-        if (!Boolean.TRUE.equals(resolver.invoke(FILTER_ENV_HAS_CURRENT, filterEnv))) {
+        if (!Boolean.TRUE.equals(
+                callSites.modelImageFilterEnvHasCurrentImageGuid().invoke(filterEnv))) {
             return null;
         }
-        return resolver.invoke(FILTER_ENV_CURRENT, filterEnv);
+        return callSites.modelImageFilterEnvCurrentImageGuid().invoke(filterEnv);
     }
 
     private boolean currentRawImageMatches(final Object filterEnv, final RawImageId expected) {
@@ -492,7 +507,7 @@ final class EditorTextureModelImageInputAccess {
 
     private boolean layerInputsMatch(
             final Object selectorMap, final Object rawImageGuid, final List<RawLayerId> expectedLayerIds) {
-        final Object currentRaw = resolver.invoke(SELECTOR_MAP_GET, selectorMap, rawImageGuid);
+        final Object currentRaw = callSites.layerSelectorMapGet().invoke(selectorMap, rawImageGuid);
         if (expectedLayerIds.isEmpty()) {
             return currentRaw == null;
         }
@@ -501,14 +516,14 @@ final class EditorTextureModelImageInputAccess {
         }
         for (int i = 0; i < list.size(); i++) {
             final Object layerInput = list.get(i);
-            if (!resolver.isInstance(LAYER_INPUT_CLASS, layerInput)) {
+            if (!callSites.layerInputDataClass().isInstance(layerInput)) {
                 return false;
             }
-            final Object layer = resolver.invoke(LAYER_INPUT_LAYER, layerInput);
-            if (!resolver.isInstance(LAYER_ENTRY_CLASS, layer)) {
+            final Object layer = callSites.layerInputDataLayer().invoke(layerInput);
+            if (!callSites.layerEntryClass().isInstance(layer)) {
                 return false;
             }
-            final String actualId = guidValue(resolver.invoke(LAYER_ENTRY_GUID, layer), "raw layer");
+            final String actualId = guidValue(callSites.layerEntryGuid().invoke(layer), "raw layer");
             if (!expectedLayerIds.get(i).value().equals(actualId)) {
                 return false;
             }
@@ -518,23 +533,24 @@ final class EditorTextureModelImageInputAccess {
 
     private Map<RawLayerId, Object> collectRawLayers(final Object rawImage) {
         final Map<RawLayerId, Object> index = new LinkedHashMap<>();
-        collectRawLayersInto(resolver.invoke(LAYERED_IMAGE_CHILDREN, rawImage), index);
+        collectRawLayersInto(callSites.layeredImageChildren().invoke(rawImage), index);
         return index;
     }
 
     private void collectRawLayersInto(final Object childrenRaw, final Map<RawLayerId, Object> index) {
         for (final Object entry : list(childrenRaw, "raw layer")) {
             requireInstance(LAYER_ENTRY_CLASS, entry, "raw layer entry");
-            final RawLayerId id = new RawLayerId(guidValue(resolver.invoke(LAYER_ENTRY_GUID, entry), "raw layer"));
+            final RawLayerId id =
+                    new RawLayerId(guidValue(callSites.layerEntryGuid().invoke(entry), "raw layer"));
             index.put(id, entry);
-            if (resolver.isInstance(LAYER_GROUP_CLASS, entry)) {
-                collectRawLayersInto(resolver.invoke(LAYER_GROUP_CHILDREN, entry), index);
+            if (callSites.layerGroupClass().isInstance(entry)) {
+                collectRawLayersInto(callSites.layerGroupChildren().invoke(entry), index);
             }
         }
     }
 
     private Object requireFilterEnv(final Object modelImage) {
-        final Object filterEnv = resolver.invoke(MODEL_IMAGE_INPUT_FILTER_ENV, modelImage);
+        final Object filterEnv = callSites.modelImageInputFilterEnv().invoke(modelImage);
         if (filterEnv == null) {
             throw new IllegalStateException("Model image filter environment is unavailable.");
         }
@@ -543,7 +559,7 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private Object requireSelectorMap(final Object filterEnv) {
-        final Object selectorMap = resolver.invoke(FILTER_ENV_LAYER_INPUT, filterEnv);
+        final Object selectorMap = callSites.modelImageFilterEnvLayerInputData().invoke(filterEnv);
         if (selectorMap == null) {
             throw new IllegalStateException("Model image layer-input map is unavailable.");
         }
@@ -552,9 +568,9 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private Object findModelImage(final Object manager, final ModelImageId id) {
-        for (final Object image : list(resolver.invoke(ALL_MODEL_IMAGES, manager), "model image")) {
+        for (final Object image : list(callSites.textureManagerAllModelImages().invoke(manager), "model image")) {
             requireInstance(MODEL_IMAGE_CLASS, image, "model image");
-            final Object guid = resolver.invoke(MODEL_IMAGE_GUID, image);
+            final Object guid = callSites.modelImageGuid().invoke(image);
             if (id.value().equals(guidValue(guid, "model image"))) {
                 return image;
             }
@@ -563,10 +579,10 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private RawImageRef findRawImage(final Object manager, final RawImageId id) {
-        for (final Object wrapper : list(resolver.invoke(RAW_IMAGES, manager), "raw image")) {
-            final Object image = resolver.invoke(WRAPPER_IMAGE, wrapper);
+        for (final Object wrapper : list(callSites.textureManagerRawImages().invoke(manager), "raw image")) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
             requireInstance(LAYERED_IMAGE_CLASS, image, "raw image");
-            final Object guid = resolver.invoke(LAYERED_IMAGE_GUID, image);
+            final Object guid = callSites.layeredImageGuid().invoke(image);
             if (id.value().equals(guidValue(guid, "raw image"))) {
                 return new RawImageRef(image, guid);
             }
@@ -575,12 +591,12 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private String readMemo(final Object modelImage) {
-        final Object raw = resolver.invoke(MODEL_IMAGE_MEMO, modelImage);
+        final Object raw = callSites.modelImageMemo().invoke(modelImage);
         return raw instanceof String value ? value : "";
     }
 
     private Object textureManager(final Object source) {
-        final Object manager = resolver.invoke(TEXTURE_MANAGER, source);
+        final Object manager = callSites.modelSourceTextureManager().invoke(source);
         if (manager == null) {
             throw new IllegalStateException("Editor texture manager is unavailable.");
         }
@@ -588,7 +604,7 @@ final class EditorTextureModelImageInputAccess {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!resolver.isInstance(alias, value)) {
+        if (!callSites.classCheck(alias).isInstance(value)) {
             throw new IllegalStateException(label + " has an invalid verified host type.");
         }
     }
@@ -597,7 +613,7 @@ final class EditorTextureModelImageInputAccess {
         if (guid == null) {
             throw new IllegalStateException("Editor " + label + " GUID is unavailable.");
         }
-        final Object raw = resolver.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.guidValue().invoke(guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }

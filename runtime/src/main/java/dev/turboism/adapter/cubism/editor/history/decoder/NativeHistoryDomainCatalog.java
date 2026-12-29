@@ -260,8 +260,8 @@ public final class NativeHistoryDomainCatalog {
             return HistoryDecoderCallSites.withHandles(
                     resolver,
                     handles -> matchSubtypes
-                            ? handles.isInstance(classAlias, candidate)
-                            : handles.isExactInstance(classAlias, candidate));
+                            ? handles.classCheck(classAlias).isInstance(candidate)
+                            : handles.isExactClass(classAlias, candidate));
         } catch (RuntimeException unavailable) {
             return false;
         }

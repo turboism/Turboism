@@ -209,16 +209,14 @@ final class EditorRawImagePsdAccess implements AutoCloseable {
         try {
             final Object companion = requireNativeValue(
                     "cubism.editor-model.psd-document.companion",
-                    callSites.readStaticField("cubism.editor-model.psd-document.companion"));
-            final Object parsed = callSites.invoke(
-                    "cubism.editor-model.psd-document.parse-file", companion, stage.toFile(), false, false);
-            if (!callSites.isInstance(EditorRawImagePsdSelectorContract.PSD_DOCUMENT_CLASS_ALIAS, parsed)) {
+                    callSites.psdDocumentCompanion().readStatic());
+            final Object parsed = callSites.psdDocumentParseFile().invoke(companion, stage.toFile(), false, false);
+            if (!callSites.psdDocumentClass().isInstance(parsed)) {
                 throw new IOException("staged PSD parser returned a value outside the verified type");
             }
             phase = FailurePhase.CONSTRUCT;
-            final Object reconstructed =
-                    callSites.construct("cubism.editor-model.layered-image.from-psd", parsed, stage.toFile(), name);
-            if (!callSites.isInstance(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_CLASS_ALIAS, reconstructed)) {
+            final Object reconstructed = callSites.newLayeredImageFromPsd().construct(parsed, stage.toFile(), name);
+            if (!callSites.layeredImageClass().isInstance(reconstructed)) {
                 throw new IOException("staged PSD did not reconstruct as a verified layered image");
             }
             return reconstructed;
@@ -290,23 +288,22 @@ final class EditorRawImagePsdAccess implements AutoCloseable {
             }
 
             phase = FailurePhase.SOURCE_IDENTITY;
-            if (!callSites.isInstance(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_CLASS_ALIAS, boundNativeSource)) {
+            if (!callSites.layeredImageClass().isInstance(boundNativeSource)) {
                 return ExportResult.invalidSource(target, pathSafety);
             }
             phase = FailurePhase.PROGRESS;
             final Object progress = requireNativeValue(
                     "cubism.editor-model.psd-progress.default",
-                    callSites.invokeStatic("cubism.editor-model.psd-progress.default"));
+                    callSites.psdProgressDefaultStatic().invokeStatic());
 
             phase = FailurePhase.SOURCE_NAME;
-            final Object sourceNameValue =
-                    callSites.invoke(EditorRawImagePsdSelectorContract.LAYERED_IMAGE_NAME_ALIAS, boundNativeSource);
+            final Object sourceNameValue = callSites.layeredImageName().invoke(boundNativeSource);
             if (!(sourceNameValue instanceof String sourceName)) {
                 throw new IllegalStateException("verified layered-image name is not a String");
             }
 
             phase = FailurePhase.SAVE;
-            callSites.invoke("cubism.editor-model.layered-image.save-psd", boundNativeSource, targetFile, progress);
+            callSites.layeredImageSavePsd().invoke(boundNativeSource, targetFile, progress);
             saveReturned = true;
 
             phase = FailurePhase.TARGET_POSTCHECK;

@@ -63,9 +63,9 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
     public void admit(final Object edit, final String label) {
         requireCurrent.run();
         if (captured != null) throw new IllegalStateException("morph Undo already admitted");
-        final Object forms = callSites.construct("cubism.editor-model.list-undo.create", label, formList);
-        final Object targets = callSites.invoke("cubism.editor-model.morph-target-set.create-undo", targetSet, label);
-        final Object group = callSites.construct("cubism.editor-model.group-undo.create", label);
+        final Object forms = callSites.newListUndoCreate().construct(label, formList);
+        final Object targets = callSites.morphTargetSetCreateUndo().invoke(targetSet, label);
+        final Object group = callSites.newGroupUndoCreate().construct(label);
         add(group, forms);
         add(group, targets);
         ExtendedInterpolationSync.recordUndo(resolver, controllableSource, group, label);
@@ -77,7 +77,7 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
             refresh.run();
             return null;
         });
-        if (!Boolean.TRUE.equals(callSites.invoke("cubism.editor-model.undo.add-listener", group, listener))) {
+        if (!Boolean.TRUE.equals(callSites.undoAddListener().invoke(group, listener))) {
             throw new IllegalStateException("morph Undo listener admission failed");
         }
         // All snapshots and their listener exist before the one root registration. No eager call here.
@@ -90,13 +90,12 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
         requireCurrent.run();
         // Call the captured group directly, even when native abort has already replayed it.
         // Do not move the history stack: reverse contributions rebuild before_k then the root.
-        callSites.invoke(
-                "cubism.editor-model.undo.execute-undo", Objects.requireNonNull(captured, "unadmitted morph Undo"));
+        callSites.undoExecuteUndo().invoke(Objects.requireNonNull(captured, "unadmitted morph Undo"));
         ExtendedInterpolationSync.rebuild(resolver, controllableSource);
     }
 
     private void add(final Object group, final Object child) {
-        if (!Boolean.TRUE.equals(callSites.invoke("cubism.editor-model.undo.add", group, child, Boolean.TRUE))) {
+        if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(group, child, Boolean.TRUE))) {
             throw new IllegalStateException("morph Undo admission failed");
         }
     }

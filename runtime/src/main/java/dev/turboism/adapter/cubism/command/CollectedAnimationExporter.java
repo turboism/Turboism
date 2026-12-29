@@ -47,7 +47,7 @@ import java.util.zip.ZipOutputStream;
  * {@code CAnimation#saveAnimation(File, boolean)}, and publishes either a self-contained directory
  * bundle or a deterministic ZIP archive. The live open document is never mutated.</p>
  */
-final class CollectedAnimationExporter {
+final class CollectedAnimationExporter implements AutoCloseable {
 
     static final String ANIMATION_RESOURCE_MANAGER = "cubism.editor-command.file.animation.resource-manager";
     static final String ANIMATION_SAVE_ANIMATION = "cubism.editor-command.file.animation.save-animation";
@@ -72,6 +72,7 @@ final class CollectedAnimationExporter {
             (source, target) -> Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
 
     private final VerifiedMemberResolver resolver;
+    private final VerifiedCommandCallSites callSites;
     private final ActiveSceneContextResolver sceneContext;
     private final FileMover fileMover;
 
@@ -87,6 +88,7 @@ final class CollectedAnimationExporter {
     CollectedAnimationExporter(
             final VerifiedMemberResolver resolver, final String appInstanceAlias, final FileMover fileMover) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = VerifiedCommandCallSites.open(this.resolver, appInstanceAlias);
         this.sceneContext = new ActiveSceneContextResolver(
                 this.resolver, Objects.requireNonNull(appInstanceAlias, "appInstanceAlias"));
         this.fileMover = Objects.requireNonNull(fileMover, "fileMover");
@@ -152,7 +154,8 @@ final class CollectedAnimationExporter {
 
         final Path target = command.file().toAbsolutePath().normalize();
         try {
-            final Object serializer = resolver.readStaticField(SERIALIZE_INSTANCE);
+            final Object serializer =
+                    callSites.fileSerializeInstanceStaticField().readStatic();
             if (serializer == null) {
                 return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
             }
@@ -200,7 +203,8 @@ final class CollectedAnimationExporter {
             if (clonedAnimation == null) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
-            final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, clonedAnimation);
+            final Object resourceManager =
+                    callSites.fileAnimationResourceManager().invoke(clonedAnimation);
             if (resourceManager == null) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
@@ -221,7 +225,7 @@ final class CollectedAnimationExporter {
             }
 
             final Object saveResult =
-                    resolver.invoke(ANIMATION_SAVE_ANIMATION, clonedAnimation, stagedCan3.toFile(), Boolean.FALSE);
+                    callSites.fileAnimationSaveAnimation().invoke(clonedAnimation, stagedCan3.toFile(), Boolean.FALSE);
             if (!Boolean.TRUE.equals(saveResult) || !Files.isRegularFile(stagedCan3)) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
@@ -274,11 +278,11 @@ final class CollectedAnimationExporter {
     }
 
     private Object captureAnimationXmlSnapshot(final Object serializer, final Object liveAnimation) {
-        return resolver.invoke(SERIALIZE_WRITE_XML, serializer, liveAnimation, new HashMap<>());
+        return callSites.fileSerializeWriteXml().invoke(serializer, liveAnimation, new HashMap<>());
     }
 
     private Object deserializeAnimation(final Object serializer, final Object xmlSnapshot) {
-        return resolver.invoke(SERIALIZE_READ_XML, serializer, xmlSnapshot, new HashMap<>());
+        return callSites.fileSerializeReadXml().invoke(serializer, xmlSnapshot, new HashMap<>());
     }
 
     private static Path createStagingDirectory(final boolean archiveAsZip, final Path outputDir) throws IOException {
@@ -311,7 +315,7 @@ final class CollectedAnimationExporter {
     private boolean collectResourcesOnClone(
             final Object resourceManager, final Path srcDir, final EditorCollectedAnimationExportOptions options)
             throws IOException {
-        final Object rawRefList = resolver.invoke(RESOURCE_MANAGER_REF_LIST, resourceManager);
+        final Object rawRefList = callSites.fileResourceManagerRefList().invoke(resourceManager);
         if (!(rawRefList instanceof Iterable<?> refList)) {
             return false;
         }
@@ -321,11 +325,11 @@ final class CollectedAnimationExporter {
             if (resourceData == null) {
                 continue;
             }
-            final Object ref = resolver.invoke(RESOURCE_DATA_REF, resourceData);
-            if (ref == null || !resolver.isInstance(VerifiedEditorFileCommandOperations.RESOURCE_FILE_BASE, ref)) {
+            final Object ref = callSites.fileResourceDataRef().invoke(resourceData);
+            if (ref == null || !callSites.fileResourceFileBaseClass().isInstance(ref)) {
                 continue;
             }
-            final Object rawFile = resolver.invoke(RESOURCE_GET_SRC_FILE, ref);
+            final Object rawFile = callSites.fileResourceGetSrcFile().invoke(ref);
             if (!(rawFile instanceof File srcFile)) {
                 continue;
             }
@@ -338,16 +342,17 @@ final class CollectedAnimationExporter {
             }
             Path copiedTarget = copiedBySource.get(normalizedSrc);
             if (copiedTarget == null) {
-                if (resolver.isInstance(RESOURCE_LINKED_GUIDE_IMAGES, ref) || Files.isDirectory(normalizedSrc)) {
+                if (callSites.fileResourceLinkedGuideImagesClass().isInstance(ref)
+                        || Files.isDirectory(normalizedSrc)) {
                     copiedTarget = copyDirectoryIntoSrc(normalizedSrc, srcDir, allocatedTopNames);
-                } else if (resolver.isInstance(RESOURCE_LINKED_MOC3, ref)) {
+                } else if (callSites.fileResourceLinkedMoc3Class().isInstance(ref)) {
                     copiedTarget = copyMoc3WithSidecars(normalizedSrc, srcDir, allocatedTopNames);
                 } else {
                     copiedTarget = copyRegularFileIntoSrc(normalizedSrc, srcDir, allocatedTopNames);
                 }
                 copiedBySource.put(normalizedSrc, copiedTarget);
             }
-            resolver.invoke(VerifiedEditorFileCommandOperations.RESOURCE_SET_SRC_FILE, ref, copiedTarget.toFile());
+            callSites.fileResourceSetSrcFile().invoke(ref, copiedTarget.toFile());
         }
         return true;
     }
@@ -726,10 +731,10 @@ final class CollectedAnimationExporter {
                 return sanitizeFileName(targetName);
             }
         }
-        final Object rawName = resolver.invoke(ANIMATION_NAME, liveAnimation);
+        final Object rawName = callSites.fileAnimationName().invoke(liveAnimation);
         String base = rawName instanceof String text && !text.isBlank() ? text : null;
         if (base == null) {
-            final Object rawFile = resolver.invoke(ANIMATION_FILE, liveAnimation);
+            final Object rawFile = callSites.fileAnimationFile().invoke(liveAnimation);
             if (rawFile instanceof File f && !f.getName().isBlank()) {
                 base = f.getName();
             }
@@ -852,5 +857,10 @@ final class CollectedAnimationExporter {
         RejectedExportException(final String message) {
             super(message);
         }
+    }
+
+    @Override
+    public void close() {
+        callSites.close();
     }
 }

@@ -149,15 +149,15 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
                     if (sourceIndex < 0 || partnerIndex < 0) {
                         throw unavailable("Editor Combined pair membership is unavailable.");
                     }
-                    callSites.invoke(
-                            "cubism.editor-model.parameter-group.remove",
-                            group,
-                            callSites.invoke("cubism.editor-model.parameter-source.guid", partner));
-                    callSites.invoke(
-                            "cubism.editor-model.parameter-group.add",
-                            group,
-                            partner,
-                            Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
+                    callSites
+                            .parameterGroupRemove()
+                            .invoke(group, callSites.parameterSourceGuid().invoke(partner));
+                    callSites
+                            .parameterGroupAdd()
+                            .invoke(
+                                    group,
+                                    partner,
+                                    Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
                     setCombined(source, true);
                     setCombined(partner, false);
                 },
@@ -211,7 +211,7 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism parameter combine write");
-        final Object app = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
                 .subject(expectedIdentity + ":parameter-group:" + Integer.toHexString(System.identityHashCode(group)))
                 .refusalLabel("Parameter.combine/uncombine")
@@ -226,7 +226,7 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
                                 refreshUi(app);
                                 return null;
                             });
-                    callSites.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+                    callSites.undoAddListener().invoke(edit, listener);
                 })
                 .mutate(mutation)
                 .verifyApplied(verifyApplied)
@@ -242,20 +242,19 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
     }
 
     private void addUndo(final Object edit, final Object target) {
-        final Object targetUndo =
-                callSites.construct("cubism.editor-model.simple-undo.create", ACTION_NAME, target, null);
-        final Object accepted = callSites.invoke("cubism.editor-model.undo.add", edit, targetUndo, Boolean.TRUE);
+        final Object targetUndo = callSites.newSimpleUndoCreate().construct(ACTION_NAME, target, null);
+        final Object accepted = callSites.undoAdd().invoke(edit, targetUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the Combined parameter Undo entry.");
         }
     }
 
     private void refreshUi(final Object app) {
-        final Object mainFrame = callSites.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = callSites.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = callSites.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = callSites.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        callSites.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
+        final Object palette = callSites.mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = callSites.parameterPaletteView().invoke(palette);
+        final Object operation = callSites.parameterPaletteViewOperation().invoke(paletteView);
+        callSites.parameterOperationRefresh().invoke(operation, Boolean.TRUE);
     }
 
     private void requireAuthorization() {
@@ -269,15 +268,15 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
     }
 
     private Object parentGroup(final Object source) {
-        final Object group = callSites.invoke("cubism.editor-model.parameter-source.parent-group", source);
-        if (!callSites.isInstance("cubism.editor-model.parameter-group.class", group)) {
+        final Object group = callSites.parameterSourceParentGroup().invoke(source);
+        if (!callSites.parameterGroupClass().isInstance(group)) {
             throw unavailable("Editor parameter group is unavailable.");
         }
         return group;
     }
 
     private List<Object> groupChildren(final Object group) {
-        final Object raw = callSites.invoke("cubism.editor-model.parameter-group.children", group);
+        final Object raw = callSites.parameterGroupChildren().invoke(group);
         if (!(raw instanceof List<?> children)) {
             throw unavailable("Editor parameter group children are unavailable.");
         }
@@ -292,15 +291,14 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
         }
         if (combinedFlag(source)) {
             if (index + 1 >= children.size()
-                    || !callSites.isInstance("cubism.editor-model.parameter-source.class", children.get(index + 1))) {
+                    || !callSites.parameterSourceClass().isInstance(children.get(index + 1))) {
                 throw unavailable("Editor Combined pair is structurally invalid.");
             }
             return new PairBinding(source, children.get(index + 1));
         }
         if (index > 0) {
             final Object previous = children.get(index - 1);
-            if (callSites.isInstance("cubism.editor-model.parameter-source.class", previous)
-                    && combinedFlag(previous)) {
+            if (callSites.parameterSourceClass().isInstance(previous) && combinedFlag(previous)) {
                 return new PairBinding(previous, source);
             }
         }
@@ -308,12 +306,12 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
     }
 
     private ParameterId sourceId(final Object source) {
-        final Object rawId = callSites.invoke("cubism.editor-model.parameter-source.id", source);
-        return new ParameterId(text(callSites.invoke("cubism.editor-model.id.value", rawId)));
+        final Object rawId = callSites.parameterSourceId().invoke(source);
+        return new ParameterId(text(callSites.idValue().invoke(rawId)));
     }
 
     private boolean combinedFlag(final Object source) {
-        final Object value = callSites.invoke("cubism.editor-model.parameter-source.combined", source);
+        final Object value = callSites.parameterSourceCombined().invoke(source);
         if (!(value instanceof Boolean combined)) {
             throw unavailable("Editor parameter combined flag is invalid.");
         }
@@ -321,7 +319,7 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
     }
 
     private void setCombined(final Object source, final boolean combined) {
-        callSites.invoke("cubism.editor-model.parameter-source.set-combined", source, Boolean.valueOf(combined));
+        callSites.parameterSourceSetCombined().invoke(source, Boolean.valueOf(combined));
     }
 
     private static int identityIndex(final List<Object> values, final Object expected) {

@@ -278,9 +278,9 @@ final class EditorTexturePsdCoordinator {
         }
 
         try {
-            final Object appController = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+            final Object appController = callSites.appControllerInstanceStatic().invokeStatic();
             if (appController != null) {
-                callSites.invoke("cubism.editor-model.app-controller.current-document", appController);
+                callSites.appControllerCurrentDocument().invoke(appController);
             }
         } catch (RuntimeException resolutionFailure) {
             return new PsdReplaceHost.Replacement(
@@ -325,10 +325,10 @@ final class EditorTexturePsdCoordinator {
         final Object appController;
         final Object document;
         try {
-            appController = callSites.invokeStatic("cubism.editor-model.app-controller.instance");
+            appController = callSites.appControllerInstanceStatic().invokeStatic();
             document = appController == null
                     ? null
-                    : callSites.invoke("cubism.editor-model.app-controller.current-document", appController);
+                    : callSites.appControllerCurrentDocument().invoke(appController);
         } catch (RuntimeException resolutionFailure) {
             return new PsdReplaceHost.Replacement(
                     "DOCUMENT_UNAVAILABLE",
@@ -346,7 +346,7 @@ final class EditorTexturePsdCoordinator {
             // This is production application evidence, not opt-in diagnostic capture. Keep
             // the exact parsed identity fixed across the one native call and fresh reread.
             incomingRaw =
-                    new RawImageId(guidValue(callSites.invoke(LAYERED_IMAGE_GUID, incoming), "incoming raw image"));
+                    new RawImageId(guidValue(callSites.layeredImageGuid().invoke(incoming), "incoming raw image"));
         } catch (RuntimeException | LinkageError identityFailure) {
             return new PsdReplaceHost.Replacement(
                     "UNAVAILABLE",
@@ -482,8 +482,8 @@ final class EditorTexturePsdCoordinator {
 
     private Object diagnosticDocument() {
         try {
-            final Object app = callSites.invokeStatic(APP_INSTANCE);
-            return app == null ? null : callSites.invoke(CURRENT_DOCUMENT, app);
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+            return app == null ? null : callSites.appControllerCurrentDocument().invoke(app);
         } catch (RuntimeException | LinkageError ignored) {
             return null;
         }
@@ -657,7 +657,7 @@ final class EditorTexturePsdCoordinator {
     }
 
     private String guidValue(final Object guid, final String label) {
-        final Object raw = callSites.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.guidValue().invoke(guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }
