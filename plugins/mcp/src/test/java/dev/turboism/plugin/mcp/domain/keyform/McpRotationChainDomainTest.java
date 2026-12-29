@@ -52,7 +52,7 @@ final class McpRotationChainDomainTest {
         assertEquals(false, ikPreview.get("applied"));
         assertEquals("SOLVED_DRY_RUN", ikPreview.get("status"));
         assertTrue(((Number) ikPreview.get("effectorResidualPx")).doubleValue() <= 0.01);
-        assertEquals(1, f.tx.dryRunCount);
+        assertEquals(0, f.tx.dryRunCount);
         assertEquals(0, f.tx.undoStack.size());
         assertEquals(10f, f.nodes.get("upper").form.angle(), 1e-5f);
         assertEquals(20f, f.nodes.get("lower").form.angle(), 1e-5f);

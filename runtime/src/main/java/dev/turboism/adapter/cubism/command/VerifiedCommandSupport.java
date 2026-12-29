@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -593,4 +594,76 @@ final class VerifiedCommandSupport {
 
     record ModelingContext(
             Object viewContext, Object document, Object editMode, Object modelSource, Object canvas, Object model) {}
+
+    MultiKeyCommandHost asMultiKeyHost() {
+        return new MultiKeyCommandHost() {
+            @Override
+            public VerifiedMemberResolver supportResolver() {
+                return resolver();
+            }
+
+            @Override
+            public void requireCommonModelingSelectors(
+                    final VerifiedMemberResolver modelingCommandResolver, final String... extraModelingAliases) {
+                VerifiedCommandSupport.this.requireCommonModelingSelectors(
+                        modelingCommandResolver, extraModelingAliases);
+            }
+
+            @Override
+            public void requireSimpleUndoSelectors() {
+                VerifiedCommandSupport.this.requireSimpleUndoSelectors();
+            }
+
+            @Override
+            public void requireResolvable(final String... aliases) {
+                VerifiedCommandSupport.this.requireResolvable(aliases);
+            }
+
+            @Override
+            public MultiKeyCommandHost.ModelingContext openModelingContext() {
+                final VerifiedCommandSupport.ModelingContext ctx = VerifiedCommandSupport.this.openModelingContext();
+                return new MultiKeyCommandHost.ModelingContext(ctx.model(), ctx.modelSource(), ctx.editMode(), ctx);
+            }
+
+            @Override
+            public boolean isModelingEditing(
+                    final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
+                return VerifiedCommandSupport.this.isModelingEditing(modelingCommandResolver, editMode);
+            }
+
+            @Override
+            public List<?> selectedObjects(
+                    final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
+                return VerifiedCommandSupport.this.selectedObjects(modelingCommandResolver, editMode);
+            }
+
+            @Override
+            public void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+                VerifiedCommandSupport.this.admitSimpleUndo(groupUndo, undoLabel, copyableTarget);
+            }
+
+            @Override
+            public EditorCommandResult executeModelingEditTransaction(
+                    final VerifiedMemberResolver modelingCommandResolver,
+                    final MultiKeyCommandHost.ModelingContext context,
+                    final List<?> targets,
+                    final String commandId,
+                    final String undoLabel,
+                    final MultiKeyCommandHost.ModelingEditAction action) {
+                final VerifiedCommandSupport.ModelingContext raw =
+                        (VerifiedCommandSupport.ModelingContext) context.rawContext();
+                return VerifiedCommandSupport.this.executeModelingEditTransaction(
+                        modelingCommandResolver,
+                        raw,
+                        targets,
+                        commandId,
+                        undoLabel,
+                        (ctx, t, groupUndo) -> action.execute(
+                                new MultiKeyCommandHost.ModelingContext(
+                                        ctx.model(), ctx.modelSource(), ctx.editMode(), ctx),
+                                t,
+                                groupUndo));
+            }
+        };
+    }
 }

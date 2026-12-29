@@ -29,6 +29,7 @@ public final class BoundaryConfigLoader {
     public static final int SUPPORTED_SCHEMA_VERSION = 1;
 
     private static final Pattern DEPLOYABLE_PLUGIN_PATH = Pattern.compile("^:plugins:[a-z0-9-]+$");
+    private static final Pattern SHARED_PLUGIN_LIBRARY_PATH = Pattern.compile("^:plugins:shared:[a-z0-9-]+$");
 
     private BoundaryConfigLoader() {}
 
@@ -44,15 +45,27 @@ public final class BoundaryConfigLoader {
     public static RatchetsConfig loadRatchets(Path file, Set<String> knownProjects) {
         String source = file.toString();
         Map<String, Object> root = readJsonObject(file);
-        requireExactKeys(
-                root,
-                Set.of(
-                        "schemaVersion",
-                        "defaultMaxFileLines",
-                        "directoryRatchets",
-                        "runtimeTopPackages",
-                        "deployablePlugins"),
-                source);
+        Set<String> requiredKeys = Set.of(
+                "schemaVersion",
+                "defaultMaxFileLines",
+                "directoryRatchets",
+                "runtimeTopPackages",
+                "deployablePlugins",
+                "sharedPluginLibraries");
+        Set<String> allowedKeys = Set.of(
+                "schemaVersion",
+                "defaultMaxFileLines",
+                "directoryRatchets",
+                "runtimeTopPackages",
+                "moduleRatchets",
+                "deployablePlugins",
+                "sharedPluginLibraries");
+        for (String key : requiredKeys) {
+            if (!root.containsKey(key)) {
+                throw new GradleException(source + ": missing required field '" + key + "'");
+            }
+        }
+        requireAllowedKeys(root, allowedKeys, source);
         requireSchemaVersion(root, source);
         int defaultMaxFileLines = requirePositiveInt(root, "defaultMaxFileLines", source);
 
@@ -73,7 +86,10 @@ public final class BoundaryConfigLoader {
                             "maxFileLines",
                             "fileCountGuidance",
                             "lineCountGuidance",
-                            "legacyFileLimits"),
+                            "legacyFileLimits",
+                            "classifiedSubPackages",
+                            "allowedRootFiles",
+                            "excludedSubDirectories"),
                     entrySource);
             String id = requireNonBlankString(entry, "id", entrySource);
             if (!seenIds.add(id)) {
@@ -85,11 +101,26 @@ public final class BoundaryConfigLoader {
                     parseScope(requireNonBlankString(entry, "scope", entrySource), entrySource);
             Integer maxFiles = optionalPositiveInt(entry, "maxFiles", entrySource);
             Integer maxFileLines = optionalPositiveInt(entry, "maxFileLines", entrySource);
-            if (maxFiles == null && maxFileLines == null) {
-                throw new GradleException(entrySource + ": must specify at least one of 'maxFiles' or 'maxFileLines'");
+            Set<String> classifiedSubPackages = entry.containsKey("classifiedSubPackages")
+                    ? requireUniqueStringSet(entry, "classifiedSubPackages", entrySource)
+                    : Set.of();
+            Set<String> allowedRootFiles = entry.containsKey("allowedRootFiles")
+                    ? requireUniqueStringSet(entry, "allowedRootFiles", entrySource)
+                    : Set.of();
+            Set<String> excludedSubDirectories = entry.containsKey("excludedSubDirectories")
+                    ? requireUniqueStringSet(entry, "excludedSubDirectories", entrySource)
+                    : Set.of();
+            if (maxFiles == null
+                    && maxFileLines == null
+                    && classifiedSubPackages.isEmpty()
+                    && allowedRootFiles.isEmpty()) {
+                throw new GradleException(
+                        entrySource
+                                + ": must specify at least one of 'maxFiles', 'maxFileLines', 'classifiedSubPackages', or 'allowedRootFiles'");
             }
-            String fileCountGuidance =
-                    maxFiles != null ? requireNonBlankString(entry, "fileCountGuidance", entrySource) : "";
+            String fileCountGuidance = (maxFiles != null || !allowedRootFiles.isEmpty())
+                    ? requireNonBlankString(entry, "fileCountGuidance", entrySource)
+                    : "";
             String lineCountGuidance =
                     maxFileLines != null ? requireNonBlankString(entry, "lineCountGuidance", entrySource) : "";
             Map<String, Integer> legacyFileLimits = Map.of();
@@ -98,20 +129,10 @@ public final class BoundaryConfigLoader {
                     throw new GradleException(
                             entrySource + ": 'legacyFileLimits' requires 'maxFileLines' to be specified");
                 }
-                legacyFileLimits = parsePositiveIntMap(
-                        requireMap(entry, "legacyFileLimits", entrySource), entrySource + ".legacyFileLimits");
-                for (Map.Entry<String, Integer> legacy : legacyFileLimits.entrySet()) {
-                    if (legacy.getValue() <= maxFileLines) {
-                        throw new GradleException(entrySource
-                                + ".legacyFileLimits."
-                                + legacy.getKey()
-                                + ": legacy limit "
-                                + legacy.getValue()
-                                + " must exceed maxFileLines ("
-                                + maxFileLines
-                                + ")");
-                    }
-                }
+                legacyFileLimits = parseLegacyFileLimits(
+                        requireMap(entry, "legacyFileLimits", entrySource),
+                        maxFileLines,
+                        entrySource + ".legacyFileLimits");
             }
             directoryRatchets.add(new SourceRatchetEvaluator.DirectoryRatchet(
                     id,
@@ -122,34 +143,51 @@ public final class BoundaryConfigLoader {
                     maxFileLines,
                     fileCountGuidance,
                     lineCountGuidance,
-                    legacyFileLimits));
+                    legacyFileLimits,
+                    classifiedSubPackages,
+                    allowedRootFiles,
+                    excludedSubDirectories));
         }
 
-        Map<String, Integer> runtimeTopPackages =
-                parsePositiveIntMap(requireMap(root, "runtimeTopPackages", source), source + ".runtimeTopPackages");
+        Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages = parseLineRatchetMap(
+                requireMap(root, "runtimeTopPackages", source), defaultMaxFileLines, source + ".runtimeTopPackages");
         if (runtimeTopPackages.isEmpty()) {
             throw new GradleException(source + ".runtimeTopPackages: must not be empty");
         }
 
-        Map<String, Integer> deployablePlugins =
-                parsePositiveIntMap(requireMap(root, "deployablePlugins", source), source + ".deployablePlugins");
-        if (deployablePlugins.isEmpty()) {
-            throw new GradleException(source + ".deployablePlugins: must not be empty");
-        }
-        for (String pluginPath : deployablePlugins.keySet()) {
-            if (!DEPLOYABLE_PLUGIN_PATH.matcher(pluginPath).matches()) {
-                throw new GradleException(
-                        source + ".deployablePlugins: invalid deployable plugin path '" + pluginPath + "'");
+        Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets = Map.of();
+        if (root.containsKey("moduleRatchets")) {
+            moduleRatchets = parseLineRatchetMap(
+                    requireMap(root, "moduleRatchets", source), defaultMaxFileLines, source + ".moduleRatchets");
+            for (String modulePath : moduleRatchets.keySet()) {
+                validateKnownProject(modulePath, knownProjects, source + ".moduleRatchets");
             }
-            validateKnownProject(pluginPath, knownProjects, source + ".deployablePlugins");
         }
+
+        Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins = parsePluginLineRatchetMap(
+                requireMap(root, "deployablePlugins", source),
+                defaultMaxFileLines,
+                DEPLOYABLE_PLUGIN_PATH,
+                "deployable plugin",
+                knownProjects,
+                source + ".deployablePlugins");
+
+        Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries = parsePluginLineRatchetMap(
+                requireMap(root, "sharedPluginLibraries", source),
+                defaultMaxFileLines,
+                SHARED_PLUGIN_LIBRARY_PATH,
+                "shared plugin library",
+                knownProjects,
+                source + ".sharedPluginLibraries");
 
         return new RatchetsConfig(
                 SUPPORTED_SCHEMA_VERSION,
                 defaultMaxFileLines,
                 List.copyOf(directoryRatchets),
                 Collections.unmodifiableMap(runtimeTopPackages),
-                Collections.unmodifiableMap(deployablePlugins));
+                Collections.unmodifiableMap(moduleRatchets),
+                Collections.unmodifiableMap(deployablePlugins),
+                Collections.unmodifiableMap(sharedPluginLibraries));
     }
 
     /**
@@ -348,15 +386,22 @@ public final class BoundaryConfigLoader {
             String entrySource = source + ".subPackageSpecs." + pluginPath;
             validateKnownProject(pluginPath, knownProjects, entrySource);
             Map<String, Object> obj = requireObject(entry.getValue(), entrySource);
-            requireExactKeys(
-                    obj, Set.of("rootPackage", "allowedRootFiles", "classifiedSubPackages", "rules"), entrySource);
+            requireAllowedKeys(
+                    obj,
+                    Set.of("rootPackage", "allowedRootFiles", "classifiedSubPackages", "rules", "nestedPackages"),
+                    entrySource);
+            Map<String, NestedPackageSpec> nestedPackages = obj.containsKey("nestedPackages")
+                    ? parseNestedPackages(
+                            requireMap(obj, "nestedPackages", entrySource), entrySource + ".nestedPackages")
+                    : Map.of();
             subPackageSpecs.put(
                     pluginPath,
                     new PluginSubPackageSpec(
                             requireNonBlankString(obj, "rootPackage", entrySource),
                             requireUniqueStringSet(obj, "allowedRootFiles", entrySource),
                             requireUniqueStringSet(obj, "classifiedSubPackages", entrySource),
-                            parseSubPackageRules(requireList(obj, "rules", entrySource), entrySource + ".rules")));
+                            parseSubPackageRules(requireList(obj, "rules", entrySource), entrySource + ".rules"),
+                            nestedPackages));
         }
 
         Map<String, Map<String, Set<String>>> subPackageWaivers = new LinkedHashMap<>();
@@ -518,6 +563,81 @@ public final class BoundaryConfigLoader {
         return Collections.unmodifiableSet(new LinkedHashSet<>(requireUniqueStringList(obj, key, source)));
     }
 
+    private static Map<String, SourceRatchetEvaluator.PluginLineRatchet> parsePluginLineRatchetMap(
+            Map<String, Object> raw,
+            int defaultMaxFileLines,
+            Pattern pathPattern,
+            String kindLabel,
+            Set<String> knownProjects,
+            String source) {
+        if (raw.isEmpty()) {
+            throw new GradleException(source + ": must not be empty");
+        }
+        Map<String, SourceRatchetEvaluator.PluginLineRatchet> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String projectPath = entry.getKey();
+            if (!pathPattern.matcher(projectPath).matches()) {
+                throw new GradleException(source + ": invalid " + kindLabel + " path '" + projectPath + "'");
+            }
+            validateKnownProject(projectPath, knownProjects, source);
+            String entrySource = source + "." + projectPath;
+            Object rawValue = entry.getValue();
+            if (rawValue instanceof Long number) {
+                if (number <= 0 || number > Integer.MAX_VALUE) {
+                    throw new GradleException(entrySource + ": expected positive integer, got " + rawValue);
+                }
+                result.put(projectPath, new SourceRatchetEvaluator.PluginLineRatchet(number.intValue()));
+            } else if (rawValue instanceof Map<?, ?>) {
+                Map<String, Object> obj = requireObject(rawValue, entrySource);
+                requireAllowedKeys(obj, Set.of("maxFileLines", "legacyFileLimits"), entrySource);
+                int maxFileLines = obj.containsKey("maxFileLines")
+                        ? requirePositiveInt(obj, "maxFileLines", entrySource)
+                        : defaultMaxFileLines;
+                Map<String, Integer> legacyFileLimits = obj.containsKey("legacyFileLimits")
+                        ? parsePositiveIntMap(
+                                requireMap(obj, "legacyFileLimits", entrySource), entrySource + ".legacyFileLimits")
+                        : Map.of();
+                for (Map.Entry<String, Integer> legacy : legacyFileLimits.entrySet()) {
+                    if (legacy.getValue() <= maxFileLines) {
+                        throw new GradleException(entrySource
+                                + ".legacyFileLimits."
+                                + legacy.getKey()
+                                + ": legacy limit "
+                                + legacy.getValue()
+                                + " must exceed maxFileLines ("
+                                + maxFileLines
+                                + ")");
+                    }
+                }
+                result.put(projectPath, new SourceRatchetEvaluator.PluginLineRatchet(maxFileLines, legacyFileLimits));
+            } else {
+                throw new GradleException(
+                        entrySource + ": expected positive integer or ratchet object, got " + rawValue);
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, NestedPackageSpec> parseNestedPackages(Map<String, Object> raw, String source) {
+        Map<String, NestedPackageSpec> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String nestedPath = entry.getKey();
+            if (nestedPath.isBlank() || nestedPath.startsWith("/") || nestedPath.endsWith("/")) {
+                throw new GradleException(
+                        source + ": invalid nested package path '" + nestedPath + "' (expected relative path)");
+            }
+            String entrySource = source + "." + nestedPath;
+            Map<String, Object> obj = requireObject(entry.getValue(), entrySource);
+            requireExactKeys(obj, Set.of("allowedRootFiles", "classifiedSubPackages"), entrySource);
+            result.put(
+                    nestedPath,
+                    new NestedPackageSpec(
+                            requireUniqueStringSet(obj, "allowedRootFiles", entrySource),
+                            requireUniqueStringSet(obj, "classifiedSubPackages", entrySource)));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
     private static Map<String, Integer> parsePositiveIntMap(Map<String, Object> raw, String source) {
         Map<String, Integer> result = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : raw.entrySet()) {
@@ -530,6 +650,59 @@ public final class BoundaryConfigLoader {
                 throw new GradleException(source + "." + key + ": expected positive integer, got " + value);
             }
             result.put(key, number.intValue());
+        }
+        return result;
+    }
+
+    private static Map<String, Integer> parseLegacyFileLimits(
+            Map<String, Object> raw, int defaultCeiling, String source) {
+        Map<String, Integer> legacyFileLimits = parsePositiveIntMap(raw, source);
+        for (Map.Entry<String, Integer> legacy : legacyFileLimits.entrySet()) {
+            if (legacy.getValue() <= defaultCeiling) {
+                throw new GradleException(source
+                        + "."
+                        + legacy.getKey()
+                        + ": legacy limit "
+                        + legacy.getValue()
+                        + " must exceed maxFileLines ("
+                        + defaultCeiling
+                        + ")");
+            }
+        }
+        return legacyFileLimits;
+    }
+
+    private static Map<String, SourceRatchetEvaluator.LineRatchet> parseLineRatchetMap(
+            Map<String, Object> raw, int defaultMaxFileLines, String source) {
+        Map<String, SourceRatchetEvaluator.LineRatchet> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String key = entry.getKey();
+            if (key.isBlank()) {
+                throw new GradleException(source + ": blank map key is forbidden");
+            }
+            String entrySource = source + "." + key;
+            Object value = entry.getValue();
+            if (value instanceof Long number) {
+                if (number <= 0 || number > Integer.MAX_VALUE) {
+                    throw new GradleException(entrySource + ": expected positive integer, got " + value);
+                }
+                result.put(key, new SourceRatchetEvaluator.LineRatchet(number.intValue(), Map.of()));
+            } else if (value instanceof Map<?, ?>) {
+                Map<String, Object> obj = requireObject(value, entrySource);
+                requireAllowedKeys(obj, Set.of("maxFileLines", "legacyFileLimits"), entrySource);
+                Integer maxFileLines = optionalPositiveInt(obj, "maxFileLines", entrySource);
+                int effectiveDefault = maxFileLines != null ? maxFileLines : defaultMaxFileLines;
+                Map<String, Integer> legacyFileLimits = Map.of();
+                if (obj.containsKey("legacyFileLimits")) {
+                    legacyFileLimits = parseLegacyFileLimits(
+                            requireMap(obj, "legacyFileLimits", entrySource),
+                            effectiveDefault,
+                            entrySource + ".legacyFileLimits");
+                }
+                result.put(key, new SourceRatchetEvaluator.LineRatchet(maxFileLines, legacyFileLimits));
+            } else {
+                throw new GradleException(entrySource + ": expected positive integer or ratchet object, got " + value);
+            }
         }
         return result;
     }
@@ -611,17 +784,23 @@ public final class BoundaryConfigLoader {
      * Declarative ratchet configuration loaded from {@code gradle/boundaries/ratchets.json}.
      *
      * @param schemaVersion configuration schema version
-     * @param defaultMaxFileLines default single-file line ceiling for packages/plugins below 1,000 lines
-     * @param directoryRatchets explicit directory-level file-count and line-count ratchets
-     * @param runtimeTopPackages maximum line count per {@code :runtime} top-level package
-     * @param deployablePlugins maximum line count per deployable plugin project path
+     * @param defaultMaxFileLines default single-file line ceiling applied to packages, modules, and
+     *     plugins unless overridden
+     * @param directoryRatchets explicit directory-level file-count, line-count, sub-package, and
+     *     root-file ratchets
+     * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
+     * @param moduleRatchets line-count ratchets per non-runtime, non-plugin production module
+     * @param deployablePlugins per-file line ratchets per deployable plugin project path
+     * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
      */
     public record RatchetsConfig(
             int schemaVersion,
             int defaultMaxFileLines,
             List<SourceRatchetEvaluator.DirectoryRatchet> directoryRatchets,
-            Map<String, Integer> runtimeTopPackages,
-            Map<String, Integer> deployablePlugins) {}
+            Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
+            Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
+            Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
+            Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {}
 
     /**
      * Top-level {@code :runtime} package direction rule.
@@ -715,18 +894,45 @@ public final class BoundaryConfigLoader {
             List<String> forbiddenSourceTokens, List<String> contractTaskNames, Set<String> allowedBinaryRoots) {}
 
     /**
+     * Nested sub-package classification and root-file allowlist inside a plugin sub-package
+     * (for example {@code dev.turboism.plugin.mcp.domain}).
+     *
+     * @param allowedRootFiles production Java filenames permitted directly in the nested package
+     * @param classifiedSubPackages exhaustive immediate sub-packages under the nested package
+     */
+    public record NestedPackageSpec(Set<String> allowedRootFiles, Set<String> classifiedSubPackages) {}
+
+    /**
      * Intra-plugin sub-package layout and direction contract for one first-party plugin.
      *
      * @param rootPackage plugin root Java package (e.g. {@code dev.turboism.plugin.mcp})
      * @param allowedRootFiles production Java filenames permitted directly in {@code rootPackage}
      * @param classifiedSubPackages exhaustive immediate sub-packages under {@code rootPackage}
      * @param rules intra-plugin sub-package direction rules
+     * @param nestedPackages optional nested package layout rules keyed by root-relative package path
      */
     public record PluginSubPackageSpec(
             String rootPackage,
             Set<String> allowedRootFiles,
             Set<String> classifiedSubPackages,
-            List<SubPackageRule> rules) {}
+            List<SubPackageRule> rules,
+            Map<String, NestedPackageSpec> nestedPackages) {
+
+        /**
+         * Compact constructor normalizing {@code nestedPackages} to an unmodifiable map.
+         *
+         * @param rootPackage plugin root Java package (e.g. {@code dev.turboism.plugin.mcp})
+         * @param allowedRootFiles production Java filenames permitted directly in {@code rootPackage}
+         * @param classifiedSubPackages exhaustive immediate sub-packages under {@code rootPackage}
+         * @param rules intra-plugin sub-package direction rules
+         * @param nestedPackages optional nested package layout rules keyed by root-relative package path
+         */
+        public PluginSubPackageSpec {
+            nestedPackages = nestedPackages == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(nestedPackages));
+        }
+    }
 
     /**
      * Declarative plugin boundary rules loaded from {@code gradle/boundaries/plugin-rules.json}.

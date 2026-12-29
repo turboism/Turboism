@@ -127,39 +127,97 @@ public final class WarpGridSkinningSolver {
         Objects.requireNonNull(weightsByPoint, "weightsByPoint");
         Objects.requireNonNull(method, "method");
 
-        final Map<String, WorldTransform> skinMatrices = new HashMap<>();
-        final Map<String, DualQuaternion2D> dualQuaternions = new HashMap<>();
-        for (final BoneDefinition bone : pose.orderedBones()) {
-            final WorldTransform skin = pose.skinningMatrix(bone.boneId());
-            skinMatrices.put(bone.boneId(), skin);
-            if (method == SkinningMethod.DQS) {
-                dualQuaternions.put(bone.boneId(), DualQuaternion2D.fromSkinningMatrix(skin));
+        final List<BoneDefinition> bones = pose.orderedBones();
+        final Map<String, WorldTransform> skinMatrices;
+        final Map<String, DqsBoneData> dqsBones;
+        if (method == SkinningMethod.LBS) {
+            skinMatrices = new HashMap<>(bones.size() * 2);
+            dqsBones = Map.of();
+            for (final BoneDefinition bone : bones) {
+                skinMatrices.put(bone.boneId(), pose.skinningMatrix(bone.boneId()));
+            }
+        } else {
+            skinMatrices = Map.of();
+            dqsBones = new HashMap<>(bones.size() * 2);
+            for (final BoneDefinition bone : bones) {
+                final String boneId = bone.boneId();
+                final WorldTransform skin = pose.skinningMatrix(boneId);
+                final DualQuaternion2D dq = DualQuaternion2D.fromSkinningMatrix(skin);
+                final WorldTransform restWorld = pose.restWorld(boneId);
+                final WorldTransform poseWorld = pose.worldPose(boneId);
+                final double sxRatio = safeScaleRatio(poseWorld.worldScaleX(), restWorld.worldScaleX());
+                final double syRatio = safeScaleRatio(poseWorld.worldScaleY(), restWorld.worldScaleY());
+                final boolean hasNonUnitScale = Math.abs(sxRatio - 1.0) > 1e-5 || Math.abs(syRatio - 1.0) > 1e-5;
+                if (hasNonUnitScale) {
+                    final WorldTransform invRest = restWorld.inverse();
+                    final WorldTransform scaledInv = new WorldTransform(
+                            invRest.a() * sxRatio,
+                            invRest.b() * sxRatio,
+                            invRest.worldX() * sxRatio,
+                            invRest.c() * syRatio,
+                            invRest.d() * syRatio,
+                            invRest.worldY() * syRatio);
+                    final WorldTransform st = restWorld.multiply(scaledInv);
+                    dqsBones.put(
+                            boneId,
+                            new DqsBoneData(
+                                    dq.rw(),
+                                    dq.rz(),
+                                    dq.dx(),
+                                    dq.dy(),
+                                    true,
+                                    st.a(),
+                                    st.b(),
+                                    st.worldX(),
+                                    st.c(),
+                                    st.d(),
+                                    st.worldY()));
+                } else {
+                    dqsBones.put(
+                            boneId,
+                            new DqsBoneData(dq.rw(), dq.rz(), dq.dx(), dq.dy(), false, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0));
+                }
             }
         }
 
-        final List<Point2> out = new ArrayList<>(restControlPoints.size());
-        for (int i = 0; i < restControlPoints.size(); i++) {
+        final int pointCount = restControlPoints.size();
+        final Point2[] out = new Point2[pointCount];
+        for (int i = 0; i < pointCount; i++) {
             final Point2 restPt = restControlPoints.get(i);
             final ControlPointWeights cpw = weightsByPoint.get(i);
             if (cpw == null || cpw.weights().isEmpty()) {
-                out.add(restPt);
+                out[i] = restPt;
                 continue;
             }
             if (method == SkinningMethod.LBS) {
-                out.add(deformLbs(restPt, cpw.weights(), skinMatrices));
+                out[i] = deformLbs(restPt, cpw.weights(), skinMatrices);
             } else {
-                out.add(deformDqs(restPt, cpw.weights(), pose, skinMatrices, dualQuaternions));
+                out[i] = deformDqs(restPt, cpw.weights(), dqsBones);
             }
         }
-        return List.copyOf(out);
+        return List.of(out);
     }
+
+    private record DqsBoneData(
+            double rw,
+            double rz,
+            double dx,
+            double dy,
+            boolean hasNonUnitScale,
+            double sa,
+            double sb,
+            double stx,
+            double sc,
+            double sd,
+            double sty) {}
 
     private static Point2 deformLbs(
             final Point2 restPt, final List<BoneWeight> weights, final Map<String, WorldTransform> skinMatrices) {
         double x = 0.0;
         double y = 0.0;
         double totalW = 0.0;
-        for (final BoneWeight bw : weights) {
+        for (int i = 0, n = weights.size(); i < n; i++) {
+            final BoneWeight bw = weights.get(i);
             final WorldTransform m = skinMatrices.get(bw.boneId());
             if (m == null || bw.weight() <= 0.0) {
                 continue;
@@ -175,12 +233,10 @@ public final class WarpGridSkinningSolver {
     }
 
     private static Point2 deformDqs(
-            final Point2 restPt,
-            final List<BoneWeight> weights,
-            final RigPoseState pose,
-            final Map<String, WorldTransform> skinMatrices,
-            final Map<String, DualQuaternion2D> dualQuaternions) {
-        DualQuaternion2D reference = null;
+            final Point2 restPt, final List<BoneWeight> weights, final Map<String, DqsBoneData> dqsBones) {
+        boolean hasRef = false;
+        double refRw = 0.0;
+        double refRz = 0.0;
         double rw = 0.0;
         double rz = 0.0;
         double dx = 0.0;
@@ -191,49 +247,66 @@ public final class WarpGridSkinningSolver {
         double scaledX = 0.0;
         double scaledY = 0.0;
         double totalW = 0.0;
+        final double restX = restPt.x();
+        final double restY = restPt.y();
 
-        for (final BoneWeight bw : weights) {
-            final DualQuaternion2D dq = dualQuaternions.get(bw.boneId());
-            final WorldTransform skin = skinMatrices.get(bw.boneId());
-            if (dq == null || skin == null || bw.weight() <= 0.0) {
+        for (int i = 0, n = weights.size(); i < n; i++) {
+            final BoneWeight bw = weights.get(i);
+            final double weight = bw.weight();
+            if (weight <= 0.0) {
                 continue;
             }
-            double w = bw.weight();
+            final DqsBoneData boneData = dqsBones.get(bw.boneId());
+            if (boneData == null) {
+                continue;
+            }
+            double w = weight;
             totalW += w;
 
-            // Compute scale-only displacement in rest frame if bone scale changed.
-            final WorldTransform restWorld = pose.restWorld(bw.boneId());
-            final WorldTransform poseWorld = pose.worldPose(bw.boneId());
-            final double sxRatio = safeScaleRatio(poseWorld.worldScaleX(), restWorld.worldScaleX());
-            final double syRatio = safeScaleRatio(poseWorld.worldScaleY(), restWorld.worldScaleY());
-            if (Math.abs(sxRatio - 1.0) > 1e-5 || Math.abs(syRatio - 1.0) > 1e-5) {
-                final WorldTransform invRest = restWorld.inverse();
-                final double lx = invRest.applyX(restPt.x(), restPt.y()) * sxRatio;
-                final double ly = invRest.applyY(restPt.x(), restPt.y()) * syRatio;
-                scaledX += w * restWorld.applyX(lx, ly);
-                scaledY += w * restWorld.applyY(lx, ly);
+            // Reuse precomputed rest-frame scale affine transform when bone scale changed.
+            if (boneData.hasNonUnitScale()) {
+                scaledX += w * (boneData.sa() * restX + boneData.sb() * restY + boneData.stx());
+                scaledY += w * (boneData.sc() * restX + boneData.sd() * restY + boneData.sty());
             } else {
-                scaledX += w * restPt.x();
-                scaledY += w * restPt.y();
+                scaledX += w * restX;
+                scaledY += w * restY;
             }
 
-            if (reference == null) {
-                reference = dq;
-            } else if (reference.realDot(dq) < 0.0) {
+            final double drw = boneData.rw();
+            final double drz = boneData.rz();
+            if (!hasRef) {
+                hasRef = true;
+                refRw = drw;
+                refRz = drz;
+            } else if (refRw * drw + refRz * drz < 0.0) {
                 // Shortest-arc hemisphere alignment prevents antipodal cancellation.
                 w = -w;
             }
-            rw += w * dq.rw();
-            rz += w * dq.rz();
-            dx += w * dq.dx();
-            dy += w * dq.dy();
+            rw += w * drw;
+            rz += w * drz;
+            dx += w * boneData.dx();
+            dy += w * boneData.dy();
         }
 
         if (totalW <= EPSILON) {
             return restPt;
         }
-        final DualQuaternion2D blended = new DualQuaternion2D(rw, rz, dx, dy).normalized();
-        return blended.transformPoint(scaledX / totalW, scaledY / totalW);
+        final double px = scaledX / totalW;
+        final double py = scaledY / totalW;
+        final double normSq = rw * rw + rz * rz;
+        if (normSq < 1e-24) {
+            return new Point2((float) px, (float) py);
+        }
+        final double invNorm = 1.0 / Math.sqrt(normSq);
+        final double urw = rw * invNorm;
+        final double urz = rz * invNorm;
+        final double udx = dx * invNorm;
+        final double udy = dy * invNorm;
+        final double cos = urw * urw - urz * urz;
+        final double sin = 2.0 * urw * urz;
+        final double tx = 2.0 * (udx * urw - udy * urz);
+        final double ty = 2.0 * (udx * urz + udy * urw);
+        return new Point2((float) (cos * px - sin * py + tx), (float) (sin * px + cos * py + ty));
     }
 
     private static double safeScaleRatio(final double poseScale, final double restScale) {

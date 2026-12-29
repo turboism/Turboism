@@ -26,34 +26,39 @@ import org.junit.jupiter.api.Test;
 class ModelEntityIndexTest {
 
     @Test
-    void lazyBuildCachesUntilInvalidatedOrCleared() {
+    void lazyBuildUsesSinglePassHierarchyAndCachesUntilInvalidatedOrCleared() {
         final AtomicInteger objectQueries = new AtomicInteger();
         final AtomicInteger hierarchyQueries = new AtomicInteger();
         final ModelObjectService objectService = new StubModelObjectService(() -> {
             objectQueries.incrementAndGet();
-            return List.of(
-                    new ModelObjectDescriptor(
-                            new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMeshHair"),
-                            "Hair Front",
-                            Optional.empty()),
-                    new ModelObjectDescriptor(
-                            new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_Head"),
-                            "Head Warp",
-                            Optional.empty()),
-                    new ModelObjectDescriptor(
-                            new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_Neck"),
-                            "Neck Rotation",
-                            Optional.empty()),
-                    new ModelObjectDescriptor(
-                            new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head Part", Optional.empty()));
+            return List.of(new ModelObjectDescriptor(
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMeshHair"), "Hair Front", Optional.empty()));
         });
         final HierarchyNode root = new HierarchyNode(
                 new ModelObjectId("ModelRoot"), "Model", HierarchyNode.Kind.MODEL, Optional.empty(), List.of());
+        final HierarchyNode artMeshNode = new HierarchyNode(
+                new ModelObjectId("ArtMeshHair"),
+                "Hair Front",
+                HierarchyNode.Kind.ART_MESH,
+                Optional.of(root.id()),
+                List.of());
+        final HierarchyNode deformerNode = new HierarchyNode(
+                new ModelObjectId("D_Head"),
+                "Head Warp",
+                HierarchyNode.Kind.DEFORMER,
+                Optional.of(root.id()),
+                List.of());
+        final HierarchyNode partNode = new HierarchyNode(
+                new ModelObjectId("PartHead"), "Head Part", HierarchyNode.Kind.PART, Optional.of(root.id()), List.of());
         final HierarchyNode paramNode = new HierarchyNode(
-                new ModelObjectId("ParamAngleX"), "Angle X", HierarchyNode.Kind.PARAMETER, Optional.empty(), List.of());
+                new ModelObjectId("ParamAngleX"),
+                "Angle X",
+                HierarchyNode.Kind.PARAMETER,
+                Optional.of(root.id()),
+                List.of());
         final ModelHierarchyQueryService hierarchyService = new StubHierarchyService(() -> {
             hierarchyQueries.incrementAndGet();
-            return Optional.of(new ModelHierarchy(root, List.of(root, paramNode)));
+            return Optional.of(new ModelHierarchy(root, List.of(root, artMeshNode, deformerNode, partNode, paramNode)));
         });
 
         final FakePluginContext context = contextWith(objectService, hierarchyService);
@@ -64,33 +69,82 @@ class ModelEntityIndexTest {
         assertEquals(0, hierarchyQueries.get());
         assertTrue(index.isDirty());
 
-        // First call populates the cache.
+        // First call populates the cache in a single hierarchy pass without calling ModelObjectService.list().
         final List<CommandMatcher.Entry> first = index.entries(context);
-        assertEquals(5, first.size());
-        assertEquals(1, objectQueries.get());
+        assertEquals(4, first.size());
+        assertEquals(
+                0, objectQueries.get(), "ModelObjectService.list() must not be called when hierarchy is available");
         assertEquals(1, hierarchyQueries.get());
         assertFalse(index.isDirty());
+        assertTrue(first.stream()
+                .anyMatch(e -> e.entityKind() == CommandMatcher.EntityKind.ART_MESH
+                        && "Hair Front".equals(e.name())
+                        && "ArtMesh".equals(e.shortcut())));
+        assertTrue(first.stream()
+                .anyMatch(e -> e.entityKind() == CommandMatcher.EntityKind.WARP_DEFORMER
+                        && "Head Warp".equals(e.name())
+                        && "Warp".equals(e.shortcut())));
+        assertTrue(first.stream()
+                .anyMatch(e -> e.entityKind() == CommandMatcher.EntityKind.PART
+                        && "Head Part".equals(e.name())
+                        && "Part".equals(e.shortcut())));
+        assertTrue(first.stream()
+                .anyMatch(e -> e.entityKind() == CommandMatcher.EntityKind.PARAMETER
+                        && "Angle X".equals(e.name())
+                        && "Param".equals(e.shortcut())));
 
         // Second call serves from cache with zero additional host queries.
         final List<CommandMatcher.Entry> second = index.entries(context);
         assertEquals(first, second);
-        assertEquals(1, objectQueries.get());
+        assertEquals(0, objectQueries.get());
         assertEquals(1, hierarchyQueries.get());
 
         // Invalidate forces lazy rebuild on next call (not eagerly).
         index.invalidate();
         assertTrue(index.isDirty());
-        assertEquals(1, objectQueries.get());
+        assertEquals(0, objectQueries.get());
         assertEquals(1, hierarchyQueries.get());
 
         index.entries(context);
-        assertEquals(2, objectQueries.get());
+        assertEquals(0, objectQueries.get());
         assertEquals(2, hierarchyQueries.get());
         assertFalse(index.isDirty());
 
         // Clear drops cached entries and marks dirty.
         index.clear();
         assertTrue(index.isDirty());
+        assertEquals(0, objectQueries.get());
+    }
+
+    @Test
+    void fallsBackToModelObjectServiceWhenHierarchyUnavailableOrThrowing() {
+        final AtomicInteger objectQueries = new AtomicInteger();
+        final ModelObjectService objectService = new StubModelObjectService(() -> {
+            objectQueries.incrementAndGet();
+            return List.of(
+                    new ModelObjectDescriptor(
+                            new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMeshHair"),
+                            "Hair Front",
+                            Optional.empty()),
+                    new ModelObjectDescriptor(
+                            new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_Neck"),
+                            "Neck Rotation",
+                            Optional.empty()));
+        });
+
+        // Absent hierarchy service -> falls back to ModelObjectService.list().
+        final ModelEntityIndex index = new ModelEntityIndex();
+        final List<CommandMatcher.Entry> fromAbsent = index.entries(contextWith(objectService, null));
+        assertEquals(2, fromAbsent.size());
+        assertEquals(1, objectQueries.get());
+
+        // Throwing hierarchy service -> falls back to ModelObjectService.list().
+        final ModelHierarchyQueryService failingHierarchy = new StubHierarchyService(() -> {
+            throw new CubismServiceException("cubism.query.unavailable", "unavailable");
+        });
+        index.invalidate();
+        final List<CommandMatcher.Entry> fromThrowing = index.entries(contextWith(objectService, failingHierarchy));
+        assertEquals(2, fromThrowing.size());
         assertEquals(2, objectQueries.get());
     }
 

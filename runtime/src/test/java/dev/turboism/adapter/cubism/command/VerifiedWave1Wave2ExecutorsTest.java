@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -2562,284 +2563,331 @@ class VerifiedWave1Wave2ExecutorsTest {
             String modelUpdateCtxC = internalName(FakeModelUpdateContext.class);
 
             selectors.addAll(List.of(
-                    StaticSelector.classSelector(Aliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, wdC),
-                    StaticSelector.classSelector(Aliases.MODELING_PART_SOURCE_CLASS, partSrcC),
-                    StaticSelector.classSelector(Aliases.MODELING_DRAWABLE_FORM_CLASS, formC),
-                    StaticSelector.classSelector(Aliases.MODELING_DEFORMER_FORM_CLASS, defFormC),
-                    StaticSelector.classSelector(Aliases.MODELING_PART_FORM_CLASS, partFormC),
-                    StaticSelector.method(Aliases.MODELING_PARAMETER_IS_NORMAL, pC, "isNormal", "()Z", PUB),
-                    StaticSelector.method(Aliases.MODELING_PARAMETER_IS_MORPH_TARGET, pC, "isMorphTarget", "()Z", PUB),
+                    StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, wdC),
+                    StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_PART_SOURCE_CLASS, partSrcC),
+                    StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_CLASS, formC),
+                    StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DEFORMER_FORM_CLASS, defFormC),
+                    StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_PART_FORM_CLASS, partFormC),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_MORPH_TARGET_SET,
+                            MultiKeyCommandAliases.MODELING_PARAMETER_IS_NORMAL, pC, "isNormal", "()Z", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_PARAMETER_IS_MORPH_TARGET, pC, "isMorphTarget", "()Z", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_CONTROLLABLE_MORPH_TARGET_SET,
                             ctrlC,
                             "getMorphTargetSet",
                             "()L" + morphSetC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
+                            MultiKeyCommandAliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
                             gridC,
                             "findKeyform",
                             "(L" + paramSetC + ";)L" + kfogC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_KEYFORM_GRID_ADD_KEY, gridC, "addKey", "(FL" + pGuidC + ";)V", PUB),
+                            MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ADD_KEY,
+                            gridC,
+                            "addKey",
+                            "(FL" + pGuidC + ";)V",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER,
                             morphSetC,
                             "getMorphTargetListForParameter",
                             "(L" + pGuidC + ";)Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MORPH_TARGET_KEY_VALUE,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEY_VALUE,
                             morphTargetC,
                             "getKeyValue",
                             "()Ljava/lang/Float;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MORPH_TARGET_KEYFORM_GUID,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEYFORM_GUID,
                             morphTargetC,
                             "getKeyformGuid",
                             "()Ljava/lang/Object;",
                             PUB),
                     StaticSelector.field(
-                            Aliases.MODELING_MORPH_TARGET_UTILS_INSTANCE,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_INSTANCE,
                             morphUtilsC,
                             "INSTANCE",
                             "L" + morphUtilsC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.MODELING_MORPH_TARGET_UTILS_ACTIVE_LIST,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_ACTIVE_LIST,
                             morphUtilsC,
                             "getActiveList",
                             "(L" + ctrlC + ";L" + paramSetC + ";)Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MORPH_TARGET_UTILS_ADD_KEY,
+                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_ADD_KEY,
                             morphUtilsC,
                             "addKey",
                             "(L" + modelC + ";L" + ctrlC + ";FL" + pGuidC + ";L" + groupC + ";)V",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_PARAMETER_SET,
+                            MultiKeyCommandAliases.MODELING_MODEL_PARAMETER_SET,
                             modelC,
                             "getParameterSet",
                             "()L" + paramSetC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_SET_DEEP_COPY,
+                            MultiKeyCommandAliases.MODELING_PARAMETER_SET_DEEP_COPY,
                             paramSetC,
                             "deepCopy",
                             "(L" + paramSetC + ";)L" + paramSetC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
+                            MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
                             paramSetC,
                             "setDefaultValues",
                             "()V",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_SET_SET_VALUE,
+                            MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUE,
                             paramSetC,
                             "setValue",
                             "(L" + pGuidC + ";F)V",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_SET_SET_VALUES_BY_ID,
+                            MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUES_BY_ID,
                             paramSetC,
                             "setValuesById",
                             "(L" + paramSetC + ";)V",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DRAWABLE_FORM_GET_MULTIPLY_COLOR,
+                            MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_MULTIPLY_COLOR,
                             formC,
                             "getMultiplyColor",
                             "()L" + floatColorC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DRAWABLE_FORM_GET_SCREEN_COLOR,
+                            MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_SCREEN_COLOR,
                             formC,
                             "getScreenColor",
                             "()L" + floatColorC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DEFORMER_FORM_GET_OPACITY, defFormC, "getOpacity", "()F", PUB),
+                            MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_OPACITY,
+                            defFormC,
+                            "getOpacity",
+                            "()F",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DEFORMER_FORM_SET_OPACITY, defFormC, "setOpacity", "(F)V", PUB),
+                            MultiKeyCommandAliases.MODELING_DEFORMER_FORM_SET_OPACITY,
+                            defFormC,
+                            "setOpacity",
+                            "(F)V",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DEFORMER_FORM_GET_MULTIPLY_COLOR,
+                            MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_MULTIPLY_COLOR,
                             defFormC,
                             "getMultiplyColor",
                             "()L" + floatColorC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DEFORMER_FORM_GET_SCREEN_COLOR,
+                            MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_SCREEN_COLOR,
                             defFormC,
                             "getScreenColor",
                             "()L" + floatColorC + ";",
                             PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_R, floatColorC, "getR", "()F", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_G, floatColorC, "getG", "()F", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_B, floatColorC, "getB", "()F", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_R, floatColorC, "setR", "(F)V", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_G, floatColorC, "setG", "(F)V", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_B, floatColorC, "setB", "(F)V", PUB),
-                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_A, floatColorC, "setA", "(F)V", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_FLOAT_COLOR_CLAMP, floatColorC, "clamp", "()L" + floatColorC + ";", PUB),
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_R, floatColorC, "getR", "()F", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_G, floatColorC, "getG", "()F", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_B, floatColorC, "getB", "()F", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_R, floatColorC, "setR", "(F)V", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_G, floatColorC, "setG", "(F)V", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_B, floatColorC, "setB", "(F)V", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_A, floatColorC, "setA", "(F)V", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_FLOAT_COLOR_CLAMP,
+                            floatColorC,
+                            "clamp",
+                            "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
                             ctrlHandlerC,
                             "createUndo_forKeyformGridSourceEdit",
                             "(Ljava/lang/String;)L" + simpleUndoC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_MORPH_EDIT,
+                            MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_MORPH_EDIT,
                             ctrlHandlerC,
                             "createUndo_forKeyformMorphTargetSetEdit",
                             "(Ljava/lang/String;)L" + simpleUndoC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_HANDLER_CHANGE_TARGET_DEFORMER,
+                            MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CHANGE_TARGET_DEFORMER,
                             ctrlHandlerC,
                             "changeTargetDeformer",
                             "(L" + modelC + ";L" + defGuidC + ";Z)L" + simpleUndoC + ";",
                             PUB),
                     StaticSelector.field(
-                            Aliases.MODELING_DEFORMER_GUID_COMPANION,
+                            MultiKeyCommandAliases.MODELING_DEFORMER_GUID_COMPANION,
                             defGuidC,
                             "Companion",
                             "L" + defGuidCompC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.MODELING_DEFORMER_GUID_ROOT, defGuidCompC, "getRoot", "()L" + defGuidC + ";", PUB),
+                            MultiKeyCommandAliases.MODELING_DEFORMER_GUID_ROOT,
+                            defGuidCompC,
+                            "getRoot",
+                            "()L" + defGuidC + ";",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_DRAWABLE_SOURCE_TARGET_DEFORMER_GUID,
+                            MultiKeyCommandAliases.MODELING_DRAWABLE_SOURCE_TARGET_DEFORMER_GUID,
                             drawableC,
                             "getDrawableTargetDeformerGuid",
                             "()L" + defGuidC + ";",
                             PUB),
-                    StaticSelector.method(Aliases.MODELING_ART_MESH_SOURCE_INDICES, meshC, "getIndices", "()[I", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_GET_ART_MESH,
+                            MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_INDICES, meshC, "getIndices", "()[I", PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_MODEL_GET_ART_MESH,
                             modelC,
                             "getArtMesh",
                             "(Ljava/lang/String;)L" + artMeshInstC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_GET_ART_PATH,
+                            MultiKeyCommandAliases.MODELING_MODEL_GET_ART_PATH,
                             modelC,
                             "getArtPath",
                             "(Ljava/lang/String;)L" + artPathInstC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_MESH_ALL_POINT_REF_EX,
+                            MultiKeyCommandAliases.MODELING_ART_MESH_ALL_POINT_REF_EX,
                             artMeshInstC,
                             "getAllPointRefEx",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MESH_POINT_REF_EX_POS, meshPtExC, "getPos", "()L" + gvec2C + ";", PUB),
+                            MultiKeyCommandAliases.MODELING_MESH_POINT_REF_EX_POS,
+                            meshPtExC,
+                            "getPos",
+                            "()L" + gvec2C + ";",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_ALL_POINT_REF_EX,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_ALL_POINT_REF_EX,
                             artPathInstC,
                             "getAllPointRefEx",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_POINT_REF_EX_POS,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_POINT_REF_EX_POS,
                             artPathPtExC,
                             "getPos",
                             "()L" + gvec2C + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_SOURCE_SELECTION,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_SOURCE_SELECTION,
                             artPathC,
                             "getSelection",
                             "()L" + ctrlSelC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_SELECTION_POINT_SELECTOR,
+                            MultiKeyCommandAliases.MODELING_CONTROLLABLE_SELECTION_POINT_SELECTOR,
                             ctrlSelC,
                             "getPointSelector",
                             "()L" + ptSelC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_POINT_SELECTOR_SELECTED_POINTS,
+                            MultiKeyCommandAliases.MODELING_POINT_SELECTOR_SELECTED_POINTS,
                             ptSelC,
                             "getSelectedPoints",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_FORM_ALL_POINT_REF,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_FORM_ALL_POINT_REF,
                             formC,
                             "getAllPointRef",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_POINT_REF_SOURCE_POINT,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_POINT_REF_SOURCE_POINT,
                             artPathPtRefC,
                             "getSourcePoint",
                             "()L" + artPathPtC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ART_PATH_POINT_CURVE_POSITION,
+                            MultiKeyCommandAliases.MODELING_ART_PATH_POINT_CURVE_POSITION,
                             artPathPtC,
                             "getCurvePosition",
                             "()L" + splinePtC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_SPLINE_CURVE_POINT_SET_POINT,
+                            MultiKeyCommandAliases.MODELING_SPLINE_CURVE_POINT_SET_POINT,
                             splinePtC,
                             "setPoint",
                             "(L" + gvec2C + ";)V",
                             PUB),
-                    StaticSelector.method(Aliases.MODELING_GVECTOR2_GET_X, gvec2C, "getX", "()F", PUB),
-                    StaticSelector.method(Aliases.MODELING_GVECTOR2_GET_Y, gvec2C, "getY", "()F", PUB),
-                    StaticSelector.constructor(Aliases.MODELING_MESH_PROJECTOR_CTOR, projectorC, "([F[F[II)V", PUB),
+                    StaticSelector.method(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_X, gvec2C, "getX", "()F", PUB),
+                    StaticSelector.method(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_Y, gvec2C, "getY", "()F", PUB),
+                    StaticSelector.constructor(
+                            MultiKeyCommandAliases.MODELING_MESH_PROJECTOR_CTOR, projectorC, "([F[F[II)V", PUB),
                     StaticSelector.staticMethod(
-                            Aliases.MODELING_MESH_PROJECTOR_TRANSFORM_POINTS,
+                            MultiKeyCommandAliases.MODELING_MESH_PROJECTOR_TRANSFORM_POINTS,
                             projectorC,
                             "transformPoints",
                             "(L" + projectorC + ";Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;",
                             PUB_STATIC),
                     StaticSelector.field(
-                            Aliases.MODELING_VIEW_UPDATER_INSTANCE,
+                            MultiKeyCommandAliases.MODELING_VIEW_UPDATER_INSTANCE,
                             viewUpdaterC,
                             "INSTANCE",
                             "L" + viewUpdaterC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.MODELING_VIEW_UPDATER_UPDATE_MODEL,
+                            MultiKeyCommandAliases.MODELING_VIEW_UPDATER_UPDATE_MODEL,
                             viewUpdaterC,
                             "updateModel",
                             "(L" + modelC + ";L" + modelUpdateCtxC
                                     + ";Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
                             PUB),
                     StaticSelector.constructor(
-                            Aliases.MODELING_MODEL_UPDATE_CONTEXT_CTOR,
+                            MultiKeyCommandAliases.MODELING_MODEL_UPDATE_CONTEXT_CTOR,
                             modelUpdateCtxC,
                             "(Ljava/lang/Object;)V",
                             PUB)));
 
             if (is53) {
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_SOURCE_USE_OFFSCREEN, partSrcC, "getUseOffscreen", "()Z", PUB));
+                        MultiKeyCommandAliases.MODELING_PART_SOURCE_USE_OFFSCREEN,
+                        partSrcC,
+                        "getUseOffscreen",
+                        "()Z",
+                        PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_GET_OPACITY, partFormC, "getOpacity", "()F", PUB));
+                        MultiKeyCommandAliases.MODELING_PART_FORM_GET_OPACITY, partFormC, "getOpacity", "()F", PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_SET_OPACITY, partFormC, "setOpacity", "(F)V", PUB));
+                        MultiKeyCommandAliases.MODELING_PART_FORM_SET_OPACITY, partFormC, "setOpacity", "(F)V", PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_GET_DRAW_ORDER, partFormC, "getDrawOrder", "()I", PUB));
+                        MultiKeyCommandAliases.MODELING_PART_FORM_GET_DRAW_ORDER,
+                        partFormC,
+                        "getDrawOrder",
+                        "()I",
+                        PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_SET_DRAW_ORDER, partFormC, "setDrawOrder", "(I)V", PUB));
+                        MultiKeyCommandAliases.MODELING_PART_FORM_SET_DRAW_ORDER,
+                        partFormC,
+                        "setDrawOrder",
+                        "(I)V",
+                        PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR,
+                        MultiKeyCommandAliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR,
                         partFormC,
                         "getMultiplyColor",
                         "()L" + floatColorC + ";",
                         PUB));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PART_FORM_GET_SCREEN_COLOR,
+                        MultiKeyCommandAliases.MODELING_PART_FORM_GET_SCREEN_COLOR,
                         partFormC,
                         "getScreenColor",
                         "()L" + floatColorC + ";",

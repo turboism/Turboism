@@ -12,6 +12,7 @@ import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.report.KernelReportWriter;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -365,116 +366,124 @@ final class KernelStartupSequence {
             // Reader parsing and selector attestation are pure work on the startup thread, so their
             // cost is reported apart from the binding hand-off that follows.
             startupTimer.completed("verification-records", message -> log.info("startup", message));
-            final HostSession.State hostState = ingress.publish(new HostInstanceDescriptor(
-                    "cubism-" + ProcessHandle.current().pid(), evidenceWithAutoBackup));
-            if (hostState == HostSession.State.ACTIVE) {
-                log.info("host", "Verified Cubism project/workspace adapter connected");
-            } else {
-                final String failure = ingress.lastFailure()
-                        .map(value -> value.code() + ": " + value.message())
-                        .orElse("No detailed failure");
-                log.warn("host", "Host adapter entered " + hostState + ": " + failure);
-            }
-            if (hostState != HostSession.State.ACTIVE) {
-                throw new IllegalStateException("Cubism host admission failed before plugin loading");
-            }
-            startupTimer.completed("host-bind", message -> log.info("startup", message));
-            final dev.turboism.ui.host.EdtDispatch.Contention edtAfterHostAdmission =
-                    dev.turboism.ui.host.EdtDispatch.threadContention();
-            log.info(
-                    "startup",
-                    "Host admission EDT hand-off: calls="
-                            + (edtAfterHostAdmission.calls() - edtBeforeHostAdmission.calls())
-                            + " waitMs="
-                            + (edtAfterHostAdmission.waitMillis() - edtBeforeHostAdmission.waitMillis())
-                            + " hotSpots="
-                            + dev.turboism.ui.host.EdtDispatch.costliestLabelsSince(edtBeforeHostAdmissionLabels, 4));
-
-            // The host class is observable, and this runtime therefore starts, before
-            // Cubism finishes applying File -> Environment Settings -> General ->
-            // Language to the process default locale. Re-resolve now that the host is
-            // verified and ACTIVE so plugin message bundles follow the language the
-            // user actually sees; an explicit -Dturboism.locale or config locale still
-            // outranks the host in resolveStartup. The first resolution already
-            // reported operator/config diagnostics, hence the silent sink here.
-            final java.util.Locale hostVerifiedLocale = resolveEffectiveLocale(runtimeConfig, message -> {});
-            if (!hostVerifiedLocale.equals(effectiveLocale.get())) {
+            final HostSession.State hostState;
+            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
+            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings;
+            final KernelRuntime runtime;
+            final dev.turboism.exportsettings.ProtectedExportOrchestrator protectedExport;
+            // Share one ArtifactJarSession across main host binding and protected-export
+            // initialization so both phases reuse the open JarFile, parsed metadata, class bytes,
+            // and attested-owner sets, then release everything deterministically before plugins load.
+            try (ArtifactJarSession ignoredStartupArchiveSession = ArtifactJarSession.open()) {
+                hostState = ingress.publish(new HostInstanceDescriptor(
+                        "cubism-" + ProcessHandle.current().pid(), evidenceWithAutoBackup));
+                if (hostState == HostSession.State.ACTIVE) {
+                    log.info("host", "Verified Cubism project/workspace adapter connected");
+                } else {
+                    final String failure = ingress.lastFailure()
+                            .map(value -> value.code() + ": " + value.message())
+                            .orElse("No detailed failure");
+                    log.warn("host", "Host adapter entered " + hostState + ": " + failure);
+                }
+                if (hostState != HostSession.State.ACTIVE) {
+                    throw new IllegalStateException("Cubism host admission failed before plugin loading");
+                }
+                startupTimer.completed("host-bind", message -> log.info("startup", message));
+                final dev.turboism.ui.host.EdtDispatch.Contention edtAfterHostAdmission =
+                        dev.turboism.ui.host.EdtDispatch.threadContention();
                 log.info(
-                        "i18n",
-                        "Host locale " + hostVerifiedLocale.toLanguageTag() + " supersedes the startup locale "
-                                + effectiveLocale.get().toLanguageTag());
-                effectiveLocale.set(hostVerifiedLocale);
-            }
+                        "startup",
+                        "Host admission EDT hand-off: calls="
+                                + (edtAfterHostAdmission.calls() - edtBeforeHostAdmission.calls())
+                                + " waitMs="
+                                + (edtAfterHostAdmission.waitMillis() - edtBeforeHostAdmission.waitMillis())
+                                + " hotSpots="
+                                + dev.turboism.ui.host.EdtDispatch.costliestLabelsSince(
+                                        edtBeforeHostAdmissionLabels, 4));
 
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory =
-                    KernelRuntime.createFileChooserHistoryService(home, log);
-            plugins = new LocalPluginRuntime(
-                    home,
-                    scheduler,
-                    ingress.adapterAccess(),
-                    log,
-                    ingress.adapterAccess().parameterLifecycle(),
-                    fileChooserHistory,
-                    effectiveLocale.get(),
-                    CoreShellRuntime.frameworkAdmission(),
-                    sessionSafeMode);
-            // Host-level export-settings policy. It is created before plugin loading so every
-            // plugin's contribution registry is reachable from the native dialog, and identity is
-            // read from the same live host snapshots the rest of the runtime uses.
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings =
-                    new dev.turboism.exportsettings.RuntimeExportSettingsAuthority(
-                            new dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource(
-                                    dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
-                                            ingress.adapterAccess().adapters().projectWorkspace())));
-            exportSettings.exportLifecycleCoordinator(
-                    ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
-            exportSettings.hostGeneration(
-                    ingress.adapterAccess().editorUiLifecycle().snapshot().generation());
-            plugins.bindExportSettingsAuthority(exportSettings);
-            exportSettings.locale(effectiveLocale.get());
-            exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);
-            // The user-visible veto surface: every rejected/failed protected-export
-            // confirmation names its localized reason and remediation instead of dying silently.
-            final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface =
-                    diagnostic -> dev.turboism.exportsettings.ExportSettingsVetoDialog.present(
-                            diagnostic, effectiveLocale.get());
-            exportSettings.vetoReporter(vetoSurface);
-            final KernelReportWriter reportWriter = new KernelReportWriter(
-                    layout.runtimeStateDir(),
-                    diagnostic -> log.warn(
-                            "preview-report",
-                            diagnostic.code() + " " + diagnostic.reportType() + ": " + diagnostic.message()));
-            final KernelRuntime runtime = new KernelRuntime(
-                    home,
-                    log,
-                    scheduler,
-                    ingress,
-                    plugins,
-                    new LocalPluginRuntime.LoadReport(List.of(), List.of(), List.of()),
-                    reportWriter,
-                    "runtime-" + UUID.randomUUID(),
-                    normalizedVerificationRecord,
-                    normalizedHostArtifact,
-                    effectiveLocale.get(),
-                    hostResolution);
-            // The orchestrator is a degraded-capability seam: when the record is absent or the
-            // pinned chain fails, no orchestrator is bound and checked export stays rejected. It is
-            // built once the runtime exists because the orchestration owner is read from the
-            // capability table at export time, and plugins only load afterwards.
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator protectedExport =
-                    KernelProtectedExportFactory.createProtectedExportOrchestrator(
-                            protectedExportVerificationRecord,
-                            normalizedHostArtifact,
-                            verifiedHostClassLoader,
-                            hostResolution,
-                            exportSettings,
-                            ingress,
-                            layout,
-                            log,
-                            vetoSurface,
-                            runtime::loadReport,
-                            plugins.eventBroker(),
-                            effectiveLocale.get());
+                // The host class is observable, and this runtime therefore starts, before
+                // Cubism finishes applying File -> Environment Settings -> General ->
+                // Language to the process default locale. Re-resolve now that the host is
+                // verified and ACTIVE so plugin message bundles follow the language the
+                // user actually sees; an explicit -Dturboism.locale or config locale still
+                // outranks the host in resolveStartup. The first resolution already
+                // reported operator/config diagnostics, hence the silent sink here.
+                final java.util.Locale hostVerifiedLocale = resolveEffectiveLocale(runtimeConfig, message -> {});
+                if (!hostVerifiedLocale.equals(effectiveLocale.get())) {
+                    log.info(
+                            "i18n",
+                            "Host locale " + hostVerifiedLocale.toLanguageTag() + " supersedes the startup locale "
+                                    + effectiveLocale.get().toLanguageTag());
+                    effectiveLocale.set(hostVerifiedLocale);
+                }
+
+                fileChooserHistory = KernelRuntime.createFileChooserHistoryService(home, log);
+                plugins = new LocalPluginRuntime(
+                        home,
+                        scheduler,
+                        ingress.adapterAccess(),
+                        log,
+                        ingress.adapterAccess().parameterLifecycle(),
+                        fileChooserHistory,
+                        effectiveLocale.get(),
+                        CoreShellRuntime.frameworkAdmission(),
+                        sessionSafeMode);
+                // Host-level export-settings policy. It is created before plugin loading so every
+                // plugin's contribution registry is reachable from the native dialog, and identity is
+                // read from the same live host snapshots the rest of the runtime uses.
+                exportSettings = new dev.turboism.exportsettings.RuntimeExportSettingsAuthority(
+                        new dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource(
+                                dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
+                                        ingress.adapterAccess().adapters().projectWorkspace())));
+                exportSettings.exportLifecycleCoordinator(
+                        ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
+                exportSettings.hostGeneration(
+                        ingress.adapterAccess().editorUiLifecycle().snapshot().generation());
+                plugins.bindExportSettingsAuthority(exportSettings);
+                exportSettings.locale(effectiveLocale.get());
+                exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);
+                // The user-visible veto surface: every rejected/failed protected-export
+                // confirmation names its localized reason and remediation instead of dying silently.
+                final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic>
+                        vetoSurface = diagnostic -> dev.turboism.exportsettings.ExportSettingsVetoDialog.present(
+                        diagnostic, effectiveLocale.get());
+                exportSettings.vetoReporter(vetoSurface);
+                final KernelReportWriter reportWriter = new KernelReportWriter(
+                        layout.runtimeStateDir(),
+                        diagnostic -> log.warn(
+                                "preview-report",
+                                diagnostic.code() + " " + diagnostic.reportType() + ": " + diagnostic.message()));
+                runtime = new KernelRuntime(
+                        home,
+                        log,
+                        scheduler,
+                        ingress,
+                        plugins,
+                        new LocalPluginRuntime.LoadReport(List.of(), List.of(), List.of()),
+                        reportWriter,
+                        "runtime-" + UUID.randomUUID(),
+                        normalizedVerificationRecord,
+                        normalizedHostArtifact,
+                        effectiveLocale.get(),
+                        hostResolution);
+                // The orchestrator is a degraded-capability seam: when the record is absent or the
+                // pinned chain fails, no orchestrator is bound and checked export stays rejected. It is
+                // built once the runtime exists because the orchestration owner is read from the
+                // capability table at export time, and plugins only load afterwards.
+                protectedExport = KernelProtectedExportFactory.createProtectedExportOrchestrator(
+                        protectedExportVerificationRecord,
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        exportSettings,
+                        ingress,
+                        layout,
+                        log,
+                        vetoSurface,
+                        runtime::loadReport,
+                        plugins.eventBroker(),
+                        effectiveLocale.get());
+            }
             if (protectedExport != null) {
                 exportSettings.protectedExportOrchestrator(protectedExport);
             }

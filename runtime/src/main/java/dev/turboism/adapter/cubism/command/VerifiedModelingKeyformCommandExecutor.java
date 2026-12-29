@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
@@ -77,7 +78,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         this.support = Objects.requireNonNull(support, "support");
         this.modelingCommandResolver = modelingCommandResolver;
         this.autoDeformerCreator = autoDeformerCreator;
-        this.multiKeyExecutor = new VerifiedModelingMultiKeyCommandExecutor(this.support, modelingCommandResolver);
+        this.multiKeyExecutor =
+                new VerifiedModelingMultiKeyCommandExecutor(this.support.asMultiKeyHost(), modelingCommandResolver);
     }
 
     @Override
