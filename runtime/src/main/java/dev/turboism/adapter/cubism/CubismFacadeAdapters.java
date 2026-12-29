@@ -19,8 +19,6 @@ import java.util.function.Supplier;
 final class CubismFacadeAdapters {
 
     private static final String PART_PACKAGES_EXPORT_PARTS = "partPackages.exportParts";
-    private static final String EXPORT_UNAVAILABLE_FAILURE = "UNAVAILABLE";
-    private static final String EXPORT_CANCELLED_FALLBACK = "cancelled";
 
     private CubismFacadeAdapters() {}
 
@@ -501,7 +499,7 @@ final class CubismFacadeAdapters {
                     final java.util.function.Supplier<T> state,
                     final T finalState,
                     final Runnable invocation) {
-                CubismFacadeAdapters.runSemanticComparingTo(
+                CubismFacadeLifecycleSupport.runSemanticComparingTo(
                         facade, operation, subjectId, state, finalState, invocation);
             }
 
@@ -510,7 +508,7 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final Runnable invocation) {
-                CubismFacadeAdapters.runSemanticConfirmed(facade, operation, subjectId, invocation);
+                CubismFacadeLifecycleSupport.runSemanticConfirmed(facade, operation, subjectId, invocation);
             }
 
             @Override
@@ -518,7 +516,7 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final java.util.function.Supplier<T> invocation) {
-                return CubismFacadeAdapters.runSemanticWithOutcome(facade, operation, subjectId, invocation);
+                return CubismFacadeLifecycleSupport.runSemanticWithOutcome(facade, operation, subjectId, invocation);
             }
 
             @Override
@@ -527,7 +525,7 @@ final class CubismFacadeAdapters {
                     final String subjectId,
                     final java.util.function.Supplier<T> invocation,
                     final java.util.function.Predicate<T> confirmedPredicate) {
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeLifecycleSupport.runSemanticWithOutcome(
                         facade, operation, subjectId, invocation, confirmedPredicate);
             }
 
@@ -536,7 +534,8 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
-                return CubismFacadeAdapters.runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
+                return CubismFacadeLifecycleSupport.runSemanticAsyncWithOutcome(
+                        facade, operation, subjectId, invocation);
             }
 
             @Override
@@ -545,7 +544,7 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final java.util.function.Supplier<T> invocation) {
-                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                return CubismFacadeLifecycleSupport.runVetoGuardedSemantic(
                         facade, delegate, operation, subjectId, invocation, result -> true);
             }
 
@@ -556,7 +555,7 @@ final class CubismFacadeAdapters {
                     final String subjectId,
                     final java.util.function.Supplier<T> invocation,
                     final java.util.function.Predicate<T> confirmedPredicate) {
-                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                return CubismFacadeLifecycleSupport.runVetoGuardedSemantic(
                         facade, delegate, operation, subjectId, invocation, confirmedPredicate);
             }
 
@@ -566,7 +565,7 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final Runnable invocation) {
-                CubismFacadeAdapters.runVetoGuardedSemanticConfirmed(
+                CubismFacadeLifecycleSupport.runVetoGuardedSemanticConfirmed(
                         facade, delegate, operation, subjectId, invocation);
             }
 
@@ -576,7 +575,7 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,
                     final String subjectId,
                     final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
-                return CubismFacadeAdapters.runVetoGuardedSemanticAsync(
+                return CubismFacadeLifecycleSupport.runVetoGuardedSemanticAsync(
                         facade, delegate, operation, subjectId, invocation);
             }
 
@@ -588,7 +587,7 @@ final class CubismFacadeAdapters {
                     final String commandId,
                     final Supplier<T> action,
                     final Predicate<T> successPredicate) {
-                return CubismFacadeAdapters.runProgrammaticExport(
+                return CubismFacadeLifecycleSupport.runProgrammaticExport(
                         facade, kind, explicitModelId, targetName, commandId, action, successPredicate);
             }
 
@@ -601,7 +600,7 @@ final class CubismFacadeAdapters {
                     final String commandId,
                     final Supplier<? extends java.util.concurrent.CompletionStage<T>> action,
                     final Predicate<T> successPredicate) {
-                return CubismFacadeAdapters.runProgrammaticExportAsync(
+                return CubismFacadeLifecycleSupport.runProgrammaticExportAsync(
                         facade, kind, origin, explicitModelId, targetName, commandId, action, successPredicate);
             }
         };
@@ -663,32 +662,7 @@ final class CubismFacadeAdapters {
             final String subjectId,
             final java.util.function.Supplier<T> state,
             final Runnable invocation) {
-        facade.editorObjectLifecycle
-                .semantic()
-                .runComparing(
-                        operation,
-                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                        java.util.Optional.of(subjectId),
-                        state,
-                        invocation);
-    }
-
-    private static <T> void runSemanticComparingTo(
-            final CubismFacadeImpl facade,
-            final dev.turboism.sdk.cubism.event.CubismOperation operation,
-            final String subjectId,
-            final java.util.function.Supplier<T> state,
-            final T finalState,
-            final Runnable invocation) {
-        facade.editorObjectLifecycle
-                .semantic()
-                .runComparingTo(
-                        operation,
-                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                        java.util.Optional.of(subjectId),
-                        state,
-                        finalState,
-                        invocation);
+        CubismFacadeLifecycleSupport.runSemantic(facade, operation, subjectId, state, invocation);
     }
 
     static void runSemanticConfirmed(
@@ -696,23 +670,7 @@ final class CubismFacadeAdapters {
             final dev.turboism.sdk.cubism.event.CubismOperation operation,
             final String subjectId,
             final Runnable invocation) {
-        runSemanticWithOutcome(
-                facade,
-                operation,
-                subjectId,
-                () -> {
-                    Objects.requireNonNull(invocation, "invocation").run();
-                    return Boolean.TRUE;
-                },
-                Boolean::booleanValue);
-    }
-
-    private static <T> T runSemanticWithOutcome(
-            final CubismFacadeImpl facade,
-            final dev.turboism.sdk.cubism.event.CubismOperation operation,
-            final String subjectId,
-            final java.util.function.Supplier<T> invocation) {
-        return runSemanticWithOutcome(facade, operation, subjectId, invocation, result -> true);
+        CubismFacadeLifecycleSupport.runSemanticConfirmed(facade, operation, subjectId, invocation);
     }
 
     static <T> T runSemanticWithOutcome(
@@ -721,14 +679,8 @@ final class CubismFacadeAdapters {
             final String subjectId,
             final java.util.function.Supplier<T> invocation,
             final java.util.function.Predicate<T> confirmedPredicate) {
-        return facade.editorObjectLifecycle
-                .semantic()
-                .runWithOutcome(
-                        operation,
-                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                        optionalSubjectId(subjectId),
-                        invocation,
-                        confirmedPredicate);
+        return CubismFacadeLifecycleSupport.runSemanticWithOutcome(
+                facade, operation, subjectId, invocation, confirmedPredicate);
     }
 
     static <T> T runProgrammaticExport(
@@ -739,40 +691,8 @@ final class CubismFacadeAdapters {
             final String commandId,
             final Supplier<T> action,
             final Predicate<T> successPredicate) {
-        final ExportLifecycleCoordinator exportLifecycle =
-                facade.editorObjectLifecycle == null ? null : facade.editorObjectLifecycle.exportLifecycle();
-        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
-            return action.get();
-        }
-        final ExportLifecycleEvent.Descriptor descriptor = buildProgrammaticExportDescriptor(
-                facade,
-                kind,
-                ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT,
-                explicitModelId,
-                targetName,
-                commandId);
-        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
-        if (invocation.isCancelled()) {
-            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
-            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
-        }
-        final T result;
-        try {
-            result = exportLifecycle.runWithinActiveScope(action);
-        } catch (RuntimeException | Error failure) {
-            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
-            throw failure;
-        }
-        final boolean succeeded;
-        try {
-            succeeded = successPredicate.test(result);
-        } catch (RuntimeException | Error failure) {
-            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
-            throw failure;
-        }
-        exportLifecycle.complete(
-                invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
-        return result;
+        return CubismFacadeLifecycleSupport.runProgrammaticExport(
+                facade, kind, explicitModelId, targetName, commandId, action, successPredicate);
     }
 
     static <T> java.util.concurrent.CompletionStage<T> runProgrammaticExportAsync(
@@ -784,106 +704,8 @@ final class CubismFacadeAdapters {
             final String commandId,
             final Supplier<? extends java.util.concurrent.CompletionStage<T>> action,
             final Predicate<T> successPredicate) {
-        final ExportLifecycleCoordinator exportLifecycle =
-                facade.editorObjectLifecycle == null ? null : facade.editorObjectLifecycle.exportLifecycle();
-        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
-            return action.get();
-        }
-        final ExportLifecycleEvent.Descriptor descriptor =
-                buildProgrammaticExportDescriptor(facade, kind, origin, explicitModelId, targetName, commandId);
-        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
-        if (invocation.isCancelled()) {
-            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
-            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
-        }
-        final java.util.concurrent.CompletionStage<T> stage;
-        try {
-            stage = exportLifecycle.runWithinActiveScope(action);
-        } catch (RuntimeException | Error failure) {
-            exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(failure)));
-            throw failure;
-        }
-        if (stage == null) {
-            exportLifecycle.complete(invocation, false, Optional.of(EXPORT_UNAVAILABLE_FAILURE));
-            return null;
-        }
-        stage.whenComplete((result, failure) -> {
-            if (failure != null) {
-                final Throwable cause =
-                        failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
-                                ? failure.getCause()
-                                : failure;
-                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(cause)));
-                return;
-            }
-            final boolean succeeded;
-            try {
-                succeeded = successPredicate.test(result);
-            } catch (RuntimeException | Error predicateFailure) {
-                exportLifecycle.complete(invocation, false, Optional.of(exportFailureSummary(predicateFailure)));
-                throw predicateFailure;
-            }
-            exportLifecycle.complete(
-                    invocation, succeeded, succeeded ? Optional.empty() : Optional.of(EXPORT_UNAVAILABLE_FAILURE));
-        });
-        return stage;
-    }
-
-    private static ExportLifecycleEvent.Descriptor buildProgrammaticExportDescriptor(
-            final CubismFacadeImpl facade,
-            final ExportLifecycleEvent.Kind kind,
-            final ExportLifecycleEvent.Origin origin,
-            final String explicitModelId,
-            final Optional<String> targetName,
-            final String commandId) {
-        Optional<String> documentId = Optional.empty();
-        Optional<String> modelId = ExportLifecycleCoordinator.optionalText(explicitModelId);
-        if (facade.source != null && facade.source.isHostPresent()) {
-            try {
-                final Optional<HostSnapshotSource.HostDocument> activeDoc = facade.source.activeDocument();
-                if (activeDoc.isPresent()) {
-                    documentId = ExportLifecycleCoordinator.optionalText(
-                            activeDoc.get().documentId());
-                    if (modelId.isEmpty() && activeDoc.get().model().isPresent()) {
-                        modelId = ExportLifecycleCoordinator.optionalText(
-                                activeDoc.get().model().get().modelId());
-                    }
-                }
-                if (modelId.isEmpty()) {
-                    modelId = facade.source
-                            .activeModel()
-                            .map(HostSnapshotSource.HostModel::modelId)
-                            .flatMap(ExportLifecycleCoordinator::optionalText);
-                }
-            } catch (RuntimeException ignored) {
-                // Best-effort identity enrichment; never abort export when snapshot read fails.
-            }
-        }
-        final Optional<String> sanitizedTarget = targetName == null
-                ? Optional.empty()
-                : targetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
-        return new ExportLifecycleEvent.Descriptor(
-                kind, origin, documentId, modelId, sanitizedTarget, ExportLifecycleCoordinator.optionalText(commandId));
-    }
-
-    private static String exportFailureSummary(final Throwable failure) {
-        final String simpleName = failure == null ? "" : failure.getClass().getSimpleName();
-        return simpleName.isBlank() ? "FAILED" : simpleName;
-    }
-
-    private static <T> java.util.concurrent.CompletionStage<T> runSemanticAsyncWithOutcome(
-            final CubismFacadeImpl facade,
-            final dev.turboism.sdk.cubism.event.CubismOperation operation,
-            final String subjectId,
-            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
-        return facade.editorObjectLifecycle
-                .semantic()
-                .runAsyncWithOutcome(
-                        operation,
-                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                        optionalSubjectId(subjectId),
-                        invocation,
-                        result -> true);
+        return CubismFacadeLifecycleSupport.runProgrammaticExportAsync(
+                facade, kind, origin, explicitModelId, targetName, commandId, action, successPredicate);
     }
 
     static <T> T runVetoGuardedSemantic(
@@ -893,77 +715,12 @@ final class CubismFacadeAdapters {
             final String subjectId,
             final java.util.function.Supplier<T> invocation,
             final java.util.function.Predicate<T> confirmedPredicate) {
-        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
-            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
-                    action -> facade.editorObjectLifecycle
-                            .semantic()
-                            .runWithOutcome(
-                                    operation,
-                                    dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                    optionalSubjectId(subjectId),
-                                    action::getAsBoolean,
-                                    Boolean::booleanValue),
-                    invocation);
-        }
-        return runSemanticWithOutcome(facade, operation, subjectId, invocation, confirmedPredicate);
-    }
-
-    static void runVetoGuardedSemanticConfirmed(
-            final CubismFacadeImpl facade,
-            final Object delegate,
-            final dev.turboism.sdk.cubism.event.CubismOperation operation,
-            final String subjectId,
-            final Runnable invocation) {
-        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
-            dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
-                    action -> facade.editorObjectLifecycle
-                            .semantic()
-                            .runWithOutcome(
-                                    operation,
-                                    dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                    optionalSubjectId(subjectId),
-                                    action::getAsBoolean,
-                                    Boolean::booleanValue),
-                    () -> {
-                        invocation.run();
-                        return Boolean.TRUE;
-                    });
-            return;
-        }
-        runSemanticConfirmed(facade, operation, subjectId, invocation);
-    }
-
-    static <T> java.util.concurrent.CompletionStage<T> runVetoGuardedSemanticAsync(
-            final CubismFacadeImpl facade,
-            final Object delegate,
-            final dev.turboism.sdk.cubism.event.CubismOperation operation,
-            final String subjectId,
-            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
-        if (dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
-            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
-                    new dev.turboism.core.event.DeferredSemanticLifecycleScope.AsyncConfirmedRunner() {
-                        @Override
-                        public <R> java.util.concurrent.CompletionStage<R> run(
-                                final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<R>>
-                                        admittedInvocation,
-                                final java.util.function.Predicate<R> confirmedPredicate) {
-                            return facade.editorObjectLifecycle
-                                    .semantic()
-                                    .runAsyncWithOutcome(
-                                            operation,
-                                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
-                                            optionalSubjectId(subjectId),
-                                            admittedInvocation,
-                                            confirmedPredicate);
-                        }
-                    },
-                    invocation);
-        }
-        return runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
+        return CubismFacadeLifecycleSupport.runVetoGuardedSemantic(
+                facade, delegate, operation, subjectId, invocation, confirmedPredicate);
     }
 
     private static java.util.Optional<String> optionalSubjectId(final String subjectId) {
-        return subjectId == null || subjectId.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(subjectId);
+        return CubismFacadeLifecycleSupport.optionalSubjectId(subjectId);
     }
 
     static <T> T runOwWrite(
