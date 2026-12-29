@@ -4,8 +4,11 @@ import java.util.Set;
 
 /** Pure last-calculated-form observation; no evaluator, repaint or stored/current-form selector. */
 public final class EditorArtMeshEvaluationReadSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.evaluated-read";
+    /** Selector alias set {@code NEW_ALIASES}. */
     public static final Set<String> NEW_ALIASES = Set.of(
             "cubism.editor-model.art-mesh.calculated-form",
             "cubism.editor-model.art-mesh.interpolated-form",
@@ -14,6 +17,7 @@ public final class EditorArtMeshEvaluationReadSelectorContract {
             "cubism.editor-model.model.last-updated-parameter-set",
             "cubism.editor-model.model.last-updated-time",
             "cubism.editor-model.parameter-set.update-version");
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.art-mesh.calculated-form",
             "cubism.editor-model.art-mesh.interpolated-form",

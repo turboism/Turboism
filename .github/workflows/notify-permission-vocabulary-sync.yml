@@ -32,9 +32,98 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Resolve dispatch authentication token
+        id: auth
+        env:
+          APP_ID: ${{ secrets.PERMISSION_SYNC_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.PERMISSION_SYNC_APP_PRIVATE_KEY }}
+          DISPATCH_PAT: ${{ secrets.PLUGIN_DIRECTORY_DISPATCH_TOKEN }}
+          TARGET_REPO: turboism/turboism-plugin-directory
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+            node --input-type=module - <<'EOF'
+          import crypto from "node:crypto";
+          import { appendFileSync } from "node:fs";
+
+          const appId = process.env.APP_ID.trim();
+          const rawKey = process.env.APP_PRIVATE_KEY;
+          const privateKey = rawKey.includes("\\n") ? rawKey.replace(/\\n/g, "\n") : rawKey;
+          const targetRepo = process.env.TARGET_REPO;
+          const repoName = targetRepo.split("/")[1];
+          const apiUrl = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
+
+          const now = Math.floor(Date.now() / 1000);
+          const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+          const unsigned = `${b64url({ alg: "RS256", typ: "JWT" })}.${b64url({
+            iat: now - 60,
+            exp: now + 540,
+            iss: appId,
+          })}`;
+          const signature = crypto
+            .sign("RSA-SHA256", Buffer.from(unsigned), privateKey)
+            .toString("base64url");
+          const jwt = `${unsigned}.${signature}`;
+
+          const headers = {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${jwt}`,
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "turboism-permission-vocabulary-sync-dispatch",
+          };
+
+          const instRes = await fetch(`${apiUrl}/repos/${targetRepo}/installation`, { headers });
+          if (!instRes.ok) {
+            throw new Error(
+              `Failed to resolve GitHub App installation for ${targetRepo}: HTTP ${instRes.status} ${await instRes.text()}`,
+            );
+          }
+          const instData = await instRes.json();
+
+          const tokRes = await fetch(
+            `${apiUrl}/app/installations/${instData.id}/access_tokens`,
+            {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                repositories: [repoName],
+                permissions: { contents: "write" },
+              }),
+            },
+          );
+          if (!tokRes.ok) {
+            throw new Error(
+              `Failed to mint GitHub App installation token for ${targetRepo}: HTTP ${tokRes.status} ${await tokRes.text()}`,
+            );
+          }
+          const tokData = await tokRes.json();
+          if (!tokData.token) {
+            throw new Error("GitHub App installation token response did not include a token.");
+          }
+          console.log(`::add-mask::${tokData.token}`);
+          appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `token=${tokData.token}\ntoken_source=github-app\n`,
+          );
+          EOF
+          elif [ -n "$DISPATCH_PAT" ]; then
+            echo "::add-mask::${DISPATCH_PAT}"
+            {
+              echo "token=${DISPATCH_PAT}"
+              echo "token_source=pat"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "token="
+              echo "token_source=none"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Send repository_dispatch event to turboism-plugin-directory
         env:
-          GH_TOKEN: ${{ secrets.PLUGIN_DIRECTORY_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ steps.auth.outputs.token }}
+          TOKEN_SOURCE: ${{ steps.auth.outputs.token_source }}
           UPSTREAM_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
           UPSTREAM_SHA: ${{ github.sha }}
           SOURCE_REPO: ${{ github.repository }}
@@ -42,10 +131,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::PLUGIN_DIRECTORY_DISPATCH_TOKEN is not configured; skipping repository_dispatch to ${TARGET_REPO}."
+            echo "::warning::Neither PERMISSION_SYNC_APP_ID/PERMISSION_SYNC_APP_PRIVATE_KEY nor PLUGIN_DIRECTORY_DISPATCH_TOKEN is configured; skipping repository_dispatch to ${TARGET_REPO}."
             exit 0
           fi
-          gh api \
+
+          if DISPATCH_OUT="$(gh api \
             --method POST \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
@@ -53,5 +143,62 @@ jobs:
             -f event_type="upstream-permissions-updated" \
             -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
             -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
-            -f "client_payload[source_repo]=${SOURCE_REPO}"
-          echo "Dispatched upstream-permissions-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA})."
+            -f "client_payload[source_repo]=${SOURCE_REPO}" 2>&1)"; then
+            echo "Dispatched upstream-permissions-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, token_source=${TOKEN_SOURCE})."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "## Permission Vocabulary Sync Dispatched"
+                echo "- Target: \`${TARGET_REPO}\`"
+                echo "- Event: \`repository_dispatch\` (\`upstream-permissions-updated\`)"
+                echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
+                echo "- Auth source: \`${TOKEN_SOURCE}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          echo "::warning::repository_dispatch to ${TARGET_REPO} failed (token_source=${TOKEN_SOURCE}): ${DISPATCH_OUT}"
+          echo "::warning::repository_dispatch requires 'contents: write' on ${TARGET_REPO}. Attempting event-driven workflow_dispatch fallback (requires 'actions: write')."
+
+          if FALLBACK_OUT="$(gh workflow run check-upstream-permissions.yml \
+            --repo "$TARGET_REPO" \
+            --ref main \
+            -f "upstream_ref=${UPSTREAM_REF}" 2>&1)"; then
+            echo "::notice::Triggered fallback workflow_dispatch on ${TARGET_REPO}/check-upstream-permissions.yml (ref=${UPSTREAM_REF})."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "## Permission Vocabulary Sync Dispatched (workflow_dispatch fallback)"
+                echo "- Target: \`${TARGET_REPO}\`"
+                echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
+                echo "- Auth source: \`${TOKEN_SOURCE}\`"
+                echo "- Note: \`repository_dispatch\` failed (\`contents: write\` required); fell back to \`workflow_dispatch\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          echo "::error::Failed to dispatch permission vocabulary sync to ${TARGET_REPO} via both repository_dispatch and workflow_dispatch."
+          echo "::error::Grant 'contents: write' on ${TARGET_REPO} to a least-privilege GitHub App (PERMISSION_SYNC_APP_ID + PERMISSION_SYNC_APP_PRIVATE_KEY) or re-authorize PLUGIN_DIRECTORY_DISPATCH_TOKEN with 'contents: write' on ${TARGET_REPO}."
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "## Permission Vocabulary Sync Dispatch Failed"
+              echo "- Target: \`${TARGET_REPO}\`"
+              echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
+              echo "- Auth source: \`${TOKEN_SOURCE}\`"
+              echo ""
+              echo "### Troubleshooting"
+              echo "1. Recommended: configure repository secrets \`PERMISSION_SYNC_APP_ID\` and \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for a GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
+              echo "2. Alternative: update the fine-grained PAT \`PLUGIN_DIRECTORY_DISPATCH_TOKEN\` to include **Contents: Read and write** on \`${TARGET_REPO}\` (for \`repository_dispatch\`) or **Actions: Read and write** (for \`workflow_dispatch\`)."
+              echo ""
+              echo "### repository_dispatch error"
+              echo '```text'
+              printf '%s\n' "$DISPATCH_OUT"
+              echo '```'
+              echo ""
+              echo "### workflow_dispatch fallback error"
+              echo '```text'
+              printf '%s\n' "$FALLBACK_OUT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1

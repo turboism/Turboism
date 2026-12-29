@@ -441,6 +441,18 @@ public final class ReviewedResourceTable {
         return Optional.ofNullable(byId.get(id));
     }
 
+    /**
+     * Returns all resolved per-version named values for a target-class table in reviewed-version
+     * order, or an empty map when the table declares no {@code values} block.
+     *
+     * @param name target-class table base name (without path or {@code .json})
+     * @return immutable map of version to immutable named-value map
+     * @throws IllegalStateException if the table resource is missing or malformed
+     */
+    static Map<String, Map<String, String>> resolvedValues(final String name) {
+        return table(name).values();
+    }
+
     /** Returns reviewed Cubism versions in canonical oldest-first order. */
     static List<String> reviewedVersions() {
         return List.copyOf(reviewedVersionsInOrder());

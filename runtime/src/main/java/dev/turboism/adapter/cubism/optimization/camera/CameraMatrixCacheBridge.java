@@ -6,7 +6,7 @@ import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -122,7 +122,7 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed member is unavailable
      */
     public CameraMatrixCacheBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("camera-matrix-cache", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("camera-matrix-cache", loader);
         final Class<?> cameraType = binder.loadClass("camera");
         final Class<?> transformType = binder.loadClass("transform");
         final Class<?> entityType = binder.loadClass("entity");

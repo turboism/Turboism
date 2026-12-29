@@ -300,6 +300,11 @@ final class SettingsWindows {
         keybindingsWindow.show();
     }
 
+    /** Opens or focuses the keybindings window targeting {@code rowId} or {@code fallbackQuery}. */
+    void showKeybindings(final String rowId, final String fallbackQuery) {
+        keybindingsWindow.show(rowId, fallbackQuery);
+    }
+
     JDialog createSettingsDialog() {
         final JDialog dialog =
                 CoreDialogs.create(text(WINDOW_SETTINGS_TITLE_KEY), SETTINGS_DIALOG_WIDTH, SETTINGS_DIALOG_HEIGHT);

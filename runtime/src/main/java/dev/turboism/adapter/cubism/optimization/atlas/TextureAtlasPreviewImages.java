@@ -3,10 +3,11 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.AWTEvent;
@@ -541,7 +542,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
             return Optional.empty();
         }
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(HOST_BINDING_TABLE, layerClass.getClassLoader());
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, layerClass.getClassLoader());
             return Optional.of(
                     binder.virtual(layerClass, "editLayerSetDirty", MethodType.methodType(void.class, Object.class)));
         } catch (HostHandles.HostMemberRefused | LinkageError | RuntimeException failure) {
@@ -713,8 +715,8 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 return Optional.empty();
             }
             try {
-                final HostHandleBinder binder =
-                        HostHandleBinder.forLoader(HOST_BINDING_TABLE, modelClass.getClassLoader());
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, modelClass.getClassLoader());
                 final MethodHandle panelHandle = binder.virtual(modelClass, "dataModelPanel", COMPONENT_GETTER);
                 final MethodHandle listHandle = binder.virtual(modelClass, "dataModelImageList", OBJECT_GETTER);
                 final MethodHandle updateHandle = binder.virtual("modelImageListUpdateList", VOID_UNARY);
@@ -763,17 +765,15 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
                 return Optional.of(new Host(
                         srcImageClass,
-                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                                        srcImageClass, GET_IMAGE_METHOD))
+                        lookup.unreflect(HostHandleBinder.publicMethod(srcImageClass, GET_IMAGE_METHOD))
                                 .asType(OBJ_TO_OBJ),
-                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        lookup.unreflect(HostHandleBinder.publicMethod(
                                         writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass))
                                 .asType(CREATE_SCALED_TYPE),
-                        lookup.unreflect(dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                                        writableClass, GET_BUFFERED_IMAGE_METHOD))
+                        lookup.unreflect(HostHandleBinder.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD))
                                 .asType(OBJ_TO_BUFFERED),
-                        lookup.unreflectConstructor(dev.turboism.core.reflect.HostHandleBinder.publicConstructor(
-                                        writableClass, BufferedImage.class))
+                        lookup.unreflectConstructor(
+                                        HostHandleBinder.publicConstructor(writableClass, BufferedImage.class))
                                 .asType(BUFFERED_TO_OBJ)));
             } catch (ReflectiveOperationException
                     | LinkageError

@@ -20,14 +20,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Resolution is one-shot during adapter initialization and preserves {@link HostHandles}'s
  * explicit {@link HostHandles.HostMemberRefused} semantics without polling or timers.</p>
  */
-public final class HostHandleBinder {
+public final class HostTableHandleBinder {
 
     private final HostBindingTable.Table table;
     private final String cubismVersion;
     private final ClassLoader loader;
     private final Map<String, Class<?>> classCache = new ConcurrentHashMap<>();
 
-    private HostHandleBinder(final HostBindingTable.Table table, final String cubismVersion, final ClassLoader loader) {
+    private HostTableHandleBinder(
+            final HostBindingTable.Table table, final String cubismVersion, final ClassLoader loader) {
         this.table = Objects.requireNonNull(table, "table");
         this.cubismVersion = cubismVersion;
         this.loader = loader;
@@ -41,10 +42,10 @@ public final class HostHandleBinder {
      * @param loader host class loader
      * @return a new binder scoped to {@code cubismVersion} and {@code loader}
      */
-    public static HostHandleBinder forVersion(
+    public static HostTableHandleBinder forVersion(
             final String tableName, final String cubismVersion, final ClassLoader loader) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
-        return new HostHandleBinder(HostBindingTable.load(tableName), cubismVersion, loader);
+        return new HostTableHandleBinder(HostBindingTable.load(tableName), cubismVersion, loader);
     }
 
     /**
@@ -58,14 +59,14 @@ public final class HostHandleBinder {
      * @param loader host class loader
      * @return a new binder scoped to {@code loader}
      */
-    public static HostHandleBinder forLoader(final String tableName, final ClassLoader loader) {
-        return new HostHandleBinder(HostBindingTable.load(tableName), null, loader);
+    public static HostTableHandleBinder forLoader(final String tableName, final ClassLoader loader) {
+        return new HostTableHandleBinder(HostBindingTable.load(tableName), null, loader);
     }
 
     /** Creates a binder against an in-memory table (for unit tests). */
-    static HostHandleBinder forTable(
+    static HostTableHandleBinder forTable(
             final HostBindingTable.Table table, final String cubismVersion, final ClassLoader loader) {
-        return new HostHandleBinder(table, cubismVersion, loader);
+        return new HostTableHandleBinder(table, cubismVersion, loader);
     }
 
     /**

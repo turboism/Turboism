@@ -21,15 +21,21 @@ import java.util.Set;
  */
 public final class EditorEditDeformerSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code GET_DEFORMER_STRUCTURE_CAPABILITY_ID}. */
     public static final String GET_DEFORMER_STRUCTURE_CAPABILITY_ID =
             "cubism.editor-model.edit.deformer.get-deformer-structure";
+    /** Capability identifier constant {@code ADD_ROTATION_DEFORMER_CAPABILITY_ID}. */
     public static final String ADD_ROTATION_DEFORMER_CAPABILITY_ID =
             "cubism.editor-model.edit.deformer.add-rotation-deformer";
+    /** Capability identifier constant {@code ADD_WARP_DEFORMER_CAPABILITY_ID}. */
     public static final String ADD_WARP_DEFORMER_CAPABILITY_ID = "cubism.editor-model.edit.deformer.add-warp-deformer";
+    /** Capability identifier constant {@code EDIT_ROTATION_DEFORMER_CAPABILITY_ID}. */
     public static final String EDIT_ROTATION_DEFORMER_CAPABILITY_ID =
             "cubism.editor-model.edit.deformer.edit-rotation-deformer";
+    /** Capability identifier constant {@code EDIT_WARP_DEFORMER_CAPABILITY_ID}. */
     public static final String EDIT_WARP_DEFORMER_CAPABILITY_ID =
             "cubism.editor-model.edit.deformer.edit-warp-deformer";
 

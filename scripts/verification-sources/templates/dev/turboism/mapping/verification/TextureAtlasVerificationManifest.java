@@ -3,6 +3,7 @@ package dev.turboism.mapping.verification;
 /** Task-scoped runtime admission for reviewed 5.3.03+ texture-atlas Hook validation. */
 public final class TextureAtlasVerificationManifest {
 
+    /** Reviewed Cubism version string for 5.3.03. */
     public static final String CUBISM_VERSION_5_3_03 = "5.3.03";
     /** Reviewed Cubism version token for 5.3.04. */
     public static final String CUBISM_VERSION_5_3_04 = "5.3.04";
@@ -34,7 +35,11 @@ public final class TextureAtlasVerificationManifest {
     private static final String PERSIST_FINAL_VALIDATION_MODE = "texture-atlas-persist-final-5303";
     private static final String VALIDATION_RUN_ID_PROPERTY = "turboism.validation.runId";
 
-    /** Returns whether this JVM is the exact task-scoped 5.3.03 texture-atlas lane. */
+    /**
+     * Returns whether this JVM is the exact task-scoped 5.3.03 texture-atlas lane.
+     *
+     * @return {@code true} when the current JVM matches the exact 5.3.03 texture-atlas lane
+     */
     public static boolean admits5303ValidationCandidate() {
         return admits5303ValidationCandidate(
                 System.getProperty(VALIDATION_PROPERTY),
@@ -43,7 +48,11 @@ public final class TextureAtlasVerificationManifest {
                 System.getProperty(VALIDATION_RUN_ID_PROPERTY));
     }
 
-    /** Returns whether this JVM is the handled-true validation lane with restore-on-return. */
+    /**
+     * Returns whether this JVM is the handled-true validation lane with restore-on-return.
+     *
+     * @return {@code true} when the current JVM matches the handled-true validation lane
+     */
     public static boolean admits5303HandledValidationCandidate() {
         return admits5303HandledValidationCandidate(
                 System.getProperty(VALIDATION_PROPERTY),
@@ -52,7 +61,11 @@ public final class TextureAtlasVerificationManifest {
                 System.getProperty(VALIDATION_RUN_ID_PROPERTY));
     }
 
-    /** Returns whether this JVM is one of the three exact persistence protocol phases. */
+    /**
+     * Returns whether this JVM is one of the three exact persistence protocol phases.
+     *
+     * @return {@code true} when the current JVM matches one of the persistence protocol phases
+     */
     public static boolean admits5303PersistenceValidationCandidate() {
         return admits5303PersistenceValidationCandidate(
                 System.getProperty(VALIDATION_PROPERTY),

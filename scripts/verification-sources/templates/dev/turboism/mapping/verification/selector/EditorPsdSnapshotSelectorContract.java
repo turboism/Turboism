@@ -5,9 +5,12 @@ import java.util.Set;
 /** Exact selector contract for immutable PSD/layer snapshots and ArtMesh layer bindings. */
 public final class EditorPsdSnapshotSelectorContract {
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.psd.snapshot.read";
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.texture-manager",
             "cubism.editor-model.texture-manager.raw-images",
