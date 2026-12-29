@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
@@ -355,15 +357,51 @@ final class VerifiedCommandSupport implements AutoCloseable {
             final String undoLabel,
             final ModelingEditAction action,
             final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, false, action, extraModelingAliases);
+    }
+
+    EditorCommandResult executeModelWideModelingEditRejectingFormAnimationView(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
+        return executeModelWideModelingEdit(
+                modelingCommandResolver, commandId, undoLabel, true, action, extraModelingAliases);
+    }
+
+    private EditorCommandResult executeModelWideModelingEdit(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final boolean rejectFormAnimationView,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
         requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
         requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
+        if (rejectFormAnimationView) {
+            requireResolvable(modelingCommandResolver, ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS);
+        }
         final ModelingContext context = openModelingContext();
+        if (rejectFormAnimationView) {
+            rejectFormAnimationView(modelingCommandResolver, context.viewContext());
+        }
         if (isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         return executeModelingEditTransaction(
                 modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
+    }
+
+    void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+            if (bundle.bindClass(ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS)
+                    .isInstance(viewContext)) {
+                throw new VerifiedTypedEditorCommandOperations.InvalidState();
+            }
+        }
     }
 
     EditorCommandResult executeMeshEditorEdit(
