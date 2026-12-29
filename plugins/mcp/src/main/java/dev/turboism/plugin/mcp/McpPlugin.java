@@ -4,6 +4,7 @@ import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.support.McpPluginSettings;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpProtocol;
+import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
 import dev.turboism.plugin.mcp.ui.McpConnectionWindow;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.mcp.McpConnectionService;
@@ -187,6 +188,7 @@ public final class McpPlugin extends AbstractTurboismPlugin {
                 if (window == null) {
                     window = new McpConnectionWindow(ctx.localization(), ctx.logger());
                     window.bind(this::connectionSnapshot);
+                    window.bindTokenRotator(this::rotateAccessToken);
                 }
                 current = window;
                 current.showAndFront();
@@ -204,7 +206,32 @@ public final class McpPlugin extends AbstractTurboismPlugin {
                 current.stdioClientConfig(),
                 current.connectionHistory(),
                 current.preferredPort(),
-                current.portFallback());
+                current.portFallback(),
+                current.accessTokenValue(),
+                current.stateDir(),
+                resolveDefaultToolPolicy(settings));
+    }
+
+    private synchronized String rotateAccessToken() throws IOException {
+        final McpHttpServer current = server;
+        if (current == null) {
+            throw new IOException("MCP server is unavailable");
+        }
+        return current.rotateAccessToken();
+    }
+
+    private static McpSessionToolPolicy resolveDefaultToolPolicy(final McpPluginSettings currentSettings) {
+        if (currentSettings == null) {
+            return McpSessionToolPolicy.DEFAULT;
+        }
+        try {
+            return McpSessionToolPolicy.parse(
+                    currentSettings.defaultToolShape(),
+                    currentSettings.defaultToolScope(),
+                    Boolean.toString(currentSettings.defaultStrictScope()));
+        } catch (IllegalArgumentException invalid) {
+            return McpSessionToolPolicy.DEFAULT;
+        }
     }
 
     private void stop() throws Exception {
