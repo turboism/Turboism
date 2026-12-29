@@ -16,7 +16,9 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     final VerifiedMethodCallSite artMeshFormPositions;
     final VerifiedMethodCallSite artMeshHandlerPickLineCenter;
     final VerifiedMethodCallSite artMeshHandlerPickLineWidth;
+    final VerifiedMethodCallSite artMeshSourceAlphaComposition;
     final VerifiedMethodCallSite artMeshSourceClipGuidList;
+    final VerifiedMethodCallSite artMeshSourceColorComposition;
     final VerifiedMethodCallSite artMeshSourceCulling;
     final VerifiedMethodCallSite artMeshSourceGuid;
     final VerifiedMethodCallSite artMeshSourceHandler;
@@ -196,7 +198,11 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artMeshHandlerPickLineCenter =
                 bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-center");
         this.artMeshHandlerPickLineWidth = bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-width");
+        this.artMeshSourceAlphaComposition =
+                bundle.bindOptional("cubism.editor-model.art-mesh-source.alpha-composition");
         this.artMeshSourceClipGuidList = bundle.bindOptional("cubism.editor-model.art-mesh-source.clip-guid-list");
+        this.artMeshSourceColorComposition =
+                bundle.bindOptional("cubism.editor-model.art-mesh-source.color-composition");
         this.artMeshSourceCulling = bundle.bindOptional("cubism.editor-model.art-mesh-source.culling");
         this.artMeshSourceGuid = bundle.bindOptional("cubism.editor-model.art-mesh-source.guid");
         this.artMeshSourceHandler = bundle.bindOptional("cubism.editor-model.art-mesh-source.handler");
@@ -446,6 +452,14 @@ final class EditorObjectReadCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite artMeshSourceGuid() {
         return require(artMeshSourceGuid, "cubism.editor-model.art-mesh-source.guid");
+    }
+
+    VerifiedMethodCallSite artMeshSourceAlphaComposition() {
+        return require(artMeshSourceAlphaComposition, "cubism.editor-model.art-mesh-source.alpha-composition");
+    }
+
+    VerifiedMethodCallSite artMeshSourceColorComposition() {
+        return require(artMeshSourceColorComposition, "cubism.editor-model.art-mesh-source.color-composition");
     }
 
     VerifiedMethodCallSite artMeshSourceHandler() {

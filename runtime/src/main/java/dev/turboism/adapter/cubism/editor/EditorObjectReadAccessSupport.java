@@ -55,7 +55,6 @@ import java.util.function.Supplier;
 /** Drawable projection views for {@link EditorObjectReadAccess}. */
 abstract class EditorObjectReadAccessSupport {
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
-    static final String ALPHA_COMPOSITION = "cubism.editor-model.art-mesh-source.alpha-composition";
 
     VerifiedMemberResolver resolver;
     EditorObjectCallSites objectCallSites;
@@ -574,31 +573,27 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public BlendMode blendMode() {
             // PSD imports can expose Inspector settings before Cubism publishes a Core model.
-            if (!resolver.hasAlias(COLOR_COMPOSITION)) return evaluated().blendMode();
+            if (!core.hasArtMeshColorComposition()) return evaluated().blendMode();
             return EditorCompositionCodec.toBlendMode(colorComposition());
         }
 
         @Override
         public ColorComposition colorComposition() {
-            if (!resolver.hasAlias(COLOR_COMPOSITION)) {
+            if (!core.hasArtMeshColorComposition()) {
                 return EditorCompositionCodec.colorCompositionFromBlendMode(
                         evaluated().blendMode());
             }
-            final Object composition =
-                    resolver.invoke(COLOR_COMPOSITION, current().source());
-            return EditorCompositionCodec.decodeColorComposition(composition);
+            return core.artMeshColorComposition(current().source());
         }
 
         @Override
         public AlphaComposition alphaComposition() {
-            if (!resolver.hasAlias(ALPHA_COMPOSITION)) {
+            if (!core.hasArtMeshAlphaComposition()) {
                 throw new UnsupportedOperationException(
                         "ArtMesh alpha composition is unavailable on this Cubism host (its verified record carries no"
                                 + " AlphaComposition member family).");
             }
-            final Object composition =
-                    resolver.invoke(ALPHA_COMPOSITION, current().source());
-            return EditorCompositionCodec.decodeAlphaComposition(composition);
+            return core.artMeshAlphaComposition(current().source());
         }
 
         @Override

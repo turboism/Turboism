@@ -645,6 +645,46 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
     }
 
     /**
+     * Reports whether this host exposes an ArtMesh color composition getter.
+     *
+     * @return {@code true} when {@code cubism.editor-model.art-mesh-source.color-composition} is bound
+     */
+    public boolean hasArtMeshColorComposition() {
+        return handles().artMeshSourceColorComposition != null;
+    }
+
+    /**
+     * Decodes this ArtMesh's host color composition.
+     *
+     * @param artMeshSource the art mesh source
+     * @return the art mesh color composition
+     */
+    public dev.turboism.sdk.cubism.model.ColorComposition artMeshColorComposition(final Object artMeshSource) {
+        final Object composition = handles().artMeshSourceColorComposition().invoke(artMeshSource);
+        return EditorCompositionCodec.decodeColorComposition(composition);
+    }
+
+    /**
+     * Reports whether this host exposes an ArtMesh alpha composition getter.
+     *
+     * @return {@code true} when {@code cubism.editor-model.art-mesh-source.alpha-composition} is bound
+     */
+    public boolean hasArtMeshAlphaComposition() {
+        return handles().artMeshSourceAlphaComposition != null;
+    }
+
+    /**
+     * Decodes this ArtMesh's host alpha composition.
+     *
+     * @param artMeshSource the art mesh source
+     * @return the art mesh alpha composition
+     */
+    public dev.turboism.sdk.cubism.model.AlphaComposition artMeshAlphaComposition(final Object artMeshSource) {
+        final Object composition = handles().artMeshSourceAlphaComposition().invoke(artMeshSource);
+        return EditorCompositionCodec.decodeAlphaComposition(composition);
+    }
+
+    /**
      * Art path source.
      *
      * @param artPathSource the art path source
