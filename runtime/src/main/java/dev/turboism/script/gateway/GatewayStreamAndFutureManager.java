@@ -7,7 +7,9 @@ import dev.turboism.sdk.config.ConfigSchemaValidationException;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService.EmptyVertexWeightsException;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPackingException;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import java.io.IOException;
@@ -269,6 +271,16 @@ final class GatewayStreamAndFutureManager {
                 final Map<String, Object> fields = new LinkedHashMap<>(4);
                 fields.put("service_type", session.toWire(ex.serviceType()));
                 fields.put("service", session.toWire(ex.service()));
+                return fields;
+            }
+            if (failure instanceof AnimationTimelineEditException ex) {
+                final Map<String, Object> fields = new LinkedHashMap<>(2);
+                fields.put("issues", session.toWire(ex.issues()));
+                return fields;
+            }
+            if (failure instanceof EmptyVertexWeightsException ex) {
+                final Map<String, Object> fields = new LinkedHashMap<>(2);
+                fields.put("vertex_index", session.toWire(ex.vertexIndex()));
                 return fields;
             }
         } catch (Throwable encodeFailure) {
