@@ -390,6 +390,52 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void verifyCachedDigestReusesBoundSnapshotAndDetectsMutationOrSymlinkRetargetMidSession() throws Exception {
+        final Path v1 = writeJar("verify-v1.jar", "entry.txt", "payload-v1");
+        final Path v2 = writeJar("verify-v2.jar", "entry.txt", "payload-v2-longer");
+        final HostArtifactDigest expectedV1 = HostArtifactDigest.from(v1);
+        final HostArtifactDigest expectedV2 = HostArtifactDigest.from(v2);
+        final HostArtifactDigestCache cache = new HostArtifactDigestCache();
+
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            org.junit.jupiter.api.Assertions.assertEquals(expectedV1, ArtifactJarSession.verifyCachedDigest(v1, cache));
+            final long samplesAfterFirst = cache.contentSampleCount();
+            for (int i = 0; i < 5; i++) {
+                org.junit.jupiter.api.Assertions.assertEquals(
+                        expectedV1, ArtifactJarSession.verifyCachedDigest(v1, cache));
+            }
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    samplesAfterFirst,
+                    cache.contentSampleCount(),
+                    "consecutive verifyCachedDigest calls in active session must reuse bound snapshot");
+
+            // Append a byte so ArchiveStamp changes mid-session; verifyCachedDigest must re-measure immediately.
+            Files.write(v1, new byte[] {0x7F}, StandardOpenOption.APPEND);
+            final HostArtifactDigest mutatedV1 = HostArtifactDigest.from(v1);
+            org.junit.jupiter.api.Assertions.assertEquals(mutatedV1, ArtifactJarSession.verifyCachedDigest(v1, cache));
+            assertTrue(
+                    cache.contentSampleCount() > samplesAfterFirst,
+                    "ArchiveStamp change must invalidate session snapshot and trigger re-measurement");
+
+            // Symlink retargeting mid-session must be detected immediately.
+            final Path link = tempDir.resolve("verify-current.jar");
+            try {
+                Files.createSymbolicLink(link, v1);
+            } catch (UnsupportedOperationException | java.io.IOException symlinksUnsupported) {
+                return;
+            }
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    mutatedV1, ArtifactJarSession.verifyCachedDigest(link, cache));
+            Files.delete(link);
+            Files.createSymbolicLink(link, v2);
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    expectedV2,
+                    ArtifactJarSession.verifyCachedDigest(link, cache),
+                    "symlink retargeting mid-session must immediately verify new target");
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

@@ -604,6 +604,8 @@ def check(
     freeze = surface_freeze()
     failures = base_surface_failures()
     if sdk_classes or plugins:
+        if sdk_classes is None:
+            raise ValueError("--sdk-classes is required when checking Java plugins")
         table = json.loads(SINCE_FILE.read_text(encoding="utf-8"))
         if table.get("format") != FORMAT:
             raise ValueError(f"{SINCE_FILE}: unexpected format")

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Aggregate median CPU and RSS metrics across Cubism performance benchmark runs."""
+
 import json
 import pathlib
 import statistics
