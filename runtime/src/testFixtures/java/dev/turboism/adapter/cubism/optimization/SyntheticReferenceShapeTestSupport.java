@@ -18,4 +18,14 @@ public final class SyntheticReferenceShapeTestSupport {
     public static AutoCloseable allowSyntheticReferenceForTests() {
         return ReviewedMethodShape.allowSyntheticReferenceForTests();
     }
+
+    /**
+     * Returns the diagnostic count of {@link ReviewedMethodShape#inspectClass(byte[], String)}
+     * fingerprint computations recorded in this JVM.
+     *
+     * @return cumulative fingerprint count
+     */
+    public static long fingerprintCountForTests() {
+        return ReviewedMethodShape.fingerprintCountForTests();
+    }
 }
