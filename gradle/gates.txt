@@ -70,6 +70,7 @@ member devCheck checkEditorModelAliases
 member devCheck checkMaterializedRecords
 member devCheck checkReviewedReleases
 member devCheck checkCubismVersionCoverage
+member devCheck checkReviewedArtifactTestWiring
 member devCheck checkSdkCubismEditorAnnotations
 member devCheck validatePluginMeta
 member devCheck checkToolbarIconScaleVariants

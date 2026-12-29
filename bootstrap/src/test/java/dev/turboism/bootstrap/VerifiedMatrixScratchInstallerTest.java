@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchBridge;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** Offline protocol tests using actual reference classes, never a running Editor. */
+@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
 class VerifiedMatrixScratchInstallerTest {
     private static final String GATE = MatrixScratchTransformer.ADMISSION_PROPERTY;
     private static final String CALLBACK = MatrixScratchTransformer.CALLBACK_PROPERTY;

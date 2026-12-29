@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.security.ProtectionDomain;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
 
+@ReviewedCubismArtifactTest
 class ImageArchiveReuseArtifactTest {
     @Test
     void exact5302ArchiveAndDecodeCallSitesTransformWithoutChangingTheJar() throws Exception {

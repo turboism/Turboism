@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies bytecode patching, idempotency, and strict {@code -Xverify:all} class verification
  * across all reviewed Cubism Editor JARs ({@code 5.0.00} through {@code 5.3.05}).
  */
+@ReviewedCubismArtifactTest
 final class TextureAtlasRealHostPatchVerificationTest {
 
     private static final String REF_PROPERTY = "turboism.test.cubismRefDir";

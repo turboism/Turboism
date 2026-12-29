@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class PopupMeshUndoContractTest {
     @Test
+    @HostAppLibArtifactTest(reason = "Requires TURBOISM_LEGACY_CUBISM_REF full Cubism app/lib installation.")
     void popupSnapshotRestoresRealNativeMeshAndInvalidatesPositionsOnUndoRedo() throws Exception {
         final Path jars = evidence().resolve("Cubism-5.3.02/jars");
         assertEquals(ReviewedHostArtifacts.CUBISM_5_3_02, HostArtifactDigest.from(jars.resolve("Live2D_Cubism.jar")));

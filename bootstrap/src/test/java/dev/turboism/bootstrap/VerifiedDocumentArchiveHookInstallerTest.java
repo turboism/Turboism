@@ -12,6 +12,7 @@ import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor
 import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.File;
 import java.io.IOException;
@@ -121,6 +122,7 @@ final class VerifiedDocumentArchiveHookInstallerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void contributorAdmitsEveryReviewedCubismArtifactWhenReferenceJarsArePresent() {
         final String env = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(env != null && !env.isBlank() && Files.isDirectory(Path.of(env)));

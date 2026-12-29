@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -84,6 +85,7 @@ public final class SaveOptimizationRealHostVerificationTest {
             UtImagePngPatcher.TARGET);
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesSaveTargetsVerifyBytecodeAndEnforcesIdempotencyAcrossTwentyOneJars(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -122,6 +124,7 @@ public final class SaveOptimizationRealHostVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void chainsWithModelOpenAndSimulatedIntArrayLoadPatchInBothOrders(@TempDir final Path tempDir) throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
         Assumptions.assumeTrue(

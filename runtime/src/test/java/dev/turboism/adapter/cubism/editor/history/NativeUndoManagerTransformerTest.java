@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -906,6 +907,7 @@ final class NativeUndoManagerTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void realHostJarsWeaveCUndoManagerAndSwingMultiTargetsAcrossAllVersions() throws Exception {
         final String cubismRef = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(

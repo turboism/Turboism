@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
  * proves the rewrites are accepted for the whole supported matrix rather than
  * only for the reviewed 5.3 host.</p>
  */
+@ReviewedCubismArtifactTest
 class SortingInfoCacheArtifactTest {
 
     @Test

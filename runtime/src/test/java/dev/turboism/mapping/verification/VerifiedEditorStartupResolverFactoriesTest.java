@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
+@HostAppLibArtifactTest(
+        reason = "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) outside the 21-JAR archive")
 class VerifiedEditorStartupResolverFactoriesTest {
 
     private static final Path PROJECT_ROOT = locateProjectRoot();

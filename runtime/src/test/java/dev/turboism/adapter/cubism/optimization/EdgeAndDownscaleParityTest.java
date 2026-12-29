@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.export.EdgeExtendFastOp;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Verifies exact pixel-for-pixel parity between unpatched host image kernels and fast export ops.
  */
+@ReviewedCubismArtifactTest
 final class EdgeAndDownscaleParityTest {
 
     private static final String REFERENCE_VERSION = "5.3.03";

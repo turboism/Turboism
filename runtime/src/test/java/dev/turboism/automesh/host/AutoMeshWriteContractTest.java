@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.Test;
  * so a wrong constant cannot hide behind a matching assertion. Without the archive every case is
  * skipped with an explicit assumption message.</p>
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib jdom (org.jdom.Element) for GEditableMesh2 reflection linkage.")
 class AutoMeshWriteContractTest {
 
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "

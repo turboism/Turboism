@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import java.lang.reflect.Field;
@@ -106,6 +107,7 @@ class NativeSkinningBridgeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void reviewedArtifactsLinkTheNonInteractiveEntryWithoutHostInitialization() throws Exception {
         final String root = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         assumeTrue(root != null);
