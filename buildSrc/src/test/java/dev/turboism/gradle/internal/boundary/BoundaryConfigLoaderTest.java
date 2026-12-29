@@ -57,10 +57,13 @@ class BoundaryConfigLoaderTest {
                 .anyMatch(r -> "mcpDomainRoot".equals(r.id())
                         && Integer.valueOf(3).equals(r.maxFiles())
                         && Integer.valueOf(1500).equals(r.maxFileLines())));
+        assertTrue(ratchets.directoryRatchets().stream().noneMatch(r -> "cubismSubPackages".equals(r.id())));
         assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "cubismSubPackages".equals(r.id())
-                        && Integer.valueOf(2000).equals(r.maxFileLines())
-                        && !r.legacyFileLimits().isEmpty()));
+                .anyMatch(r -> "runtimeHighDensityCubismEditorTimeline".equals(r.id())
+                        && Integer.valueOf(42).equals(r.maxFiles())));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "sdkHighDensityCubismModel".equals(r.id())
+                        && Integer.valueOf(259).equals(r.maxFiles())));
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
                         && Integer.valueOf(59).equals(r.maxFiles())));
