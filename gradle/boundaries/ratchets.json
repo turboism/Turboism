@@ -322,8 +322,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1852,
-        "reflect/HostHandleBinder.java": 2059
+        "event/RuntimeEventBroker.java": 1852
       }
     },
     "diagnostics": { },
@@ -407,7 +406,6 @@
     "ui": {
       "legacyFileLimits": {
         "RuntimeUiHostCapabilityService.java": 1568,
-        "filter/PaletteFilterHostOperations.java": 2270,
         "panel/SharedComponentPortal.java": 1634,
         "panel/SwingPanelViewRenderer.java": 1618,
         "panel/VerifiedEmbeddedPanelHostOperations.java": 1849,
