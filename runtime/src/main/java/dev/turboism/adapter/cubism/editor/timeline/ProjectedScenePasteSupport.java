@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
