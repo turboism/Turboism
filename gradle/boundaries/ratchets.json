@@ -459,7 +459,7 @@
     ":plugins:command-palette": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1469
+        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1357
       }
     },
     ":plugins:cubism-tab-filter": 1000,

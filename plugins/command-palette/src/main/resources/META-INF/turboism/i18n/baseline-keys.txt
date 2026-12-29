@@ -210,6 +210,10 @@ palette.badge.part
 palette.badge.rotation-deformer
 palette.badge.warp-deformer
 palette.context.configure-shortcut
+palette.empty.entity.hint
+palette.empty.entity.no-model.hint
+palette.empty.entity.no-model.title
+palette.empty.entity.title
 palette.empty.hint
 palette.empty.title
 palette.error.action-failed
