@@ -1163,8 +1163,10 @@ final class ProjectedSceneTemplateSupport {
                 }
             }
             if (!exp.pointCorners.isEmpty()) {
-                final Object pointSequence =
-                        pointSequences.getOrDefault(pa.guid(), core.pointSequence(pa.nativeAttribute()));
+                Object pointSequence = pointSequences.get(pa.guid());
+                if (pointSequence == null) {
+                    pointSequence = core.pointSequence(pa.nativeAttribute());
+                }
                 if (pointSequence == null) {
                     return false;
                 }

@@ -533,7 +533,7 @@ class EditorTimelineKeyframeBatchTest {
         for (int i = 0; i < frameCount; i++) {
             floatAttr.setValueAuto(i * 2, i * 0.1);
             expectedKeys.add(new TimelineProjectionValues.KeyData(
-                    i * 2, i * 0.1, 0f, 0f, AnimationCurveType.LINEAR, null, null, null));
+                    i * 2, i * 0.1, 0f, 0f, AnimationCurveType.LINEAR, null, null, null, null));
         }
 
         final int callsBeforeExact = floatAttr.keyFramesCalls;
