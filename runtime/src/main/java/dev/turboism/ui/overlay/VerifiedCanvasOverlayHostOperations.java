@@ -652,7 +652,8 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             return;
         }
         HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(materialClass, symbolValue("gMaterial.setColor"), String.class, colorClass),
+                HostHandleBinder.publicMethod(
+                        materialClass, symbolValue("gMaterial.setColor"), String.class, colorClass),
                 material,
                 uniformName,
                 color);
