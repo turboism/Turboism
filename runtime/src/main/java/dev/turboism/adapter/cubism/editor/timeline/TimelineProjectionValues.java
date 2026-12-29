@@ -50,13 +50,18 @@ final class TimelineProjectionValues {
             AnimationCurveType curveType,
             HandleData inHandle,
             HandleData outHandle,
-            Boolean forceFixSmoothHandle) {
+            Boolean forceFixSmoothHandle,
+            Boolean pointCorner) {
         boolean hasHandles() {
             return inHandle != null || outHandle != null;
         }
 
         boolean hasBezierState() {
             return hasHandles() || forceFixSmoothHandle != null;
+        }
+
+        boolean hasPointCorner() {
+            return pointCorner != null;
         }
 
         /** Translates the key and its handles by the same frame delta. */
@@ -70,7 +75,8 @@ final class TimelineProjectionValues {
                     curveType,
                     inHandle == null ? null : inHandle.shifted(delta),
                     outHandle == null ? null : outHandle.shifted(delta),
-                    forceFixSmoothHandle);
+                    forceFixSmoothHandle,
+                    pointCorner);
         }
 
         /** Scales the key position and its handle times around the origin. */
@@ -83,12 +89,14 @@ final class TimelineProjectionValues {
                     curveType,
                     inHandle == null ? null : inHandle.scaled(originFrame, factor),
                     outHandle == null ? null : outHandle.scaled(originFrame, factor),
-                    forceFixSmoothHandle);
+                    forceFixSmoothHandle,
+                    pointCorner);
         }
     }
 
-    /** Stored bezier handle pair and smooth-handle lock used by template capture/decode. */
-    record TemplateBezierState(HandleData inHandle, HandleData outHandle, Boolean forceFixSmoothHandle) {}
+    /** Stored bezier handle pair, smooth-handle lock, and point corner flag used by template capture/decode. */
+    record TemplateBezierState(
+            HandleData inHandle, HandleData outHandle, Boolean forceFixSmoothHandle, Boolean pointCorner) {}
 
     /** Buffered sample captured during phase 1 of {@code bakeEvaluatedOnEdt}. */
     record BakedSample(int frame, double value) {}

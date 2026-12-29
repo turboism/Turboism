@@ -99015,6 +99015,310 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.morph-target_parameter-source"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.attr-pt.value-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrPt",
+        "memberName": "getValueDataXY$cubism",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/xy/ICXY_ValueSequence;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.attr-pt_value-data"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.attr-pt_value-data"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.attr-pt_value-data"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.xy-tns-sequence.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CXY_TNSSequence",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.xy-tns-sequence_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.xy-tns-sequence_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.xy-tns-sequence_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.xy-tns-sequence.points",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CXY_TNSSequence",
+        "memberName": "getPoints",
+        "descriptor": "()[Lcom/live2d/cubism/doc/animation/movie/effect/attr/xy/CPtTNS;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.xy-tns-sequence_points"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.xy-tns-sequence_points"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.xy-tns-sequence_points"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.xy-tns-sequence.set-dirty",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CXY_TNSSequence",
+        "memberName": "setDirty",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.xy-tns-sequence_set-dirty"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.xy-tns-sequence_set-dirty"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.xy-tns-sequence_set-dirty"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.pt-tns.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CPtTNS",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.pt-tns_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.pt-tns_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.pt-tns_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.pt-tns.pos",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CPtTNS",
+        "memberName": "getPos",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.pt-tns_pos"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.pt-tns_pos"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_pos"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.pt-tns.corner",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CPtTNS",
+        "memberName": "isCorner$cubism",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.pt-tns_corner"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.pt-tns_corner"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_corner"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.pt-tns.set-corner",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/xy/CPtTNS",
+        "memberName": "setCorner$cubism",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.pt-tns_set-corner"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.pt-tns_set-corner"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_set-corner"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -101145,7 +101449,15 @@
         2668,
         2672,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -103277,7 +103589,15 @@
         2668,
         2672,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -105410,7 +105730,15 @@
         2669,
         2673,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -107544,7 +107872,15 @@
         2669,
         2673,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -109774,7 +110110,15 @@
         2670,
         2673,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -112009,7 +112353,15 @@
         2670,
         2673,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -114244,7 +114596,15 @@
         2670,
         2673,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -116619,7 +116979,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -118994,7 +119362,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -121463,7 +121839,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -123940,7 +124324,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -126417,7 +126809,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -128894,7 +129294,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     },
     {
@@ -131371,7 +131779,15 @@
         2671,
         2674,
         2675,
-        2676
+        2676,
+        2677,
+        2678,
+        2679,
+        2680,
+        2681,
+        2682,
+        2683,
+        2684
       ]
     }
   ],

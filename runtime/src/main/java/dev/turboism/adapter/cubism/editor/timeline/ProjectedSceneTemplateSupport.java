@@ -129,7 +129,7 @@ final class ProjectedSceneTemplateSupport {
                             key.inHandle() == null ? null : key.inHandle().shifted(-startFrame);
                     final HandleData outH =
                             key.outHandle() == null ? null : key.outHandle().shifted(-startFrame);
-                    handleList.add(new TemplateBezierState(inH, outH, key.forceFixSmoothHandle()));
+                    handleList.add(new TemplateBezierState(inH, outH, key.forceFixSmoothHandle(), key.pointCorner()));
                 }
                 final Object rowInfo = core.handles()
                         .construct(
@@ -233,7 +233,11 @@ final class ProjectedSceneTemplateSupport {
                             core.handles().sceneMovie().vector2X().invoke(rawPt), "Editor animation template point X");
                     final float py = core.floatValue(
                             core.handles().sceneMovie().vector2Y().invoke(rawPt), "Editor animation template point Y");
-                    keyframes.add(AnimationKeyframe.point(relFrame, px, py));
+                    Boolean pointCorner = null;
+                    if (i < handleList.size() && handleList.get(i) instanceof TemplateBezierState state) {
+                        pointCorner = state.pointCorner();
+                    }
+                    keyframes.add(AnimationKeyframe.point(relFrame, px, py, Optional.ofNullable(pointCorner)));
                 } else {
                     final double val = core.doubleValue(
                             i < valList.size() ? valList.get(i) : null, "Editor animation template value");
@@ -346,6 +350,7 @@ final class ProjectedSceneTemplateSupport {
                                 }
                             }
                             final List<KeyData> keysWithHandles = new ArrayList<>();
+                            final List<KeyData> keysWithPointCorners = new ArrayList<>();
                             for (final AnimationKeyframe kf : row.keyframes()) {
                                 final int destFrame = targetStartFrame + kf.frame();
                                 if (pa.kind() == AnimationAttributeKind.POINT) {
@@ -357,6 +362,18 @@ final class ProjectedSceneTemplateSupport {
                                             .trackCurve()
                                             .attrPtSetValueAuto()
                                             .invoke(nativeAttr, destFrame, px, py);
+                                    if (kf.pointCorner().isPresent()) {
+                                        keysWithPointCorners.add(new KeyData(
+                                                destFrame,
+                                                Double.NaN,
+                                                px,
+                                                py,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                kf.pointCorner().get()));
+                                    }
                                 } else if (pa.kind() == AnimationAttributeKind.INTEGER) {
                                     final double val = kf.value().orElse(0.0);
                                     core.handles()
@@ -397,7 +414,8 @@ final class ProjectedSceneTemplateSupport {
                                                 kf.curveType().orElse(null),
                                                 inH,
                                                 outH,
-                                                kf.forceFixSmoothHandle().orElse(null)));
+                                                kf.forceFixSmoothHandle().orElse(null),
+                                                null));
                                     }
                                 }
                                 written[0]++;
@@ -411,6 +429,15 @@ final class ProjectedSceneTemplateSupport {
                                     core.handles()
                                             .trackCurve()
                                             .mutableSequenceForceUpdate()
+                                            .invoke(sequence);
+                                }
+                            } else if (pa.kind() == AnimationAttributeKind.POINT && !keysWithPointCorners.isEmpty()) {
+                                final Object sequence = core.pointSequence(nativeAttr);
+                                if (sequence != null) {
+                                    pa.restorePointCorners(keysWithPointCorners);
+                                    core.handles()
+                                            .trackCurve()
+                                            .xyTnsSequenceSetDirty()
                                             .invoke(sequence);
                                 }
                             }
@@ -431,6 +458,16 @@ final class ProjectedSceneTemplateSupport {
                                             kf.pointValue().map(p -> p.y()).orElse(0.0F);
                                     if (!pa.matchesPointKeyframe(destFrame, px, py)) {
                                         return false;
+                                    }
+                                    if (kf.pointCorner().isPresent()) {
+                                        final Object sequence = core.pointSequence(pa.nativeAttribute());
+                                        if (sequence == null
+                                                || !pa.matchesPointCorner(
+                                                        sequence,
+                                                        destFrame,
+                                                        kf.pointCorner().get())) {
+                                            return false;
+                                        }
                                     }
                                 } else {
                                     final double val = kf.value().orElse(0.0);
@@ -500,6 +537,7 @@ final class ProjectedSceneTemplateSupport {
 
         final Map<String, ProjectedAttribute> targetAttrs = new LinkedHashMap<>();
         final Map<String, Object> mutableSequences = new HashMap<>();
+        final Map<String, Object> pointSequences = new HashMap<>();
         final Map<String, Set<Integer>> simulatedFrames = new HashMap<>();
         int projectedBudget = 0;
 
@@ -528,7 +566,17 @@ final class ProjectedSceneTemplateSupport {
                 if (pa.kind() != AnimationAttributeKind.POINT) {
                     throw new IllegalArgumentException("x/y keyframes only apply to point attributes: " + pa.guid());
                 }
+                if (setPoint.pointCorner().isPresent()) {
+                    requirePointSequence(pa, pointSequences);
+                }
                 frames.add(setPoint.frame());
+                projectedBudget += 1;
+            } else if (op instanceof AnimationKeyframeBatchOperation.SetPointCorner setPointCorner) {
+                requirePointSequence(pa, pointSequences);
+                if (!frames.contains(setPointCorner.frame())) {
+                    throw new IllegalArgumentException(
+                            "No keyframe exists at frame " + setPointCorner.frame() + " on attribute " + pa.guid());
+                }
                 projectedBudget += 1;
             } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
                 if (pa.kind() == AnimationAttributeKind.OTHER) {
@@ -608,6 +656,7 @@ final class ProjectedSceneTemplateSupport {
                 "Turboism: Apply Animation Keyframe Batch",
                 () -> {
                     final Set<Object> sequencesToForceUpdate = new LinkedHashSet<>();
+                    final Set<Object> pointSequencesToMarkDirty = new LinkedHashSet<>();
                     final Set<Object> formTracksToInvalidate = new LinkedHashSet<>();
                     for (final AnimationKeyframeBatchOperation op : operations) {
                         final ProjectedAttribute pa = targetAttrs.get(op.attributeGuid());
@@ -641,6 +690,31 @@ final class ProjectedSceneTemplateSupport {
                                     .attrPtSetValueAuto()
                                     .invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
                             exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
+                            if (setPoint.pointCorner().isPresent()) {
+                                final Object pointSequence = pointSequences.get(pa.guid());
+                                final Object point = core.findPointTns(pointSequence, setPoint.frame());
+                                if (point == null) {
+                                    throw new IllegalStateException(
+                                            "Keyframe disappeared before point corner write at frame "
+                                                    + setPoint.frame());
+                                }
+                                final boolean corner = setPoint.pointCorner().get();
+                                core.handles().trackCurve().ptTnsSetCorner().invoke(point, corner);
+                                pointSequencesToMarkDirty.add(pointSequence);
+                                exp.recordPointCorner(setPoint.frame(), corner);
+                            }
+                            materialized[0]++;
+                        } else if (op instanceof AnimationKeyframeBatchOperation.SetPointCorner setPointCorner) {
+                            final Object pointSequence = pointSequences.get(pa.guid());
+                            final Object point = core.findPointTns(pointSequence, setPointCorner.frame());
+                            if (point == null) {
+                                throw new IllegalStateException(
+                                        "Keyframe disappeared before point corner write at frame "
+                                                + setPointCorner.frame());
+                            }
+                            core.handles().trackCurve().ptTnsSetCorner().invoke(point, setPointCorner.corner());
+                            pointSequencesToMarkDirty.add(pointSequence);
+                            exp.recordPointCorner(setPointCorner.frame(), setPointCorner.corner());
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
                             if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
@@ -768,7 +842,14 @@ final class ProjectedSceneTemplateSupport {
                             }
                             sequencesToForceUpdate.add(sequence);
                         } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
-                            executeCloseLoop(pa, nativeAttr, mutableSequences, sequencesToForceUpdate, exp, closeLoop);
+                            executeCloseLoop(
+                                    pa,
+                                    nativeAttr,
+                                    mutableSequences,
+                                    sequencesToForceUpdate,
+                                    pointSequencesToMarkDirty,
+                                    exp,
+                                    closeLoop);
                             materialized[0] += 2;
                         }
                     }
@@ -780,11 +861,16 @@ final class ProjectedSceneTemplateSupport {
                                     .invoke(sequence);
                         }
                     }
+                    for (final Object pointSequence : pointSequencesToMarkDirty) {
+                        if (pointSequence != null) {
+                            core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
+                        }
+                    }
                     for (final Object trackSrc : formTracksToInvalidate) {
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSrc);
                     }
                 },
-                () -> verifyBatchExpectations(expectations, mutableSequences));
+                () -> verifyBatchExpectations(expectations, mutableSequences, pointSequences));
         return new AnimationKeyframeBatchResult(operations.size(), targetAttrs.size(), materialized[0]);
     }
 
@@ -798,6 +884,22 @@ final class ProjectedSceneTemplateSupport {
             sequence = core.mutableSequence(pa.nativeAttribute());
             if (sequence == null) {
                 throw new IllegalStateException("Editor animation attribute sequence is not mutable: " + pa.guid());
+            }
+            cache.put(pa.guid(), sequence);
+        }
+        return sequence;
+    }
+
+    private Object requirePointSequence(final ProjectedAttribute pa, final Map<String, Object> cache) {
+        if (pa.kind() != AnimationAttributeKind.POINT) {
+            throw new IllegalArgumentException("point corner operations only apply to point attributes: " + pa.guid());
+        }
+        Object sequence = cache.get(pa.guid());
+        if (sequence == null) {
+            sequence = core.pointSequence(pa.nativeAttribute());
+            if (sequence == null) {
+                throw new IllegalStateException(
+                        "Editor animation point attribute sequence is not mutable: " + pa.guid());
             }
             cache.put(pa.guid(), sequence);
         }
@@ -821,6 +923,7 @@ final class ProjectedSceneTemplateSupport {
             final Object nativeAttr,
             final Map<String, Object> mutableSequences,
             final Set<Object> sequencesToForceUpdate,
+            final Set<Object> pointSequencesToMarkDirty,
             final BatchAttributeExpectation exp,
             final AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
         final int startFrame = closeLoop.startFrame();
@@ -831,6 +934,8 @@ final class ProjectedSceneTemplateSupport {
             throw new IllegalStateException("Keyframes disappeared before closeLoop on attribute " + pa.guid());
         }
         if (pa.kind() == AnimationAttributeKind.POINT) {
+            final Object pointSequence = core.pointSequence(nativeAttr);
+            final Map<Integer, Boolean> existingCorners = core.pointCornersByFrame(pointSequence);
             final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
             final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
             final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
@@ -838,6 +943,30 @@ final class ProjectedSceneTemplateSupport {
             core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
             exp.recordPoint(startFrame, closed);
             exp.recordPoint(endFrame, closed);
+            if (pointSequence != null) {
+                boolean touchedCorner = false;
+                if (existingCorners.containsKey(startFrame)) {
+                    final boolean startCorner = existingCorners.get(startFrame);
+                    final Object startPoint = core.findPointTns(pointSequence, startFrame);
+                    if (startPoint != null) {
+                        core.handles().trackCurve().ptTnsSetCorner().invoke(startPoint, startCorner);
+                        exp.recordPointCorner(startFrame, startCorner);
+                        touchedCorner = true;
+                    }
+                }
+                if (existingCorners.containsKey(endFrame)) {
+                    final boolean endCorner = existingCorners.get(endFrame);
+                    final Object endPoint = core.findPointTns(pointSequence, endFrame);
+                    if (endPoint != null) {
+                        core.handles().trackCurve().ptTnsSetCorner().invoke(endPoint, endCorner);
+                        exp.recordPointCorner(endFrame, endCorner);
+                        touchedCorner = true;
+                    }
+                }
+                if (touchedCorner) {
+                    pointSequencesToMarkDirty.add(pointSequence);
+                }
+            }
             return;
         }
         if (pa.kind() == AnimationAttributeKind.INTEGER) {
@@ -980,7 +1109,9 @@ final class ProjectedSceneTemplateSupport {
     }
 
     private boolean verifyBatchExpectations(
-            final Map<String, BatchAttributeExpectation> expectations, final Map<String, Object> mutableSequences) {
+            final Map<String, BatchAttributeExpectation> expectations,
+            final Map<String, Object> mutableSequences,
+            final Map<String, Object> pointSequences) {
         for (final BatchAttributeExpectation exp : expectations.values()) {
             final ProjectedAttribute pa = exp.attribute;
             final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
@@ -1023,6 +1154,18 @@ final class ProjectedSceneTemplateSupport {
                     }
                 }
             }
+            if (!exp.pointCorners.isEmpty()) {
+                final Object pointSequence =
+                        pointSequences.getOrDefault(pa.guid(), core.pointSequence(pa.nativeAttribute()));
+                if (pointSequence == null) {
+                    return false;
+                }
+                for (final Map.Entry<Integer, Boolean> entry : exp.pointCorners.entrySet()) {
+                    if (!pa.matchesPointCorner(pointSequence, entry.getKey(), entry.getValue())) {
+                        return false;
+                    }
+                }
+            }
         }
         return true;
     }
@@ -1048,6 +1191,7 @@ final class ProjectedSceneTemplateSupport {
         final Map<Integer, AnimationBezierHandle> inHandles = new HashMap<>();
         final Map<Integer, AnimationBezierHandle> outHandles = new HashMap<>();
         final Map<Integer, Boolean> forceFixSmoothHandles = new HashMap<>();
+        final Map<Integer, Boolean> pointCorners = new HashMap<>();
 
         BatchAttributeExpectation(final ProjectedAttribute attribute) {
             this.attribute = attribute;
@@ -1074,6 +1218,7 @@ final class ProjectedSceneTemplateSupport {
             inHandles.remove(frame);
             outHandles.remove(frame);
             forceFixSmoothHandles.remove(frame);
+            pointCorners.remove(frame);
         }
 
         void recordCurveType(final int frame, final AnimationCurveType curveType) {
@@ -1095,6 +1240,11 @@ final class ProjectedSceneTemplateSupport {
         void recordForceFixSmoothHandle(final int frame, final boolean forceFixSmoothHandle) {
             absentFrames.remove(frame);
             forceFixSmoothHandles.put(frame, forceFixSmoothHandle);
+        }
+
+        void recordPointCorner(final int frame, final boolean corner) {
+            absentFrames.remove(frame);
+            pointCorners.put(frame, corner);
         }
     }
 

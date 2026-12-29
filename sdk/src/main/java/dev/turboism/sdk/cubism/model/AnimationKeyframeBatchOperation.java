@@ -12,6 +12,7 @@ import java.util.Optional;
 public sealed interface AnimationKeyframeBatchOperation
         permits AnimationKeyframeBatchOperation.SetScalar,
                 AnimationKeyframeBatchOperation.SetPoint,
+                AnimationKeyframeBatchOperation.SetPointCorner,
                 AnimationKeyframeBatchOperation.RemoveKeyframe,
                 AnimationKeyframeBatchOperation.SetCurveType,
                 AnimationKeyframeBatchOperation.SetBezierHandles,
@@ -60,15 +61,18 @@ public sealed interface AnimationKeyframeBatchOperation
 
     /**
      * Inserts or overwrites a two-dimensional point keyframe on a
-     * {@link AnimationAttributeKind#POINT} attribute.
+     * {@link AnimationAttributeKind#POINT} attribute, optionally setting its spatial corner flag.
      *
      * @param attributeGuid target attribute guid
      * @param frame timeline frame index
      * @param x finite X coordinate
      * @param y finite Y coordinate
+     * @param pointCorner optional spatial corner flag ({@code CPtTNS.setCorner$cubism}); when
+     *        empty, existing keyframe corner state is preserved and new keyframes keep host default
      */
     @CubismEditor
-    record SetPoint(String attributeGuid, int frame, float x, float y) implements AnimationKeyframeBatchOperation {
+    record SetPoint(String attributeGuid, int frame, float x, float y, Optional<Boolean> pointCorner)
+            implements AnimationKeyframeBatchOperation {
 
         /**
          * Validates point keyframe operation parameters.
@@ -77,12 +81,49 @@ public sealed interface AnimationKeyframeBatchOperation
          * @param frame timeline frame index
          * @param x finite X coordinate
          * @param y finite Y coordinate
+         * @param pointCorner non-null optional spatial corner flag
          */
         public SetPoint {
             requireNonBlank(attributeGuid, "attributeGuid");
             if (!Float.isFinite(x) || !Float.isFinite(y)) {
                 throw new IllegalArgumentException("keyframe coordinates must be finite");
             }
+            Objects.requireNonNull(pointCorner, "pointCorner");
+        }
+
+        /**
+         * Creates a point keyframe operation without an explicit spatial corner override.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param x finite X coordinate
+         * @param y finite Y coordinate
+         */
+        public SetPoint(final String attributeGuid, final int frame, final float x, final float y) {
+            this(attributeGuid, frame, x, y, Optional.empty());
+        }
+    }
+
+    /**
+     * Sets the spatial corner flag ({@code CPtTNS.setCorner$cubism}) on an existing keyframe of a
+     * {@link AnimationAttributeKind#POINT} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index of the existing keyframe
+     * @param corner {@code true} for a sharp spatial corner, {@code false} for a smooth path point
+     */
+    @CubismEditor
+    record SetPointCorner(String attributeGuid, int frame, boolean corner) implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates point corner update parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param corner spatial corner flag
+         */
+        public SetPointCorner {
+            requireNonBlank(attributeGuid, "attributeGuid");
         }
     }
 

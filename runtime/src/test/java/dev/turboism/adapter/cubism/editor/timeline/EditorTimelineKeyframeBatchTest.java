@@ -298,6 +298,74 @@ class EditorTimelineKeyframeBatchTest {
     }
 
     @Test
+    void setPointAndSetPointCornerAndCloseLoopPreserveCornersAtomically() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr pointAttr = host.createAttr("attr-pt", host.track1, true, false);
+        pointAttr.setPointAuto(0, 1.0f, 2.0f);
+        pointAttr.pointSequence.points.get(0).setCorner(true);
+        pointAttr.setPointAuto(60, 10.0f, 20.0f);
+        pointAttr.pointSequence.points.get(60).setCorner(false);
+
+        final FakeAttr floatAttr = host.createAttr("attr-f", host.track1, true, true);
+        floatAttr.setValueAuto(0, 0.0);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(stubTrack(
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core, host, pointAttr, host.track1, AnimationAttributeKind.POINT, true, true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        floatAttr,
+                                        host.track1,
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true)))));
+
+        // Missing frame fails preflight before ACEditMode begins
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(
+                        List.of(new AnimationKeyframeBatchOperation.SetPointCorner("attr-pt", 25, true))));
+        assertTrue(host.events.isEmpty());
+
+        // Non-POINT attribute fails preflight before ACEditMode begins
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(
+                        List.of(new AnimationKeyframeBatchOperation.SetPointCorner("attr-f", 0, true))));
+        assertTrue(host.events.isEmpty());
+
+        // Batch: SetPoint with corner=true, SetPoint without corner (preserves existing), SetPointCorner, and CloseLoop
+        final var result = scene.applyKeyframeBatch(List.of(
+                new AnimationKeyframeBatchOperation.SetPoint("attr-pt", 20, 5.0f, 6.0f, Optional.of(true)),
+                new AnimationKeyframeBatchOperation.SetPoint("attr-pt", 20, 7.0f, 8.0f),
+                new AnimationKeyframeBatchOperation.SetPoint("attr-pt", 30, 9.0f, 10.0f),
+                new AnimationKeyframeBatchOperation.SetPointCorner("attr-pt", 30, true),
+                new AnimationKeyframeBatchOperation.CloseLoop(
+                        "attr-pt",
+                        0,
+                        60,
+                        dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.MATCH_START,
+                        false)));
+        assertEquals(5, result.appliedOperations());
+        assertTrue(pointAttr.pointSequence.points.get(20).isCorner());
+        assertEquals(7.0f, pointAttr.pointValues.get(20).x());
+        assertTrue(pointAttr.pointSequence.points.get(30).isCorner());
+        // CloseLoop KEEP_START writes endFrame=60 matching startFrame=0 coords while preserving endFrame's corner=false
+        assertEquals(1.0f, pointAttr.pointValues.get(60).x());
+        assertEquals(2.0f, pointAttr.pointValues.get(60).y());
+        assertFalse(pointAttr.pointSequence.points.get(60).isCorner());
+        assertTrue(pointAttr.pointSequence.dirtyCount > 0);
+    }
+
+    @Test
     void closeLoopAtomicallyClosesFloatBezierAndPointInSingleUndoAndFailsFastOnOther() {
         final FakeHost host = new FakeHost();
         final EditorTimelineAccessCore core = core(host);
@@ -591,6 +659,24 @@ class EditorTimelineKeyframeBatchTest {
         selectors.add(EditorTestFixtures.method(
                 "cubism.editor-model.attr-pt.set-value-auto", FakeAttr.class, "setPointAuto", "(IFF)V"));
         selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr-pt.value-data",
+                FakeAttr.class,
+                "pointValueData",
+                "()" + EditorTestFixtures.type(FakeXyTnsSequence.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.xy-tns-sequence.class", EditorTestFixtures.internal(FakeXyTnsSequence.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.xy-tns-sequence.points", FakeXyTnsSequence.class, "points", "()Ljava/util/List;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.xy-tns-sequence.set-dirty", FakeXyTnsSequence.class, "setDirty", "()V"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.pt-tns.class", EditorTestFixtures.internal(FakePtTns.class)));
+        selectors.add(EditorTestFixtures.method("cubism.editor-model.pt-tns.pos", FakePtTns.class, "frame", "()I"));
+        selectors.add(
+                EditorTestFixtures.method("cubism.editor-model.pt-tns.corner", FakePtTns.class, "isCorner", "()Z"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.pt-tns.set-corner", FakePtTns.class, "setCorner", "(Z)V"));
+        selectors.add(EditorTestFixtures.method(
                 "cubism.editor-model.attr.remove-value-auto", FakeAttr.class, "removeValueAuto", "(I)V"));
         selectors.add(EditorTestFixtures.method(
                 "cubism.editor-model.attr-f.value-data", FakeAttr.class, "valueData", "()Ljava/lang/Object;"));
@@ -795,6 +881,7 @@ class EditorTimelineKeyframeBatchTest {
         final Object track;
         final boolean editable;
         final FakeMutableSequence sequence;
+        final FakeXyTnsSequence pointSequence = new FakeXyTnsSequence();
         final Map<Integer, Double> scalarValues = new TreeMap<>();
         final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
         boolean dropWrites;
@@ -820,6 +907,10 @@ class EditorTimelineKeyframeBatchTest {
 
         public Object valueData() {
             return sequence;
+        }
+
+        public FakeXyTnsSequence pointValueData() {
+            return pointSequence;
         }
 
         public int[] keyFrames() {
@@ -852,6 +943,7 @@ class EditorTimelineKeyframeBatchTest {
                 return;
             }
             pointValues.put(frame, new FakeVector2(x, y));
+            pointSequence.points.computeIfAbsent(frame, key -> new FakePtTns(key, false));
         }
 
         public void removeValueAuto(final int frame) {
@@ -860,10 +952,46 @@ class EditorTimelineKeyframeBatchTest {
             }
             scalarValues.remove(frame);
             pointValues.remove(frame);
+            pointSequence.points.remove(frame);
             if (sequence != null) {
                 sequence.points.remove(frame);
                 sequence.curveTypes.remove(frame);
             }
+        }
+    }
+
+    public static final class FakeXyTnsSequence {
+        final Map<Integer, FakePtTns> points = new TreeMap<>();
+        int dirtyCount;
+
+        public List<FakePtTns> points() {
+            return new ArrayList<>(points.values());
+        }
+
+        public void setDirty() {
+            dirtyCount++;
+        }
+    }
+
+    public static final class FakePtTns {
+        final int frame;
+        boolean corner;
+
+        FakePtTns(final int frame, final boolean corner) {
+            this.frame = frame;
+            this.corner = corner;
+        }
+
+        public int frame() {
+            return frame;
+        }
+
+        public boolean isCorner() {
+            return corner;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
         }
     }
 

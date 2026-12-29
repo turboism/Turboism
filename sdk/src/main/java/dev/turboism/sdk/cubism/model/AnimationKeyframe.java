@@ -66,6 +66,17 @@ public interface AnimationKeyframe {
     }
 
     /**
+     * Whether this two-dimensional point keyframe is a sharp spatial corner
+     * ({@code CPtTNS.isCorner$cubism()}). Empty for non-point attributes or when point corner
+     * metadata is absent.
+     *
+     * @return an optional spatial corner flag
+     */
+    default Optional<Boolean> pointCorner() {
+        return Optional.empty();
+    }
+
+    /**
      * Creates an immutable scalar keyframe without curve type or bezier handles.
      *
      * @param frame frame position in scene frames
@@ -201,7 +212,34 @@ public interface AnimationKeyframe {
      * @return an immutable point keyframe
      */
     static AnimationKeyframe point(final int frame, final float x, final float y) {
+        return point(frame, x, y, Optional.empty());
+    }
+
+    /**
+     * Creates an immutable two-dimensional point keyframe with an explicit spatial corner flag.
+     *
+     * @param frame frame position in scene frames
+     * @param x finite X coordinate
+     * @param y finite Y coordinate
+     * @param corner {@code true} for a sharp spatial corner, {@code false} for a smooth path point
+     * @return an immutable point keyframe
+     */
+    static AnimationKeyframe point(final int frame, final float x, final float y, final boolean corner) {
+        return point(frame, x, y, Optional.of(corner));
+    }
+
+    /**
+     * Creates an immutable two-dimensional point keyframe with an optional spatial corner flag.
+     *
+     * @param frame frame position in scene frames
+     * @param x finite X coordinate
+     * @param y finite Y coordinate
+     * @param pointCorner optional spatial corner flag
+     * @return an immutable point keyframe
+     */
+    static AnimationKeyframe point(final int frame, final float x, final float y, final Optional<Boolean> pointCorner) {
         final Point2 pt = new Point2(x, y);
+        java.util.Objects.requireNonNull(pointCorner, "pointCorner");
         return new AnimationKeyframe() {
             @Override
             public int frame() {
@@ -231,6 +269,11 @@ public interface AnimationKeyframe {
             @Override
             public Optional<AnimationBezierHandle> outHandle() {
                 return Optional.empty();
+            }
+
+            @Override
+            public Optional<Boolean> pointCorner() {
+                return pointCorner;
             }
         };
     }

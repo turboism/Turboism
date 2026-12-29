@@ -367,6 +367,44 @@ final class ProjectedAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setKeyframe(final int frame, final float x, final float y, final boolean corner) {
+        EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
+            setKeyframeOnEdt(frame, x, y, corner);
+            return null;
+        });
+    }
+
+    private void setKeyframeOnEdt(final int frame, final float x, final float y, final boolean corner) {
+        if (!Float.isFinite(x) || !Float.isFinite(y)) {
+            throw new IllegalArgumentException("keyframe coordinates must be finite");
+        }
+        if (kind != AnimationAttributeKind.POINT) {
+            throw new IllegalArgumentException("x/y keyframes only apply to point attributes");
+        }
+        requireWritableAttribute();
+        final Object sequence = core.pointSequence(attribute);
+        if (sequence == null) {
+            throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
+        }
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        core.write(
+                sceneDocument,
+                attribute,
+                "Turboism: Set Animation Keyframe",
+                attributeMutation(() -> {
+                    core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y);
+                    final Object point = core.findPointTns(sequence, frame);
+                    if (point == null) {
+                        throw new IllegalStateException(
+                                "Keyframe disappeared before point corner write at frame " + frame);
+                    }
+                    core.handles().trackCurve().ptTnsSetCorner().invoke(point, corner);
+                    core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                }),
+                () -> matchesPointKeyframe(frame, x, y) && matchesPointCorner(sequence, frame, corner));
+    }
+
+    @Override
     public void removeKeyframe(final int frame) {
         EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
             removeKeyframeOnEdt(frame);
@@ -624,6 +662,44 @@ final class ProjectedAttribute implements AnimationAttribute {
     }
 
     @Override
+    public void setPointCorner(final int frame, final boolean corner) {
+        EditorHostThread.dispatch("Cubism animation point corner write", () -> {
+            setPointCornerOnEdt(frame, corner);
+            return null;
+        });
+    }
+
+    private void setPointCornerOnEdt(final int frame, final boolean corner) {
+        if (kind != AnimationAttributeKind.POINT) {
+            throw new IllegalArgumentException("point corner only applies to point attributes");
+        }
+        requireWritableAttribute();
+        final Object sequence = core.pointSequence(attribute);
+        if (sequence == null) {
+            throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
+        }
+        final Object existingPoint = core.findPointTns(sequence, frame);
+        if (existingPoint == null) {
+            throw new IllegalArgumentException("No keyframe exists at frame " + frame);
+        }
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        core.write(
+                sceneDocument,
+                attribute,
+                "Turboism: Set Animation Point Corner",
+                attributeMutation(() -> {
+                    final Object point = core.findPointTns(sequence, frame);
+                    if (point == null) {
+                        throw new IllegalStateException(
+                                "Keyframe disappeared before point corner write at frame " + frame);
+                    }
+                    core.handles().trackCurve().ptTnsSetCorner().invoke(point, corner);
+                    core.handles().trackCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                }),
+                () -> matchesPointCorner(sequence, frame, corner));
+    }
+
+    @Override
     public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
             recordKeyframeOnEdt(frame, curveType);
@@ -768,12 +844,20 @@ final class ProjectedAttribute implements AnimationAttribute {
         return ProjectedAttributeKeyframeSupport.of(this).matchesForceFixSmoothHandle(sequence, frame, expected);
     }
 
+    boolean matchesPointCorner(final Object sequence, final int frame, final boolean expected) {
+        return ProjectedAttributeKeyframeSupport.of(this).matchesPointCorner(sequence, frame, expected);
+    }
+
     private void replaceKeys(final List<KeyData> keys, final boolean replace) {
         ProjectedAttributeKeyframeSupport.of(this).replaceKeys(keys, replace);
     }
 
     void restoreHandles(final List<KeyData> keys) {
         ProjectedAttributeKeyframeSupport.of(this).restoreHandles(keys);
+    }
+
+    void restorePointCorners(final List<KeyData> keys) {
+        ProjectedAttributeKeyframeSupport.of(this).restorePointCorners(keys);
     }
 
     void restoreHandle(final Object controlPoint, final HandleData handle) {

@@ -1258,9 +1258,12 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 : null;
         final boolean mutableSequence =
                 sequence != null && core.handles().isInstance("cubism.editor-model.mutable-sequence.class", sequence);
+        final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
+                ? core.pointCornersByFrame(core.pointSequence(attribute))
+                : Map.of();
         final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
         for (int frame : keyFrames) {
-            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, kind, frame));
+            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, pointCorners, kind, frame));
         }
         return keyframes;
     }
@@ -1283,6 +1286,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Object attribute,
             final Object sequence,
             final boolean mutableSequence,
+            final Map<Integer, Boolean> pointCorners,
             final AnimationAttributeKind kind,
             final int frame) {
         final Object rawValue = core.handles().invoke("cubism.editor-model.attr.value", attribute, frame);
@@ -1334,6 +1338,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             outHandle = Optional.empty();
             forceFixSmoothHandle = Optional.empty();
         }
+        final Optional<Boolean> pointCorner =
+                kind == AnimationAttributeKind.POINT ? Optional.ofNullable(pointCorners.get(frame)) : Optional.empty();
         return new AnimationKeyframe() {
             @Override
             public int frame() {
@@ -1368,6 +1374,11 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             @Override
             public Optional<Boolean> forceFixSmoothHandle() {
                 return forceFixSmoothHandle;
+            }
+
+            @Override
+            public Optional<Boolean> pointCorner() {
+                return pointCorner;
             }
         };
     }

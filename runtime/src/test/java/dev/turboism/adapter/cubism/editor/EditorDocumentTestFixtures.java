@@ -3493,6 +3493,8 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class AttrPt extends Attr {
+        final XyTnsSequence valueData;
+
         AttrPt(
                 final String id,
                 final String name,
@@ -3500,11 +3502,95 @@ public final class EditorDocumentTestFixtures {
                 final int[] keyFrames,
                 final Map<Integer, Object> values) {
             super(id, name, guid, keyFrames, values);
+            this.valueData = new XyTnsSequence();
+            for (final int frame : this.values.keySet()) {
+                this.valueData.points.put(frame, new PtTns(frame, false));
+            }
+        }
+
+        public XyTnsSequence valueData() {
+            return valueData;
         }
 
         public void setValueAuto(final int frame, final float x, final float y) {
             failIfRequested();
             values.put(frame, new GVector2(x, y));
+            valueData.points.computeIfAbsent(frame, key -> new PtTns(key, false));
+        }
+
+        @Override
+        public void removeValueAuto(final int frame) {
+            values.remove(frame);
+            valueData.points.remove(frame);
+        }
+
+        @Override
+        Object snapshot() {
+            return new Object[] {new TreeMap<>(values), valueData.snapshot(), active, freezeMode};
+        }
+
+        @Override
+        void restore(final Object snapshot) {
+            final Object[] state = (Object[]) snapshot;
+            values.clear();
+            @SuppressWarnings("unchecked")
+            final TreeMap<Integer, Object> restored = (TreeMap<Integer, Object>) state[0];
+            values.putAll(restored);
+            valueData.restore(state[1]);
+            this.active = (Boolean) state[2];
+            this.freezeMode = (Boolean) state[3];
+        }
+    }
+
+    public static final class XyTnsSequence {
+        final Map<Integer, PtTns> points = new TreeMap<>();
+        int dirtyCalls;
+
+        public List<PtTns> points() {
+            return new ArrayList<>(points.values());
+        }
+
+        public void setDirty() {
+            dirtyCalls++;
+        }
+
+        Object snapshot() {
+            final Map<Integer, PtTns> copies = new TreeMap<>();
+            points.forEach((frame, pt) -> copies.put(frame, pt.copy()));
+            return copies;
+        }
+
+        void restore(final Object snapshot) {
+            points.clear();
+            @SuppressWarnings("unchecked")
+            final Map<Integer, PtTns> restored = (Map<Integer, PtTns>) snapshot;
+            restored.forEach((frame, pt) -> points.put(frame, pt.copy()));
+        }
+    }
+
+    public static final class PtTns {
+        final int frame;
+        boolean corner;
+
+        PtTns(final int frame, final boolean corner) {
+            this.frame = frame;
+            this.corner = corner;
+        }
+
+        public int frame() {
+            return frame;
+        }
+
+        public boolean isCorner() {
+            return corner;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+
+        PtTns copy() {
+            return new PtTns(frame, corner);
         }
     }
 

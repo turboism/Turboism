@@ -113,6 +113,8 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.attr.class" -> trackCurve.attrClass();
             case "cubism.editor-model.bezier-ctrl-point.class" -> trackCurve.bezierCtrlPointClass();
             case "cubism.editor-model.bezier-point.class" -> trackCurve.bezierPointClass();
+            case "cubism.editor-model.xy-tns-sequence.class" -> trackCurve.xyTnsSequenceClass();
+            case "cubism.editor-model.pt-tns.class" -> trackCurve.ptTnsClass();
             case "cubism.editor-model.effect-eye-blink.class" -> trackCurve.effectEyeBlinkClass();
             case "cubism.editor-model.effect-form-edit.class" -> trackCurve.effectFormEditClass();
             case "cubism.editor-model.effect-lip-sync.class" -> trackCurve.effectLipSyncClass();

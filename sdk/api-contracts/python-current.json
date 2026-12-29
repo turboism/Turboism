@@ -52978,6 +52978,37 @@
                   }
                 ],
                 "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "set_keyframes": [
@@ -53011,6 +53042,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handle"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_point_corner": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
                   }
                 ],
                 "return_annotation": "None"
@@ -55491,6 +55543,76 @@
                   }
                 ],
                 "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_corner"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              }
+            ],
+            "point_corner": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
               }
             ],
             "point_value": [
@@ -55931,6 +56053,12 @@
               "order": 1,
               "value": null
             },
+            "point_corner": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "x": {
               "annotation": "float",
               "has_default": true,
@@ -55941,6 +56069,42 @@
               "annotation": "float",
               "has_default": true,
               "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetPointCorner": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "corner": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -83506,6 +83670,9 @@
         "SetPoint": {
           "annotation": null
         },
+        "SetPointCorner": {
+          "annotation": null
+        },
         "SetScalar": {
           "annotation": null
         },
@@ -83878,6 +84045,7 @@
         "SetCurveType",
         "SetForceFixSmoothHandle",
         "SetPoint",
+        "SetPointCorner",
         "SetScalar",
         "Setting",
         "ShapeDetail",

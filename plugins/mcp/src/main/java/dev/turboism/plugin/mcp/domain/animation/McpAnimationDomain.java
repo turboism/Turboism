@@ -987,7 +987,16 @@ public final class McpAnimationDomain {
                     final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
                     final float x = (float) requireDouble(map.get("x"), "operations[" + i + "].x");
                     final float y = (float) requireDouble(map.get("y"), "operations[" + i + "].y");
-                    parsed.add(new AnimationKeyframeBatchOperation.SetPoint(attributeGuid, frame, x, y));
+                    final Optional<Boolean> pointCorner = map.get("pointCorner") == null
+                            ? Optional.empty()
+                            : Optional.of(requireBool(map.get("pointCorner"), "operations[" + i + "].pointCorner"));
+                    parsed.add(new AnimationKeyframeBatchOperation.SetPoint(attributeGuid, frame, x, y, pointCorner));
+                }
+                case "setPointCorner" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final boolean pointCorner =
+                            requireBool(map.get("pointCorner"), "operations[" + i + "].pointCorner");
+                    parsed.add(new AnimationKeyframeBatchOperation.SetPointCorner(attributeGuid, frame, pointCorner));
                 }
                 case "remove" -> {
                     final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
@@ -1179,9 +1188,20 @@ public final class McpAnimationDomain {
                     affected = 1;
                 }
                 case "setPoint" -> {
-                    attribute.setKeyframe(
-                            requireInt(args.get("frame"), "frame"), (float) requireDouble(args.get("x"), "x"), (float)
-                                    requireDouble(args.get("y"), "y"));
+                    final int frame = requireInt(args.get("frame"), "frame");
+                    final float x = (float) requireDouble(args.get("x"), "x");
+                    final float y = (float) requireDouble(args.get("y"), "y");
+                    if (args.get("pointCorner") != null) {
+                        attribute.setKeyframe(frame, x, y, requireBool(args.get("pointCorner"), "pointCorner"));
+                    } else {
+                        attribute.setKeyframe(frame, x, y);
+                    }
+                    affected = 1;
+                }
+                case "setPointCorner" -> {
+                    attribute.setPointCorner(
+                            requireInt(args.get("frame"), "frame"),
+                            requireBool(args.get("pointCorner"), "pointCorner"));
                     affected = 1;
                 }
                 case "remove" -> {
@@ -2218,6 +2238,7 @@ public final class McpAnimationDomain {
                 "outHandle",
                 keyframe.outHandle().map(McpAnimationDomain::projectHandle).orElse(null));
         out.put("forceFixSmoothHandle", keyframe.forceFixSmoothHandle().orElse(null));
+        out.put("pointCorner", keyframe.pointCorner().orElse(null));
         return out;
     }
 
@@ -2692,7 +2713,10 @@ public final class McpAnimationDomain {
                 if (ptObj instanceof Map<?, ?> ptMap) {
                     final float px = (float) requireDouble(ptMap.get("x"), "pointValue.x");
                     final float py = (float) requireDouble(ptMap.get("y"), "pointValue.y");
-                    keyframes.add(AnimationKeyframe.point(frame, px, py));
+                    final Boolean pointCorner = kfMap.get("pointCorner") == null
+                            ? null
+                            : requireBool(kfMap.get("pointCorner"), "keyframe.pointCorner");
+                    keyframes.add(AnimationKeyframe.point(frame, px, py, Optional.ofNullable(pointCorner)));
                 } else {
                     final double val = requireDouble(kfMap.get("value"), "keyframe.value");
                     final Object rawCt = kfMap.get("curveType");

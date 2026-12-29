@@ -23,6 +23,7 @@ final class McpAnimationSchemas {
     private static final List<String> BATCH_ACTIONS = List.of(
             "setScalar",
             "setPoint",
+            "setPointCorner",
             "remove",
             "setCurveType",
             "setBezierHandles",
@@ -174,6 +175,7 @@ final class McpAnimationSchemas {
                         List.of(
                                 "setScalar",
                                 "setPoint",
+                                "setPointCorner",
                                 "remove",
                                 "offset",
                                 "scaleTimes",
@@ -201,6 +203,7 @@ final class McpAnimationSchemas {
         input.put("value", Map.of("type", "number"));
         input.put("x", Map.of("type", "number"));
         input.put("y", Map.of("type", "number"));
+        input.put("pointCorner", Map.of("type", "boolean"));
         input.put("replace", Map.of("type", "boolean"));
         input.put("curveType", Map.of("enum", CURVE_TYPES));
         input.put("inHandle", handleSchema());
@@ -235,6 +238,7 @@ final class McpAnimationSchemas {
         opProps.put("value", Map.of("type", "number"));
         opProps.put("x", Map.of("type", "number"));
         opProps.put("y", Map.of("type", "number"));
+        opProps.put("pointCorner", Map.of("type", "boolean"));
         opProps.put("curveType", Map.of("enum", CURVE_TYPES));
         opProps.put("preset", Map.of("enum", EASING_PRESETS));
         opProps.put("stepFrames", integer(2, Integer.MAX_VALUE));
@@ -736,6 +740,7 @@ final class McpAnimationSchemas {
         kfProps.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         kfProps.put("value", nullable(Map.of("type", "number")));
         kfProps.put("pointValue", nullable(object(ptProps)));
+        kfProps.put("pointCorner", nullable(Map.of("type", "boolean")));
         kfProps.put("curveType", nullable(Map.of("enum", CURVE_TYPES)));
         kfProps.put("inHandle", nullable(handleSchema()));
         kfProps.put("outHandle", nullable(handleSchema()));
