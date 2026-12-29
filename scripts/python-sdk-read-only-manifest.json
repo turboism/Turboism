@@ -2062,6 +2062,10 @@
     "method": "evaluate",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+    "method": "scanFidelity",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
     "method": "closeWindow",
     "readOnly": false

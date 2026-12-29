@@ -44,6 +44,8 @@ public final class McpMocExportSchemas {
             input.put("poseGroups", array(array(posePart(), 1, 64), 0, 64));
             input.put("expressions", array(expression(), 0, 64));
             input.put("includePreflight", Map.of("type", "boolean"));
+            input.put("failOnFidelityLoss", Map.of("type", "boolean"));
+            input.put("maxAllowedFidelityHandling", enumSchema(List.of("none", "baked", "approximated", "dropped")));
             requiredInput.addAll(List.of("documentId", "modelId", "settings", "budgets"));
         }
         if (execute) {
@@ -122,7 +124,7 @@ public final class McpMocExportSchemas {
                                 ? "Export authorized MOC package"
                                 : cancel ? "Request MOC export cancellation" : "Read MOC export result",
                 "description",
-                "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+                "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
                 "inputSchema",
                 object(input, requiredInput),
                 "outputSchema",
@@ -238,28 +240,37 @@ public final class McpMocExportSchemas {
                 nullable(integer(1, 8192)),
                 "height",
                 nullable(integer(1, 8192))));
-        return object(Map.of(
-                "schemaVersion",
-                Map.of("const", 1),
-                "format",
-                Map.of("const", "MOC_STATIC_PACKAGE"),
-                "sourceState",
-                McpDocumentFileSchemas.state(),
-                "sourceHash",
-                text(64),
-                "settings",
-                settings(),
-                "artifacts",
-                array(artifact, 3, 105),
+        var manifestProps = new LinkedHashMap<String, Object>();
+        manifestProps.put("schemaVersion", Map.of("const", 1));
+        manifestProps.put("format", Map.of("const", "MOC_STATIC_PACKAGE"));
+        manifestProps.put("sourceState", McpDocumentFileSchemas.state());
+        manifestProps.put("sourceHash", text(64));
+        manifestProps.put("settings", settings());
+        manifestProps.put("artifacts", array(artifact, 4, 106));
+        manifestProps.put(
                 "mocValidation",
                 object(Map.of(
                         "version",
                         enumSchema(List.of("V3_0", "V3_3", "V4_0", "V4_2", "V5_0", "V5_3")),
                         "consistency",
-                        Map.of("const", "CONSISTENT"))),
-                "fullCharacterDelivery",
-                Map.of("const", false),
-                "omittedAssets",
-                array(text(64), 2, 6)));
+                        Map.of("const", "CONSISTENT"))));
+        manifestProps.put(
+                "fidelitySummary",
+                object(Map.of(
+                        "lossless",
+                        Map.of("type", "boolean"),
+                        "totalLossCount",
+                        integer(0, 100_000),
+                        "bakedCount",
+                        integer(0, 100_000),
+                        "approximatedCount",
+                        integer(0, 100_000),
+                        "droppedCount",
+                        integer(0, 100_000),
+                        "reportPath",
+                        Map.of("const", McpMocPackage.PATH_FIDELITY_REPORT))));
+        manifestProps.put("fullCharacterDelivery", Map.of("const", false));
+        manifestProps.put("omittedAssets", array(text(64), 2, 6));
+        return object(manifestProps);
     }
 }

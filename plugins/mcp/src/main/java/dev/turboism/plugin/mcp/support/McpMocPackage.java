@@ -1,6 +1,9 @@
 package dev.turboism.plugin.mcp.support;
 
 import dev.turboism.sdk.cubism.core.MocVersion;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityReport;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelitySummary;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
@@ -77,6 +80,8 @@ public final class McpMocPackage {
     private static final String PATH_POSE = "model.pose3.json";
     private static final String PATH_EXPRESSIONS_PREFIX = "expressions/";
     private static final String PATH_EXPRESSION_SUFFIX = ".exp3.json";
+    /** Archive entry path for the persisted cross-version fidelity report. */
+    public static final String PATH_FIDELITY_REPORT = "export-fidelity-report.json";
     private static final String PATH_MANIFEST = "export-manifest.json";
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_PNG = "image/png";
@@ -321,10 +326,43 @@ public final class McpMocPackage {
             Map<String, String> expressions,
             String poseJson)
             throws IOException {
+        return build(export, budgets, state, sourceHash, mocVersion, physicsJson, expressions, poseJson, null);
+    }
+
+    /**
+     * Builds a deterministic bounded MOC3 static package archive including
+     * {@code export-fidelity-report.json} and {@code export-manifest.json}.
+     *
+     * @param export the native MOC3 export payload
+     * @param budgets byte and pixel budgets
+     * @param state bound source document/model state
+     * @param sourceHash deterministic source metadata digest
+     * @param mocVersion Core-inspected MOC3 version
+     * @param physicsJson optional physics JSON content
+     * @param expressions optional expression name-to-JSON map
+     * @param poseJson optional pose JSON content
+     * @param fidelityReport optional cross-version fidelity report (defaults to lossless when null)
+     * @return packaged archive bytes, manifest, and SHA-256 digest
+     * @throws IOException if packaging the archive fails
+     */
+    public static Archive build(
+            CubismMocExport export,
+            Budgets budgets,
+            Map<String, Object> state,
+            String sourceHash,
+            MocVersion mocVersion,
+            String physicsJson,
+            Map<String, String> expressions,
+            String poseJson,
+            RuntimeExportFidelityReport fidelityReport)
+            throws IOException {
         var effectiveAssets = new BundledAssets(physicsJson, expressions, poseJson);
         if (mocVersion == null || mocVersion == MocVersion.UNKNOWN) {
             throw new IllegalArgumentException("Valid Core-inspected MocVersion is required.");
         }
+        RuntimeExportFidelityReport effectiveFidelity = fidelityReport != null
+                ? fidelityReport
+                : RuntimeExportFidelityReport.lossless(mocFormatFromVersion(mocVersion));
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
                 || moc.length > MAX_MOC
@@ -418,30 +456,84 @@ public final class McpMocPackage {
             byte[] modelBytes = json(model);
             entry(zip, PATH_MODEL_JSON, modelBytes);
             entries.add(metadata(PATH_MODEL_JSON, MIME_JSON, modelBytes, null, null, null));
-            var manifest = Map.<String, Object>of(
-                    "schemaVersion",
-                    1,
-                    "format",
-                    "MOC_STATIC_PACKAGE",
-                    "sourceState",
-                    state,
-                    "sourceHash",
-                    sourceHash,
-                    "settings",
-                    project(export.settings()),
-                    "artifacts",
-                    List.copyOf(entries),
-                    "mocValidation",
-                    Map.of("version", mocVersion.name(), "consistency", "CONSISTENT"),
-                    "fullCharacterDelivery",
-                    false,
-                    "omittedAssets",
-                    List.copyOf(omitted));
+            byte[] fidelityBytes = json(buildFidelityReportJson(effectiveFidelity));
+            entry(zip, PATH_FIDELITY_REPORT, fidelityBytes);
+            entries.add(metadata(PATH_FIDELITY_REPORT, MIME_JSON, fidelityBytes, null, null, null));
+            var manifestMap = new LinkedHashMap<String, Object>();
+            manifestMap.put("schemaVersion", 1);
+            manifestMap.put("format", "MOC_STATIC_PACKAGE");
+            manifestMap.put("sourceState", state);
+            manifestMap.put("sourceHash", sourceHash);
+            manifestMap.put("settings", project(export.settings()));
+            manifestMap.put("artifacts", List.copyOf(entries));
+            manifestMap.put("mocValidation", Map.of("version", mocVersion.name(), "consistency", "CONSISTENT"));
+            manifestMap.put("fidelitySummary", buildManifestFidelitySummary(effectiveFidelity.summary()));
+            manifestMap.put("fullCharacterDelivery", false);
+            manifestMap.put("omittedAssets", List.copyOf(omitted));
+            var manifest = Collections.unmodifiableMap(manifestMap);
             entry(zip, PATH_MANIFEST, json(manifest));
             zip.finish();
             byte[] bytes = out.toByteArray();
             return new Archive(bytes, manifest, hash(bytes));
         }
+    }
+
+    private static Map<String, Object> buildFidelityReportJson(RuntimeExportFidelityReport report) {
+        var summary = report.summary();
+        var summaryMap = new LinkedHashMap<String, Object>();
+        summaryMap.put("lossless", summary.lossless());
+        summaryMap.put("totalLossCount", summary.totalLossCount());
+        summaryMap.put("bakedCount", summary.bakedCount());
+        summaryMap.put("approximatedCount", summary.approximatedCount());
+        summaryMap.put("droppedCount", summary.droppedCount());
+
+        var sortedLosses = new ArrayList<>(report.losses());
+        sortedLosses.sort(RuntimeExportFidelityLoss.CANONICAL_ORDER);
+        var lossRows = new ArrayList<Map<String, Object>>(sortedLosses.size());
+        for (var loss : sortedLosses) {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("stage", loss.stage().id());
+            row.put("objectId", loss.objectId());
+            row.put("objectKind", loss.objectKind());
+            row.put("objectName", loss.objectName());
+            row.put("feature", loss.feature());
+            row.put("requiredFormat", loss.requiredFormat().name());
+            row.put("targetFormat", loss.targetFormat().name());
+            row.put("handling", loss.handling().id());
+            row.put("note", loss.note());
+            row.put("suggestion", loss.suggestion());
+            lossRows.add(Collections.unmodifiableMap(row));
+        }
+
+        var doc = new LinkedHashMap<String, Object>();
+        doc.put("schemaVersion", 1);
+        doc.put("targetFormat", report.targetFormat().name());
+        doc.put("summary", Collections.unmodifiableMap(summaryMap));
+        doc.put("losses", List.copyOf(lossRows));
+        return Collections.unmodifiableMap(doc);
+    }
+
+    private static Map<String, Object> buildManifestFidelitySummary(RuntimeExportFidelitySummary summary) {
+        var map = new LinkedHashMap<String, Object>();
+        map.put("lossless", summary.lossless());
+        map.put("totalLossCount", summary.totalLossCount());
+        map.put("bakedCount", summary.bakedCount());
+        map.put("approximatedCount", summary.approximatedCount());
+        map.put("droppedCount", summary.droppedCount());
+        map.put("reportPath", PATH_FIDELITY_REPORT);
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static CubismMocFormat mocFormatFromVersion(MocVersion version) {
+        return switch (version) {
+            case V3_0 -> CubismMocFormat.V3_00_00;
+            case V3_3 -> CubismMocFormat.V3_03_00;
+            case V4_0 -> CubismMocFormat.V4_00_00;
+            case V4_2 -> CubismMocFormat.V4_02_00;
+            case V5_0 -> CubismMocFormat.V5_00_00;
+            case V5_3 -> CubismMocFormat.V5_03_00;
+            case UNKNOWN -> throw new IllegalArgumentException("Unknown MocVersion");
+        };
     }
 
     private static Map<String, Object> buildModelJson(Optional<String> nativeModelJson, Map<String, Object> fileRefs) {

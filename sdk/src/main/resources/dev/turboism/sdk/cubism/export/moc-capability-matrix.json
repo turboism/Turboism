@@ -1,0 +1,92 @@
+{
+  "format": "turboism.moc-capability-matrix/v1",
+  "schemaVersion": 1,
+  "formats": {
+    "V3_00_00": {
+      "rank": 1,
+      "maxParameterBindingsPerObject": 3
+    },
+    "V3_03_00": {
+      "rank": 2,
+      "maxParameterBindingsPerObject": 64
+    },
+    "V4_00_00": {
+      "rank": 3,
+      "maxParameterBindingsPerObject": 64
+    },
+    "V4_02_00": {
+      "rank": 4,
+      "maxParameterBindingsPerObject": 64
+    },
+    "V5_00_00": {
+      "rank": 5,
+      "maxParameterBindingsPerObject": 64
+    },
+    "V5_03_00": {
+      "rank": 6,
+      "maxParameterBindingsPerObject": 64
+    }
+  },
+  "features": {
+    "EXCESS_PARAMETER_BINDINGS": {
+      "requiredFormat": "V3_03_00",
+      "handling": "APPROXIMATED",
+      "note": "Object binds more parameters than the target MOC3 format per-object limit; extra parameter axes are truncated or approximated on older runtimes.",
+      "suggestion": "Switch targetFormat to V3_03_00 or newer, or reduce parameter bindings on this object to at most 3."
+    },
+    "INVERTED_MASK": {
+      "requiredFormat": "V4_00_00",
+      "handling": "DROPPED",
+      "note": "Inverted clipping masks require MOC3 v4.0 or newer and are dropped on older runtimes.",
+      "suggestion": "Switch targetFormat to V4_00_00 or newer, or disable inverted clipping mask on this ArtMesh."
+    },
+    "PARAMETER_REPEAT": {
+      "requiredFormat": "V4_00_00",
+      "handling": "DROPPED",
+      "note": "Repeating (wrap-around) parameters require MOC3 v4.0 or newer; older runtimes clamp parameter values at min/max.",
+      "suggestion": "Switch targetFormat to V4_00_00 or newer, or disable repeat on this parameter."
+    },
+    "MULTIPLY_COLOR": {
+      "requiredFormat": "V4_02_00",
+      "handling": "DROPPED",
+      "note": "Non-default multiply color requires MOC3 v4.2 or newer and is omitted on older runtimes.",
+      "suggestion": "Switch targetFormat to V4_02_00 or newer, or bake the multiply color tint into the texture atlas."
+    },
+    "SCREEN_COLOR": {
+      "requiredFormat": "V4_02_00",
+      "handling": "DROPPED",
+      "note": "Non-default screen color requires MOC3 v4.2 or newer and is omitted on older runtimes.",
+      "suggestion": "Switch targetFormat to V4_02_00 or newer, or bake the screen color effect into the texture atlas."
+    },
+    "BLEND_SHAPE": {
+      "requiredFormat": "V5_00_00",
+      "handling": "DROPPED",
+      "note": "BlendShape parameters require MOC3 v5.0 or newer and are dropped on older runtimes.",
+      "suggestion": "Switch targetFormat to V5_00_00 or newer, or convert BlendShape deformations into normal parameters."
+    },
+    "ART_PATH": {
+      "requiredFormat": "V5_00_00",
+      "handling": "BAKED",
+      "note": "ArtPath strokes require MOC3 v5.0 or newer and are baked or flattened when targeting older runtimes.",
+      "suggestion": "Switch targetFormat to V5_00_00 or newer, or convert ArtPaths to standard ArtMeshes prior to export."
+    },
+    "ADVANCED_BLEND_MODE": {
+      "requiredFormat": "V5_03_00",
+      "handling": "APPROXIMATED",
+      "note": "Advanced (extended) blend modes require MOC3 v5.3 and are approximated by standard blend modes on older runtimes.",
+      "suggestion": "Switch targetFormat to V5_03_00, or replace the advanced blend mode with Normal, Additive, or Multiplicative."
+    },
+    "MODEL_ALIAS": {
+      "requiredFormat": "V5_03_00",
+      "handling": "DROPPED",
+      "note": "Model Aliases require MOC3 v5.3 and are dropped when targeting older formats.",
+      "suggestion": "Switch targetFormat to V5_03_00, or remove Model Aliases before exporting."
+    },
+    "PART_CLIPPING_MASK": {
+      "requiredFormat": "V5_03_00",
+      "handling": "DROPPED",
+      "note": "Part-level clipping masks require MOC3 v5.3 and are dropped when targeting older formats.",
+      "suggestion": "Switch targetFormat to V5_03_00, or assign clipping masks directly to individual ArtMeshes."
+    }
+  }
+}

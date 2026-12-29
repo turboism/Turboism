@@ -14,6 +14,9 @@ import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.core.*;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.ui.*;
@@ -452,9 +455,31 @@ class McpMocExportDomainTest {
                     })
                     .toList();
         });
+        final List<Parameter> modelParameters = new ArrayList<>();
+        final List<Drawable> modelDrawables = new ArrayList<>();
+        final List<Deformer> modelDeformers = new ArrayList<>();
+        final List<Part> modelParts = new ArrayList<>();
+        final List<Alias> modelAliases = new ArrayList<>();
+        final List<ArtPath> modelArtPaths = new ArrayList<>();
+        final Parameters paramsProxy = proxy(Parameters.class, (name, args) -> List.copyOf(modelParameters));
+        final Drawables drawablesProxy = proxy(Drawables.class, (name, args) -> List.copyOf(modelDrawables));
+        final Deformers deformersProxy = proxy(Deformers.class, (name, args) -> List.copyOf(modelDeformers));
+        final Parts partsProxy = proxy(Parts.class, (name, args) -> List.copyOf(modelParts));
+        final Glues gluesProxy = proxy(Glues.class, (name, args) -> List.of());
+        final Aliases aliasesProxy = proxy(Aliases.class, (name, args) -> List.copyOf(modelAliases));
+        final ArtPaths artPathsProxy = proxy(ArtPaths.class, (name, args) -> List.copyOf(modelArtPaths));
         final CubismModel model = proxy(CubismModel.class, (name, args) -> {
             check();
             if (name.equals("textures")) return textures;
+            if (name.equals("openReadScope")) return (CubismModel.ReadScope) () -> {};
+            if (name.equals("targetVersion")) return Optional.of(ModelTargetVersion.CUBISM_5_3);
+            if (name.equals("parameters")) return paramsProxy;
+            if (name.equals("drawables")) return drawablesProxy;
+            if (name.equals("deformers")) return deformersProxy;
+            if (name.equals("parts")) return partsProxy;
+            if (name.equals("glues")) return gluesProxy;
+            if (name.equals("aliases")) return aliasesProxy;
+            if (name.equals("artPaths")) return artPathsProxy;
             if (name.equals("exportMoc")) {
                 exports++;
                 afterExport.run();
@@ -810,5 +835,129 @@ class McpMocExportDomainTest {
         assertEquals("MOC_STATIC_PACKAGE", targetManifest.get("format"));
         assertEquals("V4_2", map(targetManifest.get("mocValidation")).get("version"));
         assertEquals("V4_02_00", map(targetManifest.get("settings")).get("targetFormat"));
+    }
+
+    @Test
+    void executePersistsFidelityReportAndEnforcesStrictFidelityPolicyBeforeWrite() throws Exception {
+        // 1. Export V4_02_00 with BlendShape + BlendMode.ADVANCED without strict policy -> WRITTEN with report
+        var relaxed = new Fixture();
+        addAdvancedFeatures(relaxed);
+        var v42Settings = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, false, Optional.of(CubismMocFormat.V4_02_00), true, false);
+        relaxed.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                relaxed.export.textures(),
+                v42Settings,
+                Optional.empty(),
+                Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                Optional.empty());
+        relaxed.info = new MocInfo(MocVersion.V4_2, MocConsistency.CONSISTENT);
+        var relaxedArgs = relaxed.args("fidelity-relaxed", relaxed.grant("WRITE", List.of("zip")));
+        relaxedArgs.put("settings", McpMocPackage.project(v42Settings));
+        var relaxedPlan = relaxed.call(McpMocExportDomain.PLAN, relaxedArgs);
+        assertEquals(true, relaxedPlan.get("ok"), relaxedPlan.toString());
+        relaxed.start(new LinkedHashMap<>(map(relaxedPlan.get("executeRequest"))));
+        relaxed.worker.runNext();
+        relaxed.complete(true);
+        var relaxedResult = relaxed.result("fidelity-relaxed");
+        assertEquals("WRITTEN", relaxedResult.get("outcome"), relaxedResult.toString());
+        var manifest = map(relaxedResult.get("manifest"));
+        var fidelitySummary = map(manifest.get("fidelitySummary"));
+        assertEquals(false, fidelitySummary.get("lossless"));
+        assertEquals(2, ((Number) fidelitySummary.get("totalLossCount")).intValue());
+        assertEquals(0, ((Number) fidelitySummary.get("bakedCount")).intValue());
+        assertEquals(1, ((Number) fidelitySummary.get("approximatedCount")).intValue());
+        assertEquals(1, ((Number) fidelitySummary.get("droppedCount")).intValue());
+        assertEquals(McpMocPackage.PATH_FIDELITY_REPORT, fidelitySummary.get("reportPath"));
+
+        var zip = McpMocPackageTest.unzip(relaxed.written);
+        assertTrue(zip.containsKey(McpMocPackage.PATH_FIDELITY_REPORT));
+        var reportDoc = dev.turboism.sdk.json.Json.parseObject(zip.get(McpMocPackage.PATH_FIDELITY_REPORT));
+        assertEquals("V4_02_00", reportDoc.get("targetFormat"));
+        assertEquals(2, ((List<?>) reportDoc.get("losses")).size());
+
+        // 2. Strict failOnFidelityLoss rejects before export, grant consumption, and disk write
+        var strict = new Fixture();
+        addAdvancedFeatures(strict);
+        strict.export = relaxed.export;
+        strict.info = new MocInfo(MocVersion.V4_2, MocConsistency.CONSISTENT);
+        var strictArgs = strict.args("fidelity-strict", strict.grant("WRITE", List.of("zip")));
+        strictArgs.put("settings", McpMocPackage.project(v42Settings));
+        strictArgs.put("failOnFidelityLoss", true);
+        var strictPlan = strict.call(McpMocExportDomain.PLAN, strictArgs);
+        assertEquals(true, strictPlan.get("ok"), strictPlan.toString());
+        strict.start(new LinkedHashMap<>(map(strictPlan.get("executeRequest"))));
+        strict.worker.runNext();
+        var strictResult = strict.result("fidelity-strict");
+        assertEquals("NOT_WRITTEN", strictResult.get("outcome"), strictResult.toString());
+        assertEquals("FIDELITY_LOSS_REJECTED", strictResult.get("code"), strictResult.toString());
+        assertEquals(0, strict.exports);
+        assertEquals(0, strict.writes);
+        assertEquals(0, strict.handle.closes);
+
+        // 3. maxAllowedFidelityHandling = "approximated" rejects DROPPED BlendShape before write
+        var capped = new Fixture();
+        addAdvancedFeatures(capped);
+        capped.export = relaxed.export;
+        capped.info = new MocInfo(MocVersion.V4_2, MocConsistency.CONSISTENT);
+        var cappedArgs = capped.args("fidelity-capped", capped.grant("WRITE", List.of("zip")));
+        cappedArgs.put("settings", McpMocPackage.project(v42Settings));
+        cappedArgs.put("maxAllowedFidelityHandling", "approximated");
+        var cappedPlan = capped.call(McpMocExportDomain.PLAN, cappedArgs);
+        assertEquals(true, cappedPlan.get("ok"), cappedPlan.toString());
+        capped.start(new LinkedHashMap<>(map(cappedPlan.get("executeRequest"))));
+        capped.worker.runNext();
+        var cappedResult = capped.result("fidelity-capped");
+        assertEquals("NOT_WRITTEN", cappedResult.get("outcome"), cappedResult.toString());
+        assertEquals("FIDELITY_LOSS_REJECTED", cappedResult.get("code"), cappedResult.toString());
+        assertEquals(0, capped.writes);
+
+        // 4. Same model targeting V5_03_00 with failOnFidelityLoss = true succeeds losslessly
+        var losslessV53 = new Fixture();
+        addAdvancedFeatures(losslessV53);
+        var v53Settings = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, false, Optional.of(CubismMocFormat.V5_03_00), true, false);
+        losslessV53.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                losslessV53.export.textures(),
+                v53Settings,
+                Optional.empty(),
+                Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                Optional.empty());
+        losslessV53.info = new MocInfo(MocVersion.V5_3, MocConsistency.CONSISTENT);
+        var v53Args = losslessV53.args("fidelity-v53", losslessV53.grant("WRITE", List.of("zip")));
+        v53Args.put("settings", McpMocPackage.project(v53Settings));
+        v53Args.put("failOnFidelityLoss", true);
+        var v53Plan = losslessV53.call(McpMocExportDomain.PLAN, v53Args);
+        assertEquals(true, v53Plan.get("ok"), v53Plan.toString());
+        losslessV53.start(new LinkedHashMap<>(map(v53Plan.get("executeRequest"))));
+        losslessV53.worker.runNext();
+        losslessV53.complete(true);
+        var v53Result = losslessV53.result("fidelity-v53");
+        assertEquals("WRITTEN", v53Result.get("outcome"), v53Result.toString());
+        var v53Summary = map(map(v53Result.get("manifest")).get("fidelitySummary"));
+        assertEquals(true, v53Summary.get("lossless"));
+        assertEquals(0, ((Number) v53Summary.get("totalLossCount")).intValue());
+    }
+
+    private static void addAdvancedFeatures(Fixture fixture) {
+        fixture.modelParameters.add(proxy(Parameter.class, (name, args) -> switch (name) {
+            case "id" -> new ParameterId("ParamBlendSmile");
+            case "name" -> Optional.of("Blend Smile");
+            case "type" -> ParameterType.BLEND_SHAPE;
+            case "repeat" -> Optional.of(false);
+            default -> throw new UnsupportedOperationException(name);
+        }));
+        fixture.modelDrawables.add(proxy(Drawable.class, (name, args) -> switch (name) {
+            case "id" -> new ArtMeshId("ArtMeshAdv");
+            case "name" -> "Advanced Mesh";
+            case "blendMode" -> BlendMode.ADVANCED;
+            case "multiplyColor" -> new Color(1.0f, 1.0f, 1.0f, 1.0f);
+            case "screenColor" -> new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            case "invertedMask" -> false;
+            case "parameterIds" -> List.of(new ParameterId("ParamBlendSmile"));
+            case "parentDeformerId" -> Optional.<DeformerId>empty();
+            default -> throw new UnsupportedOperationException(name);
+        }));
     }
 }
