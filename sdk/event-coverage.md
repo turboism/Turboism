@@ -77,7 +77,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.PhysicsSettingsLifecycleEvent` — physics-settings document
   replacement and simulator configuration writes (`REPLACE`, `APPLY_PRESET`,
   `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
-  `CLEAN_INVALID_PARAMETERS`); the observation phases require
+  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.physics-settings.intercept`.
 - `sdk.cubism.event.PhysicsBakeLifecycleEvent` — synchronous (`SYNC`) and
@@ -322,8 +322,8 @@ synchronous subtypes.
   root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
   (rollback and recovery are never vetoable);
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers `REPLACE`, `APPLY_PRESET`,
-  `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`, and
-  `CLEAN_INVALID_PARAMETERS`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
+  `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
+  `CLEAN_INVALID_PARAMETERS`, and `SIMULATE_TRANSIENT`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
   physics bake start (cleanup and failure recovery are never vetoable);
   `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
   `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
