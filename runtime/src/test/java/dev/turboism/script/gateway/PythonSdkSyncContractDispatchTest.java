@@ -1272,7 +1272,7 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
-    void allSixPhysicsSettingsOperationsDispatchSynchronouslyOnBeforeVetoAndAsyncOnBefore() throws Exception {
+    void allSevenPhysicsSettingsOperationsDispatchSynchronouslyOnBeforeVetoAndAsyncOnBefore() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         final DisposableScope scope = new DisposableScope();
         try {
@@ -1291,15 +1291,15 @@ final class PythonSdkSyncContractDispatchTest {
 
             final PhysicsSettingsLifecycleEvent.Operation[] operations =
                     PhysicsSettingsLifecycleEvent.Operation.values();
-            assertEquals(6, operations.length);
+            assertEquals(7, operations.length);
             for (final PhysicsSettingsLifecycleEvent.Operation op : operations) {
                 try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(op, "model-py", 2, 60)) {
                     consumer.accept(cb.event());
                 }
                 consumer.accept(new PhysicsSettingsLifecycleEvent.Before(op, "model-py", 2, 60));
             }
-            assertEquals(6, syncCalls.get(), "All 6 BeforeVeto physics operations must dispatch synchronously");
-            assertEquals(6, asyncCalls.size(), "All 6 Before physics operations must dispatch asynchronously");
+            assertEquals(7, syncCalls.get(), "All 7 BeforeVeto physics operations must dispatch synchronously");
+            assertEquals(7, asyncCalls.size(), "All 7 Before physics operations must dispatch asynchronously");
         } finally {
             scope.close();
             scheduler.shutdown();
