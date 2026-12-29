@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 
@@ -175,6 +176,9 @@ final class GatewayWireCodec {
             if (targetType == OptionalInt.class) {
                 return (T) OptionalInt.empty();
             }
+            if (targetType == OptionalLong.class) {
+                return (T) OptionalLong.empty();
+            }
             if (targetType == OptionalDouble.class) {
                 return (T) OptionalDouble.empty();
             }
@@ -192,6 +196,13 @@ final class GatewayWireCodec {
         }
         if (targetType == OptionalInt.class) {
             return (T) OptionalInt.of(((Number) wireValue).intValue());
+        }
+        if (targetType == OptionalLong.class) {
+            if (wireValue instanceof Number n) {
+                return (T) OptionalLong.of(n.longValue());
+            }
+            throw new IllegalArgumentException("Expected number for OptionalLong, got "
+                    + wireValue.getClass().getSimpleName());
         }
         if (targetType == OptionalDouble.class) {
             return (T) OptionalDouble.of(((Number) wireValue).doubleValue());
@@ -559,6 +570,9 @@ final class GatewayWireCodec {
         if (javaValue instanceof OptionalInt optInt) {
             return optInt.isPresent() ? optInt.getAsInt() : null;
         }
+        if (javaValue instanceof OptionalLong optLong) {
+            return optLong.isPresent() ? optLong.getAsLong() : null;
+        }
         if (javaValue instanceof OptionalDouble optDouble) {
             return optDouble.isPresent() ? optDouble.getAsDouble() : null;
         }
@@ -771,12 +785,16 @@ final class GatewayWireCodec {
             if (targetType.isPrimitive()) {
                 return -1;
             }
-            if (targetType == Optional.class || targetType == OptionalInt.class || targetType == OptionalDouble.class) {
+            if (targetType == Optional.class
+                    || targetType == OptionalInt.class
+                    || targetType == OptionalLong.class
+                    || targetType == OptionalDouble.class) {
                 return 5;
             }
             return 1;
         }
-        if (targetType == OptionalInt.class && (wireValue instanceof Integer || wireValue instanceof Long)) {
+        if ((targetType == OptionalInt.class || targetType == OptionalLong.class)
+                && (wireValue instanceof Integer || wireValue instanceof Long)) {
             return 8;
         }
         if (targetType == OptionalDouble.class && wireValue instanceof Number) {

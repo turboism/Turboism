@@ -1564,6 +1564,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "None",
             _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/Void;>;"),
         )
+        self.assertEqual("int | None", _hint("Ljava/util/OptionalInt;", None))
+        self.assertEqual("int | None", _hint("Ljava/util/OptionalLong;", None))
+        self.assertEqual("float | None", _hint("Ljava/util/OptionalDouble;", None))
         self.assertEqual(
             "list[_sdk_cubism_id.ParameterId]",
             _hint(
