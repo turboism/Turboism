@@ -5,10 +5,15 @@ import java.util.Set;
 /** Exact additive write contracts for Editor ArtMesh, Warp, and Rotation authoring state. */
 public final class EditorObjectWriteSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier constant {@code ART_MESH_CAPABILITY_ID}. */
     public static final String ART_MESH_CAPABILITY_ID = "cubism.editor-model.art-mesh.write";
+    /** Capability identifier constant {@code WARP_CAPABILITY_ID}. */
     public static final String WARP_CAPABILITY_ID = "cubism.editor-model.warp-deformer.write";
+    /** Capability identifier constant {@code ROTATION_CAPABILITY_ID}. */
     public static final String ROTATION_CAPABILITY_ID = "cubism.editor-model.rotation-deformer.write";
+    /** Capability identifier constant {@code CLIP_MASK_CAPABILITY_ID}. */
     public static final String CLIP_MASK_CAPABILITY_ID = "cubism.editor-model.clip-mask.write";
 
     private static final Set<String> COMMON_ALIASES = Set.of(
@@ -31,6 +36,7 @@ public final class EditorObjectWriteSelectorContract {
             "cubism.editor-model.parameter-controllable-source.set-locked",
             "cubism.editor-model.complete-pack.repaint-canvas");
 
+    /** Required selector aliases for {@code ART_MESH_REQUIRED_ALIASES}. */
     public static final Set<String> ART_MESH_REQUIRED_ALIASES = union(
             COMMON_ALIASES,
             Set.of(
@@ -41,6 +47,7 @@ public final class EditorObjectWriteSelectorContract {
                     "cubism.editor-model.art-mesh-source.set-uvs",
                     "cubism.editor-model.art-mesh-source.set-indices"));
 
+    /** Required selector aliases for {@code CLIP_MASK_REQUIRED_ALIASES}. */
     public static final Set<String> CLIP_MASK_REQUIRED_ALIASES = union(
             COMMON_ALIASES,
             Set.of(
@@ -60,6 +67,7 @@ public final class EditorObjectWriteSelectorContract {
                     "cubism.editor-model.c-array-list.class",
                     "cubism.editor-model.c-array-list.create"));
 
+    /** Required selector aliases for {@code WARP_REQUIRED_ALIASES}. */
     public static final Set<String> WARP_REQUIRED_ALIASES = union(
             COMMON_ALIASES,
             Set.of(
@@ -70,6 +78,7 @@ public final class EditorObjectWriteSelectorContract {
                     "cubism.editor-model.warp-source.set-quad-transform",
                     "cubism.editor-model.warp-form.set-positions"));
 
+    /** Required selector aliases for {@code ROTATION_REQUIRED_ALIASES}. */
     public static final Set<String> ROTATION_REQUIRED_ALIASES = union(
             COMMON_ALIASES,
             Set.of(

@@ -4,8 +4,11 @@ import java.util.Set;
 
 /** Existing exact-5.3.02 primitives for non-default stored-form position and draw order edits. */
 public final class EditorArtMeshKeyformSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = EditorInspectorDrawableWriteSelectorContract.CAPABILITY_ID;
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.art-mesh-form.set-positions",
             "cubism.editor-model.drawable-form.draw-order",

@@ -1564,6 +1564,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "None",
             _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/Void;>;"),
         )
+        self.assertEqual("int | None", _hint("Ljava/util/OptionalInt;", None))
+        self.assertEqual("int | None", _hint("Ljava/util/OptionalLong;", None))
+        self.assertEqual("float | None", _hint("Ljava/util/OptionalDouble;", None))
         self.assertEqual(
             "list[_sdk_cubism_id.ParameterId]",
             _hint(
@@ -3733,7 +3736,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
             / "permission"
             / "permission-ids.txt"
         )
-        contract_py = json.loads(contract_path.read_text(encoding="utf-8"))["artifacts"]["python"]
+        contract_doc = json.loads(contract_path.read_text(encoding="utf-8"))
+        contract_py = contract_doc["artifacts"]["python"]
         expected_perms = frozenset(
             line.strip()
             for line in perm_ids_path.read_text(encoding="utf-8").splitlines()
@@ -3974,6 +3978,61 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(cli.MAX_PERMISSIONS, java_reader_limit)
                 self.assertEqual(ns["MAX_PERMISSIONS"], java_reader_limit)
                 self.assertEqual(guide_doc_limit, java_reader_limit)
+
+                # Cross-surface anti-drift for MAX_CUBISM_VERSIONS and lockfile integrity.
+                verifier_cubism_match = re.search(
+                    r"public static final int MAX_CUBISM_VERSIONS\s*=\s*(\d+)\s*;",
+                    catalog_verifier_src,
+                )
+                self.assertIsNotNone(
+                    verifier_cubism_match,
+                    "Expected public static final int MAX_CUBISM_VERSIONS in PluginCatalogVerifier.java",
+                )
+                assert verifier_cubism_match is not None
+                verifier_cubism_limit = int(verifier_cubism_match.group(1))
+
+                sidecar_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "core"
+                    / "descriptor"
+                    / "CubismVersionSidecar.java"
+                ).read_text(encoding="utf-8")
+                sidecar_cubism_match = re.search(
+                    r"(?:(?:public|private|protected)\s+)?static\s+final\s+int\s+MAX_VERSIONS\s*=\s*(\d+)\s*;",
+                    sidecar_src,
+                )
+                self.assertIsNotNone(
+                    sidecar_cubism_match,
+                    "Expected static final int MAX_VERSIONS in CubismVersionSidecar.java",
+                )
+                assert sidecar_cubism_match is not None
+                sidecar_cubism_limit = int(sidecar_cubism_match.group(1))
+
+                self.assertEqual(verifier_cubism_limit, contract_py["maxCubismVersions"])
+                self.assertEqual(sidecar_cubism_limit, contract_py["maxCubismVersions"])
+                self.assertEqual(cli.MAX_SIDECAR_VERSIONS, verifier_cubism_limit)
+                self.assertEqual(ns["MAX_SIDECAR_VERSIONS"], verifier_cubism_limit)
+
+                cubism_channels = contract_doc.get(
+                    "desktopCatalogVerifierMaxCubismVersionsByChannel"
+                )
+                self.assertIsInstance(cubism_channels, dict)
+                assert isinstance(cubism_channels, dict)
+                self.assertEqual(cubism_channels["stable"]["maxCubismVersions"], 100)
+                self.assertEqual(
+                    cubism_channels["beta"]["maxCubismVersions"],
+                    contract_py["maxCubismVersions"],
+                )
+
+                import scripts.check_publish_contract_sync as contract_sync
+
+                self.assertEqual(contract_sync.check_sync(), [])
 
                 # Verify permission count boundary: 65, 70, and all distinct known IDs pass;
                 # duplicate permission IDs fail closed; 100 distinct pass and 101 fail.
@@ -6429,6 +6488,105 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                                 )
                             ],
                         ],
+                    )
+                finally:
+                    runtime_mod._THREAD_STATE.connection = None
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_authoring_transaction_records_plugin_dev_reload_hot_reload_and_set_enabled(
+        self,
+    ) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(
+            sdk_dir,
+            read_only_manifest=gen.DEFAULT_READ_ONLY_MANIFEST_PATH,
+            validate_manifest=True,
+        )
+        by_key = {(m.owner_internal, m.name): m for m in members if not m.is_static}
+        hot_reload_member = by_key[("dev/turboism/sdk/runtime/PluginDevReloadService", "hotReload")]
+        set_enabled_member = by_key[
+            ("dev/turboism/sdk/runtime/PluginDevReloadService", "setEnabled")
+        ]
+        descriptor_hot_reload = by_key[("dev/turboism/sdk/plugin/PluginDescriptor", "hotReload")]
+        self.assertFalse(
+            hot_reload_member.is_read_only,
+            "PluginDevReloadService#hotReload must be classified read_only=False",
+        )
+        self.assertFalse(
+            set_enabled_member.is_read_only,
+            "PluginDevReloadService#setEnabled must be classified read_only=False",
+        )
+        self.assertTrue(
+            descriptor_hot_reload.is_read_only,
+            "PluginDescriptor#hotReload getter must remain read_only=True",
+        )
+        for method_name in (
+            "listPlugins",
+            "pluginDetails",
+            "devContract",
+            "inspectPackage",
+            "isAvailable",
+        ):
+            catalog_member = by_key[("dev/turboism/sdk/runtime/PluginCatalogService", method_name)]
+            self.assertTrue(
+                catalog_member.is_read_only,
+                f"PluginCatalogService#{method_name} must be classified read_only=True",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                runtime_mod = importlib.import_module("turboism._runtime")
+                sdk_runtime_mod = importlib.import_module("turboism.runtime")
+
+                conn = runtime_mod.BridgeConnection(
+                    io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+                )
+                live_calls: list[object] = []
+                committed_batches: list[tuple[str, list[dict[str, object]]]] = []
+
+                def fail_live_invoke(**kwargs: object) -> object:
+                    live_calls.append(kwargs)
+                    raise AssertionError(f"Mutating call bypassed authoring_transaction: {kwargs}")
+
+                def record_commit(label: str, ops: list[dict[str, object]]) -> object:
+                    committed_batches.append((label, list(ops)))
+                    return types.SimpleNamespace(value=[None] * len(ops))
+
+                conn.invoke_method = fail_live_invoke  # type: ignore[method-assign]
+                conn.invoke_overload = fail_live_invoke  # type: ignore[method-assign]
+                conn.commit_transaction_batch = record_commit  # type: ignore[method-assign]
+
+                runtime_mod._THREAD_STATE.connection = conn
+                try:
+                    dev_reload = sdk_runtime_mod.PluginDevReloadService(201, conn)
+                    with runtime_mod.authoring_transaction("Batch Dev Reload Calls"):
+                        dev_reload.hot_reload(None)
+                        dev_reload.set_enabled("demo.plugin", True)
+
+                    self.assertEqual(live_calls, [])
+                    self.assertEqual(len(committed_batches), 1)
+                    label, ops = committed_batches[0]
+                    self.assertEqual(label, "Batch Dev Reload Calls")
+                    self.assertEqual(
+                        [op["m"] for op in ops],
+                        [hot_reload_member.method_id, set_enabled_member.method_id],
                     )
                 finally:
                     runtime_mod._THREAD_STATE.connection = None
