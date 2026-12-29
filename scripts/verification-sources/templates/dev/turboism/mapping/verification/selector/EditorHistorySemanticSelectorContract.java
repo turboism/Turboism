@@ -252,25 +252,25 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.gesture.rotation-point.class",
             "cubism.editor-history.gesture.rotation-point.source");
 
-    /** Optional 5.3+ aliases for inspecting bounding-box move gestures. */
+    /** Universal aliases for inspecting bounding-box move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_BOX_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.box-action.class",
             "cubism.editor-history.gesture.box-action.kind",
             "cubism.editor-history.gesture.box-action.undo");
 
-    /** Optional 5.3+ aliases for inspecting mesh-point move gestures. */
+    /** Universal aliases for inspecting mesh-point move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_MESH_POINT_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.mesh-point-action.class",
             "cubism.editor-history.gesture.mesh-point-action.hit",
             "cubism.editor-history.gesture.mesh-point-action.undo");
 
-    /** Optional 5.3+ aliases for inspecting rotation-point move gestures. */
+    /** Universal aliases for inspecting rotation-point move gestures across Cubism 5.0+. */
     public static final Set<String> GESTURE_ROTATION_POINT_ACTION_ALIASES = Set.of(
             "cubism.editor-history.gesture.rotation-point-action.class",
             "cubism.editor-history.gesture.rotation-point-action.hit",
             "cubism.editor-history.gesture.rotation-point-action.undo");
 
-    /** Version-scoped optional gesture action selectors present on Cubism 5.3.00+. */
+    /** Universal required gesture action selectors present across Cubism 5.0+. */
     public static final Set<String> GESTURE_ACTIONS_REQUIRED_ALIASES =
             union(GESTURE_BOX_ACTION_ALIASES, GESTURE_MESH_POINT_ACTION_ALIASES, GESTURE_ROTATION_POINT_ACTION_ALIASES);
 
@@ -1315,6 +1315,7 @@ public final class EditorHistorySemanticSelectorContract {
             KEYFORM_GRID_REQUIRED_ALIASES,
             SELECTION_PROJECTION_REQUIRED_ALIASES,
             GESTURE_BASE_REQUIRED_ALIASES,
+            GESTURE_ACTIONS_REQUIRED_ALIASES,
             MORPH_KEYFORM_CONTEXT_ALIASES,
             MORPH_TARGET_ADD_REQUIRED_ALIASES,
             MORPH_TARGET_PARAM_REQUIRED_ALIASES,
