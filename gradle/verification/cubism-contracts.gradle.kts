@@ -552,6 +552,28 @@ val checkReviewedArtifactTestWiring by
         )
     }
 
+val checkReviewedArtifactTestWiringSelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description = "Self-test for the offline 21-JAR reviewed Cubism artifact test wiring audit."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/check_reviewed_artifact_test_wiring.py",
+            "scripts/test/test_check_reviewed_artifact_test_wiring.py",
+            "compatibility/cubism/hook-contributor-21jar-baseline.json",
+            "runtime/build.gradle.kts",
+            "bootstrap/build.gradle.kts",
+        )
+        VerificationStamps.apply(this)
+        commandLine(
+            "python3",
+            "-m",
+            "unittest",
+            "-v",
+            "scripts.test.test_check_reviewed_artifact_test_wiring",
+        )
+    }
+
 // Ordinary CI checks sources/pins/ABI without requiring MinGW or pretending native tests passed.
 // Bootstrap receipt integration covers signed first-install initialization, cross-layer layout
 // consistency and collision safety. The gate exports the runtime test classpath once and hands its

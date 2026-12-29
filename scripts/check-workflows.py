@@ -15,6 +15,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 from turboism_dev.java_source import (
     strip_inline_comment,
+    strip_java_comments_and_strings,
 )
 from turboism_dev.java_source import (
     strip_kotlin_comments as _strip_kotlin_comments,
@@ -464,7 +465,10 @@ REVIEWED_TASK_START_RE = re.compile(
 )
 INCLUDE_TESTS_MATCHING_RE = re.compile(r'includeTestsMatching\s*\(\s*"([^"\n]+)"\s*\)')
 EXCLUDE_TESTS_MATCHING_RE = re.compile(r'excludeTestsMatching\s*\(\s*"([^"\n]+)"\s*\)')
+INCLUDE_TAGS_REVIEWED_RE = re.compile(r'includeTags\s*\(\s*"reviewed-21jar"\s*\)')
 PRE_EXISTING_MISMATCH_RE = re.compile(r"pre-existing\b[^\n]*\bmismatch", re.IGNORECASE)
+CLASS_REVIEWED_TAG_RE = re.compile(r"@ReviewedCubismArtifactTest\b")
+HOST_APP_LIB_TAG_RE = re.compile(r"@HostAppLibArtifactTest\b")
 
 
 def _extract_reviewed_cubism_task_block(gradle_text: str) -> str | None:
@@ -542,10 +546,22 @@ def _comment_blocks(text: str) -> list[str]:
     return blocks
 
 
+def _has_class_level_reviewed_tag(source_text: str, simple_name: str) -> bool:
+    code_only = strip_java_comments_and_strings(source_text)
+    class_match = re.search(rf"\bclass\s+{re.escape(simple_name)}\b", code_only)
+    if class_match is None:
+        return False
+    header = code_only[: class_match.start()]
+    last_semi = header.rfind(";")
+    declaration_prefix = header[last_semi + 1 :] if last_semi != -1 else header
+    return CLASS_REVIEWED_TAG_RE.search(declaration_prefix) is not None
+
+
 def audit_reviewed_cubism_artifact_exclusions(
     repo_root: Path,
     allowlist_path: Path | None = None,
     build_file_overrides: dict[str, str] | None = None,
+    test_source_overrides: dict[str, str] | None = None,
 ) -> list[str]:
     """Enforce controlled allowlist governance for reviewedCubismArtifactTest exclusions."""
     violations: list[str] = []
@@ -562,6 +578,7 @@ def audit_reviewed_cubism_artifact_exclusions(
         return [f"{manifest_path}: 'modules' must be a non-empty object"]
 
     overrides = build_file_overrides or {}
+    source_overrides = test_source_overrides or {}
     for rel_path, spec in modules.items():
         if not isinstance(spec, dict):
             violations.append(f"{manifest_path}: module '{rel_path}' entry must be an object")
@@ -581,6 +598,7 @@ def audit_reviewed_cubism_artifact_exclusions(
             continue
 
         code_only = _strip_kotlin_comments(task_block)
+        uses_tag_discovery = INCLUDE_TAGS_REVIEWED_RE.search(code_only) is not None
         actual_includes = set(INCLUDE_TESTS_MATCHING_RE.findall(code_only))
         actual_excludes = set(EXCLUDE_TESTS_MATCHING_RE.findall(code_only))
 
@@ -615,8 +633,35 @@ def audit_reviewed_cubism_artifact_exclusions(
         if not isinstance(required_whole_classes, list):
             violations.append(f"{rel_path}: allowlist 'requiredWholeClassIncludes' must be a list")
             continue
+        module_dir = Path(rel_path).parent
         for class_name in required_whole_classes:
-            if class_name not in actual_includes:
+            if uses_tag_discovery:
+                source_rel = (
+                    module_dir / "src/test/java" / Path(*class_name.split(".")).with_suffix(".java")
+                ).as_posix()
+                if source_rel in source_overrides:
+                    source_text = source_overrides[source_rel]
+                else:
+                    source_path = repo_root / source_rel
+                    if not source_path.is_file():
+                        violations.append(
+                            f"{rel_path}: required whole-class 21-JAR test '{class_name}' source "
+                            f"file is missing ({source_rel})"
+                        )
+                        continue
+                    source_text = source_path.read_text(encoding="utf-8")
+                simple_name = class_name.rsplit(".", 1)[-1]
+                if not _has_class_level_reviewed_tag(source_text, simple_name):
+                    violations.append(
+                        f"{rel_path}: required whole-class 21-JAR test '{class_name}' must carry "
+                        "class-level @ReviewedCubismArtifactTest"
+                    )
+                if HOST_APP_LIB_TAG_RE.search(strip_java_comments_and_strings(source_text)):
+                    violations.append(
+                        f"{rel_path}: required whole-class 21-JAR test '{class_name}' must not be "
+                        "narrowed by @HostAppLibArtifactTest"
+                    )
+            elif class_name not in actual_includes:
                 violations.append(
                     f"{rel_path}: required whole-class 21-JAR test '{class_name}' is missing "
                     "from reviewedCubismArtifactTest includeTestsMatching"

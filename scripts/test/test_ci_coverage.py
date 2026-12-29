@@ -2828,12 +2828,12 @@ def self_test_affected_selector() -> None:
     # Audit rule check: reviewedCubismArtifactTest exclusions must match the controlled allowlist.
     assert check_workflows.audit_reviewed_cubism_artifact_exclusions(ROOT) == []
     runtime_gradle_text = (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8")
-    anchor = '"dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest"'
+    anchor = 'useJUnitPlatform { includeTags("reviewed-21jar") }'
     assert anchor in runtime_gradle_text
     unregistered_exclude_gradle = runtime_gradle_text.replace(
-        f"includeTestsMatching(\n                {anchor}\n            )",
-        f"includeTestsMatching(\n                {anchor}\n            )\n"
-        '            excludeTestsMatching("dev.turboism.fake.UnapprovedTest.skippedMethod")',
+        anchor,
+        f"{anchor}\n"
+        '        filter { excludeTestsMatching("dev.turboism.fake.UnapprovedTest.skippedMethod") }',
         1,
     )
     unregistered_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
@@ -2846,9 +2846,8 @@ def self_test_affected_selector() -> None:
     ), unregistered_violations
 
     silent_comment_gradle = runtime_gradle_text.replace(
-        f"includeTestsMatching(\n                {anchor}\n            )",
-        "// FooTest has a pre-existing Condy assertion mismatch on main.\n"
-        f"            includeTestsMatching(\n                {anchor}\n            )",
+        anchor,
+        f"// FooTest has a pre-existing Condy assertion mismatch on main.\n        {anchor}",
         1,
     )
     silent_comment_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
@@ -2859,18 +2858,33 @@ def self_test_affected_selector() -> None:
         silent_comment_violations
     )
 
-    missing_restored_class_gradle = runtime_gradle_text.replace(
-        '"dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest"',
-        '"dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest.onlyOneMethod"',
-        1,
+    param_row_rel = (
+        "runtime/src/test/java/dev/turboism/adapter/cubism/optimization/paramrow/"
+        "ParameterRowRepaintArtifactTest.java"
     )
+    param_row_source = (ROOT / param_row_rel).read_text(encoding="utf-8")
+    missing_restored_class_source = param_row_source.replace("@ReviewedCubismArtifactTest\n", "", 1)
     missing_restored_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
         ROOT,
-        build_file_overrides={"runtime/build.gradle.kts": missing_restored_class_gradle},
+        test_source_overrides={param_row_rel: missing_restored_class_source},
     )
     assert any("ParameterRowRepaintArtifactTest" in v for v in missing_restored_violations), (
         missing_restored_violations
     )
+
+    narrowed_restored_class_source = param_row_source.replace(
+        "public class ParameterRowRepaintArtifactTest {",
+        'public class ParameterRowRepaintArtifactTest {\n    @HostAppLibArtifactTest(reason = "fake")',
+        1,
+    )
+    narrowed_restored_violations = check_workflows.audit_reviewed_cubism_artifact_exclusions(
+        ROOT,
+        test_source_overrides={param_row_rel: narrowed_restored_class_source},
+    )
+    assert any(
+        "ParameterRowRepaintArtifactTest" in v and "@HostAppLibArtifactTest" in v
+        for v in narrowed_restored_violations
+    ), narrowed_restored_violations
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
