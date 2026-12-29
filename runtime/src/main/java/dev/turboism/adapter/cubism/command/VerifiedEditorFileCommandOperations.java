@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -617,27 +618,15 @@ final class VerifiedEditorFileCommandOperations {
 
             @Override
             public Path writeTemporaryMotion(final String motion3Json) throws IOException {
-                final Path temporary = Files.createTempFile("turboism-mtn-import-", ".motion3.json");
-                try {
-                    Files.writeString(temporary, motion3Json, StandardCharsets.UTF_8);
-                    return temporary;
-                } catch (IOException failure) {
-                    try {
-                        Files.deleteIfExists(temporary);
-                    } catch (IOException ignored) {
-                        // The write failure is the reported cause; cleanup stays best-effort.
-                    }
-                    throw failure;
+                try (TempFiles.Handle temporary = TempFiles.create("turboism-mtn-import-", ".motion3.json")) {
+                    Files.writeString(temporary.path(), motion3Json, StandardCharsets.UTF_8);
+                    return temporary.retain();
                 }
             }
 
             @Override
             public void discardTemporaryMotion(final Path temporary) {
-                try {
-                    Files.deleteIfExists(temporary);
-                } catch (IOException ignored) {
-                    // Best-effort deterministic cleanup of normalized temporary motion file.
-                }
+                TempFiles.deleteQuietly(temporary);
             }
         };
 

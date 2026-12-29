@@ -1,5 +1,5 @@
 {
-  "description": "Audited exceptions for the shared-utils guardrail (raw StandardCopyOption.ATOMIC_MOVE, raw MessageDigest.getInstance, and handwritten JSON parsers). Every entry requires a category, rationale, and exact max_matches count; stale entries fail closed.",
+  "description": "Audited exceptions for the shared-utils guardrail (raw StandardCopyOption.ATOMIC_MOVE, handwritten deleteRecursively, raw MessageDigest.getInstance, and handwritten JSON parsers). Every entry requires a category, rationale, and exact max_matches count; stale entries fail closed.",
   "entries": {
     "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginAtomicFiles.java": {
       "category": "canonical-atomic-file-utility",
@@ -16,6 +16,11 @@
       "max_matches": 1,
       "rationale": "Audited zero-allocation streaming .motion3.json printer (JsonicStreamPrinter)."
     },
+    "runtime/src/main/java/dev/turboism/core/io/AtomicMoves.java": {
+      "category": "canonical-atomic-file-utility",
+      "max_matches": 2,
+      "rationale": "Canonical runtime policy-driven atomic path move primitive."
+    },
     "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java": {
       "category": "canonical-atomic-file-utility",
       "max_matches": 2,
@@ -26,25 +31,10 @@
       "max_matches": 1,
       "rationale": "Canonical runtime SHA-256 digest utility."
     },
-    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
-      "category": "directory-atomic-move",
+    "runtime/src/main/java/dev/turboism/storage/BoundedStorageDeleter.java": {
+      "category": "bounded-storage-deleter",
       "max_matches": 1,
-      "rationale": "Atomically renames a staged Graal runtime directory rather than a plain file."
-    },
-    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateCache.java": {
-      "category": "directory-atomic-move",
-      "max_matches": 1,
-      "rationale": "Atomically renames a staged framework update cache directory rather than a plain file."
-    },
-    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateStage.java": {
-      "category": "directory-atomic-move",
-      "max_matches": 1,
-      "rationale": "Atomically renames a staged framework update directory rather than a plain file."
-    },
-    "runtime/src/main/java/dev/turboism/update/UpdateFileSupport.java": {
-      "category": "fault-injection-atomic-move",
-      "max_matches": 1,
-      "rationale": "Exposes an explicit fault-injection mover hook to test atomic-move fallback behavior."
+      "rationale": "Dedicated storage deleter enforcing DeleteBudget quotas, cancellation, and ExistingPathVerifier symlink-escape reporting."
     },
     "runtime/src/tooling/java/dev/turboism/mapping/draft/AtomicMover.java": {
       "category": "build-tooling-atomic-move",

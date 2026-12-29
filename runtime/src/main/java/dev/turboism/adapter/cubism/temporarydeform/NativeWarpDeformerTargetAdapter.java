@@ -23,15 +23,9 @@ import java.util.Optional;
  */
 final class NativeWarpDeformerTargetAdapter
         implements TemporaryDeformContext.WarpDeformerTarget, NativeTemporaryDeformTarget {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_CANVAS_POS_METHOD = hostSymbol("canvasPosMethod");
-
-    private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
-    private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String WARP_BEZIER_EXTENSION_CLASS =
             "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
     private static final String BEZIER_GRID_CLASS = "com.live2d.cubism.doc.model.deformer.warp.bezier.CBezierGrid";
-    private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     /** Host version counter that invalidates the cached Bezier controller grid after an edit. */
     private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
@@ -39,7 +33,6 @@ final class NativeWarpDeformerTargetAdapter
     private static final String LOG_COMPONENT = "temporary-deform";
 
     private static final int STRIDE_2D = 2;
-    private static final float FULL_WEIGHT = 1.0F;
     private static final int DEFAULT_FORM_HASH = 0;
 
     private final Object deformer;
@@ -228,35 +221,8 @@ final class NativeWarpDeformerTargetAdapter
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
-            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
-            Method fallbackMove = null;
-            for (final Map.Entry<Integer, Point2> entry : deltaByPointIndex.entrySet()) {
-                final int index = entry.getKey();
-                if (index < 0 || index >= refs.size()) {
-                    continue;
-                }
-                final Point2 base = baseline.get(index);
-                final Point2 delta = entry.getValue();
-                final Object ref = refs.get(index);
-                final Object targetVec = bindings.newVec2(vecClass, base.x() + delta.x(), base.y() + delta.y());
-                final MethodHandle boundMove = bindings.resolveVirtualFor(
-                        ref, "pointRefEx", "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
-                if (boundMove != null) {
-                    try {
-                        boundMove.invokeExact(ref, targetVec, FULL_WEIGHT);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        throw TemporaryDeformHostBindings.wrapThrowable(failure);
-                    }
-                } else {
-                    if (fallbackMove == null) {
-                        fallbackMove = HostHandleBinder.publicMethod(
-                                ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
-                    }
-                    TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
-                }
-            }
-            propagateModelChanges();
+            NativeTargetHostSupport.setPointRefPositions(bindings, classes, refs, baseline, deltaByPointIndex);
+            NativeTargetHostSupport.propagateModelChanges(model);
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply conversion deltas", failure);
@@ -332,28 +298,11 @@ final class NativeWarpDeformerTargetAdapter
                     final Object ref = convRefs.get(i);
                     final Object canvasVec = bindings.newVec2(
                             vecClass, projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
-                    final MethodHandle boundMove = bindings.resolveVirtualFor(
-                            ref,
-                            "pointRefEx",
-                            "pointRefSetPosition",
-                            TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
-                    if (boundMove != null) {
-                        try {
-                            boundMove.invokeExact(ref, canvasVec, FULL_WEIGHT);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            throw TemporaryDeformHostBindings.wrapThrowable(failure);
-                        }
-                    } else {
-                        if (fallbackMove == null) {
-                            fallbackMove = HostHandleBinder.publicMethod(
-                                    ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
-                        }
-                        TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, canvasVec, FULL_WEIGHT);
-                    }
+                    fallbackMove = NativeTargetHostSupport.setSinglePointRefPosition(
+                            bindings, ref, vecClass, canvasVec, fallbackMove);
                 }
             }
-            propagateModelChanges();
+            NativeTargetHostSupport.propagateModelChanges(model);
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply bezier deltas", failure);
@@ -369,7 +318,8 @@ final class NativeWarpDeformerTargetAdapter
                 TemporaryDeformHostBindings.MT_OBJ_INT_INT_TO_OBJ);
         if (mh != null) {
             try {
-                return (float[]) mh.invokeExact(grid, convCols, convRows);
+                final Object points = mh.invokeExact(grid, convCols, convRows);
+                return (float[]) points;
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 throw TemporaryDeformHostBindings.wrapThrowable(failure);
@@ -380,27 +330,7 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private List<Point2> captureConversionCanvasPoints() throws ReflectiveOperationException {
-        final List<?> refs = resolveEditablePointRefExList();
-        if (refs == null) {
-            return List.of();
-        }
-        final List<Point2> result = new ArrayList<>(refs.size());
-        Method fallbackPos = null;
-        for (final Object ref : refs) {
-            final Object vec;
-            final MethodHandle boundPos = bindings.resolveVirtualFor(
-                    ref, "pointRefEx", "pointRefGetPosition", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-            if (boundPos != null) {
-                vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
-            } else {
-                if (fallbackPos == null) {
-                    fallbackPos = HostHandleBinder.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
-                }
-                vec = TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
-            }
-            result.add(new Point2(bindings.readVecX(vec), bindings.readVecY(vec)));
-        }
-        return result;
+        return NativeTargetHostSupport.captureCanvasPoints(bindings, resolveEditablePointRefExList());
     }
 
     private void captureBezierBaseline(final Object grid) throws ReflectiveOperationException {
@@ -632,55 +562,18 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private List<?> resolveEditablePointRefExList() throws ReflectiveOperationException {
-        if (actionContext != null) {
-            final Object guid = readSourceGuid();
-            if (guid != null) {
-                final Object editableForm = resolveEditableForm(guid);
-                if (editableForm != null) {
-                    final List<?> editableRefs = readFormPointRefs(editableForm);
-                    if (editableRefs != null) {
-                        return editableRefs;
-                    }
-                }
-            }
-        }
-        return (List<?>) bindings.invoke0("warpDeformer", "warpDeformerGetAllPointRefEx", deformer, "getAllPointRefEx");
-    }
-
-    private Object readSourceGuid() throws ReflectiveOperationException {
-        final MethodHandle mh = bindings.resolveVirtualFor(
-                source, "controllableSource", "controllableSourceGetGuid", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-        if (mh != null) {
-            return TemporaryDeformHostBindings.invokeHandle(mh, source);
-        }
-        final Method getGuid =
-                HostHandleBinder.optionalPublicMethod(source.getClass(), hostSymbol("controllableSource.getGuid"));
-        return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
-    }
-
-    private Object resolveEditableForm(final Object guid) throws ReflectiveOperationException {
-        final MethodHandle mh = bindings.resolveVirtualFor(
+        return NativeTargetHostSupport.resolveEditablePointRefExList(
+                bindings,
+                classes,
                 actionContext,
-                "actionManagerBase",
-                "actionManagerBaseResolveForm",
-                TemporaryDeformHostBindings.MT_OBJ_OBJ_BOOL_TO_OBJ);
-        if (mh != null) {
-            try {
-                return mh.invokeExact(actionContext, guid, false);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw TemporaryDeformHostBindings.wrapThrowable(failure);
-            }
-        }
-        final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS, false);
-        if (guidClass.isEmpty()) {
-            return null;
-        }
-        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
-                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
-        return editableFormMethod != null
-                ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
-                : null;
+                source,
+                "controllableSource",
+                "controllableSourceGetGuid",
+                false,
+                this::readFormPointRefs,
+                deformer,
+                "warpDeformer",
+                "warpDeformerGetAllPointRefEx");
     }
 
     private List<?> readFormPointRefs(final Object editableForm) throws ReflectiveOperationException {
@@ -697,14 +590,6 @@ final class NativeWarpDeformerTargetAdapter
         return allPointRefEx != null
                 ? (List<?>) TemporaryDeformHostBindings.invokeMethod(allPointRefEx, editableForm, model)
                 : null;
-    }
-
-    private void propagateModelChanges() throws ReflectiveOperationException {
-        final Method update =
-                HostHandleBinder.optionalPublicMethod(model.getClass(), hostSymbol("cImageResource.update"));
-        if (update != null) {
-            TemporaryDeformHostBindings.invokeMethod(update, model);
-        }
     }
 
     /**

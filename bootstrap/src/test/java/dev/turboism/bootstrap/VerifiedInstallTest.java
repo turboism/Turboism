@@ -567,6 +567,57 @@ class VerifiedInstallTest {
     }
 
     @Test
+    void parallelPrepareWithPostCheckPreservesBridgeOrderAndEvaluatesPostCheckAfterRetransform() throws Exception {
+        final Fake fake = new Fake();
+        final Woven first = fake.transformer("first", HostA.class);
+        final Woven second = fake.transformer("second", HostB.class);
+        final int[] factoryCalls = {0};
+        final int[] postCheckCalls = {0};
+        final var spec = new WeaveSpec<>(
+                ADMISSION,
+                "parallel post-check hook",
+                artifact -> Optional.of(new Contract("bound")),
+                WeavePlan.parallelPrepare(
+                        (contract, source) -> {
+                            factoryCalls[0]++;
+                            return List.of(target(first, HostA.class), target(second, HostB.class));
+                        },
+                        targets -> {
+                            postCheckCalls[0]++;
+                            return targets.size() == 2 ? null : "unexpected=" + targets.size();
+                        }),
+                (contract, ctx) -> new RecordingBridge(fake.events),
+                new RecordingEffects(fake.events));
+        final var bound = assertInstanceOf(
+                        VerifiedInstall.Attempt.Installed.class,
+                        VerifiedInstall.bind(spec, context(fake, openPolicy())))
+                .hook();
+
+        assertTrue(bound.supportsParallelPrepare());
+        bound.prepareReadOnly();
+        assertEquals(1, factoryCalls[0]);
+        assertEquals(0, postCheckCalls[0], "postCheck must not run during prepareReadOnly");
+        assertTrue(fake.events.isEmpty(), "prepareReadOnly must not publish bridge or register transformers");
+
+        final List<Class<?>> retransformTargets = bound.prepareAndRegister();
+        assertEquals(1, factoryCalls[0], "prepareAndRegister must reuse pre-prepared targets");
+        assertEquals(0, postCheckCalls[0], "postCheck must not run before retransformation");
+        assertEquals(List.of(HostA.class, HostB.class), retransformTargets);
+        assertEquals(
+                List.of("bridge-install", "add:first", "add:second"),
+                fake.events,
+                "bridge publication and transformer registration must preserve declaration order");
+
+        fake.instrumentation().retransformClasses(retransformTargets.toArray(Class<?>[]::new));
+        bound.finishAfterRetransform();
+        assertEquals(1, postCheckCalls[0], "postCheck must run once during finish after retransformation");
+        assertEquals("confirmed:bound", fake.events.get(fake.events.size() - 1));
+
+        bound.close();
+        assertTrue(bound.restored());
+    }
+
+    @Test
     void defaultWeavePlanStaysSerialAndCloseClearsRetainedPrePreparedTargets() throws Exception {
         final Fake fake = new Fake();
         final Woven woven = fake.transformer("serial", HostA.class);

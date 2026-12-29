@@ -9,6 +9,7 @@ import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -201,9 +202,9 @@ public final class HostArchiveExtensionCodec {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        final Path tempFile = Files.createTempFile(parent, "turboism-tmoc3-", ".tmp");
-        try {
-            try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(tempFile), StandardCharsets.UTF_8)) {
+        try (TempFiles.Handle tempFile = TempFiles.createIn(parent, "turboism-tmoc3-", ".tmp")) {
+            try (ZipOutputStream out =
+                    new ZipOutputStream(Files.newOutputStream(tempFile.path()), StandardCharsets.UTF_8)) {
                 out.putNextEntry(new ZipEntry(TMOC3_RUNTIME_ENTRY));
                 out.write(moc3Payload);
                 out.closeEntry();
@@ -219,10 +220,8 @@ public final class HostArchiveExtensionCodec {
                     out.closeEntry();
                 }
             }
-            DurableFile.at(absolute).adopt(tempFile);
-        } catch (IOException | RuntimeException failure) {
-            Files.deleteIfExists(tempFile);
-            throw failure;
+            DurableFile.at(absolute).adopt(tempFile.path());
+            tempFile.retain();
         }
     }
 

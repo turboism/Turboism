@@ -30,7 +30,6 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MATRIX = Path("docs/architecture/design-matrix.json")
 DEFAULT_SCHEMA = Path("docs/architecture/design-matrix.schema.json")
 DEFAULT_DOC = Path("docs/architecture/AXIOMATIC_DESIGN.md")
-DEFAULT_INVENTORY = Path("docs/architecture/dependency-inventory.json")
 DEFAULT_SETTINGS = Path("settings.gradle.kts")
 
 MATRIX_FORMAT = "turboism-axiomatic-design-matrix-v1"

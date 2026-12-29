@@ -515,8 +515,9 @@ public final class McpServerLauncher {
                 McpToolCatalog.combine(spatialSummary.tools(), parameterStructure.tools()));
         final McpDraftStore drafts = new McpDraftStore();
         final List<Registration> eventRegistrations = List.of(
-                checked.eventBus().subscribe(HistoryLifecycleEvent.class, drafts::onHistoryLifecycle),
-                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle),
+                checked.eventBus().subscribe(HistoryLifecycleEvent.After.class, drafts::onHistoryLifecycle),
+                checked.eventBus()
+                        .subscribe(ProjectDocumentLifecycleEvent.After.class, drafts::onProjectDocumentLifecycle),
                 checked.eventBus()
                         .subscribe(
                                 ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
