@@ -1,421 +1,136 @@
 package dev.turboism.ui.partstree;
 
-import dev.turboism.core.event.PluginEventOwnerKey;
-import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.sdk.cubism.ProjectContentKind;
-import dev.turboism.sdk.cubism.ProjectFileOperationResult;
-import dev.turboism.sdk.cubism.ProjectFileOperationType;
-import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
-import dev.turboism.sdk.event.EventPriority;
-import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import dev.turboism.ui.customtree.CustomTreeObjectCoordinator;
+import dev.turboism.ui.customtree.CustomTreeObjectDescriptor;
+import dev.turboism.ui.customtree.CustomTreeSyntheticEntrySupport;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Session-scoped authority owning registered Parts tree custom object types and synthetic entries.
- *
- * <p>Mutations increment a monotonic revision counter so Parts palette tree-reuse fingerprints
- * invalidate automatically and listeners request an immediate native tree refresh.</p>
  */
-public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
+public final class PartsTreeCustomObjectCoordinator
+        extends CustomTreeObjectCoordinator<PartsTreeCustomObjectType, PartsTreeCustomObject, PartsTreeSyntheticEntry> {
 
-    private final Object lock = new Object();
-    private final Map<TypeKey, PartsTreeCustomObjectType> types = new LinkedHashMap<>();
-    private final Map<ObjectKey, StoredObject> objects = new LinkedHashMap<>();
-    private final AtomicLong revision = new AtomicLong();
-    private final List<RefreshListenerBinding> refreshListeners = new ArrayList<>();
-    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
-    private volatile boolean anyObjects;
-    private Registration projectFileSubscription;
-    private boolean closed;
+    private static final String LIFECYCLE_EVENT_OWNER_ID = "turboism.runtime.parts-tree-custom-objects";
+    private static final String REFRESH_EVENT_OWNER_ID = "turboism.runtime.parts-tree-custom-object-coordinator";
+    private static final String TYPE_LABEL_PREFIX = "Parts tree custom object type";
 
-    /**
-     * Attaches to the session event broker so closed models remove their synthetic Parts tree
-     * objects synchronously.
-     *
-     * @param broker session event broker
-     */
-    public void attachEventBroker(final RuntimeEventBroker broker) {
-        Objects.requireNonNull(broker, "broker");
-        final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.parts-tree-custom-objects");
-        final Registration previous;
-        synchronized (lock) {
-            if (closed) return;
-            eventBroker = broker;
-            for (final RefreshListenerBinding binding : refreshListeners) {
-                binding.rebindLocked(broker);
-            }
-            previous = projectFileSubscription;
-            projectFileSubscription = broker.subscribeInternal(
-                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
-        }
-        if (previous != null) {
-            previous.close();
-        }
+    static final CustomTreeObjectDescriptor<PartsTreeCustomObjectType, PartsTreeCustomObject, PartsTreeSyntheticEntry>
+            DESCRIPTOR = new Descriptor();
+
+    /** Creates a session-scoped Parts tree custom object coordinator. */
+    public PartsTreeCustomObjectCoordinator() {
+        super(DESCRIPTOR, LIFECYCLE_EVENT_OWNER_ID, REFRESH_EVENT_OWNER_ID, TYPE_LABEL_PREFIX);
     }
 
-    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
-        final ProjectFileOperationResult result = event.result();
-        if (!result.succeeded() || result.request().operation() != ProjectFileOperationType.CLOSE) {
-            return;
-        }
-        result.content()
-                .filter(content -> content.kind() == ProjectContentKind.MODEL)
-                .ifPresent(content -> removeModel(content.contentId()));
-    }
+    private static final class Descriptor
+            implements CustomTreeObjectDescriptor<
+                    PartsTreeCustomObjectType, PartsTreeCustomObject, PartsTreeSyntheticEntry> {
 
-    private record TypeKey(String pluginId, String typeId) {}
-
-    private record ObjectKey(String pluginId, String modelGuid, String objectId) {}
-
-    private record StoredObject(String pluginId, PartsTreeCustomObject object) {}
-
-    /**
-     * Registers a custom object type owned by {@code pluginId}.
-     *
-     * @param pluginId owning plugin identifier
-     * @param type immutable custom object type descriptor
-     */
-    public void registerType(final String pluginId, final PartsTreeCustomObjectType type) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(type, "type");
-        synchronized (lock) {
-            final TypeKey key = new TypeKey(pluginId, type.typeId());
-            if (types.containsKey(key)) {
-                throw new IllegalStateException(
-                        "Parts tree custom object type is already registered: " + type.typeId());
-            }
-            types.put(key, type);
-        }
-        bumpRevisionAndNotify();
-    }
-
-    /**
-     * Unregisters a custom object type and removes every object bound to it.
-     *
-     * @param pluginId owning plugin identifier
-     * @param typeId type identifier to remove
-     */
-    public void unregisterType(final String pluginId, final String typeId) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(typeId, "typeId");
-        boolean changed;
-        synchronized (lock) {
-            changed = types.remove(new TypeKey(pluginId, typeId)) != null;
-            final boolean removedObjects = objects.entrySet()
-                    .removeIf(entry -> entry.getKey().pluginId().equals(pluginId)
-                            && entry.getValue().object().typeId().equals(typeId));
-            anyObjects = !objects.isEmpty();
-            changed |= removedObjects;
-        }
-        if (changed) {
-            bumpRevisionAndNotify();
-        }
-    }
-
-    /**
-     * Inserts or replaces one custom object owned by {@code pluginId}.
-     *
-     * @param pluginId owning plugin identifier
-     * @param object immutable custom object snapshot
-     */
-    public void upsertObject(final String pluginId, final PartsTreeCustomObject object) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(object, "object");
-        synchronized (lock) {
-            if (!types.containsKey(new TypeKey(pluginId, object.typeId()))) {
-                throw new IllegalStateException(
-                        "Parts tree custom object type must be registered first: " + object.typeId());
-            }
-            objects.put(
-                    new ObjectKey(pluginId, object.modelGuid(), object.objectId()), new StoredObject(pluginId, object));
-            anyObjects = true;
-        }
-        bumpRevisionAndNotify();
-    }
-
-    /**
-     * Removes one custom object owned by {@code pluginId}.
-     *
-     * @param pluginId owning plugin identifier
-     * @param modelGuid owning model GUID
-     * @param objectId object identifier within the model
-     * @return {@code true} when an entry existed and was removed
-     */
-    public boolean removeObject(final String pluginId, final String modelGuid, final String objectId) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(modelGuid, "modelGuid");
-        Objects.requireNonNull(objectId, "objectId");
-        final boolean removed;
-        synchronized (lock) {
-            removed = objects.remove(new ObjectKey(pluginId, modelGuid, objectId)) != null;
-            anyObjects = !objects.isEmpty();
-        }
-        if (removed) {
-            bumpRevisionAndNotify();
-        }
-        return removed;
-    }
-
-    /**
-     * Removes every custom object owned by {@code pluginId} for a single model.
-     *
-     * @param pluginId owning plugin identifier
-     * @param modelGuid owning model GUID
-     */
-    public void removeAllForPluginModel(final String pluginId, final String modelGuid) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(modelGuid, "modelGuid");
-        final boolean changed;
-        synchronized (lock) {
-            changed = objects.keySet()
-                    .removeIf(key ->
-                            key.pluginId().equals(pluginId) && key.modelGuid().equals(modelGuid));
-            anyObjects = !objects.isEmpty();
-        }
-        if (changed) {
-            bumpRevisionAndNotify();
-        }
-    }
-
-    /**
-     * Removes every custom object across all plugins for a closed model.
-     *
-     * @param modelGuid closed model GUID
-     */
-    public void removeModel(final String modelGuid) {
-        if (modelGuid == null || modelGuid.isBlank()) {
-            return;
-        }
-        final boolean changed;
-        synchronized (lock) {
-            changed = objects.keySet().removeIf(key -> key.modelGuid().equals(modelGuid));
-            anyObjects = !objects.isEmpty();
-        }
-        if (changed) {
-            bumpRevisionAndNotify();
-        }
-    }
-
-    /**
-     * Removes every type and object contributed by an unloading plugin.
-     *
-     * @param pluginId unloading plugin identifier
-     */
-    public void removePlugin(final String pluginId) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        final boolean changed;
-        synchronized (lock) {
-            final boolean removedTypes =
-                    types.keySet().removeIf(key -> key.pluginId().equals(pluginId));
-            final boolean removedObjects =
-                    objects.keySet().removeIf(key -> key.pluginId().equals(pluginId));
-            anyObjects = !objects.isEmpty();
-            changed = removedTypes || removedObjects;
-        }
-        if (changed) {
-            bumpRevisionAndNotify();
-        }
-    }
-
-    /**
-     * Lists all objects owned by {@code pluginId} for one model.
-     *
-     * @param pluginId owning plugin identifier
-     * @param modelGuid owning model GUID
-     * @return immutable snapshot list
-     */
-    public List<PartsTreeCustomObject> listObjectsForPlugin(final String pluginId, final String modelGuid) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(modelGuid, "modelGuid");
-        synchronized (lock) {
-            final List<PartsTreeCustomObject> result = new ArrayList<>();
-            for (final Map.Entry<ObjectKey, StoredObject> entry : objects.entrySet()) {
-                if (entry.getKey().pluginId().equals(pluginId)
-                        && entry.getKey().modelGuid().equals(modelGuid)) {
-                    result.add(entry.getValue().object());
-                }
-            }
-            return List.copyOf(result);
-        }
-    }
-
-    /**
-     * Returns whether any synthetic custom object is currently registered.
-     *
-     * @return {@code true} when at least one synthetic custom object is registered
-     */
-    public boolean hasAnyObjects() {
-        return anyObjects;
-    }
-
-    /**
-     * Resolves all renderable synthetic entries for one model across all plugins.
-     *
-     * @param modelGuid active model GUID
-     * @return immutable ordered entry snapshot
-     */
-    public List<PartsTreeSyntheticEntry> entriesForModel(final String modelGuid) {
-        if (!anyObjects || modelGuid == null || modelGuid.isBlank()) {
-            return List.of();
-        }
-        synchronized (lock) {
-            final List<PartsTreeSyntheticEntry> result = new ArrayList<>();
-            for (final Map.Entry<ObjectKey, StoredObject> entry : objects.entrySet()) {
-                if (!entry.getKey().modelGuid().equals(modelGuid)) {
-                    continue;
-                }
-                final StoredObject stored = entry.getValue();
-                final PartsTreeCustomObjectType type =
-                        types.get(new TypeKey(stored.pluginId(), stored.object().typeId()));
-                if (type != null) {
-                    result.add(new PartsTreeSyntheticEntry(stored.pluginId(), stored.object(), type));
-                }
-            }
-            return List.copyOf(result);
-        }
-    }
-
-    /**
-     * Resolves one currently registered synthetic entry by plugin, model, and object identifier.
-     *
-     * @param pluginId owning plugin identifier
-     * @param modelGuid owning model GUID
-     * @param objectId custom object identifier within the model
-     * @return matching live entry when still registered
-     */
-    public Optional<PartsTreeSyntheticEntry> findEntry(
-            final String pluginId, final String modelGuid, final String objectId) {
-        if (pluginId == null || modelGuid == null || objectId == null) {
-            return Optional.empty();
-        }
-        synchronized (lock) {
-            final StoredObject stored = objects.get(new ObjectKey(pluginId, modelGuid, objectId));
-            if (stored == null) {
-                return Optional.empty();
-            }
-            final PartsTreeCustomObjectType type =
-                    types.get(new TypeKey(stored.pluginId(), stored.object().typeId()));
-            if (type == null) {
-                return Optional.empty();
-            }
-            return Optional.of(new PartsTreeSyntheticEntry(stored.pluginId(), stored.object(), type));
-        }
-    }
-
-    /**
-     * Returns the monotonic mutation counter mixed into Parts palette reuse fingerprints.
-     *
-     * @return the revision
-     */
-    public long revision() {
-        return revision.get();
-    }
-
-    /**
-     * Registers a listener notified whenever synthetic Parts tree content changes.
-     *
-     * @param listener refresh callback
-     */
-    public void addRefreshListener(final Runnable listener) {
-        final Runnable value = Objects.requireNonNull(listener, "listener");
-        final RefreshListenerBinding binding = new RefreshListenerBinding(this, value);
-        synchronized (lock) {
-            if (closed) {
-                return;
-            }
-            binding.rebindLocked(eventBroker);
-            refreshListeners.add(binding);
-        }
-    }
-
-    /**
-     * Removes a previously registered refresh listener.
-     *
-     * @param listener refresh callback
-     */
-    public void removeRefreshListener(final Runnable listener) {
-        if (listener == null) {
-            return;
-        }
-        synchronized (lock) {
-            for (int i = 0; i < refreshListeners.size(); i++) {
-                final RefreshListenerBinding binding = refreshListeners.get(i);
-                if (binding.listener.equals(listener)) {
-                    refreshListeners.remove(i);
-                    binding.closeLocked();
-                    return;
-                }
-            }
-        }
-    }
-
-    private void bumpRevisionAndNotify() {
-        revision.incrementAndGet();
-        eventBroker.publishRuntimeSync(new PartsTreeRefreshEvent(this));
-    }
-
-    @Override
-    public void close() {
-        final Registration subscription;
-        synchronized (lock) {
-            closed = true;
-            subscription = projectFileSubscription;
-            projectFileSubscription = null;
-            for (final RefreshListenerBinding binding : refreshListeners) {
-                binding.closeLocked();
-            }
-            refreshListeners.clear();
-            types.clear();
-            objects.clear();
-            anyObjects = false;
-        }
-        if (subscription != null) {
-            subscription.close();
-        }
-        revision.incrementAndGet();
-    }
-
-    private record PartsTreeRefreshEvent(PartsTreeCustomObjectCoordinator source)
-            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
-
-    private static final class RefreshListenerBinding {
-        private static final String OWNER_ID = "turboism.runtime.parts-tree-custom-object-coordinator";
-        private final PartsTreeCustomObjectCoordinator source;
-        private final Runnable listener;
-        private Registration registration;
-
-        private RefreshListenerBinding(final PartsTreeCustomObjectCoordinator source, final Runnable listener) {
-            this.source = source;
-            this.listener = listener;
+        @Override
+        public String typeIdOfType(final PartsTreeCustomObjectType type) {
+            return type.typeId();
         }
 
-        void rebindLocked(final RuntimeEventBroker broker) {
-            closeLocked();
-            registration = broker.subscribeInternal(
-                    broker.pluginOwner(OWNER_ID),
-                    PartsTreeRefreshEvent.class,
-                    dev.turboism.sdk.event.EventPriority.NORMAL,
-                    event -> {
-                        if (event.source() == source) {
-                            listener.run();
-                        }
-                    });
+        @Override
+        public String typeIdOfObject(final PartsTreeCustomObject object) {
+            return object.typeId();
         }
 
-        void closeLocked() {
-            final Registration current = registration;
-            registration = null;
-            if (current != null) {
-                current.close();
-            }
+        @Override
+        public String modelGuidOf(final PartsTreeCustomObject object) {
+            return object.modelGuid();
+        }
+
+        @Override
+        public String objectIdOf(final PartsTreeCustomObject object) {
+            return object.objectId();
+        }
+
+        @Override
+        public String tooltipOf(final PartsTreeCustomObject object) {
+            return object.tooltip();
+        }
+
+        @Override
+        public Optional<PartId> parentTargetOf(final PartsTreeCustomObject object) {
+            return object.parentPartId();
+        }
+
+        @Override
+        public CustomTreeSyntheticEntrySupport.StatusTone statusToneOf(final PartsTreeCustomObject object) {
+            return mapTone(object.status());
+        }
+
+        @Override
+        public PartsTreeSyntheticEntry createEntry(
+                final String pluginId, final PartsTreeCustomObject object, final PartsTreeCustomObjectType type) {
+            return new PartsTreeSyntheticEntry(pluginId, object, type);
+        }
+
+        @Override
+        public List<MenuAction<PartsTreeCustomObject>> actionsOf(final PartsTreeCustomObjectType type) {
+            return type.actions().stream()
+                    .map(a ->
+                            new MenuAction<>(a.id(), a.label(), a.separatorBefore(), a.visibleWhen(), a.enabledWhen()))
+                    .toList();
+        }
+
+        @Override
+        public Optional<PanelView> buildInspectorView(final PartsTreeSyntheticEntry entry) {
+            return entry.type().handler().buildInspectorView(entry.object());
+        }
+
+        @Override
+        public void onInspectorAction(
+                final PartsTreeSyntheticEntry entry, final String actionId, final Optional<UiActionEvent> event) {
+            entry.type().handler().onInspectorAction(entry.object(), actionId, event);
+        }
+
+        @Override
+        public void onSelected(final PartsTreeSyntheticEntry entry) {
+            entry.type().handler().onSelected(entry.object());
+        }
+
+        @Override
+        public void onActivated(final PartsTreeSyntheticEntry entry) {
+            entry.type().handler().onActivated(entry.object());
+        }
+
+        @Override
+        public void onAction(final PartsTreeSyntheticEntry entry, final String actionId) {
+            entry.type().handler().onAction(entry.object(), actionId);
+        }
+
+        @Override
+        public void onDeleteRequested(final PartsTreeSyntheticEntry entry) {
+            entry.type().handler().onDeleteRequested(entry.object());
+        }
+
+        @Override
+        public void onVisibilityToggled(final PartsTreeSyntheticEntry entry, final boolean visible) {
+            entry.type().handler().onVisibilityToggled(entry.object(), visible);
+        }
+
+        @Override
+        public void onLockToggled(final PartsTreeSyntheticEntry entry, final boolean locked) {
+            entry.type().handler().onLockToggled(entry.object(), locked);
+        }
+
+        private static CustomTreeSyntheticEntrySupport.StatusTone mapTone(final PartsTreeCustomObjectStatus status) {
+            return switch (status) {
+                case ACTIVE -> CustomTreeSyntheticEntrySupport.StatusTone.ACTIVE;
+                case PAUSED -> CustomTreeSyntheticEntrySupport.StatusTone.PAUSED;
+                case WARNING -> CustomTreeSyntheticEntrySupport.StatusTone.WARNING;
+                case ERROR -> CustomTreeSyntheticEntrySupport.StatusTone.ERROR;
+            };
         }
     }
 }

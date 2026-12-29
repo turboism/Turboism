@@ -1,11 +1,11 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.AtomicMoves;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Comparator;
 import java.util.Map;
@@ -69,7 +69,11 @@ final class FrameworkUpdateStage {
                 }
             }
             try {
-                Files.move(building, destination, StandardCopyOption.ATOMIC_MOVE);
+                AtomicMoves.move(
+                        building,
+                        destination,
+                        AtomicMoves.Atomicity.REQUIRE_ATOMIC,
+                        AtomicMoves.ExistingTarget.FAIL_IF_EXISTS);
             } catch (AtomicMoveNotSupportedException unsupported) {
                 throw new IOException("Atomic stage publication unavailable", unsupported);
             }

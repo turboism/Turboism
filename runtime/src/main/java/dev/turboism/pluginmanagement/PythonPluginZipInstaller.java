@@ -8,7 +8,9 @@ import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.PreparedPluginJar;
@@ -30,7 +32,6 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -203,7 +204,7 @@ final class PythonPluginZipInstaller {
         Path tempCopy = null;
         try {
             Files.createDirectories(normalizedStaging);
-            tempCopy = Files.createTempFile(normalizedStaging, STAGING_PREFIX, ZIP_SUFFIX);
+            tempCopy = TempFiles.createPathIn(normalizedStaging, STAGING_PREFIX, ZIP_SUFFIX);
             final Digest copied = copyAndHashZip(normalizedZip, tempCopy);
             if (copied.size <= 0L || copied.size > MAX_ZIP_BYTES) {
                 return PreparationResult.rejected(
@@ -451,8 +452,8 @@ final class PythonPluginZipInstaller {
                     "PLUGIN_ZIP_EXTRACT_FAILED",
                     failure.getMessage() != null ? failure.getMessage() : "Failed to extract Python plugin ZIP.");
         } finally {
-            deleteRecursively(previousBackup);
-            deleteRecursively(stagingDir);
+            RecursiveDeletes.deleteQuietly(previousBackup);
+            RecursiveDeletes.deleteQuietly(stagingDir);
         }
     }
 
@@ -468,7 +469,7 @@ final class PythonPluginZipInstaller {
                 try {
                     final var parsed = PythonPluginManifestReader.read(pluginsDirectory, dir);
                     if (pluginId.equals(parsed.descriptor().id())) {
-                        deleteRecursively(dir);
+                        RecursiveDeletes.deleteQuietly(dir);
                     }
                 } catch (IOException | RuntimeException ignored) {
                     // Skip unreadable unrelated directories
@@ -490,7 +491,7 @@ final class PythonPluginZipInstaller {
                 try {
                     final var parsed = PythonPluginManifestReader.read(root, dir);
                     if (pluginId.equals(parsed.descriptor().id())) {
-                        deleteRecursively(dir);
+                        RecursiveDeletes.deleteQuietly(dir);
                         removed = true;
                     }
                 } catch (IOException | RuntimeException ignored) {
@@ -949,23 +950,6 @@ final class PythonPluginZipInstaller {
 
         static PreparationResult rejected(final String code, final String message) {
             return new PreparationResult(false, code, message, null);
-        }
-    }
-
-    private static void deleteRecursively(final Path root) {
-        if (root == null || !Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        try (var walk = Files.walk(root)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup
-                }
-            });
-        } catch (IOException ignored) {
-            // Best-effort cleanup
         }
     }
 

@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTarge
 import dev.turboism.bootstrap.installer.VerifiedPhysicsViewerInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,24 +73,26 @@ class VerifiedPhysicsViewerInstallerTest {
 
     @Test
     void admitsAvailableReviewedCubismArtifacts() throws Exception {
-        int admitted = 0;
-        int rejected = 0;
-        int totalReviewed = 0;
+        int checked = 0;
+        int admittedCount = 0;
+        int rejectedCount = 0;
         final RuntimeStartupConfig normal = new RuntimeStartupConfig(false, false, false, false);
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
-            totalReviewed++;
             final Path jar = findLocalJar(version);
             if (jar == null) {
                 continue;
             }
-            if (PhysicsViewerTarget.forReviewedVersion(version).isPresent()) {
+            checked++;
+            final boolean expectAdmitted =
+                    PhysicsViewerTarget.of(HostArtifactDigest.from(jar)).isPresent();
+            if (expectAdmitted) {
                 assertTrue(
                         VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
                         "expected admission for Cubism " + version);
                 assertTrue(
                         VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
                         "expected admission on JVM 21 for Cubism " + version);
-                admitted++;
+                admittedCount++;
             } else {
                 assertFalse(
                         VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
@@ -97,13 +100,13 @@ class VerifiedPhysicsViewerInstallerTest {
                 assertFalse(
                         VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
                         "expected fail-closed rejection on JVM 21 for Cubism " + version);
-                rejected++;
+                rejectedCount++;
             }
         }
-        assumeTrue(admitted + rejected > 0, "no local reviewed Cubism JARs present");
-        if (admitted + rejected == totalReviewed) {
-            assertTrue(admitted > 0, "expected at least one admitted reviewed Cubism artifact");
-            assertTrue(rejected > 0, "expected at least one fail-closed rejected reviewed Cubism artifact");
+        assumeTrue(checked > 0, "no local reviewed Cubism JARs present");
+        if (checked == ReviewedHostArtifacts.reviewedCubismVersions().size()) {
+            assertTrue(admittedCount > 0, "expected at least one admitted reviewed Cubism artifact");
+            assertTrue(rejectedCount > 0, "expected at least one fail-closed rejected reviewed Cubism artifact");
         }
     }
 

@@ -133,6 +133,7 @@ val reviewedCubismArtifactTest by
             // VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallers...) require
             // Cubism's app/lib jogl-all.jar (not present in the 21-JAR cubism-host-artifacts
             // archive) and remain excluded from this pure 21-JAR static suite.
+            includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsViewerInstallerTest")
             includeTestsMatching("dev.turboism.bootstrap.VerifiedFloatArrayParseCacheInstallerTest")
             includeTestsMatching("dev.turboism.bootstrap.VerifiedImageArchiveReuseInstallerTest")
             includeTestsMatching("dev.turboism.bootstrap.VerifiedIncrementalUpdateInstallerTest")
@@ -148,7 +149,6 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.bootstrap.VerifiedEditDragResponsivenessInstallerTest"
             )
             includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsAccelerationInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsViewerInstallerTest")
             includeTestsMatching(
                 "dev.turboism.bootstrap.VerifiedAnimationAccelerationInstallerTest"
             )

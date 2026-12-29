@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Color;
 import java.awt.Point;
 import java.lang.invoke.MethodHandle;
@@ -12,7 +12,7 @@ import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 
 /**
- * Resolves reviewed atlas-editor host members once via {@link HostHandleBinder} so runtime callbacks
+ * Resolves reviewed atlas-editor host members once via {@link HostTableHandleBinder} so runtime callbacks
  * read overlay geometry, drag state, and camera viewports with exact contract verification.
  */
 final class AtlasInteractiveRenderHostAccess {
@@ -40,12 +40,13 @@ final class AtlasInteractiveRenderHostAccess {
         Objects.requireNonNull(target, "target");
 
         final AtlasInteractiveRenderTarget.Generation gen = target.generation();
-        final HostHandleBinder binder =
-                HostHandleBinder.forVersion("atlas-interactive-render", target.version(), loader);
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forVersion("atlas-interactive-render", target.version(), loader);
         this.editLayerClass = binder.loadClass("editLayer");
         final Class<?> cameraClass = binder.optionalClass("camera") != null
                 ? binder.loadClass("camera")
-                : HostHandleBinder.forLoader("atlas-interactive-render", loader).loadClass("camera");
+                : HostTableHandleBinder.forLoader("atlas-interactive-render", loader)
+                        .loadClass("camera");
 
         this.drawDataShapesGetter =
                 binder.getter(editLayerClass, "drawDataShapes", MethodType.methodType(ArrayList.class, Object.class));

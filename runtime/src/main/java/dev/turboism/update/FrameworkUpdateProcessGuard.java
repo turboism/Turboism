@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.core.io.TempFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -50,7 +51,7 @@ final class FrameworkUpdateProcessGuard {
         if (windowsRoot == null || !Path.of(windowsRoot).isAbsolute())
             throw new IOException("Windows system root unavailable");
         final Path powershell = Path.of(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-        final Path output = Files.createTempFile("turboism-process-guard-", ".log");
+        final Path output = TempFiles.createPath("turboism-process-guard-", ".log");
         Process query = null;
         try {
             query = new ProcessBuilder(
