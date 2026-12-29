@@ -74,6 +74,9 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    static final WeavePlan<String> PLAN =
+            WeavePlan.parallelPrepare(VerifiedClipMaskDeduplicationInstaller::targets, WeavePlan.PostCheck.NONE);
+
     /**
      * @return the hook's spec, whose bridge publishes the dedupe slots and then the scissor sub-mode's,
      *     and whose side effects report the sub-mode from the point where this installer decides it
@@ -83,7 +86,7 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
                 ADMISSION,
                 "clip mask dedupe",
                 VerifiedClipMaskDeduplicationInstaller::resolve,
-                new WeavePlan<>(VerifiedClipMaskDeduplicationInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (version, launch) -> {
                     bridge = new ClipMaskDeduplicationBridge(launch.hostLoader(), version);
                     try {
