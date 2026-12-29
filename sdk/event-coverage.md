@@ -493,8 +493,8 @@ itself does not enable a producer.
 The project/document, command, and model-maintenance operation values
 `OPEN_DOCUMENT`, `SAVE_DOCUMENT`, `SAVE_DOCUMENT_AS`, `CLOSE_DOCUMENT`,
 `SWITCH_DOCUMENT`, `RELOAD_DOCUMENT`, `OPEN_PROJECT`, `CLOSE_PROJECT`,
-`IMPORT_PROJECT`, `EXPORT_PROJECT`, `IMPORT_PARAMETER_VALUES`,
-`EXPORT_PARAMETER_VALUES`, `REINITIALIZE_MODEL`,
+`IMPORT_PROJECT`, `EXPORT_PROJECT`, `IMPORT_MODEL_IDS`,
+`IMPORT_PARAMETER_VALUES`, `EXPORT_PARAMETER_VALUES`, `REINITIALIZE_MODEL`,
 `REINITIALIZE_TEXTURE_ATLAS`, `CHANGE_SELECTION`, `OPEN_CONTEXT_MENU`, and
 `SET_PARAMETER_GROUP_LABEL_COLOR` now have runtime producers:
 
@@ -519,6 +519,9 @@ The project/document, command, and model-maintenance operation values
   `Before`/`On`/`After`, subject = command ID) when executing
   `EXPORT_EMBEDDED_MODEL`, `EXPORT_AS_TEMPLATE`, `EXPORT_MOTION`, or
   `EXPORT_PHYSICS_SETTINGS`.
+- `IMPORT_MODEL_IDS`: published by `RuntimeEditorCommandService`
+  (`TURBOISM_API`, `Before`/`On`/`After`, subject = command ID) when executing
+  `CSV_IMPORT_MODEL_IDS`.
 - `IMPORT_PARAMETER_VALUES` and `EXPORT_PARAMETER_VALUES`: published by
   `RuntimeEditorCommandService` (`TURBOISM_API`, `Before`/`On`/`After`,
   subject = command ID) when executing `CSV_IMPORT_MODEL_IDS_PARAMETER` and
@@ -598,7 +601,8 @@ when the operation confirms state change:
 
 Remaining `HOST_UI` gaps: host-UI native menu exports (`EXPORT_PROJECT`),
 native menu imports (`IMPORT_PROJECT`), Save As (`SAVE_DOCUMENT_AS`), and CSV
-parameter transfers (`IMPORT_PARAMETER_VALUES`, `EXPORT_PARAMETER_VALUES`)
+transfers (`IMPORT_MODEL_IDS`, `IMPORT_PARAMETER_VALUES`,
+`EXPORT_PARAMETER_VALUES`)
 leave no observable session-snapshot diff and remain unsupported for `HOST_UI`
 origin under Turboism's non-bytecode observation policy (they are emitted for
 `TURBOISM_API` invocations only).

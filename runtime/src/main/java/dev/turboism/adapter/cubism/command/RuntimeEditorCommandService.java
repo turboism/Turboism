@@ -267,7 +267,9 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             else if (request.command() == EditorFileCommand.REIMPORT_PSD
                     || request.command() == EditorFileCommand.REPLACE_MODEL
                     || request.command() == EditorFileCommand.REPLACE_MODEL_RESOURCE
-                    || request.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE)
+                    || request.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
+                    || request.command() == EditorFileCommand.CSV_IMPORT_MODEL_IDS
+                    || request.command() == EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
             else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
                 permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
@@ -369,10 +371,11 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     EXPORT_PNG_SEQUENCE,
                     EXPORT_COLLECTED_ANIMATION,
                     EXPORT_MODEL_PART_PACKAGE -> CubismOperation.EXPORT_PROJECT;
+            case CSV_IMPORT_MODEL_IDS -> CubismOperation.IMPORT_MODEL_IDS;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> CubismOperation.MANAGE_ANIMATION_RESOURCES;
-            case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS -> null;
+            case CSV_EXPORT_MODEL_IDS -> null;
         };
     }
 
