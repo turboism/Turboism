@@ -189,6 +189,19 @@ final class MediaExportContractCatalogTest {
         assertTrue(catalog.forVersion("5.2.00").isEmpty());
     }
 
+    @Test
+    void forVersionHandlesLeadingZerosWhitespaceAndRejectsMalformedVersions() {
+        final MediaExportContractCatalog catalog = MediaExportContractCatalog.instance();
+        assertTrue(catalog.forVersion(" 5.01.03 ").isPresent());
+        assertTrue(catalog.forVersion("5.3.5").isPresent());
+        for (final String invalid : List.of("", "   ", "5.1", "5.1.03.1", "5.1.x", "-5.1.03", "5..03", "5.1.")) {
+            assertTrue(
+                    catalog.forVersion(invalid).isEmpty(),
+                    "Expected malformed version to fail closed: '" + invalid + "'");
+        }
+        assertTrue(catalog.forVersion(null).isEmpty());
+    }
+
     private static MediaExportContractCatalog parseJson(final String json) {
         return MediaExportContractCatalog.parse(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
     }
