@@ -11,7 +11,6 @@ import dev.turboism.sdk.cubism.core.MocInfo;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
@@ -77,6 +76,21 @@ public final class RuntimeExportPreflightEngine {
     private static final int MIN_CDI_ARTMESH_PATCH = 5;
 
     private RuntimeExportPreflightEngine() {}
+
+    /**
+     * Executes a zero-side-effect cross-version MOC3 capability matrix scan against {@code model}
+     * for {@code targetFormat} inside a {@link CubismModel.ReadScope}.
+     *
+     * @param model target Cubism model
+     * @param targetFormat target MOC3 format to evaluate against
+     * @param cancelled optional cooperative cancellation signal
+     * @return deterministic, untruncated fidelity report for package persistence and policy assertions
+     * @throws CancellationException when {@code cancelled} returns {@code true}
+     */
+    public static RuntimeExportFidelityReport scanFidelity(
+            final CubismModel model, final CubismMocFormat targetFormat, final BooleanSupplier cancelled) {
+        return RuntimeExportFidelityScanner.scanFidelity(model, targetFormat, cancelled);
+    }
 
     /**
      * Evaluates the active Cubism model and associated runtime export assets from {@code cubism}.
@@ -178,6 +192,8 @@ public final class RuntimeExportPreflightEngine {
             final List<SceneIndex> sceneIndices =
                     captureSceneIndices(boundedScenes, index, opts, animSettings, checkCancelled);
             final IssueCollector collector = new IssueCollector(opts.maxFindings());
+            final RuntimeExportFidelityScanner.FidelityCollector fidelityCollector =
+                    new RuntimeExportFidelityScanner.FidelityCollector(opts.maxFindings());
             final List<RuntimeExportPreflightStageSummary> stageSummaries = new ArrayList<>();
 
             for (final RuntimeExportPreflightStage stage : RuntimeExportPreflightStage.values()) {
@@ -203,6 +219,7 @@ public final class RuntimeExportPreflightEngine {
                                         coreRuntime,
                                         opts,
                                         collector,
+                                        fidelityCollector,
                                         checkCancelled);
                             case TEXTURES -> runTexturesStage(model, opts, collector, checkCancelled);
                             case MOTION3 ->
@@ -247,7 +264,9 @@ public final class RuntimeExportPreflightEngine {
                     collector.totalErrors(),
                     collector.totalWarnings(),
                     collector.truncated(),
-                    opts.maxFindings());
+                    opts.maxFindings(),
+                    fidelityCollector.losses(),
+                    fidelityCollector.summary());
         }
     }
 
@@ -261,6 +280,7 @@ public final class RuntimeExportPreflightEngine {
             final CoreRuntimeInfo coreRuntime,
             final RuntimeExportPreflightOptions opts,
             final IssueCollector collector,
+            final RuntimeExportFidelityScanner.FidelityCollector fidelityCollector,
             final BooleanSupplier cancelled) {
         validateRuntimeIds(RuntimeExportPreflightStage.MOC3, "parameter", index.parameterEntries, collector, cancelled);
         validateRuntimeIds(RuntimeExportPreflightStage.MOC3, "part", index.partEntries, collector, cancelled);
@@ -367,9 +387,16 @@ public final class RuntimeExportPreflightEngine {
                     List.of(model.id().value()));
         }
 
-        if (targetFormat != CubismMocFormat.V5_03_00) {
-            checkV53FeaturesAgainstOlderTarget(model, index, targetFormat, collector, cancelled);
-        }
+        RuntimeExportFidelityScanner.scanMoc3Capabilities(
+                model,
+                index.parts,
+                index.parameters,
+                index.drawables,
+                index.deformers,
+                targetFormat,
+                collector::add,
+                fidelityCollector,
+                cancelled);
 
         // Core runtime availability & optional in-memory MOC3 export + Core inspection trial
         final boolean coreAvailable = coreRuntime != null
@@ -399,49 +426,6 @@ public final class RuntimeExportPreflightEngine {
                 + index.parts.size() + " parts, "
                 + index.drawables.size() + " ArtMeshes, "
                 + index.deformers.size() + " deformers for " + targetFormat.name() + ".");
-    }
-
-    private static void checkV53FeaturesAgainstOlderTarget(
-            final CubismModel model,
-            final ModelIndex index,
-            final CubismMocFormat targetFormat,
-            final IssueCollector collector,
-            final BooleanSupplier cancelled) {
-        final List<Alias> aliases = safeList(() -> model.aliases().all());
-        for (final Alias alias : aliases) {
-            throwIfCancelled(cancelled);
-            final String aliasId = alias.id().value();
-            collector.add(
-                    RuntimeExportPreflightStage.MOC3,
-                    aliasId,
-                    "alias",
-                    alias.name(),
-                    "MOC3_FEATURE_REQUIRES_V5_03_00",
-                    RuntimeExportPreflightSeverity.ERROR,
-                    "Model Alias '" + aliasId + "' requires target format V5_03_00, but target is "
-                            + targetFormat.name() + ".",
-                    "Switch targetFormat to V5_03_00 or remove Model Aliases before exporting to " + targetFormat.name()
-                            + ".",
-                    List.of(aliasId));
-        }
-        for (final Part part : index.parts) {
-            throwIfCancelled(cancelled);
-            final List<ArtMeshId> masks = safeList(part::maskIds);
-            if (!masks.isEmpty()) {
-                final String partId = part.id().value();
-                collector.add(
-                        RuntimeExportPreflightStage.MOC3,
-                        partId,
-                        "part",
-                        part.name(),
-                        "MOC3_FEATURE_REQUIRES_V5_03_00",
-                        RuntimeExportPreflightSeverity.ERROR,
-                        "Part '" + partId + "' uses Part Clipping Masks which require V5_03_00, but target is "
-                                + targetFormat.name() + ".",
-                        "Switch targetFormat to V5_03_00 or move clipping masks to individual ArtMeshes.",
-                        List.of(partId));
-            }
-        }
     }
 
     private static void runInMemoryMocTrial(

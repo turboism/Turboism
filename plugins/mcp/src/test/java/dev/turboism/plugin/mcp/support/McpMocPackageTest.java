@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.plugin.mcp.domain.mesh.McpImageBindingDomainTest;
 import dev.turboism.plugin.mcp.domain.session.McpMocExportSchemas;
 import dev.turboism.sdk.cubism.core.MocVersion;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityReport;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelitySummary;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightStage;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
@@ -62,6 +67,7 @@ public class McpMocPackageTest {
                         "textures/texture_00.png",
                         "textures/texture_01.png",
                         "model.model3.json",
+                        "export-fidelity-report.json",
                         "export-manifest.json"),
                 entries.keySet());
         assertArrayEquals(moc(), entries.get("model.moc3"));
@@ -189,6 +195,110 @@ public class McpMocPackageTest {
         assertFalse(omitted.contains("physics"));
         assertTrue(omitted.contains("eyeBlink/lipSyncGroups"));
         assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
+    }
+
+    @Test
+    void archivePersistsDeterministicFidelityReportAndManifestSummaryParity() throws Exception {
+        var lossB = new RuntimeExportFidelityLoss(
+                RuntimeExportPreflightStage.MOC3,
+                "ParamBlend",
+                "parameter",
+                "Blend Smile",
+                "BLEND_SHAPE",
+                CubismMocFormat.V5_00_00,
+                CubismMocFormat.V4_02_00,
+                RuntimeExportFidelityHandling.DROPPED,
+                "BlendShape dropped",
+                "Upgrade target");
+        var lossA = new RuntimeExportFidelityLoss(
+                RuntimeExportPreflightStage.MOC3,
+                "ArtMesh0",
+                "art_mesh",
+                "Body",
+                "ADVANCED_BLEND_MODE",
+                CubismMocFormat.V5_03_00,
+                CubismMocFormat.V4_02_00,
+                RuntimeExportFidelityHandling.APPROXIMATED,
+                "Advanced blend approximated",
+                "Use standard blend");
+        var lossC = new RuntimeExportFidelityLoss(
+                RuntimeExportPreflightStage.MOC3,
+                "ArtPath0",
+                "art_path",
+                "Stroke",
+                "ART_PATH",
+                CubismMocFormat.V5_00_00,
+                CubismMocFormat.V4_02_00,
+                RuntimeExportFidelityHandling.BAKED,
+                "ArtPath baked",
+                "Convert to ArtMesh");
+        var summary = RuntimeExportFidelitySummary.fromCounts(1, 1, 1, false);
+        var reportUnordered =
+                new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossB, lossC, lossA));
+        var reportOrdered =
+                new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossA, lossC, lossB));
+        var state = new McpImageBindingDomainTest.Fixture().binding();
+
+        var first = McpMocPackage.build(
+                export(),
+                new McpMocPackage.Budgets(1024, 8192, 4),
+                state,
+                "source",
+                MocVersion.V4_2,
+                null,
+                Map.of(),
+                null,
+                reportUnordered);
+        var second = McpMocPackage.build(
+                export(),
+                new McpMocPackage.Budgets(1024, 8192, 4),
+                state,
+                "source",
+                MocVersion.V4_2,
+                null,
+                Map.of(),
+                null,
+                reportOrdered);
+        assertArrayEquals(first.bytes(), second.bytes());
+        assertEquals(first.sha256(), second.sha256());
+        assertNull(McpJsonSchema.explain(first.manifest(), McpMocExportSchemas.manifest()));
+
+        var entries = unzip(first.bytes());
+        assertTrue(entries.containsKey(McpMocPackage.PATH_FIDELITY_REPORT));
+        var fidelityDoc = Json.parseObject(entries.get(McpMocPackage.PATH_FIDELITY_REPORT));
+        assertEquals(1, ((Number) fidelityDoc.get("schemaVersion")).intValue());
+        assertEquals("V4_02_00", fidelityDoc.get("targetFormat"));
+        var docSummary = (Map<?, ?>) fidelityDoc.get("summary");
+        var manifestSummary = (Map<?, ?>) first.manifest().get("fidelitySummary");
+        assertEquals(Boolean.FALSE, manifestSummary.get("lossless"));
+        assertEquals(3, ((Number) manifestSummary.get("totalLossCount")).intValue());
+        assertEquals(1, ((Number) manifestSummary.get("bakedCount")).intValue());
+        assertEquals(1, ((Number) manifestSummary.get("approximatedCount")).intValue());
+        assertEquals(1, ((Number) manifestSummary.get("droppedCount")).intValue());
+        assertEquals(McpMocPackage.PATH_FIDELITY_REPORT, manifestSummary.get("reportPath"));
+        assertEquals(docSummary.get("lossless"), manifestSummary.get("lossless"));
+        assertEquals(
+                ((Number) docSummary.get("totalLossCount")).intValue(),
+                ((Number) manifestSummary.get("totalLossCount")).intValue());
+        assertEquals(
+                ((Number) docSummary.get("bakedCount")).intValue(),
+                ((Number) manifestSummary.get("bakedCount")).intValue());
+        assertEquals(
+                ((Number) docSummary.get("approximatedCount")).intValue(),
+                ((Number) manifestSummary.get("approximatedCount")).intValue());
+        assertEquals(
+                ((Number) docSummary.get("droppedCount")).intValue(),
+                ((Number) manifestSummary.get("droppedCount")).intValue());
+
+        var artifacts = (List<?>) first.manifest().get("artifacts");
+        var reportArtifact = artifacts.stream()
+                .map(row -> (Map<?, ?>) row)
+                .filter(row -> McpMocPackage.PATH_FIDELITY_REPORT.equals(row.get("path")))
+                .findFirst()
+                .orElseThrow();
+        byte[] reportBytes = entries.get(McpMocPackage.PATH_FIDELITY_REPORT);
+        assertEquals(reportBytes.length, ((Number) reportArtifact.get("byteLength")).intValue());
+        assertEquals(McpMocPackage.hash(reportBytes), reportArtifact.get("sha256"));
     }
 
     @Test
@@ -404,6 +514,7 @@ public class McpMocPackageTest {
                         "textures/texture_02.png",
                         "textures/texture_03.png",
                         "model.model3.json",
+                        "export-fidelity-report.json",
                         "export-manifest.json"),
                 entryNames);
 

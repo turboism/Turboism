@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
@@ -22,11 +23,12 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
  * Pure event-driven runtime cache for render-pass flat active renderer snapshots, reentrant
  * traversal stacks (Cubism 5.0–5.2), and versioned sort-prep reuse.
  *
- * <p>All invalidations are driven exclusively by bytecode mutation hooks incrementing
- * {@link #topologyEpoch()} and {@link #drawOrderEpoch()}; no timers or polling loops are used.
- * Both flat-cache reuse and sort-key reuse remain fail-closed unless
- * {@code invalidationHooksActive} is enabled and the corresponding runtime degrade switches allow
- * them.</p>
+ * <p>All invalidations are driven exclusively by bytecode mutation hooks incrementing either a
+ * per-root topology epoch ({@link #invalidateEntity(Object)}, {@link #invalidateRoot(Object)}),
+ * the global fallback {@link #topologyEpoch()} for detached entities, or {@link #drawOrderEpoch()};
+ * no timers or polling loops are used. Both flat-cache reuse and sort-key reuse remain fail-closed
+ * unless {@code invalidationHooksActive} is enabled and the corresponding runtime degrade switches
+ * allow them.</p>
  */
 public final class RenderPassRuntimeCache {
 
@@ -47,7 +49,16 @@ public final class RenderPassRuntimeCache {
     private static final int STACK_OVERFLOW_CAPACITY = 32;
     private static final int MATRIX_FLOATS = 16;
     private static final int CAMERA_MATRIX_INTS = MATRIX_FLOATS * 2;
+    private static final int MAX_PARENT_DEPTH = 512;
 
+    private static final long GLOBAL_EPOCH_MASK = 0x7FFF_FFFFL;
+    private static final long ROOT_EPOCH_MASK = 0xFFFF_FFFFL;
+
+    private static final Object[] EMPTY_RENDERERS = new Object[0];
+    private static final WeakReference<Object[]> EMPTY_RENDERERS_REF = new WeakReference<>(EMPTY_RENDERERS);
+
+    private static final String ENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
+    private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
     private static final String CAMERA_CLASS = "com.live2d.graphics3d.GCamera";
     private static final String MATRIX_CLASS = "com.live2d.graphics3d.type.GMatrix44";
     private static final String GET_PROJECTION_MATRIX_METHOD = "getProjectionMatrix";
@@ -72,8 +83,11 @@ public final class RenderPassRuntimeCache {
 
     private final WeakIdentityMap<Object, RootCacheEntry> flatCache = new WeakIdentityMap<>();
     private final ThreadLocal<StackPool> stackPools = ThreadLocal.withInitial(StackPool::new);
+    private final ThreadLocal<Object> suppressedRendererEntity = new ThreadLocal<>();
 
     private final Set<Class<?>> knownRendererClasses;
+    private final boolean hasHostLoader;
+    private final MethodHandle getParentEntityHandle;
     private final MethodHandle getProjectionMatrixHandle;
     private final MethodHandle getWorldToCameraMatrixHandle;
     private final MethodHandle getMatrixValuesHandle;
@@ -93,6 +107,9 @@ public final class RenderPassRuntimeCache {
     private final int[] pendingSortCameraBits = new int[CAMERA_MATRIX_INTS];
 
     private volatile boolean invalidationHooksActive;
+    private volatile boolean flatCacheEnabled;
+    private volatile boolean sortKeyReuseEnabled;
+    private final AtomicBoolean sortKeyReuseActive = new AtomicBoolean(false);
 
     /**
      * Creates a runtime cache bound to an optional host class loader.
@@ -104,20 +121,72 @@ public final class RenderPassRuntimeCache {
     public RenderPassRuntimeCache(
             final ClassLoader hostLoader, final String matrixValuesMethod, final boolean invalidationHooksActive) {
         this.invalidationHooksActive = invalidationHooksActive;
+        this.hasHostLoader = hostLoader != null;
         this.knownRendererClasses = resolveKnownRendererClasses(hostLoader);
+        this.getParentEntityHandle = bindParentEntityHandle(hostLoader);
         final CameraHandles handles = bindCameraHandles(hostLoader, matrixValuesMethod);
         this.getProjectionMatrixHandle = handles.projectionMatrix();
         this.getWorldToCameraMatrixHandle = handles.worldToCameraMatrix();
         this.getMatrixValuesHandle = handles.matrixValues();
+        refreshConfig();
     }
 
     /**
-     * Returns the atomic topology/enabled-state epoch counter incremented by scene mutation hooks.
+     * Refreshes cached runtime switch flags from system properties so hot paths avoid per-pass
+     * {@link System#getProperty(String)} lookups.
+     */
+    public void refreshConfig() {
+        final boolean flatEnabled = !"false".equalsIgnoreCase(System.getProperty(FLAT_CACHE_ENABLE_PROPERTY, "true"));
+        final boolean sortEnabled =
+                "true".equalsIgnoreCase(System.getProperty(SORT_KEY_REUSE_ENABLE_PROPERTY, "false"));
+        this.flatCacheEnabled = flatEnabled;
+        this.sortKeyReuseEnabled = sortEnabled;
+        this.sortKeyReuseActive.set(invalidationHooksActive && sortEnabled);
+        if (!flatEnabled) {
+            flatCache.clear();
+        }
+        if (!sortEnabled) {
+            synchronized (sortLock) {
+                lastSortValid = false;
+                pendingSortEligible = false;
+            }
+        }
+    }
+
+    /**
+     * Returns the atomic global fallback topology/enabled-state epoch counter used for detached
+     * entities whose root cannot be resolved.
      *
-     * @return monotonic scene topology epoch counter
+     * @return monotonic global fallback scene topology epoch counter
      */
     public AtomicLong topologyEpoch() {
         return topologyEpoch;
+    }
+
+    /**
+     * Returns the current per-root topology epoch for {@code rootEntity}, or {@code 0L} if no entry
+     * is currently tracked in the flat cache.
+     *
+     * @param rootEntity scene root {@code GEntity}
+     * @return current per-root topology epoch, or {@code 0L} when untracked
+     */
+    public long rootTopologyEpoch(final Object rootEntity) {
+        if (rootEntity == null) {
+            return 0L;
+        }
+        final RootCacheEntry entry = flatCache.get(rootEntity);
+        return entry != null ? entry.rootTopologyEpoch.get() : 0L;
+    }
+
+    /**
+     * Returns the atomic flag reflecting whether sort-key reuse is currently active, allowing
+     * woven render-pass bytecode to skip sort-prep handle consults and locking in a single volatile
+     * read when disabled.
+     *
+     * @return live sort-key reuse active flag
+     */
+    public AtomicBoolean sortKeyReuseActiveFlag() {
+        return sortKeyReuseActive;
     }
 
     /**
@@ -136,6 +205,7 @@ public final class RenderPassRuntimeCache {
      */
     public void setInvalidationHooksActive(final boolean active) {
         this.invalidationHooksActive = active;
+        this.sortKeyReuseActive.set(active && sortKeyReuseEnabled);
         if (!active) {
             clearCaches();
         }
@@ -167,8 +237,129 @@ public final class RenderPassRuntimeCache {
      */
     public void evict(final Object rootEntity) {
         if (rootEntity != null) {
-            flatCache.remove(rootEntity);
+            final RootCacheEntry removed = flatCache.remove(rootEntity);
+            if (removed != null) {
+                removed.rootTopologyEpoch.incrementAndGet();
+            }
         }
+    }
+
+    /**
+     * Invalidates only the cached snapshots belonging to {@code rootEntity}. When {@code rootEntity}
+     * is {@code null} (detached/unresolvable), falls back to bumping the global {@link #topologyEpoch()}.
+     *
+     * @param rootEntity resolved top-level root {@code GEntity}, or {@code null} for global fallback
+     */
+    public void invalidateRoot(final Object rootEntity) {
+        if (rootEntity == null) {
+            topologyEpoch.incrementAndGet();
+            return;
+        }
+        final RootCacheEntry entry = flatCache.get(rootEntity);
+        if (entry != null) {
+            entry.rootTopologyEpoch.incrementAndGet();
+        }
+    }
+
+    /**
+     * Walks the host parent chain from {@code entity} to its top-level root {@code GEntity} and
+     * invalidates only that root's topology epoch (falling back to global {@link #topologyEpoch()}
+     * if {@code entity} is {@code null} or parent traversal fails).
+     *
+     * @param entity mutated {@code GEntity}
+     */
+    public void invalidateEntity(final Object entity) {
+        if (entity == null) {
+            topologyEpoch.incrementAndGet();
+            return;
+        }
+        invalidateRoot(resolveRoot(entity));
+    }
+
+    /**
+     * Handles {@code Entities.internal_setParent$core} reparenting by invalidating both the
+     * previous parent's root and the new parent's root (as well as {@code ownerEntity} if it was
+     * previously cached as a standalone root).
+     *
+     * @param oldParent previous parent {@code GEntity}, or {@code null}
+     * @param newParent new parent {@code GEntity}, or {@code null}
+     * @param ownerEntity the {@code GEntity} whose parent changed
+     */
+    public void invalidateParentChange(final Object oldParent, final Object newParent, final Object ownerEntity) {
+        final Object oldRoot = oldParent != null ? resolveRoot(oldParent) : null;
+        final Object newRoot = newParent != null ? resolveRoot(newParent) : null;
+        if (oldParent != null) {
+            invalidateRoot(oldRoot);
+        }
+        if (newParent != null && (oldParent == null || newRoot != oldRoot)) {
+            invalidateRoot(newRoot);
+        }
+        if (ownerEntity != null && ownerEntity != oldRoot && ownerEntity != newRoot) {
+            final RootCacheEntry ownEntry = flatCache.get(ownerEntity);
+            if (ownEntry != null) {
+                ownEntry.rootTopologyEpoch.incrementAndGet();
+            }
+        }
+    }
+
+    /**
+     * Handles {@code GEntity.dispose()} by evicting {@code entity}, invalidating its pre-dispose
+     * parent root when attached, and skipping repeat invalidation when already disposed/untracked.
+     *
+     * @param entity disposed {@code GEntity}
+     * @param wasEnabled whether {@code entity.getEnabled()} was {@code true} before disposal
+     * @param oldParent {@code entity.getParentEntity()} captured before disposal, or {@code null}
+     */
+    public void invalidateDispose(final Object entity, final boolean wasEnabled, final Object oldParent) {
+        final RootCacheEntry evicted = entity != null ? flatCache.remove(entity) : null;
+        if (evicted != null) {
+            evicted.rootTopologyEpoch.incrementAndGet();
+        }
+        if (oldParent != null) {
+            invalidateEntity(oldParent);
+        } else if (evicted == null && !wasEnabled) {
+            // Repeat dispose() on an already-disabled, detached, untracked entity is a no-op.
+            return;
+        }
+    }
+
+    /**
+     * Begins suppressing nested {@code GEntity.internal_setRendererChanged()} invalidations on the
+     * current thread during a no-op {@code GEntity.setRenderer(sameRenderer)} call.
+     *
+     * @param entity target {@code GEntity}
+     * @return previous suppressed entity on this thread (to pass to {@link #endNoOpRendererGuard})
+     */
+    public Object beginNoOpRendererGuard(final Object entity) {
+        final Object previous = suppressedRendererEntity.get();
+        suppressedRendererEntity.set(entity);
+        return previous;
+    }
+
+    /**
+     * Restores the prior thread-local renderer-guard state after a no-op {@code setRenderer} call.
+     *
+     * @param previous value returned by {@link #beginNoOpRendererGuard(Object)}
+     */
+    public void endNoOpRendererGuard(final Object previous) {
+        if (previous == null) {
+            suppressedRendererEntity.remove();
+        } else {
+            suppressedRendererEntity.set(previous);
+        }
+    }
+
+    /**
+     * Handles {@code GEntity.internal_setRendererChanged()}, skipping invalidation when suppressed
+     * by an active no-op {@code GEntity.setRenderer(sameRenderer)} guard on the current thread.
+     *
+     * @param entity mutated {@code GEntity}
+     */
+    public void invalidateRendererChanged(final Object entity) {
+        if (entity != null && suppressedRendererEntity.get() == entity) {
+            return;
+        }
+        invalidateEntity(entity);
     }
 
     /** Returns the number of live root entries currently tracked in the flat cache (for tests). */
@@ -182,55 +373,48 @@ public final class RenderPassRuntimeCache {
      * @param rootEntity root {@code GEntity} for the render pass
      * @param flags traversal flags bitmask (bit 0 = singleEntity, bit 1 = export53)
      * @param outList destination renderer list (expected empty {@code ArrayList}/{@code CArrayList})
-     * @return positive {@code snapshotVersion} on cache hit, negative {@code -topologyEpoch} on miss,
+     * @return positive {@code snapshotVersion} on cache hit, negative packed epoch token on miss,
      *         or {@code 0L} when flat caching is inactive/unavailable
      */
     public long tryFillFromCache(final Object rootEntity, final int flags, final ArrayList<Object> outList) {
         if (!isFlatCacheEnabled() || rootEntity == null || outList == null) {
             return 0L;
         }
-        final long currentEpoch = topologyEpoch.get();
+        final long currentGlobal = topologyEpoch.get();
+        final RootCacheEntry entry = flatCache.getOrCompute(rootEntity, RootCacheEntry::new);
+        final long currentRoot = entry.rootTopologyEpoch.get();
         final int slot = flags & FLAG_MASK;
-        final RootCacheEntry entry = flatCache.get(rootEntity);
-        if (entry != null) {
-            final Snapshot snap = entry.slots.get(slot);
-            if (snap != null) {
-                if (snap.topologyEpoch() == currentEpoch) {
-                    final WeakReference<?>[] rendererRefs = snap.rendererRefs();
-                    final int len = rendererRefs.length;
+        final Snapshot snap = entry.slots.get(slot);
+        if (snap != null) {
+            if (snap.globalTopologyEpoch() == currentGlobal && snap.rootTopologyEpoch() == currentRoot) {
+                final Object[] renderers = snap.renderersRef().get();
+                if (renderers != null) {
+                    final int len = renderers.length;
                     if (len > 0) {
-                        final int baseSize = outList.size();
-                        outList.ensureCapacity(baseSize + len);
+                        outList.ensureCapacity(outList.size() + len);
                         for (int i = 0; i < len; i++) {
-                            final Object renderer = rendererRefs[i].get();
-                            if (renderer == null) {
-                                while (outList.size() > baseSize) {
-                                    outList.remove(outList.size() - 1);
-                                }
-                                entry.slots.compareAndSet(slot, snap, null);
-                                cacheMisses.incrementAndGet();
-                                return -currentEpoch;
-                            }
-                            outList.add(renderer);
+                            outList.add(renderers[i]);
                         }
                     }
                     cacheHits.incrementAndGet();
                     return snap.snapshotVersion();
                 }
                 entry.slots.compareAndSet(slot, snap, null);
+            } else {
+                entry.slots.compareAndSet(slot, snap, null);
             }
         }
         cacheMisses.incrementAndGet();
-        return -currentEpoch;
+        return -packEpochs(currentGlobal, currentRoot);
     }
 
     /**
-     * Stores a freshly traversed flat active renderer list into the cache if {@code topologyEpoch}
-     * has not changed since traversal started.
+     * Stores a freshly traversed flat active renderer list into the cache if neither the global
+     * fallback epoch nor the target root's topology epoch changed since traversal started.
      *
      * @param rootEntity root {@code GEntity} for the render pass
      * @param flags traversal flags bitmask
-     * @param capturedEpoch topology epoch captured before traversal
+     * @param capturedEpoch packed epoch token captured before traversal
      * @param outList populated renderer list from traversal
      * @return positive {@code snapshotVersion} when stored, or {@code 0L} when skipped/raced
      */
@@ -239,20 +423,32 @@ public final class RenderPassRuntimeCache {
         if (!isFlatCacheEnabled() || rootEntity == null || capturedEpoch <= 0L || !(outList instanceof List<?> list)) {
             return 0L;
         }
-        if (topologyEpoch.get() != capturedEpoch) {
+        final RootCacheEntry entry = flatCache.get(rootEntity);
+        if (entry == null) {
+            return 0L;
+        }
+        final long currentGlobal = topologyEpoch.get();
+        final long currentRoot = entry.rootTopologyEpoch.get();
+        if (packEpochs(currentGlobal, currentRoot) != capturedEpoch) {
             return 0L;
         }
         final int len = list.size();
-        final WeakReference<?>[] rendererRefs = new WeakReference<?>[len];
-        for (int i = 0; i < len; i++) {
-            rendererRefs[i] = new WeakReference<>(list.get(i));
+        final WeakReference<Object[]> renderersRef;
+        if (len == 0) {
+            renderersRef = EMPTY_RENDERERS_REF;
+        } else {
+            final Object[] renderers = new Object[len];
+            for (int i = 0; i < len; i++) {
+                renderers[i] = list.get(i);
+            }
+            renderersRef = new WeakReference<>(renderers);
         }
-        if (topologyEpoch.get() != capturedEpoch) {
+        if (packEpochs(topologyEpoch.get(), entry.rootTopologyEpoch.get()) != capturedEpoch
+                || flatCache.get(rootEntity) != entry) {
             return 0L;
         }
         final long version = snapshotVersionSequence.incrementAndGet();
-        final RootCacheEntry entry = flatCache.getOrCompute(rootEntity, RootCacheEntry::new);
-        entry.slots.set(flags & FLAG_MASK, new Snapshot(capturedEpoch, version, rendererRefs));
+        entry.slots.set(flags & FLAG_MASK, new Snapshot(currentGlobal, currentRoot, version, renderersRef));
         return version;
     }
 
@@ -308,6 +504,10 @@ public final class RenderPassRuntimeCache {
      *         the loop can be skipped; {@code false} when full recomputation must run
      */
     public boolean beginSortPrepCheck(final long snapshotVersion, final Object sortCamera, final Object renderersList) {
+        if (!isSortKeyReuseEnabled()) {
+            sortPrepRuns.incrementAndGet();
+            return false;
+        }
         synchronized (sortLock) {
             if (!isSortKeyReuseEnabled() || snapshotVersion <= 0L || !(renderersList instanceof List<?> list)) {
                 lastSortValid = false;
@@ -348,6 +548,9 @@ public final class RenderPassRuntimeCache {
 
     /** Commits the pending sort-prep state after full {@code getSortingInfo(camera)} completes normally. */
     public void finishSortPrep() {
+        if (!isSortKeyReuseEnabled()) {
+            return;
+        }
         synchronized (sortLock) {
             if (pendingSortEligible && drawOrderEpoch.get() == pendingSortDrawOrderEpoch) {
                 lastSortSnapshotVersion = pendingSortSnapshotVersion;
@@ -398,6 +601,38 @@ public final class RenderPassRuntimeCache {
         return bindOwn("evict", MethodType.methodType(void.class, Object.class));
     }
 
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #invalidateEntity}. */
+    MethodHandle invalidateEntityHandle() {
+        return bindOwn("invalidateEntity", MethodType.methodType(void.class, Object.class));
+    }
+
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #invalidateParentChange}. */
+    MethodHandle invalidateParentChangeHandle() {
+        return bindOwn(
+                "invalidateParentChange", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+    }
+
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #invalidateDispose}. */
+    MethodHandle invalidateDisposeHandle() {
+        return bindOwn(
+                "invalidateDispose", MethodType.methodType(void.class, Object.class, boolean.class, Object.class));
+    }
+
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #invalidateRendererChanged}. */
+    MethodHandle invalidateRendererChangedHandle() {
+        return bindOwn("invalidateRendererChanged", MethodType.methodType(void.class, Object.class));
+    }
+
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #beginNoOpRendererGuard}. */
+    MethodHandle beginNoOpRendererGuardHandle() {
+        return bindOwn("beginNoOpRendererGuard", MethodType.methodType(Object.class, Object.class));
+    }
+
+    /** Binds a zero-boxing {@link MethodHandle} for {@link #endNoOpRendererGuard}. */
+    MethodHandle endNoOpRendererGuardHandle() {
+        return bindOwn("endNoOpRendererGuard", MethodType.methodType(void.class, Object.class));
+    }
+
     /** Binds a zero-boxing {@link MethodHandle} for {@link #acquireTraversalStack}. */
     MethodHandle acquireTraversalStackHandle() {
         return bindOwn("acquireTraversalStack", MethodType.methodType(ArrayList.class));
@@ -428,13 +663,56 @@ public final class RenderPassRuntimeCache {
     }
 
     private boolean isFlatCacheEnabled() {
-        return invalidationHooksActive
-                && !"false".equalsIgnoreCase(System.getProperty(FLAT_CACHE_ENABLE_PROPERTY, "true"));
+        return invalidationHooksActive && flatCacheEnabled;
     }
 
     private boolean isSortKeyReuseEnabled() {
-        return invalidationHooksActive
-                && "true".equalsIgnoreCase(System.getProperty(SORT_KEY_REUSE_ENABLE_PROPERTY, "false"));
+        return invalidationHooksActive && sortKeyReuseEnabled;
+    }
+
+    private static long packEpochs(final long globalEpoch, final long rootEpoch) {
+        final long packed = ((globalEpoch & GLOBAL_EPOCH_MASK) << 32) | (rootEpoch & ROOT_EPOCH_MASK);
+        return packed > 0L ? packed : 1L;
+    }
+
+    private Object resolveRoot(final Object entity) {
+        if (entity == null) {
+            return null;
+        }
+        if (getParentEntityHandle == null) {
+            // Standalone unit tests without a host loader treat entities as their own root;
+            // if a host loader was supplied and binding failed, fail closed to global invalidation.
+            return hasHostLoader ? null : entity;
+        }
+        Object current = entity;
+        try {
+            for (int depth = 0; depth < MAX_PARENT_DEPTH; depth++) {
+                final Object parent = getParentEntityHandle.invoke(current);
+                if (parent == null || parent == current) {
+                    return current;
+                }
+                current = parent;
+            }
+            return null;
+        } catch (final Throwable unsupported) {
+            FatalErrors.rethrowIfFatal(unsupported);
+            return null;
+        }
+    }
+
+    private static MethodHandle bindParentEntityHandle(final ClassLoader hostLoader) {
+        if (hostLoader == null) {
+            return null;
+        }
+        try {
+            final Class<?> entityClass = HostClassCache.load(hostLoader, ENTITY_CLASS, false);
+            return MethodHandles.publicLookup()
+                    .findVirtual(entityClass, GET_PARENT_ENTITY_METHOD, MethodType.methodType(entityClass))
+                    .asType(MethodType.methodType(Object.class, Object.class));
+        } catch (final Throwable unsupported) {
+            FatalErrors.rethrowIfFatal(unsupported);
+            return null;
+        }
     }
 
     private boolean areAllKnownRenderers(final List<?> renderers) {
@@ -526,9 +804,14 @@ public final class RenderPassRuntimeCache {
         static final CameraHandles EMPTY = new CameraHandles(null, null, null);
     }
 
-    private record Snapshot(long topologyEpoch, long snapshotVersion, WeakReference<?>[] rendererRefs) {}
+    private record Snapshot(
+            long globalTopologyEpoch,
+            long rootTopologyEpoch,
+            long snapshotVersion,
+            WeakReference<Object[]> renderersRef) {}
 
     private static final class RootCacheEntry {
+        final AtomicLong rootTopologyEpoch = new AtomicLong(1L);
         final AtomicReferenceArray<Snapshot> slots = new AtomicReferenceArray<>(FLAG_SLOTS);
     }
 

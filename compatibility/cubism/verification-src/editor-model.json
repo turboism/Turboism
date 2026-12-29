@@ -99528,6 +99528,44 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.update-manager.clear-selection",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEUpdateManager",
+        "memberName": "clearSelection",
+        "descriptor": "(Ljava/lang/Object;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.update_manager_clear_selection"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.update_manager_clear_selection"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.update_manager_clear_selection"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.attr-pt.value-data",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrPt",
@@ -101984,7 +102022,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -104141,7 +104180,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -106299,7 +106339,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -108458,7 +108499,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -110713,7 +110755,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -112973,7 +113016,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -115233,7 +115277,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -117633,7 +117678,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -120033,7 +120079,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -122527,7 +122574,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -125029,7 +125077,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -127531,7 +127580,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -130033,7 +130083,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     },
     {
@@ -132535,7 +132586,8 @@
         2698,
         2699,
         2700,
-        2701
+        2701,
+        2702
       ]
     }
   ],
