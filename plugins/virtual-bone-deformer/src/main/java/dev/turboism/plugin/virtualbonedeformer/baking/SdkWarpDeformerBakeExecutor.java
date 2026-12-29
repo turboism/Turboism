@@ -252,8 +252,9 @@ public final class SdkWarpDeformerBakeExecutor {
             final List<WarpDeformerBaker.WarpBakePlan> plans = new ArrayList<>();
             int writtenCount = 0;
             int skippedDefaultCount = 0;
-            boolean defaultLocked =
-                    tryReadEvaluationSnapshot(warpDeformer).map(WarpEvaluationSnapshot::defaultKeyformLocked).orElse(false);
+            boolean defaultLocked = tryReadEvaluationSnapshot(warpDeformer)
+                    .map(WarpEvaluationSnapshot::defaultKeyformLocked)
+                    .orElse(false);
             for (final String paramId : mappedParamIds) {
                 final List<Double> baseKeys = baseKeyValuesForParam(rig, paramId);
                 final WarpDeformerBaker.WarpBakePlan plan =
@@ -464,9 +465,10 @@ public final class SdkWarpDeformerBakeExecutor {
         if (evalOpt.isPresent()) {
             final WarpEvaluationSnapshot eval = evalOpt.get();
             if (eval.defaultKeyformLocked() && eval.currentKeyformIsDefault()) {
-                throw new IllegalStateException("Cannot write single-pose keyform on WarpDeformer "
-                        + warpDeformer.id().value()
-                        + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
+                throw new IllegalStateException(
+                        "Cannot write single-pose keyform on WarpDeformer "
+                                + warpDeformer.id().value()
+                                + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
             }
             try {
                 warpDeformer.setCurrentKeyformCanvasPositions(eval, deformed);
@@ -484,9 +486,10 @@ public final class SdkWarpDeformerBakeExecutor {
                     && findDefaultFormGuid(authoring)
                             .map(baseCell.formGuid()::equals)
                             .orElse(false)) {
-                throw new IllegalStateException("Cannot write single-pose keyform on WarpDeformer "
-                        + warpDeformer.id().value()
-                        + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
+                throw new IllegalStateException(
+                        "Cannot write single-pose keyform on WarpDeformer "
+                                + warpDeformer.id().value()
+                                + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
             }
             warpDeformer.setOrdinaryKeyformCanvasPositions(
                     authoring,
@@ -548,10 +551,8 @@ public final class SdkWarpDeformerBakeExecutor {
             if (ops == null) {
                 return;
             }
-            final List<Float> values = sampleValues.stream()
-                    .map(Double::floatValue)
-                    .distinct()
-                    .toList();
+            final List<Float> values =
+                    sampleValues.stream().map(Double::floatValue).distinct().toList();
             if (!values.isEmpty()) {
                 ops.bindValues(ParameterBindingTarget.warpDeformer(warpDeformer.id()), values);
             }

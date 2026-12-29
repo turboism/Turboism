@@ -42,8 +42,8 @@ import org.junit.jupiter.api.Test;
 final class SdkWarpDeformerBakeExecutorTest {
 
     private static final double MAX_RESIDUAL = 0.01;
-    private static final List<Point2> REST_CANVAS_POINTS = List.of(
-            new Point2(100f, 100f), new Point2(200f, 100f), new Point2(100f, 200f), new Point2(200f, 200f));
+    private static final List<Point2> REST_CANVAS_POINTS =
+            List.of(new Point2(100f, 100f), new Point2(200f, 100f), new Point2(100f, 200f), new Point2(200f, 200f));
 
     @Test
     void bakesNestedParentDeformerViaCanvasBatchWithForwardResidualWithinTolerance() {
@@ -63,13 +63,15 @@ final class SdkWarpDeformerBakeExecutorTest {
         assertEquals(1, harness.batchCanvasWriteCalls.get());
         assertEquals(0, harness.rawLocalWriteCalls.get());
 
-        // Verify stored local coordinates are in parent local space and forward-transform back to canvas skinning targets within 0.01.
+        // Verify stored local coordinates are in parent local space and forward-transform back to canvas skinning
+        // targets within 0.01.
         final RigPoseState restPose = RigEvaluator.evaluateKinematic(rig, Map.of());
         final Map<Integer, ControlPointWeights> weights =
                 WarpGridSkinningSolver.resolveWeights(REST_CANVAS_POINTS, restPose, binding);
         for (final WarpAuthoringSnapshot.Cell cell : harness.authoringSnapshot().cells()) {
             final float paramVal = cell.coordinates().get(0).value();
-            final RigPoseState expectedPose = RigEvaluator.evaluateKinematic(rig, Map.of("ParamAngleX", (double) paramVal));
+            final RigPoseState expectedPose =
+                    RigEvaluator.evaluateKinematic(rig, Map.of("ParamAngleX", (double) paramVal));
             final List<Point2> expectedCanvas =
                     WarpGridSkinningSolver.deform(REST_CANVAS_POINTS, expectedPose, weights, binding.skinningMethod());
             final List<Point2> storedLocal = harness.storedFormsByGuid.get(cell.formGuid());
@@ -86,8 +88,8 @@ final class SdkWarpDeformerBakeExecutorTest {
         final WarpBindingDefinition binding = binding("W_LOCKED", 45.0);
         final Harness existing = new Harness("W_LOCKED", REST_CANVAS_POINTS, SimulatedParentTransform.IDENTITY, true);
         existing.bindAxis("ParamAngleX", -30f, 0f, 30f, List.of(-30f, 0f, 30f));
-        final List<Point2> sentinelDefault = List.of(
-                new Point2(999f, 999f), new Point2(998f, 999f), new Point2(999f, 998f), new Point2(998f, 998f));
+        final List<Point2> sentinelDefault =
+                List.of(new Point2(999f, 999f), new Point2(998f, 999f), new Point2(999f, 998f), new Point2(998f, 998f));
         final String defaultGuid = existing.defaultFormGuid().orElseThrow();
         existing.storedFormsByGuid.put(defaultGuid, sentinelDefault);
 
@@ -103,7 +105,8 @@ final class SdkWarpDeformerBakeExecutorTest {
 
         // 2. First-time multi-axis bind with default keyform locked.
         final VirtualBoneRig twoParamRig = twoParamRig();
-        final Harness firstBind = new Harness("W_FIRST_LOCKED", REST_CANVAS_POINTS, SimulatedParentTransform.IDENTITY, true);
+        final Harness firstBind =
+                new Harness("W_FIRST_LOCKED", REST_CANVAS_POINTS, SimulatedParentTransform.IDENTITY, true);
         final SdkWarpDeformerBakeExecutor.BakeExecutionResult firstBindResult =
                 SdkWarpDeformerBakeExecutor.bakeBindingOnWarpDetailed(
                         firstBind.model, twoParamRig, binding("W_FIRST_LOCKED", 45.0), firstBind.warp, Map.of());
@@ -116,7 +119,8 @@ final class SdkWarpDeformerBakeExecutorTest {
         assertEquals(REST_CANVAS_POINTS, firstBind.storedFormsByGuid.get(firstBindDefaultGuid));
 
         // 3. Grid where only the default keyform exists -> all skipped cleanly without error.
-        final Harness onlyDefault = new Harness("W_ONLY_DEF", REST_CANVAS_POINTS, SimulatedParentTransform.IDENTITY, true);
+        final Harness onlyDefault =
+                new Harness("W_ONLY_DEF", REST_CANVAS_POINTS, SimulatedParentTransform.IDENTITY, true);
         onlyDefault.bindAxis("ParamAngleX", 0f, 0f, 0f, List.of(0f));
         final SdkWarpDeformerBakeExecutor.BakeExecutionResult allSkipped =
                 SdkWarpDeformerBakeExecutor.bakeBindingOnWarpDetailed(
@@ -163,7 +167,8 @@ final class SdkWarpDeformerBakeExecutorTest {
             assertPointsWithinTolerance(expected, actual);
         }
 
-        // Specifically verify the (ParamX=30, ParamY=30) corner differs from single-axis (ParamX=30, ParamY=0) and (ParamX=0, ParamY=30).
+        // Specifically verify the (ParamX=30, ParamY=30) corner differs from single-axis (ParamX=30, ParamY=0) and
+        // (ParamX=0, ParamY=30).
         final List<Point2> cornerPose = harness.storedPointsAt(Map.of("ParamX", 30f, "ParamY", 30f));
         final List<Point2> xOnlyPose = harness.storedPointsAt(Map.of("ParamX", 30f, "ParamY", 0f));
         final List<Point2> yOnlyPose = harness.storedPointsAt(Map.of("ParamX", 0f, "ParamY", 30f));
@@ -196,13 +201,7 @@ final class SdkWarpDeformerBakeExecutorTest {
         final IllegalStateException directPoseErr = assertThrows(
                 IllegalStateException.class,
                 () -> WarpDeformerBaker.applyPoseToWarpDeformer(
-                        unmappedRig,
-                        binding("W_SINGLE", 45.0),
-                        harness.warp,
-                        REST_CANVAS_POINTS,
-                        Map.of(),
-                        null,
-                        0.0));
+                        unmappedRig, binding("W_SINGLE", 45.0), harness.warp, REST_CANVAS_POINTS, Map.of(), null, 0.0));
         assertTrue(directPoseErr.getMessage().contains("default keyform is locked"));
     }
 
@@ -233,9 +232,7 @@ final class SdkWarpDeformerBakeExecutorTest {
                 "model-1",
                 "Single Axis Rig",
                 Optional.empty(),
-                List.of(
-                        bone("b_root", null, "Root", 100, 150, 60),
-                        bone("b_tip", "b_root", "Tip", 60, 0, 50)),
+                List.of(bone("b_root", null, "Root", 100, 150, 60), bone("b_tip", "b_root", "Tip", 60, 0, 50)),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -251,9 +248,7 @@ final class SdkWarpDeformerBakeExecutorTest {
                 "model-1",
                 "Two Axis Rig",
                 Optional.empty(),
-                List.of(
-                        bone("b_root", null, "Root", 100, 150, 60),
-                        bone("b_tip", "b_root", "Tip", 60, 0, 50)),
+                List.of(bone("b_root", null, "Root", 100, 150, 60), bone("b_tip", "b_root", "Tip", 60, 0, 50)),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -303,9 +298,8 @@ final class SdkWarpDeformerBakeExecutorTest {
             final double sin = Math.sin(rad);
             final List<Point2> out = new ArrayList<>(localPoints.size());
             for (final Point2 p : localPoints) {
-                out.add(new Point2(
-                        (float) (tx + scale * (cos * p.x() - sin * p.y())),
-                        (float) (ty + scale * (sin * p.x() + cos * p.y()))));
+                out.add(new Point2((float) (tx + scale * (cos * p.x() - sin * p.y())), (float)
+                        (ty + scale * (sin * p.x() + cos * p.y()))));
             }
             return List.copyOf(out);
         }
@@ -396,8 +390,12 @@ final class SdkWarpDeformerBakeExecutorTest {
                                             @SuppressWarnings("unchecked")
                                             final List<Float> values = (List<Float>) a2[1];
                                             if (target.id().equals(warpId)) {
-                                                final float min = values.stream().min(Float::compare).orElse(0f);
-                                                final float max = values.stream().max(Float::compare).orElse(0f);
+                                                final float min = values.stream()
+                                                        .min(Float::compare)
+                                                        .orElse(0f);
+                                                final float max = values.stream()
+                                                        .max(Float::compare)
+                                                        .orElse(0f);
                                                 final float def = values.contains(0f) ? 0f : min;
                                                 bindAxis(paramId.value(), min, def, max, values);
                                             }
@@ -409,11 +407,9 @@ final class SdkWarpDeformerBakeExecutorTest {
                     });
         }
 
-        void bindAxis(
-                final String paramId, final float min, final float def, final float max, final List<Float> keys) {
+        void bindAxis(final String paramId, final float min, final float def, final float max, final List<Float> keys) {
             axes.removeIf(a -> a.parameterId().value().equals(paramId));
-            axes.add(new WarpAuthoringSnapshot.Axis(
-                    "guid-" + paramId, new ParameterId(paramId), min, def, max, keys));
+            axes.add(new WarpAuthoringSnapshot.Axis("guid-" + paramId, new ParameterId(paramId), min, def, max, keys));
             rebuildForms();
         }
 
@@ -468,7 +464,9 @@ final class SdkWarpDeformerBakeExecutorTest {
             for (final WarpAuthoringSnapshot.Cell cell : snap.cells()) {
                 boolean allDef = true;
                 for (int i = 0; i < snap.axes().size(); i++) {
-                    if (Math.abs(cell.coordinates().get(i).value() - snap.axes().get(i).defaultValue()) > 1e-4f) {
+                    if (Math.abs(cell.coordinates().get(i).value()
+                                    - snap.axes().get(i).defaultValue())
+                            > 1e-4f) {
                         allDef = false;
                         break;
                     }

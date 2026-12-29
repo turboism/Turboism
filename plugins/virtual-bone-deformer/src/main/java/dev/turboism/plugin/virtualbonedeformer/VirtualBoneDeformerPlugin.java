@@ -692,7 +692,9 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         if (writtenAndSkippedCounts[1] > 0) {
             if (writtenAndSkippedCounts[0] == 0) {
-                notifyStatus("INFO", i18n.text("status.bake_all_default_locked", String.valueOf(writtenAndSkippedCounts[1])));
+                notifyStatus(
+                        "INFO",
+                        i18n.text("status.bake_all_default_locked", String.valueOf(writtenAndSkippedCounts[1])));
             } else {
                 notifyStatus(
                         "INFO",

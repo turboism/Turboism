@@ -37,10 +37,10 @@ final class EditorWarpBatchCanvasKeyformTest {
         final Fixture f = new Fixture(true, false, false);
         final WarpAuthoringSnapshot before = f.read();
 
-        final List<Point2> targetCanvasMin = List.of(
-                new Point2(120f, 210f), new Point2(280f, 220f), new Point2(130f, 390f), new Point2(290f, 400f));
-        final List<Point2> targetCanvasMax = List.of(
-                new Point2(150f, 250f), new Point2(350f, 260f), new Point2(160f, 430f), new Point2(360f, 440f));
+        final List<Point2> targetCanvasMin =
+                List.of(new Point2(120f, 210f), new Point2(280f, 220f), new Point2(130f, 390f), new Point2(290f, 400f));
+        final List<Point2> targetCanvasMax =
+                List.of(new Point2(150f, 250f), new Point2(350f, 260f), new Point2(160f, 430f), new Point2(360f, 440f));
 
         f.writeCanvasBatch(
                 before,
@@ -51,8 +51,7 @@ final class EditorWarpBatchCanvasKeyformTest {
         assertEquals(1, f.writes);
         final WarpAuthoringSnapshot after = f.read();
         // Default keyform was not edited and remains untouched.
-        assertEquals(
-                before.forms().get(1).controlPoints(), after.forms().get(1).controlPoints());
+        assertEquals(before.forms().get(1).controlPoints(), after.forms().get(1).controlPoints());
 
         // Verify stored local positions round-trip through parent forward transform within 0.01.
         assertRoundTripWithinTolerance(f.parentInstance, after.forms().get(0).controlPoints(), targetCanvasMin);
@@ -65,28 +64,28 @@ final class EditorWarpBatchCanvasKeyformTest {
     void allowsStaticAncestorBoundToDisjointParameterAxis() {
         final Fixture f = new Fixture(true, false, false);
         // Bind parent to an unrelated parameter ("param-other").
-        f.parentSource.grid.bindings.add(new FakeBinding(
-                "param-other", "ParamOther", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
+        f.parentSource.grid.bindings.add(
+                new FakeBinding("param-other", "ParamOther", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
         final WarpAuthoringSnapshot before = f.read();
 
-        final List<Point2> targetCanvas = List.of(
-                new Point2(140f, 230f), new Point2(340f, 230f), new Point2(140f, 430f), new Point2(340f, 430f));
+        final List<Point2> targetCanvas =
+                List.of(new Point2(140f, 230f), new Point2(340f, 230f), new Point2(140f, 430f), new Point2(340f, 430f));
         f.writeCanvasBatch(
-                before, List.of(new WarpKeyformPositions(List.of(new Coordinate("param-x", 1f)), "f-max", targetCanvas)));
+                before,
+                List.of(new WarpKeyformPositions(List.of(new Coordinate("param-x", 1f)), "f-max", targetCanvas)));
 
         assertEquals(1, f.writes);
-        assertRoundTripWithinTolerance(
-                f.parentInstance, f.read().forms().get(2).controlPoints(), targetCanvas);
+        assertRoundTripWithinTolerance(f.parentInstance, f.read().forms().get(2).controlPoints(), targetCanvas);
     }
 
     @Test
     void rejectsDirectParentAndGrandparentSharingBoundParameterAxis() {
         final Fixture directShared = new Fixture(true, false, false);
-        directShared.parentSource.grid.bindings.add(new FakeBinding(
-                "param-x", "ParamX", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
+        directShared.parentSource.grid.bindings.add(
+                new FakeBinding("param-x", "ParamX", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
         final WarpAuthoringSnapshot beforeDirect = directShared.read();
-        final List<Point2> targetCanvas = List.of(
-                new Point2(140f, 230f), new Point2(340f, 230f), new Point2(140f, 430f), new Point2(340f, 430f));
+        final List<Point2> targetCanvas =
+                List.of(new Point2(140f, 230f), new Point2(340f, 230f), new Point2(140f, 430f), new Point2(340f, 430f));
 
         final IllegalStateException directError = assertThrows(
                 IllegalStateException.class,
@@ -98,8 +97,8 @@ final class EditorWarpBatchCanvasKeyformTest {
         assertEquals(0, directShared.writes);
 
         final Fixture grandShared = new Fixture(true, true, false);
-        grandShared.grandparentSource.grid.bindings.add(new FakeBinding(
-                "param-x", "ParamX", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
+        grandShared.grandparentSource.grid.bindings.add(
+                new FakeBinding("param-x", "ParamX", -1f, 0f, 1f, List.of(-1f, 0f, 1f)));
         final WarpAuthoringSnapshot beforeGrand = grandShared.read();
 
         final IllegalStateException grandError = assertThrows(
@@ -116,8 +115,8 @@ final class EditorWarpBatchCanvasKeyformTest {
     void respectsDefaultKeyformLockAndAllowsNonDefaultBatch() {
         final Fixture f = new Fixture(true, false, true);
         final WarpAuthoringSnapshot before = f.read();
-        final List<Point2> targetCanvas = List.of(
-                new Point2(150f, 250f), new Point2(350f, 250f), new Point2(150f, 450f), new Point2(350f, 450f));
+        final List<Point2> targetCanvas =
+                List.of(new Point2(150f, 250f), new Point2(350f, 250f), new Point2(150f, 450f), new Point2(350f, 450f));
 
         final IllegalStateException lockedErr = assertThrows(
                 IllegalStateException.class,
@@ -134,8 +133,7 @@ final class EditorWarpBatchCanvasKeyformTest {
                 List.of(new WarpKeyformPositions(List.of(new Coordinate("param-x", 1f)), "f-max", targetCanvas)));
         assertEquals(1, f.writes);
         final WarpAuthoringSnapshot after = f.read();
-        assertEquals(
-                before.forms().get(1).controlPoints(), after.forms().get(1).controlPoints());
+        assertEquals(before.forms().get(1).controlPoints(), after.forms().get(1).controlPoints());
         assertRoundTripWithinTolerance(f.parentInstance, after.forms().get(2).controlPoints(), targetCanvas);
     }
 
@@ -143,8 +141,8 @@ final class EditorWarpBatchCanvasKeyformTest {
     void writesCanvasPositionsDirectlyWhenNoParentDeformerExists() {
         final Fixture f = new Fixture(false, false, false);
         final WarpAuthoringSnapshot before = f.read();
-        final List<Point2> targetCanvas = List.of(
-                new Point2(10f, 20f), new Point2(30f, 20f), new Point2(10f, 40f), new Point2(30f, 40f));
+        final List<Point2> targetCanvas =
+                List.of(new Point2(10f, 20f), new Point2(30f, 20f), new Point2(10f, 40f), new Point2(30f, 40f));
 
         f.writeCanvasBatch(
                 before,
@@ -158,8 +156,8 @@ final class EditorWarpBatchCanvasKeyformTest {
         final Fixture badInverse = new Fixture(true, false, false);
         badInverse.parentInstance.corruptForwardResidual = 0.05f;
         final WarpAuthoringSnapshot beforeBad = badInverse.read();
-        final List<Point2> targetCanvas = List.of(
-                new Point2(150f, 250f), new Point2(350f, 250f), new Point2(150f, 450f), new Point2(350f, 450f));
+        final List<Point2> targetCanvas =
+                List.of(new Point2(150f, 250f), new Point2(350f, 250f), new Point2(150f, 450f), new Point2(350f, 450f));
         final IllegalStateException residualErr = assertThrows(
                 IllegalStateException.class,
                 () -> badInverse.writeCanvasBatch(
@@ -524,9 +522,8 @@ final class EditorWarpBatchCanvasKeyformTest {
 
         Fixture(final boolean hasParent, final boolean hasGrandparent, final boolean defaultLocked) {
             this.modelSource = new FakeModelSource(defaultLocked);
-            this.grandparentSource = hasGrandparent
-                    ? new FakeDeformerSource("grand-src", new FakeGrid(), List.of(), null)
-                    : null;
+            this.grandparentSource =
+                    hasGrandparent ? new FakeDeformerSource("grand-src", new FakeGrid(), List.of(), null) : null;
             this.parentSource = hasParent
                     ? new FakeDeformerSource("parent-src", new FakeGrid(), List.of(), grandparentSource)
                     : null;
@@ -535,9 +532,12 @@ final class EditorWarpBatchCanvasKeyformTest {
             final var childGrid = new FakeGrid();
             final var binding = new FakeBinding("param-x", "ParamX", -1f, 0f, 1f, List.of(-1f, 0f, 1f));
             childGrid.bindings.add(binding);
-            childGrid.rows.put("f-min", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, -1f))))));
-            childGrid.rows.put("f-def", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, 0f))))));
-            childGrid.rows.put("f-max", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, 1f))))));
+            childGrid.rows.put(
+                    "f-min", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, -1f))))));
+            childGrid.rows.put(
+                    "f-def", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, 0f))))));
+            childGrid.rows.put(
+                    "f-max", new ArrayList<>(List.of(new FakeGridForm(List.of(new FakeKeyOnParam(binding, 1f))))));
 
             final List<FakeStoredForm> forms = List.of(
                     new FakeStoredForm("f-min", new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f}),
@@ -614,10 +614,8 @@ final class EditorWarpBatchCanvasKeyformTest {
             selectors.add(method(h + "keyform-access-key.coordinates", FakeAccessKey.class, "coordinates"));
             selectors.add(method(h + "key-on-parameter.binding", FakeKeyOnParam.class, "binding"));
             selectors.add(method(h + "key-on-parameter.value", FakeKeyOnParam.class, "value"));
-            selectors.add(method(
-                    m + "parameter-controllable.morph-target-set",
-                    FakeDeformerSource.class,
-                    "morphTargetSet"));
+            selectors.add(
+                    method(m + "parameter-controllable.morph-target-set", FakeDeformerSource.class, "morphTargetSet"));
             selectors.add(method(m + "morph-target-set.morph-targets", FakeMorphSet.class, "targets"));
             selectors.add(method(
                     m + "parameter-controllable-source.target-deformer-source",
@@ -648,7 +646,8 @@ final class EditorWarpBatchCanvasKeyformTest {
                     int.class,
                     int.class,
                     int.class));
-            selectors.add(method(m + "model-source.default-keyform-locked", FakeModelSource.class, "defaultKeyformLocked"));
+            selectors.add(
+                    method(m + "model-source.default-keyform-locked", FakeModelSource.class, "defaultKeyformLocked"));
             for (final String alias : EditorWarpAuthoringSelectorContract.WRITE_ALIASES) {
                 if (!alias.equals(m + "warp-form.set-positions")) {
                     selectors.add(StaticSelector.classSelector(
