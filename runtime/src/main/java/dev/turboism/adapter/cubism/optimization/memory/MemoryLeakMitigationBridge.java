@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.List;
@@ -317,7 +317,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
             }
         });
 
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
         graphicsCtxGetGl3 = binder.virtual("graphicsCtxGetGl3", MethodType.methodType(Object.class, Object.class));
         modelDocGetViewContexts =
                 binder.virtual("modelDocGetViewContexts", MethodType.methodType(Object.class, Object.class));

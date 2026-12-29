@@ -2,6 +2,7 @@ package dev.turboism.exportsettings;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.core.MocConsistency;
@@ -1651,15 +1652,7 @@ public final class ProtectedExportStaging {
      * @throws java.io.IOException if an error occurs
      */
     public static void deleteRecursively(final Path root) throws IOException {
-        if (root == null || !Files.exists(root)) {
-            return;
-        }
-        try (var walk = Files.walk(root)) {
-            final List<Path> paths = walk.sorted((a, b) -> b.compareTo(a)).toList();
-            for (Path path : paths) {
-                deleteIfExists(path);
-            }
-        }
+        RecursiveDeletes.delete(root, RecursiveDeletes.ErrorPolicy.FAIL_FAST);
     }
 
     /**
@@ -1671,19 +1664,6 @@ public final class ProtectedExportStaging {
      * @throws java.io.IOException if an error occurs
      */
     public static boolean deleteIfExists(final Path path) throws IOException {
-        if (!Files.exists(path)) {
-            return false;
-        }
-        if (!Files.isWritable(path)) {
-            path.toFile().setWritable(true);
-        }
-        try {
-            return Files.deleteIfExists(path);
-        } catch (AccessDeniedException denied) {
-            if (!path.toFile().setWritable(true)) {
-                throw denied;
-            }
-            return Files.deleteIfExists(path);
-        }
+        return RecursiveDeletes.deleteEntry(path);
     }
 }

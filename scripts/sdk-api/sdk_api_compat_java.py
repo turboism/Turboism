@@ -146,6 +146,14 @@ class PythonNarrowingExceptionEntry:
 
 
 @dataclass(frozen=True)
+class PythonParamNarrowingExceptionEntry:
+    """One audited Python parameter narrowing exception (narrowing an untyped ``Any`` fallback)."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class CompatPolicy:
     """Parsed versioned SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
 
@@ -158,6 +166,7 @@ class CompatPolicy:
     python_property_promotion_exceptions: tuple[PythonPropertyPromotionExceptionEntry, ...] = ()
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
     java_narrowing_exceptions: tuple[JavaNarrowingExceptionEntry, ...] = ()
+    python_param_narrowing_exceptions: tuple[PythonParamNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
@@ -193,6 +202,9 @@ class CompatPolicy:
             entry.symbol == symbol and entry.kind == kind
             for entry in self.java_narrowing_exceptions
         )
+
+    def is_python_param_narrowing_exception(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.python_param_narrowing_exceptions)
 
 
 def _is_well_formed_cubism_version(version: str) -> bool:
@@ -274,6 +286,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "python_property_promotion_exceptions",
         "python_narrowing_exceptions",
         "java_narrowing_exceptions",
+        "python_param_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
     if unknown_root:
@@ -626,6 +639,15 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             JavaNarrowingExceptionEntry(symbol=symbol, kind=kind, rationale=rationale.strip())
         )
 
+    raw_py_param_narrowing_pairs, _ = _parse_sealed_policy_entries(
+        data.get("python_param_narrowing_exceptions", []),
+        field_name="python_param_narrowing_exceptions",
+    )
+    py_param_narrowing_entries = [
+        PythonParamNarrowingExceptionEntry(symbol=symbol, rationale=rationale)
+        for symbol, rationale in raw_py_param_narrowing_pairs
+    ]
+
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
@@ -636,6 +658,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         python_property_promotion_exceptions=tuple(py_prop_entries),
         python_narrowing_exceptions=tuple(py_narrowing_entries),
         java_narrowing_exceptions=tuple(java_narrowing_entries),
+        python_param_narrowing_exceptions=tuple(py_param_narrowing_entries),
     )
 
 

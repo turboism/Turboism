@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -96,7 +97,7 @@ final class DeformerPaletteHelper {
         this.detacher = Objects.requireNonNull(detacher, "detacher");
         this.statsListener = Objects.requireNonNull(listener, "listener");
 
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
         final Class<?> panelClass = binder.loadClass("deformerPanel");
         final Class<?> handlerClass = binder.loadClass("deformerHandler");
@@ -487,7 +488,7 @@ final class DeformerPaletteHelper {
 
     private static Method resolveOptionalMethod(final Class<?> owner, final String name, final Class<?> paramType) {
         try {
-            return dev.turboism.core.reflect.HostHandleBinder.publicMethod(owner, name, paramType);
+            return HostHandleBinder.publicMethod(owner, name, paramType);
         } catch (final NoSuchMethodException missing) {
             return null;
         }
