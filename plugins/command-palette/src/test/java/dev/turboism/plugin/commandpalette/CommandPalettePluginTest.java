@@ -80,10 +80,47 @@ class CommandPalettePluginTest {
         final List<String> actionIds = new ArrayList<>();
         final List<ActionRegistry.Action> actions = new ArrayList<>();
         final List<String> menuPaths = new ArrayList<>();
+        final List<Runnable> shortcutListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final java.util.concurrent.atomic.AtomicReference<dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot>
+                shortcutSnapshot = new java.util.concurrent.atomic.AtomicReference<>(
+                        dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot.EMPTY);
         private final DisposableScope scope = new DisposableScope();
 
         StubPluginContext() {
             super(FakePluginContext.builder());
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.PluginServiceDirectory services() {
+            final dev.turboism.sdk.action.ActionCatalogService actionCatalog =
+                    new dev.turboism.sdk.action.ActionCatalogService() {
+                        @Override
+                        public List<dev.turboism.sdk.action.ActionDescriptor> actions() {
+                            return List.of(new dev.turboism.sdk.action.ActionDescriptor(
+                                    "dev.turboism.plugin.other",
+                                    "other.run",
+                                    "Run Other",
+                                    java.util.Optional.of("Ctrl+R")));
+                        }
+
+                        @Override
+                        public void invoke(final String pluginId, final String actionId) {}
+
+                        @Override
+                        public ShortcutSnapshot shortcuts() {
+                            return shortcutSnapshot.get();
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.plugin.Registration subscribeShortcutChanges(final Runnable listener) {
+                            shortcutListeners.add(listener);
+                            return () -> shortcutListeners.remove(listener);
+                        }
+                    };
+            return dev.turboism.sdk.plugin.PluginServices.builder()
+                    .supply(dev.turboism.sdk.action.ActionCatalogService.class, () -> actionCatalog)
+                    .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
+                    .build();
         }
 
         @Override
@@ -188,6 +225,42 @@ class CommandPalettePluginTest {
         onEdt(context.scheduler.opens.remove(0));
         org.junit.jupiter.api.Assertions.assertNull(palette(plugin));
         plugin.shutdown();
+    }
+
+    @Test
+    void shortcutChangeNotificationRefreshesOpenPaletteAndUnsubscribesOnDisable() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var context = new StubPluginContext();
+        final var plugin = new CommandPalettePlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            assertEquals(1, context.shortcutListeners.size(), "enable must subscribe to shortcut changes");
+            context.actions.get(0).handler().accept(new ActionRegistry.ActionContext() {});
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            final CommandPaletteDialog dialog = (CommandPaletteDialog) palette(plugin);
+            assertTrue(dialog != null && dialog.isShowing());
+            onEdt(() -> assertEquals("Ctrl+R", dialog.selectedEntry().shortcut()));
+
+            context.shortcutSnapshot.set(new dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot(
+                    java.util.Map.of(
+                            dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot.actionKey(
+                                    "dev.turboism.plugin.other", "other.run"),
+                            new dev.turboism.sdk.action.ActionCatalogService.ShortcutInfo(
+                                    java.util.Optional.of("Ctrl+Shift+M"),
+                                    false,
+                                    java.util.Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                    java.util.Map.of()));
+            context.shortcutListeners.forEach(Runnable::run);
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            onEdt(() -> assertEquals("Ctrl+Shift+M", dialog.selectedEntry().shortcut()));
+
+            plugin.disable();
+            assertEquals(0, context.shortcutListeners.size(), "disable must unsubscribe shortcut listener");
+        } finally {
+            plugin.shutdown();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        }
     }
 
     @Test

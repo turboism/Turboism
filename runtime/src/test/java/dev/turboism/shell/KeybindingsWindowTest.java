@@ -193,7 +193,9 @@ class KeybindingsWindowTest {
                     "keybindings.export.error.permission-denied",
                     "keybindings.export.error.io-write",
                     "keybindings.export.error.failed",
-                    "keybindings.profile.file-filter")) {
+                    "keybindings.profile.file-filter",
+                    "keybindings.target.not-found",
+                    "keybindings.target.not-found.query")) {
                 assertFalse(props.getProperty(requiredKey, "").isBlank(), path + " must define " + requiredKey);
             }
             assertTrue(
@@ -1100,6 +1102,58 @@ class KeybindingsWindowTest {
                     activeSuspensions.decrementAndGet();
                 }
             };
+        }
+    }
+
+    @Test
+    void targetedShowSelectsExactRowAndClearsConflictsOnly() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window.show();
+                final JCheckBox conflictsOnly = (JCheckBox) get(window, "conflictsOnly");
+                conflictsOnly.setSelected(true);
+            });
+            window.show("native:undo", "Undo");
+            SwingUtilities.invokeAndWait(() -> {
+                final JCheckBox conflictsOnly = (JCheckBox) get(window, "conflictsOnly");
+                final JTextField filterField = (JTextField) get(window, "filterField");
+                final JTable table = (JTable) get(window, "table");
+                assertFalse(conflictsOnly.isSelected(), "targeted show must clear conflictsOnly");
+                assertEquals("Undo", filterField.getText());
+                assertEquals(1, table.getRowCount());
+                assertEquals(0, table.getSelectedRow());
+                assertEquals("Undo", table.getValueAt(0, 1));
+            });
+        } finally {
+            window.close();
+        }
+    }
+
+    @Test
+    void targetedShowUnknownRowFallsBackToFilterQueryWithoutBlocking() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+
+        try {
+            window.show("native:nonexistent", "Save");
+            SwingUtilities.invokeAndWait(() -> {
+                final JTextField filterField = (JTextField) get(window, "filterField");
+                final JTable table = (JTable) get(window, "table");
+                assertEquals("Save", filterField.getText());
+                assertTrue(table.getRowCount() >= 1);
+                assertEquals(0, table.getSelectedRow());
+            });
+        } finally {
+            window.close();
         }
     }
 }

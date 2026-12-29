@@ -524,12 +524,149 @@ class CommandPaletteDialogTest {
         }
     }
 
+    @Test
+    void refreshFromShortcutsUpdatesBadgesPreservingQueryAndSelection() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.SAVE, EditorCommand.UNDO),
+                List.of(new ActionDescriptor(
+                        "dev.turboism.plugin.other", "other.run", "Run Other", Optional.of("Ctrl+R"))),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null);
+        context.shortcutSnapshot.set(new ActionCatalogService.ShortcutSnapshot(
+                java.util.Map.of(
+                        ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+R"), false, Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                java.util.Map.of(
+                        EditorCommand.SAVE,
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+S"), false, Optional.of("native:menu/file-save")))));
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+                palette.inputField().setText("run");
+                assertEquals("other.run", palette.selectedEntry().id());
+                assertEquals("Ctrl+R", palette.selectedEntry().shortcut());
+
+                context.shortcutSnapshot.set(new ActionCatalogService.ShortcutSnapshot(
+                        java.util.Map.of(
+                                ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
+                                new ActionCatalogService.ShortcutInfo(
+                                        Optional.of("Ctrl+Alt+9"),
+                                        false,
+                                        Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                        java.util.Map.of()));
+                palette.refreshFromShortcuts();
+
+                assertEquals("run", palette.inputField().getText());
+                assertEquals("other.run", palette.selectedEntry().id());
+                assertEquals("Ctrl+Alt+9", palette.selectedEntry().shortcut());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void altKAndContextMenuOpenKeybindingsForCommandsAndActionsButNotProjects() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final RecentFileService recentFiles = new RecentFileService() {
+            @Override
+            public List<RecentFileSummary> list() {
+                return List.of(new RecentFileSummary(
+                        new RecentFileId("1"), "Haru.cmo3", Optional.empty(), Optional.of("/workspace/Haru.cmo3")));
+            }
+
+            @Override
+            public boolean open(final RecentFileId id) {
+                return true;
+            }
+        };
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.SAVE),
+                List.of(new ActionDescriptor(
+                        "dev.turboism.plugin.other", "other.run", "Run Other", Optional.of("Ctrl+R"))),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null,
+                recentFiles);
+        context.shortcutSnapshot.set(new ActionCatalogService.ShortcutSnapshot(
+                java.util.Map.of(
+                        ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+R"), false, Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                java.util.Map.of(
+                        EditorCommand.SAVE,
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+S"), false, Optional.of("native:menu/file-save")))));
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                // Project row: Alt+K is a no-op and palette remains open
+                palette.inputField().setText("Haru.cmo3");
+                assertEquals(CommandMatcher.Kind.PROJECT, palette.selectedEntry().kind());
+                assertFalse(palette.configureShortcutSelection());
+                assertTrue(palette.isShowing());
+                assertTrue(context.openedKeybindings.isEmpty());
+
+                // Command row: Alt+K action closes palette and opens Keybindings with exact native row id
+                palette.inputField().setText("save");
+                assertEquals(CommandMatcher.Kind.COMMAND, palette.selectedEntry().kind());
+                palette.inputField()
+                        .getActionMap()
+                        .get("configureShortcut")
+                        .actionPerformed(new ActionEvent(this, 0, "configureShortcut"));
+                assertFalse(palette.isShowing());
+                assertEquals(List.of("native:menu/file-save|Save"), context.openedKeybindings);
+
+                // Action row: context menu item triggers openKeybindings with plugin row id
+                palette.show();
+                palette.inputField().setText("Run Other");
+                assertEquals(CommandMatcher.Kind.ACTION, palette.selectedEntry().kind());
+                palette.configureShortcutMenuItemForTest().setEnabled(true);
+                palette.configureShortcutMenuItemForTest().doClick();
+                assertFalse(palette.isShowing());
+                assertEquals(
+                        List.of(
+                                "native:menu/file-save|Save",
+                                "plugin:dev.turboism.plugin.other/other.run|Run Other"),
+                        context.openedKeybindings);
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
     private static final class TestContext extends FakePluginContext {
         private final PluginStorage storage;
         private final EditorCommandService commandService;
         private final ActionCatalogService actionService;
         private final RecentFileService recentFileService;
         private final DisposableScope scope = new DisposableScope();
+        final AtomicReference<ActionCatalogService.ShortcutSnapshot> shortcutSnapshot =
+                new AtomicReference<>(ActionCatalogService.ShortcutSnapshot.EMPTY);
+        final List<String> openedKeybindings = new ArrayList<>();
 
         TestContext(
                 final PluginStorage storage,
@@ -582,6 +719,17 @@ class CommandPaletteDialogTest {
                     if (actionFailure != null) {
                         throw actionFailure;
                     }
+                }
+
+                @Override
+                public ShortcutSnapshot shortcuts() {
+                    return shortcutSnapshot.get();
+                }
+
+                @Override
+                public boolean openKeybindings(final String keybindingRowId, final String fallbackQuery) {
+                    openedKeybindings.add(keybindingRowId + "|" + fallbackQuery);
+                    return true;
                 }
             };
         }

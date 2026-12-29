@@ -228,6 +228,7 @@ palette.error.project-open-failed
 palette.error.project-service-unavailable
 palette.error.selection-service-unavailable
 palette.footer.hints
+palette.context.configure-shortcut
 palette.hint
 palette.section.all
 palette.section.pinned

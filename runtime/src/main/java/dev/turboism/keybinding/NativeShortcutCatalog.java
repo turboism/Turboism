@@ -1,5 +1,7 @@
 package dev.turboism.keybinding;
 
+import dev.turboism.adapter.cubism.command.NativeEditorCommandIds;
+import dev.turboism.sdk.cubism.command.EditorCommand;
 import java.awt.Component;
 import java.awt.Frame;
 import java.util.ArrayList;
@@ -92,8 +94,11 @@ final class NativeShortcutCatalog {
                 }
                 final String label = String.join(" › ", full);
                 final String id = uniqueId(full, seen);
+                final String editorCommandId = NativeEditorCommandIds.commandForNativeId(item.getActionCommand())
+                        .map(EditorCommand::id)
+                        .orElse("");
                 rows.add(new KeybindingTable.NativeRow(
-                        id, label, stroke, KeybindingTable.State.UNSET, "", false, rows.size()));
+                        id, label, stroke, KeybindingTable.State.UNSET, "", false, rows.size(), editorCommandId));
             }
         }
     }
@@ -117,6 +122,47 @@ final class NativeShortcutCatalog {
         }
         seen.add(id);
         return id;
+    }
+
+    /**
+     * Merges a scanned native catalog into {@code table}, preserving user-set bindings and
+     * forward-target overrides while updating labels, native strokes, and {@code editorCommandId}.
+     *
+     * @return {@code true} if any native row was added or modified
+     */
+    static boolean mergeRows(
+            final KeybindingTable table,
+            final List<KeybindingTable.NativeRow> catalog,
+            final java.util.Map<String, String> catalogStrokes,
+            final Set<String> nativeOverrides) {
+        boolean changed = false;
+        for (KeybindingTable.NativeRow row : catalog) {
+            catalogStrokes.put(row.id(), row.nativeStroke());
+            final KeybindingTable.NativeRow existing = table.nativeRows().get(row.id());
+            if (existing == null) {
+                table.putNativeRow(row);
+                changed = true;
+            } else if (!existing.custom()) {
+                final String stroke = nativeOverrides.contains(row.id()) ? existing.nativeStroke() : row.nativeStroke();
+                final String commandId =
+                        row.editorCommandId().isBlank() ? existing.editorCommandId() : row.editorCommandId();
+                if (!existing.label().equals(row.label())
+                        || !existing.nativeStroke().equals(stroke)
+                        || !existing.editorCommandId().equals(commandId)) {
+                    table.putNativeRow(new KeybindingTable.NativeRow(
+                            row.id(),
+                            row.label(),
+                            stroke,
+                            existing.state(),
+                            existing.boundStroke(),
+                            false,
+                            existing.order(),
+                            commandId));
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     /** Menu text minus mnemonic markers; empty labels fall back to an em dash. */

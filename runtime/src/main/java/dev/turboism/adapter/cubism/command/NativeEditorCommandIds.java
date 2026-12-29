@@ -2,9 +2,11 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** Runtime-only exact native identifiers; never exposed through the SDK. */
-final class NativeEditorCommandIds {
+public final class NativeEditorCommandIds {
     private static final Map<EditorCommand, String> IDS = Map.ofEntries(
             Map.entry(
                     EditorCommand.ADD_NEAR_CTRL_POINT_FOR_SELECTED_ART_MESH_COUNTER,
@@ -249,8 +251,25 @@ final class NativeEditorCommandIds {
             Map.entry(EditorCommand.UNDO, "CMD_UNDO"),
             Map.entry(EditorCommand.UPDATE_DEFORMER_ORIGINAL_SHAPE, "CMD_UPDATE_DEFORMER_ORIGINAL_SHAPE"));
 
+    private static final Map<String, EditorCommand> BY_NATIVE_ID = IDS.entrySet().stream()
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getValue, Map.Entry::getKey));
+
     static String id(final EditorCommand command) {
         return IDS.get(java.util.Objects.requireNonNull(command, "command"));
+    }
+
+    /**
+     * Resolves a host native command identifier (such as {@code "CMD_SAVE"} from a Swing menu
+     * item's action command) to its stable SDK {@link EditorCommand}, if mapped.
+     *
+     * @param nativeId raw native command id, may be {@code null} or blank
+     * @return the matching {@link EditorCommand}, or empty if unrecognized
+     */
+    public static Optional<EditorCommand> commandForNativeId(final String nativeId) {
+        if (nativeId == null || nativeId.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(BY_NATIVE_ID.get(nativeId.trim()));
     }
 
     private NativeEditorCommandIds() {}

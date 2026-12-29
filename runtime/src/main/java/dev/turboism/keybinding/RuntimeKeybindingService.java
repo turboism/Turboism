@@ -89,6 +89,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      * re-scans until the host menu bar appears; cleared on the first non-empty scan.
      */
     private final AtomicBoolean catalogPending = new AtomicBoolean();
+    private final KeybindingChangeListeners changeListeners = new KeybindingChangeListeners();
 
     private final java.awt.KeyEventDispatcher dispatcher = this::dispatchKeyEvent;
     /** Set on the EDT while a translated event is being redispatched so it passes through. */
@@ -179,6 +180,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                     .forEach(key -> diagnostic.accept("keybindings: invalid plugin binding for " + key));
             applyScan(scan);
         }
+        notifyListeners();
     }
 
     private static final String KEYBINDING_INSTALL_EDT_LABEL = "keybinding dispatcher install";
@@ -218,6 +220,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             actionListeners.values().forEach(Registration::close);
             actionListeners.clear();
         }
+        changeListeners.clear();
         if (installed.compareAndSet(true, false)) {
             EdtDispatch.runEventually(
                     "keybinding dispatcher removal",
@@ -248,7 +251,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.BOUND, text);
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -261,7 +264,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.DISABLED, "");
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -274,7 +277,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 table.setNativeBinding(KeybindingTable.nativeId(rowId), KeybindingTable.State.UNSET, "");
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -292,7 +295,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                 }
             }
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -309,7 +312,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             table.putNativeRow(new KeybindingTable.NativeRow(
                     id, label.trim(), text, KeybindingTable.State.UNSET, "", true, order));
         }
-        persist();
+        persistAndNotify();
         return KeybindingTable.nativeRowId(id);
     }
 
@@ -319,7 +322,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         synchronized (lock) {
             table.removeNativeRow(KeybindingTable.nativeId(rowId));
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -327,7 +330,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         synchronized (lock) {
             resetAllLocked();
         }
-        persist();
+        persistAndNotify();
     }
 
     @Override
@@ -408,7 +411,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             });
             table.restorePluginBindings(validated.pluginStates());
         }
-        persist();
+        persistAndNotify();
     }
 
     private ValidatedProfile parseAndValidateProfile(final String json) {
@@ -784,6 +787,20 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         };
     }
 
+    @Override
+    public Registration listen(final Runnable listener) {
+        return changeListeners.add(listener, closed::get);
+    }
+
+    private void persistAndNotify() {
+        persist();
+        notifyListeners();
+    }
+
+    private void notifyListeners() {
+        changeListeners.notifyAll(closed::get, diagnostic);
+    }
+
     // ------------------------------------------------------------------ dispatch
 
     /**
@@ -890,9 +907,11 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     private void rescanNative() {
         final List<KeybindingTable.NativeRow> catalog = scanNativeCatalog();
+        final boolean changed;
         synchronized (lock) {
-            mergeNativeRows(catalog);
+            changed = mergeNativeRows(catalog);
         }
+        if (changed) notifyListeners();
     }
 
     /**
@@ -913,34 +932,13 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     }
 
     /** Merges a scanned catalog under {@link #lock}; empty scans arm the pending retry flag. */
-    private void mergeNativeRows(final List<KeybindingTable.NativeRow> catalog) {
+    private boolean mergeNativeRows(final List<KeybindingTable.NativeRow> catalog) {
         if (catalog.isEmpty()) {
             catalogPending.set(true);
-            return;
+            return false;
         }
         catalogPending.set(false);
-        for (KeybindingTable.NativeRow row : catalog) {
-            catalogStrokes.put(row.id(), row.nativeStroke());
-            final KeybindingTable.NativeRow existing = table.nativeRows().get(row.id());
-            if (existing == null) {
-                table.putNativeRow(row);
-            } else if (!existing.custom()) {
-                // Overridden rows keep their user-set forward target; everything else
-                // tracks whatever the host currently reports.
-                final String stroke = nativeOverrides.contains(row.id()) ? existing.nativeStroke() : row.nativeStroke();
-                if (!existing.label().equals(row.label())
-                        || !existing.nativeStroke().equals(stroke)) {
-                    table.putNativeRow(new KeybindingTable.NativeRow(
-                            row.id(),
-                            row.label(),
-                            stroke,
-                            existing.state(),
-                            existing.boundStroke(),
-                            false,
-                            existing.order()));
-                }
-            }
-        }
+        return NativeShortcutCatalog.mergeRows(table, catalog, catalogStrokes, nativeOverrides);
     }
 
     /**
@@ -956,6 +954,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         synchronized (lock) {
             applyScan(scan);
         }
+        notifyListeners();
     }
 
     /** Plugin rows plus the runtime registries seen during enumeration. */

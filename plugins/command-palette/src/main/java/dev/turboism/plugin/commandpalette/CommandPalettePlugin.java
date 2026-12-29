@@ -1,5 +1,6 @@
 package dev.turboism.plugin.commandpalette;
 
+import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
@@ -36,6 +37,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     static final int MENU_ORDER = 30;
 
     private final AtomicReference<CommandPaletteDialog> palette = new AtomicReference<>();
+    private final AtomicReference<Registration> shortcutSubscription = new AtomicReference<>();
     private final ModelEntityIndex entityIndex = new ModelEntityIndex();
     private final Object lifecycleLock = new Object();
     private PluginContext context;
@@ -84,6 +86,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         final Registration menu = context.menus().contribute(menuContribution());
         context.disposableScope().register(menu);
         subscribeEntityInvalidation();
+        subscribeShortcutChanges(enableGeneration);
         recentStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         pinnedStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         logger.info("Command Palette enabled");
@@ -132,6 +135,39 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         });
     }
 
+    private void subscribeShortcutChanges(final long enableGeneration) {
+        context.services()
+                .find(ActionCatalogService.class)
+                .filter(ActionCatalogService::isAvailable)
+                .ifPresent(catalog -> {
+                    final Registration reg = catalog.subscribeShortcutChanges(() -> onShortcutsChanged(enableGeneration));
+                    final Registration previous = shortcutSubscription.getAndSet(reg);
+                    if (previous != null) {
+                        previous.close();
+                    }
+                    context.disposableScope().register(reg);
+                });
+    }
+
+    private void onShortcutsChanged(final long subscribeGeneration) {
+        final CommandPaletteDialog dialog;
+        synchronized (lifecycleLock) {
+            if (!enabled || generation != subscribeGeneration) return;
+            dialog = palette.get();
+        }
+        if (dialog == null || GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        uiScheduler.runOnUiThread(() -> {
+            synchronized (lifecycleLock) {
+                if (!enabled || generation != subscribeGeneration) return;
+                if (palette.get() == dialog && dialog.isShowing()) {
+                    dialog.refreshFromShortcuts();
+                }
+            }
+        });
+    }
+
     private void togglePalette(final long openGeneration) {
         synchronized (lifecycleLock) {
             if (!enabled || generation != openGeneration) return;
@@ -150,6 +186,10 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     }
 
     private void disposePalette() {
+        final Registration reg = shortcutSubscription.getAndSet(null);
+        if (reg != null) {
+            reg.close();
+        }
         entityIndex.clear();
         final CommandPaletteDialog dialog;
         synchronized (lifecycleLock) {

@@ -469,4 +469,49 @@ class RuntimeKeybindingServiceTest {
                 KeybindingService.ProfileValidationException.class, () -> service.importProfileJson(payload));
         assertEquals(expected, importEx.errorCode());
     }
+
+    @Test
+    void listenNotifiesOnMutationsIsolatesListenerFailuresAndStopsAfterClose() {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+        final java.util.concurrent.atomic.AtomicInteger healthyCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final dev.turboism.sdk.plugin.Registration throwingReg = service.listen(() -> {
+            throw new IllegalStateException("boom");
+        });
+        final dev.turboism.sdk.plugin.Registration healthyReg = service.listen(healthyCalls::incrementAndGet);
+
+        final String pluginRow = "plugin:" + PLUGIN_ID + "/example.run";
+        service.bind(pluginRow, "Ctrl+Shift+Y");
+        assertEquals(1, healthyCalls.get());
+
+        service.disable(pluginRow);
+        assertEquals(2, healthyCalls.get());
+
+        service.reset(pluginRow);
+        assertEquals(3, healthyCalls.get());
+
+        service.setNativeStroke("native:save", "Ctrl+Alt+S");
+        assertEquals(4, healthyCalls.get());
+
+        final String customRow = service.addNativeCommand("Custom Sync", "Ctrl+Shift+U");
+        assertEquals(5, healthyCalls.get());
+
+        service.removeRow(customRow);
+        assertEquals(6, healthyCalls.get());
+
+        service.resetAll();
+        assertEquals(7, healthyCalls.get());
+
+        final String exported = service.exportProfileJson();
+        service.importProfileJson(exported);
+        assertEquals(8, healthyCalls.get());
+
+        healthyReg.close();
+        throwingReg.close();
+        service.bind(pluginRow, "Ctrl+Shift+J");
+        assertEquals(8, healthyCalls.get(), "closed listener must stop receiving notifications");
+        service.close();
+    }
 }

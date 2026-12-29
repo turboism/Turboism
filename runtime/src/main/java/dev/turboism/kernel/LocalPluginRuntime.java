@@ -478,6 +478,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 hostAccess.editorUiActionRouter(),
                 this::pluginDisplayName,
                 message -> log.warn("keybindings", message));
+        this.contextFactory.bindKeybindings(
+                this.keybindingService,
+                (rowId, query) -> !closed.get() && coreShell != null && coreShell.showKeybindings(rowId, query));
         this.log = log;
         this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
         this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
@@ -512,10 +515,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
     /** Opens a modal settings dialog for {@code pluginId} parented to {@code ownerWindow}. */
     boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
         final CoreShellRuntime shell = coreShell;
-        if (closed.get() || shell == null) {
-            return false;
-        }
-        return shell.showPluginSettingsModal(ownerWindow, pluginId);
+        return !closed.get() && shell != null && shell.showPluginSettingsModal(ownerWindow, pluginId);
     }
 
     /**
