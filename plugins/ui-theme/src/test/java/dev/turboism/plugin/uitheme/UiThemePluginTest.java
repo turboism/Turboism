@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.uitheme.service.ThemeManagerView;
 import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.appearance.AppearanceApplyResult;
@@ -225,7 +226,7 @@ class UiThemePluginTest {
             return null;
         }
         Await.condition(() -> plugin.themeManagerService().activeDialog() != null, Duration.ofSeconds(5));
-        return plugin.themeManagerService().activeDialog();
+        return (ThemeManagerDialog) plugin.themeManagerService().activeDialog();
     }
 
     private static void disposeIfOpen(final ThemeManagerDialog dialog) throws Exception {
@@ -260,10 +261,10 @@ class UiThemePluginTest {
             if (dialog != null) {
                 final var selectedRef = new java.util.concurrent.atomic.AtomicReference<String>();
                 javax.swing.SwingUtilities.invokeAndWait(() -> {
-                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                    final javax.swing.ListModel<ThemeManagerView.ThemeItem> model =
                             dialog.themeList().getModel();
                     for (int i = 0; i < model.getSize(); i++) {
-                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        final ThemeManagerView.ThemeItem item = model.getElementAt(i);
                         if (!"__native__".equals(item.id())) {
                             selectedRef.set(item.id());
                             dialog.selectTheme(item.id());
@@ -417,10 +418,10 @@ class UiThemePluginTest {
             if (dialog != null) {
                 final var nameRef = new java.util.concurrent.atomic.AtomicReference<String>();
                 javax.swing.SwingUtilities.invokeAndWait(() -> {
-                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                    final javax.swing.ListModel<ThemeManagerView.ThemeItem> model =
                             dialog.themeList().getModel();
                     for (int i = 0; i < model.getSize(); i++) {
-                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        final ThemeManagerView.ThemeItem item = model.getElementAt(i);
                         if (!"__native__".equals(item.id())) {
                             nameRef.set(item.name());
                             dialog.selectTheme(item.id());
@@ -477,10 +478,10 @@ class UiThemePluginTest {
         try {
             if (dialog != null) {
                 javax.swing.SwingUtilities.invokeAndWait(() -> {
-                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                    final javax.swing.ListModel<ThemeManagerView.ThemeItem> model =
                             dialog.themeList().getModel();
                     for (int i = 0; i < model.getSize(); i++) {
-                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        final ThemeManagerView.ThemeItem item = model.getElementAt(i);
                         if (!"__native__".equals(item.id())) {
                             dialog.selectTheme(item.id());
                             dialog.editThemeButton().doClick();

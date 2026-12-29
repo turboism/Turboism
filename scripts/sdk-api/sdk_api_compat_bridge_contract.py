@@ -59,8 +59,6 @@ _JAVA_PREENCODED_KEY_RE = re.compile(
 _JAVA_OUT_WRITE_KEY_RE = re.compile(r"\bout\.writeBytes\(\s*(KEY_[A-Z0-9_]+)\s*\)")
 _JAVA_FRAME_GET_RE = re.compile(r'\bframe\.get\(\s*"([^"]+)"\s*\)')
 _JAVA_RESPONSE_GET_RE = re.compile(r'\bresponse\.get\(\s*"([^"]+)"\s*\)')
-_JAVA_ERR_PUT_RE = re.compile(r'\berr\.put\(\s*"([^"]+)"')
-_JAVA_FIELDS_PUT_RE = re.compile(r'\bfields\.put\(\s*"([^"]+)"')
 _JAVA_TYPE_COMPARISON_METHODS = frozenset(
     {
         "equals",

@@ -33,6 +33,8 @@ import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.CubismLogService;
+import dev.turboism.sdk.runtime.PluginCatalogService;
+import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.script.ScriptRunHandle;
 import dev.turboism.sdk.script.ScriptService;
@@ -792,6 +794,13 @@ final class GatewayHostUiDomainPolicy {
         }
         if (serviceType == PerformanceProbeService.class) {
             return granted.contains(PermissionIds.TURBOISM_PERFORMANCE_STATS_READ);
+        }
+        if (serviceType == PluginCatalogService.class) {
+            return GatewayPermissionPrimitives.hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_PLUGIN_CATALOG_READ, PermissionIds.TURBOISM_PLUGIN_PACKAGE_INSPECT);
+        }
+        if (serviceType == PluginDevReloadService.class) {
+            return granted.contains(PermissionIds.TURBOISM_PLUGIN_DEV_RELOAD);
         }
         if (serviceType == UiHostCapabilityService.class) {
             // UiHostCapabilityService exposes unprivileged reads (currentColorMode, hostLocale);
