@@ -7892,13 +7892,23 @@
             "const": "edit_reverse_all_keys"
           },
           "parameterId": {
-            "description": "Parameter ID.",
+            "description": "Single target parameter ID (backward-compatible alias for parameterIds).",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
+          },
+          "parameterIds": {
+            "description": "One or more Live2D parameter IDs whose keys will be reversed atomically across the model.",
+            "items": {
+              "description": "Non-blank identifier.",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
           }
         },
-        "required": [ "kind", "parameterId" ],
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,

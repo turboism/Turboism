@@ -36,6 +36,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -124,11 +125,6 @@ public final class McpHttpServer implements AutoCloseable {
 
     private static final long ACTIVITY_TOUCH_INTERVAL_NANOS = 1_000_000_000L;
 
-    private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
-    private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
-    /** Lower bound for the advertised wait, so a client never retries inside the same window. */
-    private static final long MINIMUM_RETRY_AFTER_SECONDS = 1L;
-
     private static final String RETRY_AFTER_HEADER = "Retry-After";
 
     /** A client that connects before the warm-up finishes waits at most this long per request. */
@@ -150,7 +146,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile McpToolDispatcher tools;
     private final java.util.concurrent.CountDownLatch graphReady = new java.util.concurrent.CountDownLatch(1);
     private volatile String graphFailure = "";
-    private final McpAccessToken accessToken;
+    private final AtomicReference<McpAccessToken> accessToken;
     private final Path stateDir;
     private final Path connectionFile;
     private final Path bridgeFile;
@@ -166,7 +162,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile String lastActiveAt;
     private volatile long lastActivityWriteNanos;
     private final Optional<McpStdioLaunch> stdioLaunch;
-    private final WindowRateLimiter rateLimiter;
+    private final McpWindowRateLimiter rateLimiter;
     private volatile boolean requireAuthForRead;
     private volatile Duration sessionIdleTimeout;
     private volatile McpSessionRegistry sessions;
@@ -208,7 +204,7 @@ public final class McpHttpServer implements AutoCloseable {
             final int preferredPort,
             final boolean portFallback,
             final Optional<McpStdioLaunch> stdioLaunch,
-            final WindowRateLimiter rateLimiter,
+            final McpWindowRateLimiter rateLimiter,
             final boolean requireAuthForRead,
             final Duration sessionIdleTimeout) {
         this.server = server;
@@ -216,7 +212,7 @@ public final class McpHttpServer implements AutoCloseable {
         this.sseExecutor = sseExecutor;
         this.awaitExecutor = awaitExecutor;
         this.logger = logger;
-        this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
+        this.accessToken = new AtomicReference<>(Objects.requireNonNull(accessToken, "accessToken"));
         this.stateDir = Objects.requireNonNull(stateDir, "stateDir");
         this.connectionFile = connectionFile;
         this.bridgeFile = bridgeFile;
@@ -473,7 +469,7 @@ public final class McpHttpServer implements AutoCloseable {
                     preferredPort,
                     portFallback,
                     stdioLaunch,
-                    new WindowRateLimiter(checked.requestsPerMinute()),
+                    new McpWindowRateLimiter(checked.requestsPerMinute()),
                     checked.requireAuthForRead(),
                     Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()));
             checkedStage.enter("context registration");
@@ -761,6 +757,45 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     /**
+     * Returns the persistent MCP state directory containing {@code mcp.token} and the stdio bridge.
+     *
+     * @return the state directory path
+     */
+    public Path stateDir() {
+        return stateDir;
+    }
+
+    /**
+     * Returns the active bearer access token value for masked UI display and explicit user copy.
+     * Callers must never log or persist this value outside the owner-only {@code mcp.token} file.
+     *
+     * @return the current 64-character hexadecimal bearer token
+     */
+    public String accessTokenValue() {
+        return accessToken.get().value();
+    }
+
+    /**
+     * Rotates the bearer access token in place without restarting the HTTP server.
+     *
+     * <p>The new 256-bit token is atomically published to {@code mcp.token} before replacing the
+     * active in-memory token so existing requests never observe an unpersisted credential, and
+     * untrusted target files are rejected without modifying the active token.</p>
+     *
+     * @return the newly active 64-character hexadecimal bearer token
+     * @throws IOException if publishing {@code mcp.token} fails or the target path is untrusted
+     */
+    public String rotateAccessToken() throws IOException {
+        if (closed.get()) {
+            throw new IllegalStateException("MCP server is closed");
+        }
+        final McpAccessToken rotated = McpAccessToken.rotate(stateDir, logger::warn);
+        accessToken.set(rotated);
+        logger.info("Turboism MCP access token rotated by explicit user action");
+        return rotated.value();
+    }
+
+    /**
      * Handles stdio launch.
      *
      * @return the result
@@ -801,11 +836,11 @@ public final class McpHttpServer implements AutoCloseable {
             // DNS-rebinding surface: the socket only binds 127.0.0.1, but a
             // browser sandboxed to a hostile origin can still reach it. The Host
             // header must therefore name the loopback listener itself.
-            if (!hostAllowed(exchange.getRequestHeaders().getFirst("Host"))) {
+            if (!McpHttpRequestGuards.hostAllowed(exchange.getRequestHeaders().getFirst("Host"))) {
                 sendEmpty(exchange, 403);
                 return;
             }
-            if (!originAllowed(exchange.getRequestHeaders().getFirst("Origin"))) {
+            if (!McpHttpRequestGuards.originAllowed(exchange.getRequestHeaders().getFirst("Origin"))) {
                 sendEmpty(exchange, 403);
                 return;
             }
@@ -836,11 +871,11 @@ public final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, 405);
                 return;
             }
-            if (!acceptsMcp(exchange.getRequestHeaders().getFirst("Accept"))) {
+            if (!McpHttpRequestGuards.acceptsMcp(exchange.getRequestHeaders().getFirst("Accept"))) {
                 sendEmpty(exchange, 406);
                 return;
             }
-            if (!isJson(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+            if (!McpHttpRequestGuards.isJson(exchange.getRequestHeaders().getFirst("Content-Type"))) {
                 sendEmpty(exchange, 415);
                 return;
             }
@@ -1460,7 +1495,7 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     private boolean authorized(final HttpExchange exchange) {
-        return accessToken.accepts(exchange.getRequestHeaders().getFirst("Authorization"));
+        return accessToken.get().accepts(exchange.getRequestHeaders().getFirst("Authorization"));
     }
 
     private static void unauthorized(final HttpExchange exchange) throws IOException {
@@ -1468,79 +1503,8 @@ public final class McpHttpServer implements AutoCloseable {
         sendEmpty(exchange, 401);
     }
 
-    /**
-     * Accepts only {@code 127.0.0.1}, {@code localhost}, and {@code [::1]} — each
-     * with an optional {@code :port} suffix — as the {@code Host} header of an
-     * incoming request. A missing or foreign value fails closed.
-     */
     static boolean hostAllowed(final String host) {
-        if (host == null) {
-            return false;
-        }
-        final String value = host.strip();
-        if (value.isEmpty()) {
-            return false;
-        }
-        if (value.startsWith("[")) {
-            final int close = value.indexOf(']');
-            if (close < 0 || !"::1".equals(value.substring(1, close))) {
-                return false;
-            }
-            final String suffix = value.substring(close + 1);
-            return suffix.isEmpty() || (suffix.startsWith(":") && isPort(suffix.substring(1)));
-        }
-        final int colon = value.indexOf(':');
-        if (colon >= 0 && !isPort(value.substring(colon + 1))) {
-            return false;
-        }
-        final String name = colon < 0 ? value : value.substring(0, colon);
-        return "127.0.0.1".equals(name) || "localhost".equalsIgnoreCase(name);
-    }
-
-    private static boolean isPort(final String text) {
-        if (text.isEmpty() || text.length() > 5) {
-            return false;
-        }
-        for (int index = 0; index < text.length(); index++) {
-            if (!Character.isDigit(text.charAt(index))) {
-                return false;
-            }
-        }
-        try {
-            return Integer.parseInt(text) <= 65535;
-        } catch (NumberFormatException overflow) {
-            return false;
-        }
-    }
-
-    private static boolean originAllowed(final String origin) {
-        if (origin == null || origin.isBlank()) return true;
-        try {
-            final URI value = URI.create(origin);
-            final String scheme = value.getScheme();
-            final String host = value.getHost();
-            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    && host != null
-                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host))
-                    && value.getRawUserInfo() == null
-                    && value.getRawQuery() == null
-                    && value.getRawFragment() == null
-                    && (value.getRawPath() == null || value.getRawPath().isEmpty() || "/".equals(value.getRawPath()));
-        } catch (IllegalArgumentException failure) {
-            return false;
-        }
-    }
-
-    private static boolean acceptsMcp(final String accept) {
-        if (accept == null) return false;
-        final String normalized = accept.toLowerCase(Locale.ROOT);
-        return normalized.contains("application/json") && normalized.contains("text/event-stream");
-    }
-
-    private static boolean isJson(final String contentType) {
-        if (contentType == null) return false;
-        final String normalized = contentType.toLowerCase(Locale.ROOT).strip();
-        return normalized.equals("application/json") || normalized.startsWith("application/json;");
+        return McpHttpRequestGuards.hostAllowed(host);
     }
 
     private static boolean isInitializeRequest(final Object request) {
@@ -1751,47 +1715,6 @@ public final class McpHttpServer implements AutoCloseable {
             final Thread thread = new Thread(task, prefix + sequence.incrementAndGet());
             thread.setDaemon(true);
             return thread;
-        }
-    }
-
-    private static final class WindowRateLimiter {
-        private int limit;
-        private long windowStart = System.nanoTime();
-        private int count;
-
-        private WindowRateLimiter(final int limit) {
-            this.limit = limit;
-        }
-
-        private synchronized void setLimit(final int limit) {
-            this.limit = limit;
-        }
-
-        private synchronized int limit() {
-            return limit;
-        }
-
-        /**
-         * Reports whether this request may proceed. {@code exempt} requests always proceed and stay
-         * outside the count, so cancellation and session close keep working after the budget empties.
-         */
-        private synchronized boolean acquire(final boolean exempt) {
-            final long now = System.nanoTime();
-            if (now - windowStart >= RATE_LIMIT_WINDOW_NANOS) {
-                windowStart = now;
-                count = 0;
-            }
-            if (exempt) return true;
-            if (count >= limit) return false;
-            count++;
-            return true;
-        }
-
-        /** @return whole seconds until the current window resets, never below one second */
-        private synchronized long retryAfterSeconds() {
-            final long remaining = RATE_LIMIT_WINDOW_NANOS - (System.nanoTime() - windowStart);
-            final long seconds = (remaining + 1_000_000_000L - 1L) / 1_000_000_000L;
-            return Math.max(MINIMUM_RETRY_AFTER_SECONDS, Math.min(seconds, RATE_LIMIT_WINDOW_SECONDS));
         }
     }
 }

@@ -975,6 +975,9 @@
     "cubism.doc.modeling.CModelingSelector_Main": {
       "default": "com/live2d/cubism/doc/modeling/CModelingSelector_Main"
     },
+    "cubism.doc.modeling.editor.Editor_Texture.a": {
+      "default": "com/live2d/cubism/doc/modeling/editor/Editor_Texture$a"
+    },
     "cubism.doc.modeling.ui.atlasEditor.f.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/f$c"
     },

@@ -29,13 +29,15 @@ public final class CanvasOverlayDispatcher {
             Comparator.comparingInt(CanvasOverlayEntry::priority).thenComparing(CanvasOverlayEntry::id);
 
     private final Object lock = new Object();
+    private final Runnable pointerListenerChangedCallback = this::refreshPointerListenerState;
     private List<CanvasOverlayEntry> renderOrdered = List.of();
     private List<CanvasOverlayEntry> dispatchOrdered = List.of();
     private long[] cachedEntryRevisions = new long[0];
     private long sceneRevision = 1L;
     private long cachedMergedRevision = -1L;
     private CanvasOverlayScene cachedMergedScene = CanvasOverlayScene.EMPTY;
-    private String capturedOverlayId;
+    private volatile String capturedOverlayId;
+    private volatile boolean hasPointerListeners;
 
     /**
      * Replaces the active overlay list, sorting by priority and cancelling any active drag
@@ -54,6 +56,7 @@ public final class CanvasOverlayDispatcher {
 
         CanvasOverlayEntry removedCaptured = null;
         synchronized (lock) {
+            final List<CanvasOverlayEntry> previousEntries = this.renderOrdered;
             if (capturedOverlayId != null) {
                 final boolean stillPresent = ascending.stream().anyMatch(entry -> capturedOverlayId.equals(entry.id()));
                 if (!stillPresent) {
@@ -61,8 +64,17 @@ public final class CanvasOverlayDispatcher {
                     capturedOverlayId = null;
                 }
             }
+            for (final CanvasOverlayEntry previous : previousEntries) {
+                if (!ascending.contains(previous)) {
+                    previous.unbindPointerListenerChangedCallback(pointerListenerChangedCallback);
+                }
+            }
+            for (final CanvasOverlayEntry entry : ascending) {
+                entry.bindPointerListenerChangedCallback(pointerListenerChangedCallback);
+            }
             this.renderOrdered = List.copyOf(ascending);
             this.dispatchOrdered = List.copyOf(descending);
+            this.hasPointerListeners = computeHasPointerListeners(this.dispatchOrdered);
             this.sceneRevision++;
             this.cachedMergedRevision = -1L;
             this.cachedEntryRevisions = new long[0];
@@ -115,14 +127,24 @@ public final class CanvasOverlayDispatcher {
     }
 
     /**
+     * Returns whether any active overlay entry currently has a registered pointer listener.
+     *
+     * <p>Maintained event-driven on overlay registration/removal and listener updates so hot-path
+     * pointer callbacks can short-circuit lock-free without querying host handles.</p>
+     *
+     * @return {@code true} when at least one active overlay entry has a pointer listener
+     */
+    public boolean hasPointerListeners() {
+        return hasPointerListeners;
+    }
+
+    /**
      * Returns whether an overlay currently holds an active pointer drag capture.
      *
      * @return {@code true} when an overlay currently holds drag capture
      */
     public boolean hasActiveDragCapture() {
-        synchronized (lock) {
-            return capturedOverlayId != null;
-        }
+        return capturedOverlayId != null;
     }
 
     /**
@@ -131,9 +153,22 @@ public final class CanvasOverlayDispatcher {
      * @return captured overlay identifier, or {@code null} when no drag is captured
      */
     public String capturedOverlayId() {
+        return capturedOverlayId;
+    }
+
+    private void refreshPointerListenerState() {
         synchronized (lock) {
-            return capturedOverlayId;
+            this.hasPointerListeners = computeHasPointerListeners(this.dispatchOrdered);
         }
+    }
+
+    private static boolean computeHasPointerListeners(final List<CanvasOverlayEntry> entries) {
+        for (final CanvasOverlayEntry entry : entries) {
+            if (entry.pointerListener() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
