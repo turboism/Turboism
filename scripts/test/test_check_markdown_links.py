@@ -92,6 +92,123 @@ Line 4 has ![missing img](img/absent.png).
                 ],
             )
 
+    def test_valid_localized_changelogs_with_complete_reference_links_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            content = """# Changelog
+
+## [Unreleased]
+
+## [0.70.19-beta.1] - 2026-04-12
+
+- Item
+
+## [0.70.18] - 2026-04-01
+
+- Older item
+
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.19-beta.1...HEAD
+[0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
+[0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
+"""
+            for locale in ("en", "zh", "ja", "ko"):
+                locale_dir = root / "docs" / locale
+                locale_dir.mkdir(parents=True)
+                (locale_dir / "CHANGELOG.md").write_text(content, encoding="utf-8")
+
+            count, errors = CHECK.check_repo(root)
+            self.assertEqual(count, 4)
+            self.assertEqual(errors, [])
+
+    def test_changelog_missing_reference_definitions_reports_exact_file_and_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "en").mkdir(parents=True)
+            (root / "docs" / "en" / "CHANGELOG.md").write_text(
+                """# Changelog
+
+## [Unreleased]
+
+## [0.70.19-beta.1] - 2026-04-12
+
+- Item
+
+## [0.70.18] - 2026-04-01
+
+- Older item
+
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.70.19-beta.1...HEAD
+[0.70.18]: https://github.com/turboism/Turboism/releases/tag/v0.70.18-beta.1
+""",
+                encoding="utf-8",
+            )
+
+            count, errors = CHECK.check_repo(root)
+            self.assertEqual(count, 1)
+            self.assertEqual(
+                errors,
+                [
+                    "docs/en/CHANGELOG.md:5: missing reference link definition for heading '[0.70.19-beta.1]'",
+                ],
+            )
+
+    def test_changelog_stale_unreleased_compare_base_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "zh").mkdir(parents=True)
+            (root / "docs" / "zh" / "CHANGELOG.md").write_text(
+                """# Changelog
+
+## [Unreleased]
+
+## [0.70.19-beta.1] - 2026-04-12
+
+- Item
+
+## [0.67.0] - 2026-01-01
+
+- Older item
+
+[Unreleased]: https://github.com/turboism/Turboism/compare/v0.67.0...HEAD
+[0.70.19-beta.1]: https://github.com/turboism/Turboism/releases/tag/v0.70.19-beta.1
+[0.67.0]: https://github.com/turboism/Turboism/releases/tag/v0.67.0
+""",
+                encoding="utf-8",
+            )
+
+            count, errors = CHECK.check_repo(root)
+            self.assertEqual(count, 1)
+            self.assertEqual(
+                errors,
+                [
+                    "docs/zh/CHANGELOG.md:13: [Unreleased] compare base 'v0.67.0' does not match latest version 'v0.70.19-beta.1'",
+                ],
+            )
+
+    def test_minimal_unreleased_only_changelog_skips_compare_base_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "en").mkdir(parents=True)
+            (root / "docs" / "en" / "CHANGELOG.md").write_text(
+                """# Changelog
+
+## [Unreleased]
+
+- Initial work
+
+[Unreleased]: https://github.com/turboism/Turboism/commits/main
+""",
+                encoding="utf-8",
+            )
+            (root / "docs" / "en" / "guide.md").write_text(
+                "# Guide\n\n## [NotAVersion]\n",
+                encoding="utf-8",
+            )
+
+            count, errors = CHECK.check_repo(root)
+            self.assertEqual(count, 2)
+            self.assertEqual(errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

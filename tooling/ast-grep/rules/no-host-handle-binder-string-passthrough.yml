@@ -1,0 +1,27 @@
+id: no-host-handle-binder-string-passthrough
+language: Java
+severity: error
+message: Production runtime and bootstrap code must not invoke string-based HostHandleBinder pass-through methods (load/virtual/staticCall/construct/getter/setter/field) directly; bind host members declaratively via dev/turboism/mapping/host-bindings/*.json and HostTableHandleBinder.
+files:
+  - runtime/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+ignores:
+  - runtime/src/main/java/dev/turboism/core/reflect/**
+  - runtime/src/main/java/dev/turboism/mapping/verification/HostTableHandleBinder.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/optimization/HostMemberVerifier.java
+rule:
+  any:
+    - pattern: HostHandleBinder.load($LOADER, $NAME)
+    - pattern: HostHandleBinder.virtual($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: HostHandleBinder.staticCall($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: HostHandleBinder.construct($OWNER, $DESC, $SHAPE)
+    - pattern: HostHandleBinder.getter($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: HostHandleBinder.setter($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: HostHandleBinder.field($$$)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.load($LOADER, $NAME)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.virtual($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.staticCall($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.construct($OWNER, $DESC, $SHAPE)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.getter($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.setter($OWNER, $NAME, $DESC, $SHAPE)
+    - pattern: dev.turboism.core.reflect.HostHandleBinder.field($$$)
