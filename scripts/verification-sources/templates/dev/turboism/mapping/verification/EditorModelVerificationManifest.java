@@ -814,6 +814,7 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-model.model-source.parts",
                                                             "cubism.editor-model.model-source.update-instances",
                                                             "cubism.editor-model.model-source.update-visible-lock-hierarchy",
+                                                            "cubism.editor-model.update-manager.clear-selection",
                                                             "cubism.editor-model.update-manager.selection-guid-list",
                                                             "cubism.editor-model.model.parts",
                                                             "cubism.editor-model.part.class",
@@ -1322,8 +1323,11 @@ public final class EditorModelVerificationManifest {
                                                                                                     union(
                                                                                                             EditorAnimationTimelineEditSelectorContract
                                                                                                                     .WRITE_REQUIRED_ALIASES,
-                                                                                                            EditorAnimationTimelineEditSelectorContract
-                                                                                                                    .SET_VALUE_CURVE_EXTENSION_ALIASES)),
+                                                                                                            union(
+                                                                                                                    EditorAnimationTimelineEditSelectorContract
+                                                                                                                            .SET_VALUE_CURVE_EXTENSION_ALIASES,
+                                                                                                                    EditorAnimationTimelineEditSelectorContract
+                                                                                                                            .PASTE_PARAMETER_EXTENSION_ALIASES))),
                                                                                             union(
                                                                                                     EditorAnimationSceneOperationSelectorContract
                                                                                                             .PLAYBACK_REQUIRED_ALIASES,
@@ -2037,6 +2041,8 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.art-mesh.setup-shader",
                                 "cubism.editor-model.art-mesh.source",
                                 "cubism.editor-model.attr-f.class",
+                                "cubism.editor-model.attr-f.range-max",
+                                "cubism.editor-model.attr-f.range-min",
                                 "cubism.editor-model.attr-f.read-only",
                                 "cubism.editor-model.attr-f.value-data",
                                 "cubism.editor-model.attr-i.class",
@@ -2161,6 +2167,8 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.editable-mesh-point.uid",
                                 "cubism.editor-model.effect-manager.class",
                                 "cubism.editor-model.effect-manager.effects",
+                                "cubism.editor-model.effect-parameter.add-attr",
+                                "cubism.editor-model.effect-parameter.attr-by-param-id",
                                 "cubism.editor-model.effect-parameter.class",
                                 "cubism.editor-model.effect.attrs",
                                 "cubism.editor-model.effect.class",
@@ -2963,6 +2971,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.undo.local-simple-factory-create",
                                 "cubism.editor-model.undo.local-simple-factory-instance",
                                 "cubism.editor-model.update-manager.class",
+                                "cubism.editor-model.update-manager.clear-selection",
                                 "cubism.editor-model.update-manager.refresh-selection",
                                 "cubism.editor-model.update-manager.selection-guid-list",
                                 "cubism.editor-model.update-manager.set-selection",

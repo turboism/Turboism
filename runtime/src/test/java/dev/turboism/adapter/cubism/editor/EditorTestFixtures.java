@@ -2178,6 +2178,13 @@ public final class EditorTestFixtures {
             if (sendEvent && callback != null) callback.run();
         }
 
+        public void clearSelection(final Object source, final boolean append, final boolean sendEvent) {
+            selectionCalls.add(new SelectionCall(source, List.of(), append, sendEvent));
+            final Runnable callback = selectionCallback;
+            selectionCallback = null;
+            if (sendEvent && callback != null) callback.run();
+        }
+
         public record SelectionCall(Object source, List<Object> guids, boolean append, boolean sendEvent) {
             // The adapter's first boolean publishes native selector notifications (see impl).
             public boolean notifyListeners() {

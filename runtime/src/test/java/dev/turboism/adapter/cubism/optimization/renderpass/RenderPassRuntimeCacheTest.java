@@ -11,6 +11,11 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -93,21 +98,104 @@ final class RenderPassRuntimeCacheTest {
     }
 
     @Test
+    void perRootTopologyEpochIsolatesIndependentRootsAndSupportsGlobalFallback() {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object rootA = new Object();
+        final Object rootB = new Object();
+        final Object rendererA = new Object();
+        final Object rendererB = new Object();
+
+        final ArrayList<Object> outA = new ArrayList<>();
+        final long missA = cache.tryFillFromCache(rootA, 0, outA);
+        assertTrue(missA < 0L);
+        outA.add(rendererA);
+        final long versionA = cache.storeSnapshot(rootA, 0, -missA, outA);
+        assertTrue(versionA > 0L);
+
+        final ArrayList<Object> outB = new ArrayList<>();
+        final long missB = cache.tryFillFromCache(rootB, 0, outB);
+        assertTrue(missB < 0L);
+        outB.add(rendererB);
+        final long versionB = cache.storeSnapshot(rootB, 0, -missB, outB);
+        assertTrue(versionB > 0L);
+
+        final long globalBefore = cache.topologyEpoch().get();
+        final long epochABefore = cache.rootTopologyEpoch(rootA);
+        final long epochBBefore = cache.rootTopologyEpoch(rootB);
+
+        // Invalidating rootB must NOT invalidate rootA or bump global topologyEpoch.
+        cache.invalidateRoot(rootB);
+        assertEquals(globalBefore, cache.topologyEpoch().get());
+        assertEquals(epochABefore, cache.rootTopologyEpoch(rootA));
+        assertTrue(cache.rootTopologyEpoch(rootB) > epochBBefore);
+
+        outA.clear();
+        assertEquals(versionA, cache.tryFillFromCache(rootA, 0, outA));
+        assertEquals(List.of(rendererA), outA);
+
+        outB.clear();
+        assertTrue(cache.tryFillFromCache(rootB, 0, outB) < 0L);
+        assertTrue(outB.isEmpty());
+
+        // Global fallback (null root) bumps topologyEpoch and invalidates rootA as well.
+        cache.invalidateRoot(null);
+        assertTrue(cache.topologyEpoch().get() > globalBefore);
+        outA.clear();
+        assertTrue(cache.tryFillFromCache(rootA, 0, outA) < 0L);
+        assertTrue(outA.isEmpty());
+    }
+
+    @Test
+    void storeSnapshotRejectsRacedTraversalWhenRootInvalidatedOrEvictedMidWalk() {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object root = new Object();
+        final ArrayList<Object> out = new ArrayList<>();
+
+        final long miss1 = cache.tryFillFromCache(root, 0, out);
+        assertTrue(miss1 < 0L);
+        out.add(new Object());
+        cache.invalidateRoot(root);
+        assertEquals(0L, cache.storeSnapshot(root, 0, -miss1, out));
+
+        out.clear();
+        final long miss2 = cache.tryFillFromCache(root, 0, out);
+        assertTrue(miss2 < 0L);
+        out.add(new Object());
+        cache.evict(root);
+        assertEquals(0L, cache.storeSnapshot(root, 0, -miss2, out));
+    }
+
+    @Test
     void failClosedWhenInvalidationHooksInactiveOrDegradeSwitchDisabled() {
         final RenderPassRuntimeCache inactive = new RenderPassRuntimeCache(null, null, false);
         final Object root = new Object();
         final ArrayList<Object> out = new ArrayList<>();
         assertEquals(0L, inactive.tryFillFromCache(root, 0, out));
         assertFalse(inactive.beginSortPrepCheck(1L, null, List.of()));
+        assertFalse(inactive.sortKeyReuseActiveFlag().get());
 
         final RenderPassRuntimeCache active = new RenderPassRuntimeCache(null, null, true);
         final String prevFlat = System.getProperty(RenderPassRuntimeCache.FLAT_CACHE_ENABLE_PROPERTY);
         final String prevSort = System.getProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY);
         try {
+            // Mutating system properties without refreshConfig() must NOT affect hot-path cached flags.
             System.setProperty(RenderPassRuntimeCache.FLAT_CACHE_ENABLE_PROPERTY, "false");
+            assertTrue(
+                    active.tryFillFromCache(root, 0, out) < 0L,
+                    "hot path must use cached volatile flag instead of System.getProperty");
+
+            // After refreshConfig(), cached flags take effect immediately.
+            active.refreshConfig();
             assertEquals(0L, active.tryFillFromCache(root, 0, out));
 
+            System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, "true");
+            assertFalse(active.sortKeyReuseActiveFlag().get());
+            active.refreshConfig();
+            assertTrue(active.sortKeyReuseActiveFlag().get());
+
             System.setProperty(RenderPassRuntimeCache.SORT_KEY_REUSE_ENABLE_PROPERTY, "false");
+            active.refreshConfig();
+            assertFalse(active.sortKeyReuseActiveFlag().get());
             assertFalse(active.beginSortPrepCheck(1L, null, List.of()));
         } finally {
             restoreProp(RenderPassRuntimeCache.FLAT_CACHE_ENABLE_PROPERTY, prevFlat);
@@ -182,9 +270,9 @@ final class RenderPassRuntimeCacheTest {
         assertEquals(0, cache.flatCacheSize());
 
         // 2. Cyclic reference: renderer strongly references its GEntity -> model root.
-        // Because Snapshot stores WeakReference<?>[] instead of strong Object[], dropping
-        // external strong references allows GC to collect the entire model graph and expunge
-        // the WeakIdentityMap entry.
+        // Because Snapshot stores a single WeakReference<Object[]> instead of strong Object[],
+        // dropping external strong references allows GC to collect the entire model graph and
+        // expunge the WeakIdentityMap entry.
         Object cyclicRoot = new Object();
         Object cyclicRenderer = new CyclicRenderer(cyclicRoot);
         final WeakReference<Object> rootRef = new WeakReference<>(cyclicRoot);
@@ -216,6 +304,13 @@ final class RenderPassRuntimeCacheTest {
                 RenderPassTraversalBridge.TRAVERSAL_LOOKUP_PROPERTY,
                 RenderPassTraversalBridge.TRAVERSAL_STORE_PROPERTY,
                 RenderPassTraversalBridge.TRAVERSAL_EVICT_PROPERTY,
+                RenderPassTraversalBridge.INVALIDATE_ENTITY_PROPERTY,
+                RenderPassTraversalBridge.INVALIDATE_PARENT_CHANGE_PROPERTY,
+                RenderPassTraversalBridge.INVALIDATE_DISPOSE_PROPERTY,
+                RenderPassTraversalBridge.INVALIDATE_RENDERER_CHANGED_PROPERTY,
+                RenderPassTraversalBridge.RENDERER_GUARD_BEGIN_PROPERTY,
+                RenderPassTraversalBridge.RENDERER_GUARD_END_PROPERTY,
+                RenderPassTraversalBridge.SORT_KEY_REUSE_ACTIVE_PROPERTY,
                 RenderPassTraversalBridge.STACK_ACQUIRE_PROPERTY,
                 RenderPassTraversalBridge.STACK_RELEASE_PROPERTY,
                 RenderPassTraversalBridge.SORT_PREP_BEGIN_PROPERTY,
@@ -244,6 +339,91 @@ final class RenderPassRuntimeCacheTest {
                     System.getProperties().put(keys.get(i), previous[i]);
                 }
             }
+        }
+    }
+
+    @Test
+    void concurrentPerRootInvalidationAndLookupsMaintainConsistency() throws Exception {
+        final RenderPassRuntimeCache cache = new RenderPassRuntimeCache(null, null, true);
+        final Object stableRoot = new Object();
+        final Object churnRoot = new Object();
+        final Object stableRenderer = new Object();
+        final Object churnRenderer = new Object();
+
+        final ArrayList<Object> prime = new ArrayList<>();
+        final long miss = cache.tryFillFromCache(stableRoot, 0, prime);
+        assertTrue(miss < 0L);
+        final long expectedStablePackedEpoch = -miss;
+        final long expectedStableRootEpoch = cache.rootTopologyEpoch(stableRoot);
+        prime.add(stableRenderer);
+        final long stableVersion = cache.storeSnapshot(stableRoot, 0, expectedStablePackedEpoch, prime);
+        assertTrue(stableVersion > 0L);
+
+        final int iterations = 2_000;
+        final CountDownLatch start = new CountDownLatch(1);
+        final AtomicBoolean stop = new AtomicBoolean(false);
+        final ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            final Future<?> invalidator = pool.submit(() -> {
+                awaitQuietly(start);
+                for (int i = 0; i < iterations; i++) {
+                    cache.invalidateRoot(churnRoot);
+                }
+                stop.set(true);
+            });
+            final Future<?> churnWorker = pool.submit(() -> {
+                awaitQuietly(start);
+                final ArrayList<Object> out = new ArrayList<>();
+                while (!stop.get()) {
+                    out.clear();
+                    final long token = cache.tryFillFromCache(churnRoot, 0, out);
+                    if (token < 0L) {
+                        out.add(churnRenderer);
+                        cache.storeSnapshot(churnRoot, 0, -token, out);
+                    } else if (token > 0L) {
+                        assertEquals(List.of(churnRenderer), out);
+                    }
+                }
+            });
+            final Future<?> stableReader = pool.submit(() -> {
+                awaitQuietly(start);
+                final ArrayList<Object> out = new ArrayList<>();
+                long currentStableVersion = stableVersion;
+                while (!stop.get()) {
+                    out.clear();
+                    assertEquals(
+                            expectedStableRootEpoch,
+                            cache.rootTopologyEpoch(stableRoot),
+                            "churn on unrelated root must never bump stableRoot epoch");
+                    final long token = cache.tryFillFromCache(stableRoot, 0, out);
+                    if (token > 0L) {
+                        assertEquals(currentStableVersion, token);
+                        assertEquals(List.of(stableRenderer), out);
+                    } else {
+                        // WeakReference<Object[]> may be cleared by an incidental minor GC,
+                        // but the packed epoch token must remain identical (zero invalidations).
+                        assertEquals(expectedStablePackedEpoch, -token);
+                        out.add(stableRenderer);
+                        currentStableVersion = cache.storeSnapshot(stableRoot, 0, -token, out);
+                        assertTrue(currentStableVersion > 0L);
+                    }
+                }
+            });
+
+            start.countDown();
+            invalidator.get();
+            churnWorker.get();
+            stableReader.get();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static void awaitQuietly(final CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

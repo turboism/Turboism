@@ -73,6 +73,10 @@ public final class McpAnimationDomain {
     public static final String KEYFRAME_WRITE = "turboism.animation.keyframe.write";
     /** Constant or field for keyframe batch write. */
     public static final String KEYFRAME_BATCH_WRITE = "turboism.animation.keyframe.batch_write";
+    /** Constant or field for selection retime. */
+    public static final String SELECTION_RETIME = "turboism.animation.selection.retime";
+    /** Constant or field for keyframe paste. */
+    public static final String KEYFRAME_PASTE = "turboism.animation.keyframe.paste";
     /** Constant or field for playback. */
     public static final String PLAYBACK = "turboism.animation.playback";
     /** Constant or field for bake. */
@@ -214,6 +218,8 @@ public final class McpAnimationDomain {
                                                 "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
                         execution,
                         this::keyframeBatchWrite),
+                McpAnimationRetimePasteSupport.selectionRetimeTool(this, execution, allReviewedVersions),
+                McpAnimationRetimePasteSupport.keyframePasteTool(this, execution, allReviewedVersions),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.playbackDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -1462,7 +1468,7 @@ public final class McpAnimationDomain {
         }
     }
 
-    private Map<String, Object> idempotentWrite(
+    Map<String, Object> idempotentWrite(
             final String tool,
             final Map<String, Object> args,
             final java.util.function.Supplier<Map<String, Object>> action) {
@@ -1501,15 +1507,11 @@ public final class McpAnimationDomain {
         }
     }
 
-    private AnimationDocument requireAnimationDocument() {
+    AnimationDocument requireAnimationDocument() {
         final CubismModel activeModel = cubism.model().active();
-        if (activeModel == null) {
-            throw new NoActiveDocumentException();
-        }
+        if (activeModel == null) throw new NoActiveDocumentException();
         final List<AnimationDocument> documents = activeModel.animationDocuments();
-        if (documents.isEmpty()) {
-            throw new NoAnimationDocumentException();
-        }
+        if (documents.isEmpty()) throw new NoAnimationDocumentException();
         return documents.get(0);
     }
 
@@ -1730,9 +1732,7 @@ public final class McpAnimationDomain {
         out.put("ok", true);
         out.put("operationId", operationId);
         out.put("action", action);
-        if (affectedCount != null) {
-            out.put("affectedCount", affectedCount);
-        }
+        if (affectedCount != null) out.put("affectedCount", affectedCount);
         if (createdGuid != null) {
             out.put("createdGuid", createdGuid);
         }
