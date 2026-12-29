@@ -1,0 +1,419 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "modelingView": "@cubism.view.context.CEViewContext_ModelingView",
+    "actionPack": "@cubism.view.context.actionManager.N",
+    "keyEventWrapper": "@ui.event.j",
+    "mouseEventWrapper": "@ui.event.m",
+    "vec2": "@graphics3d.type.GVector2",
+    "vec4": "@graphics3d.type.GVector4",
+    "color": "@type.CColor",
+    "entity": "@graphics3d.entity.GEntity",
+    "entities": "@graphics3d.entity.Entities",
+    "simpleLinesEntity": "@graphics3d.geometry.GSimpleLinesEntity",
+    "simplePointsEntity": "@graphics3d.geometry.GSimplePointsEntity",
+    "renderer": "@graphics3d.component.AGRenderer",
+    "pointRenderer": "@graphics3d.component.GPointRenderer",
+    "material": "@graphics3d.material.GMaterial",
+    "shader": "@graphics3d.shader.GShader",
+    "sceneGraph": "@graphics3d.sceneGraph.GSceneGraph",
+    "floatBufferBase": "@graphics3d.mesh.a.a",
+    "lineShaderHolder": "@graphics3d.shader.a",
+    "pointShaderHolder": "@cubism.setting.temporaryDeformPointShader",
+    "sortingLayerUi": "@graphics3d.component.a.c.c",
+    "action": "@ui.event.CAction"
+  },
+  "bindings": {
+    "actionPackViewContextMethod": {
+      "owner": "@class:actionPack",
+      "member": "ae",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "ab"
+        }
+      }
+    },
+    "actionPackMouseMethod": {
+      "owner": "@class:actionPack",
+      "member": "as",
+      "descriptor": "()Lcom/live2d/ui/event/m;",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "ap"
+        }
+      }
+    },
+    "actionPackKeyMethod": {
+      "owner": "@class:actionPack",
+      "member": "av",
+      "descriptor": "()Lcom/live2d/ui/event/j;",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "as"
+        }
+      }
+    },
+    "actionPackIsMouseMovedMethod": {
+      "owner": "@class:actionPack",
+      "member": "ax",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "au"
+        }
+      }
+    },
+    "actionPackIsMousePressedMethod": {
+      "owner": "@class:actionPack",
+      "member": "ay",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "av"
+        }
+      }
+    },
+    "actionPackIsMouseDraggedMethod": {
+      "owner": "@class:actionPack",
+      "member": "az",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aw"
+        }
+      }
+    },
+    "actionPackIsMouseReleasedMethod": {
+      "owner": "@class:actionPack",
+      "member": "aA",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "ax"
+        }
+      }
+    },
+    "actionPackCtrlMethod": {
+      "owner": "@class:actionPack",
+      "member": "aC",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "az"
+        }
+      }
+    },
+    "actionPackAltMethod": {
+      "owner": "@class:actionPack",
+      "member": "aD",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aA"
+        }
+      }
+    },
+    "actionPackShiftMethod": {
+      "owner": "@class:actionPack",
+      "member": "aE",
+      "descriptor": "()Z",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aB"
+        }
+      }
+    },
+    "actionPackPosOnCanvasMethod": {
+      "owner": "@class:actionPack",
+      "member": "aF",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "member": "aC"
+        }
+      }
+    },
+    "keyEventAwtMethod": {
+      "owner": "@class:keyEventWrapper",
+      "member": "A",
+      "descriptor": "()Ljava/awt/event/KeyEvent;",
+      "kind": "virtual"
+    },
+    "mouseEventAwtMethod": {
+      "owner": "@class:mouseEventWrapper",
+      "member": "L",
+      "descriptor": "()Ljava/awt/event/MouseEvent;",
+      "kind": "virtual"
+    },
+    "vec2Ctor": {
+      "owner": "@class:vec2",
+      "descriptor": "(FF)V",
+      "kind": "construct"
+    },
+    "vec2GetX": {
+      "owner": "@class:vec2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec2GetY": {
+      "owner": "@class:vec2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vec4Ctor": {
+      "owner": "@class:vec4",
+      "descriptor": "()V",
+      "kind": "construct"
+    },
+    "vec4SetMethod": {
+      "owner": "@class:vec4",
+      "member": "set",
+      "descriptor": "(IF)V",
+      "kind": "virtual"
+    },
+    "colorCtor": {
+      "owner": "@class:color",
+      "descriptor": "(FFFF)V",
+      "kind": "construct"
+    },
+    "colorToPremultipliedDefault": {
+      "owner": "@class:color",
+      "member": "toPremultiplied$default",
+      "descriptor": "(Lcom/live2d/type/CColor;FFFFILjava/lang/Object;)Lcom/live2d/type/CColor;",
+      "kind": "staticCall"
+    },
+    "entityGetChildren": {
+      "owner": "@class:entity",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;",
+      "kind": "virtual"
+    },
+    "entityGetRenderer": {
+      "owner": "@class:entity",
+      "member": "getRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/AGRenderer;",
+      "kind": "virtual"
+    },
+    "entitiesAddDefault": {
+      "owner": "@class:entities",
+      "member": "add$default",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/Entities;Lcom/live2d/graphics3d/entity/GEntity;IILjava/lang/Object;)V",
+      "kind": "staticCall"
+    },
+    "entitiesRemove": {
+      "owner": "@class:entities",
+      "member": "remove",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "kind": "virtual"
+    },
+    "sceneGraphSetVolatileMethod": {
+      "owner": "@class:sceneGraph",
+      "member": "setVolatile",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "kind": "virtual"
+    },
+    "simpleLinesEntityCtor": {
+      "owner": "@class:simpleLinesEntity",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/shader/GShader;)V",
+      "kind": "construct"
+    },
+    "simpleLinesSetupMethod": {
+      "owner": "@class:simpleLinesEntity",
+      "member": "setupLineFromLines",
+      "descriptor": "(Ljava/util/ArrayList;Lcom/live2d/type/CColor;FLcom/live2d/graphics3d/shader/GShader;I)V",
+      "kind": "virtual"
+    },
+    "simplePointsEntityCtor": {
+      "owner": "@class:simplePointsEntity",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/shader/GShader;)V",
+      "kind": "construct"
+    },
+    "simplePointsGetPointRenderer": {
+      "owner": "@class:simplePointsEntity",
+      "member": "getPointRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GPointRenderer;",
+      "kind": "virtual"
+    },
+    "rendererSetOrderInLayer": {
+      "owner": "@class:renderer",
+      "member": "setOrderInLayer",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "rendererSetSortingLayer": {
+      "owner": "@class:renderer",
+      "member": "setSortingLayer",
+      "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V",
+      "kind": "virtual",
+      "optional": true
+    },
+    "rendererGetMaterial": {
+      "owner": "@class:renderer",
+      "member": "getMaterial",
+      "descriptor": "()Lcom/live2d/graphics3d/material/GMaterial;",
+      "kind": "virtual"
+    },
+    "pointRendererSetStep": {
+      "owner": "@class:pointRenderer",
+      "member": "setStep",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPointCount": {
+      "owner": "@class:pointRenderer",
+      "member": "setPointCount",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPointSizeMethod": {
+      "owner": "@class:pointRenderer",
+      "member": "setPointSize",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetPositionsMethod": {
+      "owner": "@class:pointRenderer",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "pointRendererSetIndicesMethod": {
+      "owner": "@class:pointRenderer",
+      "member": "setIndices",
+      "descriptor": "([I)V",
+      "kind": "virtual"
+    },
+    "pointRendererUpdateMeshDataMethod": {
+      "owner": "@class:pointRenderer",
+      "member": "updateMeshData",
+      "descriptor": "()V",
+      "kind": "virtual",
+      "optional": true
+    },
+    "pointRendererGetMeshUpdated": {
+      "owner": "@class:pointRenderer",
+      "member": "getMeshUpdated",
+      "descriptor": "()Lcom/live2d/ui/event/CAction;",
+      "kind": "virtual",
+      "optional": true
+    },
+    "actionInvokeDefault": {
+      "owner": "@class:action",
+      "member": "invoke$default",
+      "descriptor": "(Lcom/live2d/ui/event/CAction;Lcom/live2d/ui/event/a;ILjava/lang/Object;)V",
+      "kind": "staticCall",
+      "optional": true
+    },
+    "pointRendererGetPositionsBufferMethod": {
+      "owner": "@class:pointRenderer",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual",
+      "optional": true
+    },
+    "floatBufferUploadMethod": {
+      "owner": "@class:floatBufferBase",
+      "member": "c",
+      "descriptor": "()I",
+      "kind": "virtual",
+      "optional": true
+    },
+    "materialSetColor3": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetColor2": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "materialSetVector43": {
+      "owner": "@class:material",
+      "member": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetVector42": {
+      "owner": "@class:material",
+      "member": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "lineShaderFieldName": {
+      "owner": "@class:lineShaderHolder",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/shader/a;",
+      "kind": "getter"
+    },
+    "lineShaderMethod": {
+      "owner": "@class:lineShaderHolder",
+      "member": "g",
+      "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;",
+      "kind": "virtual"
+    },
+    "pointShaderInstance": {
+      "owner": "@class:pointShaderHolder",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/setting/em;",
+      "kind": "getter",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "descriptor": "Lcom/live2d/cubism/setting/ec;"
+        },
+        "5.1.00..5.1.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/eb;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/setting/ej;"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "Lcom/live2d/cubism/setting/el;"
+        }
+      }
+    },
+    "pointShaderMethodName": {
+      "owner": "@class:pointShaderHolder",
+      "member": "p",
+      "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;",
+      "kind": "virtual",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "j"
+        }
+      }
+    },
+    "sortingLayerUiFieldName": {
+      "owner": "@class:sortingLayerUi",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;",
+      "kind": "getter"
+    }
+  }
+}
