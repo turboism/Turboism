@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
@@ -32,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -57,13 +57,14 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
-    private static final float KEY_VALUE_EPSILON = 1e-4f;
-    private static final int DRAW_ORDER_MIN = 0;
-    private static final int DRAW_ORDER_MAX = 1000;
+    static final float KEY_VALUE_EPSILON = 1e-4f;
+    static final int DRAW_ORDER_MIN = 0;
+    static final int DRAW_ORDER_MAX = 1000;
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
     private final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator;
+    private final VerifiedModelingMultiKeyCommandExecutor multiKeyExecutor;
 
     VerifiedModelingKeyformCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
@@ -77,6 +78,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         this.support = Objects.requireNonNull(support, "support");
         this.modelingCommandResolver = modelingCommandResolver;
         this.autoDeformerCreator = autoDeformerCreator;
+        this.multiKeyExecutor =
+                new VerifiedModelingMultiKeyCommandExecutor(this.support.asMultiKeyHost(), modelingCommandResolver);
     }
 
     @Override
@@ -96,20 +99,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 editExtensionInterpolation((EditorEditExtensionInterpolationRequest) request);
             case INVERSION_OF_MOVEMENT -> inversionOfMovement((EditorInversionOfMovementRequest) request);
             case EDIT_REVERSE_ALL_KEYS -> editReverseAllKeys((EditorEditReverseAllKeysRequest) request);
-            case EDIT_MULTIKEY ->
-                editMultiKey(
-                        request.commandId(),
-                        ((EditorEditMultiKeyRequest) request).opacity(),
-                        ((EditorEditMultiKeyRequest) request).drawOrder(),
-                        Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
-                        "Edit MultiKey");
+            case EDIT_MULTIKEY -> multiKeyExecutor.editMultiKey((EditorEditMultiKeyRequest) request);
             case EDIT_MULTIKEY_FOR_ARTPATH ->
-                editMultiKey(
-                        request.commandId(),
-                        ((EditorEditMultiKeyForArtPathRequest) request).opacity(),
-                        ((EditorEditMultiKeyForArtPathRequest) request).drawOrder(),
-                        Aliases.MODELING_ART_PATH_SOURCE_CLASS,
-                        "Edit MultiKey For ArtPath");
+                multiKeyExecutor.editMultiKeyForArtPath((EditorEditMultiKeyForArtPathRequest) request);
             case AUTO_CREATE_DEFORMERS -> autoCreateDeformers((EditorAutoCreateDeformersRequest) request);
             case ADD_PARAMETER_FOR_ROTATION_DEFORMER ->
                 addParameterForRotationDeformer((EditorAddParameterForRotationDeformerRequest) request);
@@ -798,82 +790,6 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
                 Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
                 Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER);
-    }
-
-    private EditorCommandResult editMultiKey(
-            final String commandId,
-            final Optional<Float> opacity,
-            final Optional<Integer> drawOrder,
-            final String targetTypeAlias,
-            final String undoLabel) {
-        support.requireCommonModelingSelectors(
-                modelingCommandResolver,
-                Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
-                Aliases.MODELING_EDIT_MODE_END_EDIT,
-                targetTypeAlias,
-                Aliases.MODELING_CONTROLLABLE_KEYFORMS,
-                Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY,
-                Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY,
-                Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
-                Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER);
-        support.requireSimpleUndoSelectors();
-        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
-        if (opacity.isEmpty() && drawOrder.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
-        final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
-        final List<Object> targets = new ArrayList<>(selected.size());
-        for (Object obj : selected) {
-            if (modelingCommandResolver.isInstance(targetTypeAlias, obj)) {
-                targets.add(obj);
-            }
-        }
-        if (targets.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
-        }
-        return support.executeModelingEditTransaction(
-                modelingCommandResolver, context, targets, commandId, undoLabel, (ctx, filteredTargets, groupUndo) -> {
-                    int updatedForms = 0;
-                    for (Object obj : filteredTargets) {
-                        final Object keyforms =
-                                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_KEYFORMS, obj);
-                        if (keyforms instanceof List<?> forms) {
-                            for (Object form : forms) {
-                                if (form == null) {
-                                    continue;
-                                }
-                                support.admitSimpleUndo(groupUndo, undoLabel, form);
-                                if (opacity.isPresent()) {
-                                    final float targetOpacity = opacity.get();
-                                    modelingCommandResolver.invoke(
-                                            Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY, form, targetOpacity);
-                                    final float actualOpacity = (Float) modelingCommandResolver.invoke(
-                                            Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY, form);
-                                    if (Math.abs(actualOpacity - targetOpacity) > 1e-4f) {
-                                        throw new IllegalStateException("Opacity readback mismatch: expected="
-                                                + targetOpacity + " actual=" + actualOpacity);
-                                    }
-                                }
-                                if (drawOrder.isPresent()) {
-                                    final int targetDrawOrder = drawOrder.get();
-                                    modelingCommandResolver.invoke(
-                                            Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER, form, targetDrawOrder);
-                                    final int actualOrder = (Integer) modelingCommandResolver.invoke(
-                                            Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER, form);
-                                    if (actualOrder != targetDrawOrder) {
-                                        throw new IllegalStateException("DrawOrder readback mismatch: expected="
-                                                + targetDrawOrder + " actual=" + actualOrder);
-                                    }
-                                }
-                                updatedForms++;
-                            }
-                        }
-                    }
-                    return updatedForms > 0;
-                });
     }
 
     private EditorCommandResult autoCreateDeformers(final EditorAutoCreateDeformersRequest request) {

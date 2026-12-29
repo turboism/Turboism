@@ -633,7 +633,9 @@ final class EditorCommandSlicesWiringContractTest {
                 new EditorEditMultiKeyRequest(Optional.of(0.5f), Optional.empty()));
         map.put(
                 EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
-                new EditorEditMultiKeyForArtPathRequest(Optional.of(0.5f), Optional.empty()));
+                new EditorEditMultiKeyForArtPathRequest(
+                        List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(0.0f))),
+                        List.of()));
         map.put(EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS, new EditorEditReverseAllKeysRequest("ParamAngleX"));
         map.put(
                 EditorParameterizedCommand.GENERATE_MESH_IN_MESH_EDITOR_MODE,
