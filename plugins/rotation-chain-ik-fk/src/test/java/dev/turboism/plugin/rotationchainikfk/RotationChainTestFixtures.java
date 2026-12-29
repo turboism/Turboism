@@ -616,6 +616,7 @@ final class RotationChainTestFixtures {
         final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final List<EmbeddedPanelContribution> panels = new ArrayList<>();
+        final List<String> panelLifecycleEvents = new ArrayList<>();
         final Map<String, EmbeddedPanelContribution> activePanels = new LinkedHashMap<>();
         final Map<String, Object> activePanelTokens = new LinkedHashMap<>();
         final AtomicInteger panelAddCount = new AtomicInteger();
@@ -680,6 +681,7 @@ final class RotationChainTestFixtures {
                         case "contributeEmbeddedPanel" -> {
                             final EmbeddedPanelContribution c = (EmbeddedPanelContribution) a[0];
                             panels.add(c);
+                            panelLifecycleEvents.add("contribute:" + c.id());
                             if (activePanels.containsKey(c.id())) {
                                 panelUpdateCount.incrementAndGet();
                             } else {
@@ -689,6 +691,7 @@ final class RotationChainTestFixtures {
                             final Object token = new Object();
                             activePanelTokens.put(c.id(), token);
                             yield (Registration) () -> {
+                                panelLifecycleEvents.add("close:" + c.id());
                                 if (activePanelTokens.remove(c.id(), token)) {
                                     activePanels.remove(c.id());
                                     panelCloseCount.incrementAndGet();

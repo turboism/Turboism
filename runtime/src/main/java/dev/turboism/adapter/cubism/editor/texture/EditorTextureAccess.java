@@ -354,7 +354,12 @@ public final class EditorTextureAccess implements AutoCloseable {
         return EditorTexturePsdCoordinator.replacementObservationFailure(before, after, target, incoming);
     }
 
-    private final class EditorTextures implements ModelTextures, PsdExportHost, PsdSessionBoundHost, PsdReplaceHost {
+    private final class EditorTextures
+            implements ModelTextures,
+                    PsdExportHost,
+                    PsdSessionBoundHost,
+                    PsdReplaceHost,
+                    dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         private final String identity;
         private final Object source;
         private final Object model;

@@ -31,7 +31,6 @@ Usage: check_external_plugin_template.py {check|selftest} --sdk-jar <path>
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -42,6 +41,12 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_file as sha256
 
 ROOT = Path(__file__).resolve().parents[2]
 DESCRIPTOR = Path("src/main/resources/META-INF/turboism/plugin.json")
@@ -423,14 +428,6 @@ def built_jar(project: Path, glob_pattern: str = PLUGIN_JAR_GLOB) -> Path:
 
 def sdk_jars_in_libs(project: Path) -> list[Path]:
     return sorted((project / "libs").glob("turboism-sdk-*.jar"))
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def resolve_processor_jar(args: argparse.Namespace, sdk_jar: Path, sdk_version: str) -> Path | None:

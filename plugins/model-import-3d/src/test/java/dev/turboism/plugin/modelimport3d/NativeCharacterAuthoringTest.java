@@ -3,6 +3,15 @@ package dev.turboism.plugin.modelimport3d;
 import static dev.turboism.plugin.modelimport3d.SurfaceWarpAuthoringTest.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeCharacterAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.NativeControlAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.NativeControlWarpPlan;
+import dev.turboism.plugin.modelimport3d.generator.NativeModelImport;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceRotationAuthoring;
+import dev.turboism.plugin.modelimport3d.model.ModelPreset;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.NativeCharacterPlan;
 import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
@@ -11,8 +20,8 @@ import org.junit.jupiter.api.Test;
 
 public class NativeCharacterAuthoringTest {
 
-    private static SurfaceImport.Request request(String name) {
-        return new SurfaceImport.Request(
+    private static SurfaceImportRequest request(String name) {
+        return new SurfaceImportRequest(
                 name,
                 new ParameterId(name + "_Yaw"),
                 new ParameterId(name + "_Pitch"),

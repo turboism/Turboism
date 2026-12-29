@@ -8,13 +8,13 @@ worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scri
 bundle_root="${1:-$repo_root/build/manual-test/$worktree_id/mesh-edit-validation}"
 "$repo_root/gradlew" previewBundle :plugins:selection-brush:jar :plugins:mesh-edit-mirror-axis-enhance:jar :testing:integration-tests:testClasses >/dev/null
 agent_jar="$repo_root/build/preview/$worktree_id/turboism-agent.jar"
-mesh_enhance_jars=("$repo_root"/build/worktree/"$worktree_id"/mesh-edit-mirror-axis-enhance/libs/mesh-edit-mirror-axis-enhance-*-$worktree_id.jar)
+mesh_enhance_jars=("$repo_root"/build/worktree/"$worktree_id"/mesh-edit-mirror-axis-enhance/libs/mesh-edit-mirror-axis-enhance-*-"$worktree_id".jar)
 [ "${#mesh_enhance_jars[@]}" -eq 1 ] && [ -f "${mesh_enhance_jars[0]}" ] || {
   printf 'error: expected exactly one mirror-axis enhancement jar under build/worktree/%s/mesh-edit-mirror-axis-enhance/libs/\n' "$worktree_id" >&2
   exit 1
 }
 mesh_enhance_jar="${mesh_enhance_jars[0]}"
-selection_brush_jars=("$repo_root"/build/worktree/"$worktree_id"/selection-brush/libs/selection-brush-*-$worktree_id.jar)
+selection_brush_jars=("$repo_root"/build/worktree/"$worktree_id"/selection-brush/libs/selection-brush-*-"$worktree_id".jar)
 [ "${#selection_brush_jars[@]}" -eq 1 ] && [ -f "${selection_brush_jars[0]}" ] || {
   printf 'error: expected exactly one Selection Brush jar under build/worktree/%s/selection-brush/libs/\n' "$worktree_id" >&2
   exit 1

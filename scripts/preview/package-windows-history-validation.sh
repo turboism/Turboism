@@ -76,7 +76,7 @@ if jar tf "$bundle_root/plugins/history-validation-probe.jar" | grep -Eq 'Window
   exit 1
 fi
 
-rm -rf "$tmp/$probe_class_dir" "$tmp/META-INF/turboism"
+rm -rf "${tmp:?}/$probe_class_dir" "${tmp:?}/META-INF/turboism"
 mkdir -p "$tmp/$probe_class_dir" "$tmp/META-INF/turboism/i18n"
 find "$test_classes/$probe_class_dir" -maxdepth 1 -type f \
   \( -name "$seed_class.class" -o -name "$seed_class\$*.class" \

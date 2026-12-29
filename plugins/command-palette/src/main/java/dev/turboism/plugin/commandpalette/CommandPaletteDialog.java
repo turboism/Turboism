@@ -3,7 +3,6 @@ package dev.turboism.plugin.commandpalette;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
-import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -14,9 +13,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.Insets;
-import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -26,7 +23,6 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -36,7 +32,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -210,7 +205,7 @@ final class CommandPaletteDialog {
         input.setFont(input.getFont().deriveFont(input.getFont().getSize() + (float) FIELD_FONT_INCREMENT));
         input.setColumns(36);
 
-        final JLabel searchIcon = new JLabel(new SearchIcon(mutedFg));
+        final JLabel searchIcon = new JLabel(PaletteIcons.search(mutedFg));
         searchIcon.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 4));
 
         clearInputButton = createInlineIconButton("×", mutedFg, listFg);
@@ -241,7 +236,7 @@ final class CommandPaletteDialog {
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createMatteBorder(0, 3, 0, 0, bannerAccent),
                         BorderFactory.createEmptyBorder(6, 10, 6, 8))));
-        final JLabel warningIcon = new JLabel(new WarningIcon(bannerAccent));
+        final JLabel warningIcon = new JLabel(PaletteIcons.warning(bannerAccent));
         errorLabel = new JLabel();
         errorLabel.setForeground(bannerFg);
         errorLabel.setFont(errorLabel
@@ -331,7 +326,8 @@ final class CommandPaletteDialog {
                 .getFont()
                 .deriveFont(Math.max(10f, footerSelectionLabel.getFont().getSize() - 2f)));
         footerHintsLabel = new JLabel(text(
-                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
+                "palette.footer.hints",
+                "Enter run · Tab complete · @ entities · Alt+P pin · Alt+K shortcut · Esc close"));
         footerHintsLabel.setForeground(mutedFg);
         footerHintsLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         footerHintsLabel.setFont(footerSelectionLabel.getFont());
@@ -471,7 +467,7 @@ final class CommandPaletteDialog {
         final JList<PaletteRow> result = new JList<>(model);
         result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         result.setSelectionModel(new SelectableRowSelectionModel(model));
-        result.setCellRenderer(new SectionedRowRenderer(isPinned));
+        result.setCellRenderer(new PaletteSectionedRowRenderer(isPinned));
         result.setFocusable(false);
         result.setFixedCellHeight(ROW_HEIGHT);
         // Preserve the fixed-width invariant so BasicListUI never measures offscreen HTML cells.
@@ -605,14 +601,33 @@ final class CommandPaletteDialog {
     }
 
     private void refreshLocalizedChrome() {
-        emptyTitleLabel.setText(text("palette.empty.title", "No matching commands"));
-        emptyHintLabel.setText(text("palette.empty.hint", "Try a different keyword or clear the search."));
+        updateEmptyState(input.getText());
         clearQueryButton.setText(text("palette.action.clear", "Clear Query"));
         clearInputButton.setToolTipText(text("palette.action.clear-input.tooltip", "Clear search"));
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
         footerHintsLabel.setText(text(
-                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
+                "palette.footer.hints",
+                "Enter run · Tab complete · @ entities · Alt+P pin · Alt+K shortcut · Esc close"));
         configureShortcutMenuItem.setText(text("palette.context.configure-shortcut", "Configure Shortcut..."));
+    }
+
+    private void updateEmptyState(final String query) {
+        if (CommandMatcher.isEntityPrefixed(query)) {
+            if (entityIndex.hasActiveModel()) {
+                emptyTitleLabel.setText(text("palette.empty.entity.title", "No matching model entities"));
+                emptyHintLabel.setText(text(
+                        "palette.empty.entity.hint",
+                        "Try another keyword or filter with @mesh, @def, @part, or @param."));
+            } else {
+                emptyTitleLabel.setText(text("palette.empty.entity.no-model.title", "No active model document"));
+                emptyHintLabel.setText(text(
+                        "palette.empty.entity.no-model.hint",
+                        "Open a .cmo3 model to search ArtMesh, Deformer, Part, and Parameter entities."));
+            }
+        } else {
+            emptyTitleLabel.setText(text("palette.empty.title", "No matching commands"));
+            emptyHintLabel.setText(text("palette.empty.hint", "Try a different keyword or clear the search."));
+        }
     }
 
     private void installKeys() {
@@ -725,6 +740,9 @@ final class CommandPaletteDialog {
             list.clearSelection();
         }
         clearQueryButton.setVisible(!query.isEmpty());
+        if (model.isEmpty()) {
+            updateEmptyState(query);
+        }
         centerLayout.show(centerPanel, model.isEmpty() ? CARD_EMPTY : CARD_LIST);
         updateFooter();
     }
@@ -832,14 +850,19 @@ final class CommandPaletteDialog {
 
     /** Accepts the ghost suffix (or the top match's name) as the new query. */
     private void acceptCompletion() {
+        final String query = input.getText();
         final CommandMatcher.Match top = topMatch();
+        final String completion = CommandMatcher.completion(query, top);
+        if (completion != null) {
+            input.setText(completion);
+            input.setCaretPosition(input.getText().length());
+            return;
+        }
         if (top == null) {
             Toolkit.getDefaultToolkit().beep();
             return;
         }
-        final String query = input.getText();
-        final String completion = CommandMatcher.completion(query, top);
-        input.setText(completion != null ? completion : top.entry().name());
+        input.setText(top.entry().name());
         input.setCaretPosition(input.getText().length());
     }
 
@@ -946,8 +969,8 @@ final class CommandPaletteDialog {
     private void updateGhost() {
         final String query = input.getText();
         String ghost = null;
-        final CommandMatcher.Match top = topMatch();
-        if (!query.isEmpty() && top != null) {
+        if (!query.isEmpty()) {
+            final CommandMatcher.Match top = topMatch();
             final String completion = CommandMatcher.completion(query, top);
             if (completion != null && completion.length() > query.length()) {
                 ghost = completion.substring(query.length());
@@ -1023,7 +1046,7 @@ final class CommandPaletteDialog {
         return button;
     }
 
-    private static Color color(final String key, final Color fallback) {
+    static Color color(final String key, final Color fallback) {
         final Color value = UIManager.getColor(key);
         return value != null ? value : fallback;
     }
@@ -1059,6 +1082,18 @@ final class CommandPaletteDialog {
 
     JPanel emptyStatePanel() {
         return emptyStatePanel;
+    }
+
+    String emptyTitleText() {
+        return emptyTitleLabel != null ? emptyTitleLabel.getText() : "";
+    }
+
+    String emptyHintText() {
+        return emptyHintLabel != null ? emptyHintLabel.getText() : "";
+    }
+
+    String ghostText() {
+        return input != null ? input.ghost() : null;
     }
 
     JButton clearQueryButton() {
@@ -1120,6 +1155,10 @@ final class CommandPaletteDialog {
         void setGhost(final String value) {
             ghost = value;
             repaint();
+        }
+
+        String ghost() {
+            return ghost;
         }
 
         @Override
@@ -1210,7 +1249,7 @@ final class CommandPaletteDialog {
 
             setBackground(background);
             pinIndicator.setVisible(pinned);
-            pinIndicator.setIcon(pinned ? new PinIcon(highlight) : null);
+            pinIndicator.setIcon(pinned ? PaletteIcons.pin(highlight) : null);
             name.setForeground(foreground);
             id.setForeground(secondary);
             name.setText(markup(value.entry().name(), value.nameHits(), highlightHex));
@@ -1313,157 +1352,6 @@ final class CommandPaletteDialog {
                 case '>' -> "&gt;";
                 default -> String.valueOf(character);
             };
-        }
-    }
-
-    /** Renders both non-selectable section headers and selectable command/action rows. */
-    private static final class SectionedRowRenderer implements ListCellRenderer<PaletteRow> {
-
-        private final MatchRenderer itemRenderer = new MatchRenderer();
-        private final JPanel headerPanel = new JPanel(new BorderLayout());
-        private final JLabel headerLabel = new JLabel();
-        private final Predicate<String> isPinned;
-
-        SectionedRowRenderer(final Predicate<String> isPinned) {
-            this.isPinned = isPinned != null ? isPinned : id -> false;
-            headerPanel.setOpaque(true);
-            headerPanel.setBorder(BorderFactory.createEmptyBorder(6, 12, 2, 12));
-            headerLabel.setFont(headerLabel
-                    .getFont()
-                    .deriveFont(Font.BOLD, Math.max(10f, headerLabel.getFont().getSize() - 2f)));
-            headerPanel.add(headerLabel, BorderLayout.CENTER);
-        }
-
-        @Override
-        public Component getListCellRendererComponent(
-                final JList<? extends PaletteRow> list,
-                final PaletteRow value,
-                final int index,
-                final boolean selected,
-                final boolean focused) {
-            if (value instanceof PaletteRow.Header header) {
-                final Color background = color("List.background", Color.WHITE);
-                final Color foreground = color("List.foreground", Color.BLACK);
-                headerPanel.setBackground(background);
-                headerLabel.setForeground(PaletteColors.sectionHeaderForeground(background, foreground));
-                headerLabel.setText(header.title().toUpperCase(Locale.ROOT));
-                return headerPanel;
-            }
-            if (value instanceof PaletteRow.Item item) {
-                itemRenderer.applyMatch(
-                        item.match(),
-                        selected,
-                        isPinned.test(item.match().entry().id()));
-                return itemRenderer;
-            }
-            return headerPanel;
-        }
-    }
-
-    /** Crisp 12x12 vector pin icon for pinned command rows. */
-    private static final class PinIcon implements Icon {
-        private final Color color;
-
-        PinIcon(final Color color) {
-            this.color = color;
-        }
-
-        @Override
-        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
-            final Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(color);
-                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                // Pin head
-                g2.fillRoundRect(x + 3, y + 1, 6, 3, 2, 2);
-                // Pin collar
-                g2.fillRect(x + 4, y + 4, 4, 2);
-                g2.drawLine(x + 2, y + 6, x + 10, y + 6);
-                // Pin needle
-                g2.drawLine(x + 6, y + 6, x + 6, y + 11);
-            } finally {
-                g2.dispose();
-            }
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 12;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 12;
-        }
-    }
-
-    /** Crisp 14x14 vector magnifying glass icon (avoids platform emoji font inconsistencies). */
-    private static final class SearchIcon implements Icon {
-        private final Color color;
-
-        SearchIcon(final Color color) {
-            this.color = color;
-        }
-
-        @Override
-        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
-            final Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(color);
-                g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.drawOval(x + 1, y + 1, 8, 8);
-                g2.drawLine(x + 8, y + 8, x + 12, y + 12);
-            } finally {
-                g2.dispose();
-            }
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 14;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 14;
-        }
-    }
-
-    /** Crisp 14x14 vector warning triangle icon for the inline error banner. */
-    private static final class WarningIcon implements Icon {
-        private final Color color;
-
-        WarningIcon(final Color color) {
-            this.color = color;
-        }
-
-        @Override
-        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
-            final Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(color);
-                g2.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                final int[] xs = {x + 7, x + 13, x + 1};
-                final int[] ys = {y + 1, y + 12, y + 12};
-                g2.drawPolygon(xs, ys, 3);
-                g2.drawLine(x + 7, y + 5, x + 7, y + 8);
-                g2.fillOval(x + 6, y + 9, 2, 2);
-            } finally {
-                g2.dispose();
-            }
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 14;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 14;
         }
     }
 }

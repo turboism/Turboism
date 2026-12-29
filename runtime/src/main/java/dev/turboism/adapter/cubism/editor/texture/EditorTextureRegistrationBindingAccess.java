@@ -4,8 +4,8 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.runVetoedLifecycle;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.textureManager;
-import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.vetoOrThrow;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
@@ -436,17 +436,12 @@ final class EditorTextureRegistrationBindingAccess {
             final Object targetAtlas = findUniqueTextureAtlas(source, atlas);
             final dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation operation =
                     dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.REBIND_TEXTURE_ATLAS_REGION;
-            vetoOrThrow(lifecycleEvents, operation, "Rebind ArtMesh Texture Atlas Region");
-            final List<Object> oldInputs = List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
-            final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
-            final Object targetState = callSites.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events = lifecycleEvents;
-            if (events != null) {
-                events.before(operation, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                final ArtMeshTextureInputs result = EditorTextureRegistrationRebindSupport.executeRebind(
+            return runVetoedLifecycle(lifecycleEvents, operation, "Rebind ArtMesh Texture Atlas Region", () -> {
+                final List<Object> oldInputs =
+                        List.copyOf(list(callSites, EXTENSION_INPUTS, extension, "texture input"));
+                final Object targetInput = resolveOrCreateAtlasInput(extension, oldInputs, targetAtlas, atlas);
+                final Object targetState = callSites.readStaticField(TEXTURE_STATE_TEXTURE_ATLAS);
+                return EditorTextureRegistrationRebindSupport.executeRebind(
                         this,
                         active,
                         binding,
@@ -461,16 +456,7 @@ final class EditorTextureRegistrationBindingAccess {
                         removePreviousInputs,
                         "Turboism: Rebind ArtMesh Texture Atlas Region",
                         "texture-atlas:" + atlas.value());
-                if (events != null) {
-                    events.on(operation);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (events != null) {
-                    events.after(operation, succeeded, Optional.empty());
-                }
-            }
+            });
         });
     }
 

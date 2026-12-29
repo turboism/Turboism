@@ -206,8 +206,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("artPath.setName");
-        facade.runSemantic(
-                CubismOperation.SET_ART_PATH_NAME, delegate.id().value(), delegate::name, () -> delegate.setName(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.SET_ART_PATH_NAME, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
@@ -392,7 +392,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setParent(final Part parent, final int index) {
         facade.requireModelWrite("artPath.setParentPart");
         final Part unwrapped = PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
@@ -402,7 +403,8 @@ final class PermissionCheckedArtPath implements ArtPath {
     public void setParent(final Deformer parent, final int index) {
         facade.requireModelWrite("artPath.setParentDeformer");
         final Deformer unwrapped = PermissionCheckedUnwrappers.unwrapDeformer(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));

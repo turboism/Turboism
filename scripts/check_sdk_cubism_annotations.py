@@ -47,6 +47,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from compat_matrix.extract import parse_sdk_annotations
+from turboism_dev.java_source import strip_java_noise as strip_java
 from turboism_dev.json_io import read_json, write_json
 from turboism_dev.paths import repo_root
 from turboism_dev.versions import cubism_version_key
@@ -192,20 +193,6 @@ ANNOTATION_TAIL = re.compile(r"@[\w.]+(?:\s*\([^()]*\))?\s*$")
 
 class AnnotationCheckError(Exception):
     """Raised when a checked surface cannot be parsed at all."""
-
-
-def strip_java(text: str) -> str:
-    """Blank comments and literals while preserving offsets."""
-
-    def repl(match: re.Match) -> str:
-        return "".join("\n" if c == "\n" else " " for c in match.group(0))
-
-    return re.sub(
-        r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|\'(?:\\.|[^\'\\])*\'",
-        repl,
-        text,
-        flags=re.DOTALL,
-    )
 
 
 def _skip_generics(stripped: str, pos: int) -> int:

@@ -328,6 +328,7 @@ def _resolve_bridge_baselines(
 
 
 def cmd_dump_python(args: argparse.Namespace) -> int:
+    """Handle the ``dump-python`` subcommand by serializing the Python SDK surface."""
     surface = extract_python_package_surface(args.python_sdk_dir)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(serialize_python_surface(surface), encoding="utf-8")
@@ -355,6 +356,7 @@ def _python_surface_diff(expected: str, actual: str, current_label: str) -> str:
 
 
 def cmd_verify_python_current(args: argparse.Namespace) -> int:
+    """Handle ``verify-python-current`` by diffing the generated surface against ``python-current.json``."""
     actual = serialize_python_surface(extract_python_package_surface(args.python_sdk_dir))
     if not args.current.is_file():
         print(
@@ -377,6 +379,7 @@ def cmd_verify_python_current(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    """Handle the ``check`` subcommand for Java, Python, and bridge compatibility checks."""
     repo_root = args.repo_root.resolve()
     base_ref = _normalize_base_ref(args.base_ref or os.environ.get(BASE_REF_ENV, ""))
     use_git = not args.no_git
@@ -666,6 +669,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser for ``sdk_api_compat_cli``."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -743,6 +747,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Parse arguments and run the requested SDK API compatibility subcommand."""
     args = build_parser().parse_args(argv)
     if args.command == "dump-python":
         return cmd_dump_python(args)

@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
+import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -509,5 +510,30 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
                     .toList();
             return new AnimationParamCtrlGroupsEffect(effect.active(), effect.name(), wrappedGroups, wrappedAttrs);
         });
+    }
+
+    @Override
+    public List<AnimationParameterGroup> parameterGroups() {
+        facade.requireModelRead("model.animationTrack.parameterGroups");
+        return delegate.parameterGroups().stream()
+                .map(group -> (AnimationParameterGroup) new PermissionCheckedAnimationParameterGroup(facade, group))
+                .toList();
+    }
+
+    @Override
+    public Optional<AnimationAttribute> visualFrameStepAttribute() {
+        facade.requireModelRead("model.animationTrack.visualFrameStepAttribute");
+        return delegate.visualFrameStepAttribute().map(attr -> new PermissionCheckedAnimationAttribute(facade, attr));
+    }
+
+    @Override
+    public void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
+        facade.requireModelWrite("model.animationTrack.setVisualFrameStepAttribute");
+        final AnimationAttribute unwrapped =
+                PermissionCheckedAnimationParameterGroup.unwrapAttribute(facade, attribute);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setVisualFrameStepAttribute(unwrapped));
     }
 }
