@@ -243,6 +243,7 @@ _NON_GENERIC_CLASS_HINTS: dict[str, str] = {
     "java/time/Duration": "float",
     "java/time/Instant": "float",
     "java/util/Locale": "str",
+    "java/nio/charset/Charset": "str",
     "java/lang/Runnable": "Callable[[], None]",
     "java/lang/AutoCloseable": "Callable[[], None]",
     "java/util/function/BooleanSupplier": "Callable[[], bool]",

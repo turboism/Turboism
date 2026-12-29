@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.Reader;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -61,6 +62,9 @@ final class GatewayWireCompatibilityScorer {
         }
         if ((targetType == String.class) && wireValue instanceof String) {
             return 10;
+        }
+        if (targetType == Charset.class && wireValue instanceof String) {
+            return 8;
         }
         if ((targetType == boolean.class || targetType == Boolean.class) && wireValue instanceof Boolean) {
             return 10;
