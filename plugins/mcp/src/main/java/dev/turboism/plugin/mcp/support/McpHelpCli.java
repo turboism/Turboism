@@ -40,7 +40,7 @@ public final class McpHelpCli {
         final PrintStream utf8Err = new PrintStream(System.err, true, java.nio.charset.StandardCharsets.UTF_8);
         final int exitCode = execute(args, utf8Out, utf8Err);
         if (exitCode != 0) {
-            System.exit(exitCode);
+            throw new IllegalStateException("turboism-mcp-help exited with status " + exitCode);
         }
     }
 

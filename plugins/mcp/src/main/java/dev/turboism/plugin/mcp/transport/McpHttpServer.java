@@ -485,7 +485,8 @@ public final class McpHttpServer implements AutoCloseable {
 
             checkedStage.enter("connection-file publication");
             transport.writeConnectionFile();
-            // "started" stays in this line: the endpoint is live and serving before warmup finishes.
+            // "started" stays in this line: the endpoint is live and serving before the tool
+            // surface finishes warming, and startup diagnostics key on it.
             final String fallbackNote =
                     portFallback ? " (port fallback: preferred " + preferredPort + " -> bound " + actualPort + ")" : "";
             logger.info("Turboism MCP server started on the local loopback interface" + fallbackNote
