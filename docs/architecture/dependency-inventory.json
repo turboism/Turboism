@@ -801,6 +801,23 @@
         "dev.turboism.plugin.clipmaskviewer.ui"
       ]
     },
+    ":plugins:command-palette": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.commandpalette",
+        "dev.turboism.plugin.commandpalette.domain",
+        "dev.turboism.plugin.commandpalette.ui"
+      ]
+    },
+    ":plugins:external-psd-edit": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.externalpsdedit",
+        "dev.turboism.plugin.externalpsdedit.model",
+        "dev.turboism.plugin.externalpsdedit.service",
+        "dev.turboism.plugin.externalpsdedit.ui"
+      ]
+    },
     ":plugins:frame-animation-import": {
       "packageCycles": [],
       "packages": [
@@ -852,6 +869,7 @@
         "dev.turboism.plugin.modelimport3d.model",
         "dev.turboism.plugin.modelimport3d.planner",
         "dev.turboism.plugin.modelimport3d.reader",
+        "dev.turboism.plugin.modelimport3d.scene",
         "dev.turboism.plugin.modelimport3d.ui",
         "dev.turboism.plugin.modelimport3d.viewer"
       ]

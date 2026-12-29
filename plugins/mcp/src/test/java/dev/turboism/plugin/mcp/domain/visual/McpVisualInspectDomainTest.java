@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -697,7 +698,7 @@ final class McpVisualInspectDomainTest {
         };
         final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
 
-        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+        final McpRasterPickTypes.PickMesh mesh = new McpRasterPickTypes.PickMesh(
                 "mesh_overlap",
                 "Overlap",
                 null,
@@ -713,21 +714,21 @@ final class McpVisualInspectDomainTest {
                 McpMeshRasterizer.computePositionAabb(positions));
 
         for (boolean includeTransparent : List.of(false, true)) {
-            final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
+            final List<McpRasterPickTypes.PickPointResult> results = McpMeshRasterizer.pickPoints(
                     List.of(mesh),
                     Map.of(),
                     Map.of(),
                     Map.of(),
                     Map.of(),
-                    List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                    List.of(new McpRasterPickTypes.PickQueryPoint(0.0, 0.0)),
                     null,
                     0.0,
                     includeTransparent,
                     5);
             assertEquals(1, results.size());
-            final List<McpMeshRasterizer.PickHit> hits = results.get(0).hits();
+            final List<McpRasterPickTypes.PickHit> hits = results.get(0).hits();
             assertEquals(1, hits.size(), "includeTransparent=" + includeTransparent);
-            final McpMeshRasterizer.PickHit hit = hits.get(0);
+            final McpRasterPickTypes.PickHit hit = hits.get(0);
             assertEquals(2, hit.triangleIndex(), "must continue scanning past semi-transparent exact hit");
             assertEquals(0.0, hit.distanceModel(), 1.0e-9);
             assertEquals(0.8, hit.effectiveAlpha(), 1.0e-5);
@@ -747,23 +748,23 @@ final class McpVisualInspectDomainTest {
         final float[] uvs = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
         final int[] quad = new int[] {0, 1, 2, 0, 2, 3};
 
-        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
-                new McpMeshRasterizer.PickMesh(
+        final List<McpRasterPickTypes.PickMesh> meshes = List.of(
+                new McpRasterPickTypes.PickMesh(
                         "m_exact_low", "Low", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
-                new McpMeshRasterizer.PickMesh(
+                new McpRasterPickTypes.PickMesh(
                         "m_exact_mid", "Mid", null, null, 200, 1, 1.0F, true, centered, uvs, quad, null),
-                new McpMeshRasterizer.PickMesh(
+                new McpRasterPickTypes.PickMesh(
                         "m_exact_top", "Top", null, null, 300, 2, 1.0F, true, centered, uvs, quad, null),
-                new McpMeshRasterizer.PickMesh(
+                new McpRasterPickTypes.PickMesh(
                         "m_radius_high", "RadHigh", null, null, 400, 3, 1.0F, true, shiftedFar, uvs, quad, null));
 
-        final List<McpMeshRasterizer.PickHit> top2 = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickHit> top2 = McpMeshRasterizer.pickPoints(
                         meshes,
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
-                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        List.of(new McpRasterPickTypes.PickQueryPoint(0.0, 0.0)),
                         null,
                         0.1,
                         false,
@@ -772,15 +773,15 @@ final class McpVisualInspectDomainTest {
                 .hits();
         assertEquals(
                 List.of("m_exact_top", "m_exact_mid"),
-                top2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+                top2.stream().map(McpRasterPickTypes.PickHit::artMeshId).toList());
 
-        final List<McpMeshRasterizer.PickHit> all4 = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickHit> all4 = McpMeshRasterizer.pickPoints(
                         meshes,
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
-                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        List.of(new McpRasterPickTypes.PickQueryPoint(0.0, 0.0)),
                         null,
                         0.1,
                         false,
@@ -789,24 +790,24 @@ final class McpVisualInspectDomainTest {
                 .hits();
         assertEquals(
                 List.of("m_exact_top", "m_exact_mid", "m_exact_low", "m_radius_high"),
-                all4.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+                all4.stream().map(McpRasterPickTypes.PickHit::artMeshId).toList());
 
         // Mixed: 1 exact hit (low drawOrder) + 2 radius hits (higher drawOrder, different distances).
         // Must not early-exit on radius hits; exact hit sorts first, followed by closer radius hit.
-        final List<McpMeshRasterizer.PickMesh> mixed = List.of(
-                new McpMeshRasterizer.PickMesh(
+        final List<McpRasterPickTypes.PickMesh> mixed = List.of(
+                new McpRasterPickTypes.PickMesh(
                         "m_exact", "Exact", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
-                new McpMeshRasterizer.PickMesh(
+                new McpRasterPickTypes.PickMesh(
                         "m_rad_near", "Near", null, null, 200, 1, 1.0F, true, shiftedNear, uvs, quad, null),
-                new McpMeshRasterizer.PickMesh(
+                new McpRasterPickTypes.PickMesh(
                         "m_rad_far", "Far", null, null, 300, 2, 1.0F, true, shiftedFar, uvs, quad, null));
-        final List<McpMeshRasterizer.PickHit> mixedTop2 = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickHit> mixedTop2 = McpMeshRasterizer.pickPoints(
                         mixed,
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
-                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        List.of(new McpRasterPickTypes.PickQueryPoint(0.0, 0.0)),
                         null,
                         0.1,
                         false,
@@ -815,7 +816,7 @@ final class McpVisualInspectDomainTest {
                 .hits();
         assertEquals(
                 List.of("m_exact", "m_rad_near"),
-                mixedTop2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+                mixedTop2.stream().map(McpRasterPickTypes.PickHit::artMeshId).toList());
         assertEquals(0.0, mixedTop2.get(0).distanceModel(), 1.0e-9);
         assertEquals(0.02, mixedTop2.get(1).distanceModel(), 1.0e-5);
     }
@@ -835,19 +836,19 @@ final class McpVisualInspectDomainTest {
             0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F
         };
         final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
-        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+        final McpRasterPickTypes.PickMesh mesh = new McpRasterPickTypes.PickMesh(
                 "mesh_edge", "Edge", null, null, 100, 0, 1.0F, true, positions, uvs, indices, null);
 
         // Point slightly below y=100 edge of the 1000-wide triangle: w2 = -5e-8 (inside -MIN_AREA_EPSILON = -1e-7),
         // even though distance to edge is 5e-5 > MIN_EXTENT_EPSILON (1e-5). The span-scaled AABB margin must NOT reject
         // it.
-        final List<McpMeshRasterizer.PickHit> boundaryHits = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickHit> boundaryHits = McpMeshRasterizer.pickPoints(
                         List.of(mesh),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
-                        List.of(new McpMeshRasterizer.PickQueryPoint(600.0, 100.0 - 5.0e-5)),
+                        List.of(new McpRasterPickTypes.PickQueryPoint(600.0, 100.0 - 5.0e-5)),
                         null,
                         0.0,
                         false,
@@ -864,15 +865,15 @@ final class McpVisualInspectDomainTest {
         // Edge AB must win with exact barycentric (0, 1, 0) and hit (1, 0).
         final float[] unitTri = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
         final float[] unitUv = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-        final McpMeshRasterizer.PickMesh unitMesh = new McpMeshRasterizer.PickMesh(
+        final McpRasterPickTypes.PickMesh unitMesh = new McpRasterPickTypes.PickMesh(
                 "mesh_unit", "Unit", null, null, 100, 0, 1.0F, true, unitTri, unitUv, new int[] {0, 1, 2}, null);
-        final List<McpMeshRasterizer.PickHit> radiusHits = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickHit> radiusHits = McpMeshRasterizer.pickPoints(
                         List.of(unitMesh),
                         Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of(),
-                        List.of(new McpMeshRasterizer.PickQueryPoint(1.1, -0.1)),
+                        List.of(new McpRasterPickTypes.PickQueryPoint(1.1, -0.1)),
                         null,
                         0.2,
                         false,
@@ -880,7 +881,7 @@ final class McpVisualInspectDomainTest {
                 .get(0)
                 .hits();
         assertEquals(1, radiusHits.size());
-        final McpMeshRasterizer.PickHit hit = radiusHits.get(0);
+        final McpRasterPickTypes.PickHit hit = radiusHits.get(0);
         assertEquals(Math.hypot(0.1, 0.1), hit.distanceModel(), 1.0e-9);
         assertEquals(1.0, hit.hitModelX(), 1.0e-9);
         assertEquals(0.0, hit.hitModelY(), 1.0e-9);
@@ -894,7 +895,7 @@ final class McpVisualInspectDomainTest {
         // 16 meshes on a 4x4 grid, each subdivided into 32x32 quads (2048 triangles/mesh = 32,768 triangles total),
         // queried with 64 points (MAX_PICK_POINTS) in both exact and radius modes.
         final int gridN = 32;
-        final List<McpMeshRasterizer.PickMesh> meshes = new ArrayList<>();
+        final List<McpRasterPickTypes.PickMesh> meshes = new ArrayList<>();
         int stable = 0;
         for (int gy = 0; gy < 4; gy++) {
             for (int gx = 0; gx < 4; gx++) {
@@ -926,7 +927,7 @@ final class McpVisualInspectDomainTest {
                     }
                 }
                 final String id = "grid_" + gx + "_" + gy;
-                meshes.add(new McpMeshRasterizer.PickMesh(
+                meshes.add(new McpRasterPickTypes.PickMesh(
                         id,
                         id,
                         null,
@@ -944,23 +945,23 @@ final class McpVisualInspectDomainTest {
             }
         }
 
-        final List<McpMeshRasterizer.PickQueryPoint> queries = new ArrayList<>(64);
+        final List<McpRasterPickTypes.PickQueryPoint> queries = new ArrayList<>(64);
         for (int i = 0; i < 64; i++) {
             final int gx = i % 4;
             final int gy = (i / 4) % 4;
             // Alternate between interior points (exact hits) and slight-margin points (radius hits).
             final double offset = (i / 16) % 2 == 0 ? 0.5 : -0.02;
-            queries.add(new McpMeshRasterizer.PickQueryPoint(gx * 2.0 + offset, gy * 2.0 + 0.5));
+            queries.add(new McpRasterPickTypes.PickQueryPoint(gx * 2.0 + offset, gy * 2.0 + 0.5));
         }
 
-        final List<McpMeshRasterizer.PickPointResult> exactResults = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickPointResult> exactResults = McpMeshRasterizer.pickPoints(
                 meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.0, false, 4);
         assertEquals(64, exactResults.size());
         for (int i = 0; i < 64; i++) {
             final int gx = i % 4;
             final int gy = (i / 4) % 4;
             final boolean expectExact = (i / 16) % 2 == 0;
-            final List<McpMeshRasterizer.PickHit> hits = exactResults.get(i).hits();
+            final List<McpRasterPickTypes.PickHit> hits = exactResults.get(i).hits();
             if (expectExact) {
                 assertEquals(1, hits.size(), "query " + i + " should hit exact mesh");
                 assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
@@ -970,14 +971,14 @@ final class McpVisualInspectDomainTest {
             }
         }
 
-        final List<McpMeshRasterizer.PickPointResult> radiusResults = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickPointResult> radiusResults = McpMeshRasterizer.pickPoints(
                 meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.05, false, 4);
         assertEquals(64, radiusResults.size());
         for (int i = 0; i < 64; i++) {
             final int gx = i % 4;
             final int gy = (i / 4) % 4;
             final boolean expectExact = (i / 16) % 2 == 0;
-            final List<McpMeshRasterizer.PickHit> hits = radiusResults.get(i).hits();
+            final List<McpRasterPickTypes.PickHit> hits = radiusResults.get(i).hits();
             assertEquals(1, hits.size(), "query " + i + " should hit within radius=0.05");
             assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
             if (expectExact) {

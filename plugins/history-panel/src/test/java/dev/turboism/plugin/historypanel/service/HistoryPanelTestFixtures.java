@@ -344,6 +344,7 @@ final class HistoryPanelTestFixtures {
                 case "history.property.row" -> "rows";
                 case "history.property.mesh-topology" -> "mesh";
                 case "history.property.keyforms" -> "keyforms";
+                case "history.property.keyform-bindings" -> "parameter bindings";
                 case "history.property.selection" -> "selection";
                 case "history.panel.empty" -> "No history yet";
                 case "history.entry.action.context.default-form" -> "default shape";

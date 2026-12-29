@@ -296,7 +296,179 @@
       "rootPackage": "dev.turboism.plugin.historypanel",
       "allowedRootFiles": [ "HistoryPanelPlugin.java" ],
       "classifiedSubPackages": [ "service" ],
-      "rules": [ ]
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "HistoryPanelPlugin", "ui/" ],
+        "message": "historypanel.service must not import entrypoint or ui classes"
+      } ]
+    },
+    ":plugins:model-import-3d": {
+      "rootPackage": "dev.turboism.plugin.modelimport3d",
+      "allowedRootFiles": [ "ModelImportPlugin.java" ],
+      "classifiedSubPackages": [ "scene", "model", "reader", "planner", "generator", "viewer", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "scene/",
+        "forbiddenPrefixes": [ "model/", "reader/", "planner/", "generator/", "viewer/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.scene must stay a headless leaf package without importing upper sub-packages or Swing viewer/ui"
+      }, {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "reader/", "planner/", "generator/", "viewer/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.model may only depend on headless scene and must not import reader, planner, generator, viewer, or ui"
+      }, {
+        "sourcePrefix": "reader/",
+        "forbiddenPrefixes": [ "planner/", "generator/", "viewer/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.reader may only depend on scene and model"
+      }, {
+        "sourcePrefix": "planner/",
+        "forbiddenPrefixes": [ "generator/", "viewer/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.planner must not import generator, viewer, or ui"
+      }, {
+        "sourcePrefix": "generator/",
+        "forbiddenPrefixes": [ "viewer/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.generator must not import Swing viewer or ui"
+      }, {
+        "sourcePrefix": "viewer/",
+        "forbiddenPrefixes": [ "model/", "reader/", "planner/", "generator/", "ui/", "ModelImportPlugin" ],
+        "message": "modelimport3d.viewer may only depend on headless scene"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "reader/", "planner/", "ModelImportPlugin" ],
+        "message": "modelimport3d.ui must not import reader, planner, or plugin entrypoint"
+      } ]
+    },
+    ":plugins:recent-preview": {
+      "rootPackage": "dev.turboism.plugin.recentpreview",
+      "allowedRootFiles": [ "RecentPreviewController.java", "RecentPreviewPlugin.java", "RecentPreviewRendererImpl.java" ],
+      "classifiedSubPackages": [ "cache" ],
+      "rules": [ {
+        "sourcePrefix": "cache/",
+        "forbiddenPrefixes": [ "RecentPreviewController", "RecentPreviewPlugin", "RecentPreviewRendererImpl", "ui/" ],
+        "message": "recentpreview.cache must stay a leaf persistence/cache package without importing root controller, renderer, or plugin entrypoint"
+      } ]
+    },
+    ":plugins:atlas-maxrects-bssf": {
+      "rootPackage": "dev.turboism.plugin.atlasmaxrectsbssf",
+      "allowedRootFiles": [ "TextureAtlasLayoutMode.java", "TextureAtlasPlugin.java", "TextureAtlasSettings.java", "TextureAtlasSettingsBinding.java" ],
+      "classifiedSubPackages": [ "layout" ],
+      "rules": [ {
+        "sourcePrefix": "layout/",
+        "forbiddenPrefixes": [ "TextureAtlasLayoutMode", "TextureAtlasPlugin", "TextureAtlasSettings", "TextureAtlasSettingsBinding" ],
+        "message": "atlasmaxrectsbssf.layout must stay a leaf packing package without importing root plugin or settings classes"
+      } ]
+    },
+    ":plugins:atlas-bitmask-nesting": {
+      "rootPackage": "dev.turboism.plugin.atlasnesting",
+      "allowedRootFiles": [ "TextureAtlasNestingPlugin.java" ],
+      "classifiedSubPackages": [ "layout" ],
+      "rules": [ {
+        "sourcePrefix": "layout/",
+        "forbiddenPrefixes": [ "TextureAtlasNestingPlugin" ],
+        "message": "atlasnesting.layout must stay a leaf nesting algorithm package without importing the plugin entrypoint"
+      } ]
+    },
+    ":plugins:boundingbox-warp-mirror": {
+      "rootPackage": "dev.turboism.plugin.boundingboxwarpmirror",
+      "allowedRootFiles": [ "BoundingBoxWarpMirrorPlugin.java", "MirrorPreferences.java" ],
+      "classifiedSubPackages": [ "mirror", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "mirror/",
+        "forbiddenPrefixes": [ "ui/", "BoundingBoxWarpMirrorPlugin", "MirrorPreferences" ],
+        "message": "boundingboxwarpmirror.mirror must not import ui or root plugin/preferences classes"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "mirror/", "BoundingBoxWarpMirrorPlugin" ],
+        "message": "boundingboxwarpmirror.ui must not import mirror or plugin entrypoint"
+      } ]
+    },
+    ":plugins:parameter": {
+      "rootPackage": "dev.turboism.plugin.parameter",
+      "allowedRootFiles": [ "ParameterPlugin.java" ],
+      "classifiedSubPackages": [ "service" ],
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ParameterPlugin", "ui/" ],
+        "message": "parameter.service must not import plugin entrypoint or ui"
+      } ]
+    },
+    ":plugins:atlas-folder-layout": {
+      "rootPackage": "dev.turboism.plugin.atlasfolders",
+      "allowedRootFiles": [ "FolderAtlasAction.java", "FolderAtlasDialog.java", "FolderAtlasPlugin.java" ],
+      "classifiedSubPackages": [ "layout" ],
+      "rules": [ {
+        "sourcePrefix": "layout/",
+        "forbiddenPrefixes": [ "FolderAtlasAction", "FolderAtlasDialog", "FolderAtlasPlugin" ],
+        "message": "atlasfolders.layout must stay a leaf planning package without importing root UI dialog, action, or plugin entrypoint"
+      } ]
+    },
+    ":plugins:mesh-edit-mirror-axis-enhance": {
+      "rootPackage": "dev.turboism.plugin.mesheditmirroraxisenhance",
+      "allowedRootFiles": [ "MeshEditMirrorAxisEnhancePlugin.java", "MirrorAxisStore.java" ],
+      "classifiedSubPackages": [ "service" ],
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "MeshEditMirrorAxisEnhancePlugin", "MirrorAxisStore", "ui/" ],
+        "message": "mesheditmirroraxisenhance.service must not import root plugin entrypoint, store, or ui"
+      } ]
+    },
+    ":plugins:warp-deformer-alt-symmetry": {
+      "rootPackage": "dev.turboism.plugin.warpdeformeraltsymmetry",
+      "allowedRootFiles": [ "WarpDeformerAltSymmetryPlugin.java" ],
+      "classifiedSubPackages": [ "service" ],
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "WarpDeformerAltSymmetryPlugin", "ui/" ],
+        "message": "warpdeformeraltsymmetry.service must not import plugin entrypoint or ui"
+      } ]
+    },
+    ":plugins:shared:declarative-mesh": {
+      "rootPackage": "dev.turboism.plugin.declarativemesh",
+      "allowedRootFiles": [ "DeclarativeMeshEngine.java" ],
+      "classifiedSubPackages": [ "model", "geometry", "solver" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "geometry/", "solver/", "DeclarativeMeshEngine" ],
+        "message": "declarativemesh.model must stay a leaf recipe package without importing geometry, solver, or engine"
+      }, {
+        "sourcePrefix": "geometry/",
+        "forbiddenPrefixes": [ "solver/", "DeclarativeMeshEngine" ],
+        "message": "declarativemesh.geometry may only depend on model and must not import solver or engine"
+      }, {
+        "sourcePrefix": "solver/",
+        "forbiddenPrefixes": [ "DeclarativeMeshEngine" ],
+        "message": "declarativemesh.solver may only depend on model and geometry without importing engine"
+      } ]
+    },
+    ":plugins:command-palette": {
+      "rootPackage": "dev.turboism.plugin.commandpalette",
+      "allowedRootFiles": [ "CommandPalettePlugin.java" ],
+      "classifiedSubPackages": [ "domain", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "ui/", "CommandPalettePlugin" ],
+        "message": "commandpalette.domain must stay headless without importing ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "CommandPalettePlugin" ],
+        "message": "commandpalette.ui must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:external-psd-edit": {
+      "rootPackage": "dev.turboism.plugin.externalpsdedit",
+      "allowedRootFiles": [ "ExternalPsdEditPlugin.java" ],
+      "classifiedSubPackages": [ "model", "ui", "service" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "service/", "ui/", "ExternalPsdEditPlugin" ],
+        "message": "externalpsdedit.model must stay headless without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "service/", "model/", "ExternalPsdEditPlugin" ],
+        "message": "externalpsdedit.ui must stay decoupled from service, model, and plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ExternalPsdEditPlugin" ],
+        "message": "externalpsdedit.service must not import plugin entrypoint"
+      } ]
     }
   },
   "subPackageWaivers": { },

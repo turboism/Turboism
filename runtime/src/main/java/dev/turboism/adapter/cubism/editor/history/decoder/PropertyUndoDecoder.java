@@ -65,6 +65,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("drawablea", "drawableA"),
             Map.entry("drawableb", "drawableB"),
             Map.entry("keyforms", "keyforms"),
+            Map.entry("keyformbindings", "keyformBindings"),
             Map.entry("angle", "angle"),
             Map.entry("origin", "origin"),
             Map.entry("scale", "scale"),

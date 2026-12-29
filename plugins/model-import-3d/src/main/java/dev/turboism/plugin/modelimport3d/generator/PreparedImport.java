@@ -1,7 +1,7 @@
 package dev.turboism.plugin.modelimport3d.generator;
 
 import dev.turboism.plugin.modelimport3d.model.ModelImportContracts.OptimizationSummary;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 
 /** PreparedImport for 3D model import. */
 public record PreparedImport(
