@@ -2,6 +2,11 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeCharacterAuthoring;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.NativeCharacterPlan;
+import dev.turboism.plugin.modelimport3d.planner.NativeCharacterVisibility;
 import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.*;
@@ -118,7 +123,7 @@ class NativeCharacterVisibilityTest {
                 List.of(),
                 new ViewerScene.Bounds(dx - 1, dy - 1, 0, dx + 1, dy + 1, 1),
                 new ViewerScene.Stats(0, 2, 2, 1, 0, 0, 0));
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "translated",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

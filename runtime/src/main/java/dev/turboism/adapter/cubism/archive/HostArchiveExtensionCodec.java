@@ -180,79 +180,6 @@ public final class HostArchiveExtensionCodec {
     }
 
     /**
-     * Checks whether a ZIP-structured archive currently contains any {@code turboism/<namespace>.json}
-     * extension entries.
-     *
-     * @param archiveFile path to the ZIP-structured archive
-     * @return {@code true} when at least one extension entry is present
-     * @throws IOException when reading the archive fails
-     */
-    public static boolean hasExtensionEntries(final Path archiveFile) throws IOException {
-        Objects.requireNonNull(archiveFile, "archiveFile");
-        if (!Files.isRegularFile(archiveFile)) {
-            return false;
-        }
-        try (StrictZipArchive zip = openStrictArchive(archiveFile)) {
-            for (final StrictZipArchive.Entry entry : zip.entries()) {
-                if (!entry.directory() && isExtensionEntryName(entry.name())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Updates {@code turboism/<namespace>.json} entries inside a ZIP-structured document archive
-     * ({@code .cmo3}, {@code .can3}, {@code .tcmo3}, {@code .tcan3}) while preserving every other
-     * entry (including {@code main_xml} / {@code main.xml}) byte-for-byte.
-     *
-     * @param archiveFile path to the archive to update
-     * @param entriesByNamespace map of {@code namespace -> utf8Json} entries to embed
-     * @throws IOException when rewriting the archive fails
-     */
-    public static void writeExtensionsToZipArchive(final Path archiveFile, final Map<String, String> entriesByNamespace)
-            throws IOException {
-        Objects.requireNonNull(archiveFile, "archiveFile");
-        Objects.requireNonNull(entriesByNamespace, "entriesByNamespace");
-        final Map<String, byte[]> validated = validateEntries(entriesByNamespace);
-
-        final Path parent = archiveFile.toAbsolutePath().normalize().getParent();
-        try (TempFiles.Handle tempFile = TempFiles.createIn(parent, "turboism-archive-", ".tmp")) {
-            try (StrictZipArchive sourceZip = openStrictArchive(archiveFile);
-                    ZipOutputStream out =
-                            new ZipOutputStream(Files.newOutputStream(tempFile.path()), StandardCharsets.UTF_8)) {
-                for (final StrictZipArchive.Entry entry : sourceZip.entries()) {
-                    final String name = entry.name();
-                    if (isExtensionEntryName(name)) {
-                        continue;
-                    }
-                    final ZipEntry copy = new ZipEntry(name);
-                    out.putNextEntry(copy);
-                    if (!entry.directory()) {
-                        try {
-                            sourceZip.consume(entry, out);
-                        } catch (final IOException failure) {
-                            throw failure;
-                        } catch (final Exception failure) {
-                            throw new IOException("Failed to copy archive entry: " + name, failure);
-                        }
-                    }
-                    out.closeEntry();
-                }
-                for (final Map.Entry<String, byte[]> ext : validated.entrySet()) {
-                    final ZipEntry extEntry = new ZipEntry(ext.getKey());
-                    out.putNextEntry(extEntry);
-                    out.write(ext.getValue());
-                    out.closeEntry();
-                }
-            }
-            DurableFile.at(archiveFile).adopt(tempFile.path());
-            tempFile.retain();
-        }
-    }
-
-    /**
      * Writes a Form A self-contained {@code .tmoc3} runtime archive containing the {@code .moc3}
      * runtime binary under {@value #TMOC3_RUNTIME_ENTRY}, a manifest under
      * {@value #TMOC3_MANIFEST_ENTRY}, and any validated {@code turboism/<namespace>.json} entries.
@@ -366,6 +293,16 @@ public final class HostArchiveExtensionCodec {
         final Map<String, byte[]> validated = validateEntries(entriesByNamespace);
         try {
             final Class<?> writerClass = archiveWriter.getClass();
+            final Method fastAdd = findOptionalMethod(
+                    writerClass, "turboism$addEntryBytes", String.class, byte[].class, boolean.class);
+            if (fastAdd != null) {
+                int written = 0;
+                for (final Map.Entry<String, byte[]> entry : validated.entrySet()) {
+                    HostHandleBinder.invokeMethod(fastAdd, archiveWriter, entry.getKey(), entry.getValue(), true);
+                    written++;
+                }
+                return written;
+            }
             final ClassLoader loader = writerClass.getClassLoader();
             final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_BINARY);
             final Object compressOption = resolveCompressOption(compressOptionClass);
@@ -399,6 +336,14 @@ public final class HostArchiveExtensionCodec {
             return written;
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Failed to append Turboism entries to Cubism ArchiveWriter", failure);
+        }
+    }
+
+    private static Method findOptionalMethod(final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        try {
+            return HostHandleBinder.publicMethod(type, name, parameterTypes);
+        } catch (NoSuchMethodException ignored) {
+            return null;
         }
     }
 

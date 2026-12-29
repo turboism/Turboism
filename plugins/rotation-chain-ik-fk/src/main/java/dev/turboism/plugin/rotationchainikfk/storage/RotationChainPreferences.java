@@ -302,4 +302,47 @@ public record RotationChainPreferences(
                 storageBackend,
                 next);
     }
+
+    /**
+     * Finds a saved bookmark by exact name.
+     *
+     * @param name bookmark name to look up
+     * @return matching bookmark if present
+     */
+    public Optional<ChainBookmark> findBookmark(final String name) {
+        Objects.requireNonNull(name, "name");
+        for (final ChainBookmark existing : bookmarks) {
+            if (existing.name().equals(name)) {
+                return Optional.of(existing);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Returns a copy with any bookmark matching {@code name} removed.
+     *
+     * @param name bookmark name to remove
+     * @return updated preferences
+     */
+    public RotationChainPreferences withoutBookmark(final String name) {
+        Objects.requireNonNull(name, "name");
+        final List<ChainBookmark> next = new java.util.ArrayList<>(bookmarks.size());
+        for (final ChainBookmark existing : bookmarks) {
+            if (!existing.name().equals(name)) {
+                next.add(existing);
+            }
+        }
+        return new RotationChainPreferences(
+                bendAuto,
+                bendPositive,
+                softness,
+                stretch,
+                compress,
+                mix,
+                fkSpace,
+                writeTargetKind,
+                storageBackend,
+                next);
+    }
 }

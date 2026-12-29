@@ -250,13 +250,25 @@ final class McpReadmeCatalogDriftTest {
                             + spec.fileName()
                             + " is missing required write-idempotency / response-replay protocol token(s): "
                             + String.join(", ", missingProtocolTokens));
+
+            final List<String> missingMetaTools = liveCatalog.metaToolNames().stream()
+                    .filter(name -> !content.contains("`" + name + "`"))
+                    .sorted()
+                    .toList();
+            assertTrue(
+                    missingMetaTools.isEmpty(),
+                    "plugins/mcp/"
+                            + spec.fileName()
+                            + " is missing live meta-discovery tool reference(s): "
+                            + String.join(", ", missingMetaTools));
         }
     }
 
     @Test
     void readmesContainNoUnknownTurboismReferences() throws Exception {
         final LiveCatalog liveCatalog = queryLiveCatalog();
-        final Set<String> liveToolSet = Set.copyOf(liveCatalog.toolNames());
+        final Set<String> liveToolSet = new LinkedHashSet<>(liveCatalog.toolNames());
+        liveToolSet.addAll(liveCatalog.metaToolNames());
         final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
         final Set<String> declaredPermissions = loadDeclaredRuntimePermissions(mcpDir);
         assertFalse(declaredPermissions.isEmpty(), "plugin.json must declare at least one runtime permission");
@@ -464,7 +476,57 @@ final class McpReadmeCatalogDriftTest {
                 resourceCursor = payload.get("nextCursor");
             } while (resourceCursor != null);
 
-            return new LiveCatalog(List.copyOf(toolNames), List.copyOf(resourceUris));
+            final Set<String> metaToolNames = new LinkedHashSet<>();
+            final HttpResponse<byte[]> minInit = postJsonRpc(
+                    client,
+                    server.endpoint(),
+                    token,
+                    null,
+                    Map.of("X-Turboism-Tool-Shape", "minimal"),
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            requestId++,
+                            "method",
+                            "initialize",
+                            "params",
+                            Map.of(
+                                    "protocolVersion",
+                                    McpProtocol.VERSION,
+                                    "capabilities",
+                                    Map.of(),
+                                    "clientInfo",
+                                    Map.of("name", "readme-drift-minimal", "version", "1.0"))));
+            assertEquals(200, minInit.statusCode());
+            final String minSessionId =
+                    minInit.headers().firstValue("MCP-Session-Id").orElseThrow();
+            assertEquals(
+                    202,
+                    postJsonRpc(
+                                    client,
+                                    server.endpoint(),
+                                    token,
+                                    minSessionId,
+                                    Map.of("X-Turboism-Tool-Shape", "minimal"),
+                                    Map.of("jsonrpc", "2.0", "method", "notifications/initialized"))
+                            .statusCode());
+            final HttpResponse<byte[]> minList = postJsonRpc(
+                    client,
+                    server.endpoint(),
+                    token,
+                    minSessionId,
+                    Map.of("X-Turboism-Tool-Shape", "minimal"),
+                    Map.of("jsonrpc", "2.0", "id", requestId++, "method", "tools/list", "params", Map.of()));
+            assertEquals(200, minList.statusCode());
+            for (final Object entry : asList(jsonRpcResult(minList).get("tools"))) {
+                final String name = String.valueOf(asMap(entry).get("name"));
+                if (name.startsWith("turboism.catalog.")) {
+                    metaToolNames.add(name);
+                }
+            }
+
+            return new LiveCatalog(List.copyOf(toolNames), List.copyOf(metaToolNames), List.copyOf(resourceUris));
         }
     }
 
@@ -473,6 +535,17 @@ final class McpReadmeCatalogDriftTest {
             final URI endpoint,
             final String token,
             final String sessionId,
+            final Map<String, Object> payload)
+            throws Exception {
+        return postJsonRpc(client, endpoint, token, sessionId, Map.of(), payload);
+    }
+
+    private static HttpResponse<byte[]> postJsonRpc(
+            final HttpClient client,
+            final URI endpoint,
+            final String token,
+            final String sessionId,
+            final Map<String, String> extraHeaders,
             final Map<String, Object> payload)
             throws Exception {
         final HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
@@ -484,6 +557,7 @@ final class McpReadmeCatalogDriftTest {
         if (sessionId != null) {
             builder.header("MCP-Session-Id", sessionId);
         }
+        extraHeaders.forEach(builder::header);
         builder.POST(HttpRequest.BodyPublishers.ofString(Json.stringify(payload), StandardCharsets.UTF_8));
         return client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
@@ -681,5 +755,5 @@ final class McpReadmeCatalogDriftTest {
 
     private record TableExtractionResult(boolean sectionFound, Set<String> entries, List<String> duplicates) {}
 
-    private record LiveCatalog(List<String> toolNames, List<String> resourceUris) {}
+    private record LiveCatalog(List<String> toolNames, List<String> metaToolNames, List<String> resourceUris) {}
 }

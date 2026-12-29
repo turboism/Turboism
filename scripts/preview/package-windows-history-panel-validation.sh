@@ -10,7 +10,7 @@ cd "$repo_root"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
 bundle_root="${1:-$repo_root/build/manual-test/$worktree_id/windows-history-panel-validation}"
 agent_jar="$repo_root/build/preview/$worktree_id/turboism-agent.jar"
-panel_jars=("$repo_root"/build/worktree/"$worktree_id"/history-panel/libs/history-panel-*-$worktree_id.jar)
+panel_jars=("$repo_root"/build/worktree/"$worktree_id"/history-panel/libs/history-panel-*-"$worktree_id".jar)
 test_classes="$repo_root/build/worktree/$worktree_id/integration-tests/classes/java/test"
 probe_class_dir="dev/turboism/tests/plugin"
 probe_class="WindowsHistoryManagerValidationProbe"

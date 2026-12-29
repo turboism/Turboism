@@ -117,7 +117,8 @@ final class SessionArtPaths implements ArtPaths {
     }
 }
 
-final class SessionArtPath implements ArtPath {
+final class SessionArtPath
+        implements ArtPath, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     final long generation;
     final ArtPath delegate;
@@ -126,6 +127,11 @@ final class SessionArtPath implements ArtPath {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

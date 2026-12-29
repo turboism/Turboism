@@ -66,7 +66,7 @@ final class SessionGlues implements Glues {
     }
 }
 
-final class SessionGlue implements Glue {
+final class SessionGlue implements Glue, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     final long generation;
     final Glue delegate;
@@ -75,6 +75,11 @@ final class SessionGlue implements Glue {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

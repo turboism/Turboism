@@ -2,6 +2,18 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.EmbeddedBaseColorTexture;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceAutoCamera;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceDerivedPlanePlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceDerivedTexturePlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceNativeSourceWindingPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceVertexPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpChartPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpImagePlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpLayerPlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;

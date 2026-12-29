@@ -123,7 +123,7 @@ final class McpToolShapeAndScopeTest {
         final List<Map<String, Object>> flatAll = listedTools(protocol.handle(listToolsRequest(1), "s1"));
         assertEquals(5, flatAll.size());
 
-        // Minimal + all exposes core read tools (capabilities.read, model_objects.read) + 3 meta-tools = 5
+        // Minimal + all exposes core read tools (capabilities.read, model_objects.read) + 5 meta-tools = 7
         final McpSessionToolPolicy minimalAll =
                 new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ALL, false);
         final List<Map<String, Object>> minimalTools =
@@ -135,10 +135,12 @@ final class McpToolShapeAndScopeTest {
                         "turboism.model_objects.read",
                         "turboism.catalog.list_operations",
                         "turboism.catalog.get_operation",
+                        "turboism.catalog.search",
+                        "turboism.catalog.get_guide_section",
                         "turboism.catalog.call"),
                 minimalNames);
 
-        // Grouped + animation exposes animation-scoped core (capabilities.read), animation family, and 3 meta-tools
+        // Grouped + animation exposes animation-scoped core (capabilities.read), animation family, and 5 meta-tools
         final McpSessionToolPolicy groupedAnim =
                 new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.ANIMATION, false);
         final List<Map<String, Object>> groupedAnimTools =
@@ -149,6 +151,8 @@ final class McpToolShapeAndScopeTest {
         assertFalse(groupedAnimNames.contains("turboism.family.model_objects"));
         assertTrue(groupedAnimNames.contains("turboism.catalog.list_operations"));
         assertTrue(groupedAnimNames.contains("turboism.catalog.get_operation"));
+        assertTrue(groupedAnimNames.contains("turboism.catalog.search"));
+        assertTrue(groupedAnimNames.contains("turboism.catalog.get_guide_section"));
         assertTrue(groupedAnimNames.contains("turboism.catalog.call"));
 
         // Portable names convert core, family, and catalog meta-tools to underscore names and dispatch back
@@ -159,6 +163,8 @@ final class McpToolShapeAndScopeTest {
         assertTrue(portableNames.contains("turboism_family_animation"));
         assertTrue(portableNames.contains("turboism_catalog_list_operations"));
         assertTrue(portableNames.contains("turboism_catalog_get_operation"));
+        assertTrue(portableNames.contains("turboism_catalog_search"));
+        assertTrue(portableNames.contains("turboism_catalog_get_guide_section"));
         assertTrue(portableNames.contains("turboism_catalog_call"));
 
         // Invoke family tool via portable name
@@ -207,6 +213,126 @@ final class McpToolShapeAndScopeTest {
         assertEquals("turboism.animation.read", opSchema.get("name"));
         assertNotNull(opSchema.get("inputSchema"));
         assertNotNull(opSchema.get("outputSchema"));
+        assertNotNull(opSchema.get("relatedGuides"));
+    }
+
+    @Test
+    void catalogSearchAndGuideSectionRespectReadOnlyScopeStrictScopeAndPortableNames() {
+        final McpExecutionBridge execution = new McpExecutionBridge(FakeDirectUiScheduler.direct());
+        final AtomicInteger writeCalls = new AtomicInteger();
+        final McpToolCatalog catalog = McpToolCatalog.of(List.of(
+                tool("turboism.capabilities.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                tool("turboism.model_objects.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool(
+                        "turboism.model_objects.write", McpExecutionAffinity.UI_THREAD, execution, writeCalls),
+                tool("turboism.animation.read", McpOperationEffect.READ, McpExecutionAffinity.DIRECT, execution),
+                countingWriteTool(
+                        "turboism.animation.keyframe.write", McpExecutionAffinity.UI_THREAD, execution, writeCalls)));
+        final McpProtocol protocol =
+                McpProtocol.forCatalogs(catalog, McpResourceCatalog.empty(), McpPromptCatalog.defaults());
+
+        final McpSessionToolPolicy minimalAll =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ALL, false);
+        final McpSessionToolPolicy strictAnim =
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ANIMATION, true);
+
+        // Read-only search excludes write operations
+        final Map<String, Object> roSearch = structured(protocol.handle(
+                toolCallRequest(100, "turboism.catalog.search", Map.of("query", "model_objects", "type", "operation")),
+                "s-help",
+                false,
+                minimalAll,
+                true));
+        assertEquals(true, roSearch.get("ok"));
+        assertEquals(true, roSearch.get("readOnly"));
+        final List<?> roResults = (List<?>) roSearch.get("results");
+        assertEquals(1, roResults.size());
+        assertEquals("turboism.model_objects.read", object(roResults.get(0)).get("name"));
+
+        // Strict scope search hides out-of-scope operations
+        final Map<String, Object> strictSearch = structured(protocol.handle(
+                toolCallRequest(
+                        101, "turboism.catalog.search", Map.of("query", "model_objects write", "type", "operation")),
+                "s-help-strict",
+                false,
+                strictAnim,
+                false));
+        assertEquals(true, strictSearch.get("ok"));
+        final List<?> strictResults = (List<?>) strictSearch.get("results");
+        assertTrue(strictResults.stream()
+                .map(McpToolShapeAndScopeTest::object)
+                .noneMatch(hit -> "turboism.model_objects.write".equals(hit.get("name"))));
+
+        // Portable search exposes portable tool name
+        final Map<String, Object> portableSearch = structured(protocol.handle(
+                toolCallRequest(102, "turboism_catalog_search", Map.of("query", "animation read", "type", "operation")),
+                "s-help-port",
+                true,
+                minimalAll,
+                true));
+        assertEquals(true, portableSearch.get("ok"));
+        final List<?> portableResults = (List<?>) portableSearch.get("results");
+        assertFalse(portableResults.isEmpty());
+        assertEquals("turboism.animation.read", object(portableResults.get(0)).get("name"));
+        assertEquals("turboism_animation_read", object(portableResults.get(0)).get("portableName"));
+
+        // Guide section listing & section reading via portable name in read-only mode
+        final Map<String, Object> guideList = structured(protocol.handle(
+                toolCallRequest(103, "turboism_catalog_get_guide_section", Map.of()),
+                "s-help-port",
+                true,
+                minimalAll,
+                true));
+        assertEquals(true, guideList.get("ok"));
+        assertTrue(((Number) guideList.get("total")).intValue() >= 7);
+
+        final Map<String, Object> guideSection = structured(protocol.handle(
+                toolCallRequest(
+                        104,
+                        "turboism.catalog.get_guide_section",
+                        Map.of("guide", "modeling-reference", "section", "Workflow")),
+                "s-help",
+                false,
+                minimalAll,
+                true));
+        assertEquals(true, guideSection.get("ok"));
+        assertEquals("modeling-reference", guideSection.get("guideId"));
+        assertTrue(String.valueOf(guideSection.get("content")).contains("Workflow"));
+        final int secStart = ((Number) guideSection.get("startLine")).intValue();
+        final Map<String, Object> clipped = structured(protocol.handle(
+                toolCallRequest(
+                        106,
+                        "turboism.catalog.get_guide_section",
+                        Map.of(
+                                "guide",
+                                "modeling-reference",
+                                "section",
+                                "Workflow",
+                                "startLine",
+                                secStart,
+                                "endLine",
+                                secStart + 3)),
+                "s-help",
+                false,
+                minimalAll,
+                true));
+        assertEquals(true, clipped.get("ok"));
+        assertEquals(secStart, ((Number) clipped.get("startLine")).intValue());
+        assertEquals(secStart + 3, ((Number) clipped.get("endLine")).intValue());
+
+        // Unknown section returns structured ok=false with availableSections
+        final Map<String, Object> missingSection = structured(protocol.handle(
+                toolCallRequest(
+                        105,
+                        "turboism.catalog.get_guide_section",
+                        Map.of("guide", "modeling-reference", "section", "nonexistent-heading-xyz")),
+                "s-help",
+                false,
+                minimalAll,
+                true));
+        assertEquals(false, missingSection.get("ok"));
+        assertNotNull(missingSection.get("availableSections"));
+        assertEquals(0, writeCalls.get());
     }
 
     @Test

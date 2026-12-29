@@ -2,6 +2,10 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBspMerge;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBspPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceSourceSplit;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;

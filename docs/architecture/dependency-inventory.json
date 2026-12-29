@@ -847,6 +847,11 @@
       "packageCycles": [],
       "packages": [
         "dev.turboism.plugin.modelimport3d",
+        "dev.turboism.plugin.modelimport3d.generator",
+        "dev.turboism.plugin.modelimport3d.model",
+        "dev.turboism.plugin.modelimport3d.planner",
+        "dev.turboism.plugin.modelimport3d.reader",
+        "dev.turboism.plugin.modelimport3d.ui",
         "dev.turboism.plugin.modelimport3d.viewer"
       ]
     },
@@ -924,7 +929,8 @@
         "dev.turboism.plugin.virtualbonedeformer.model",
         "dev.turboism.plugin.virtualbonedeformer.overlay",
         "dev.turboism.plugin.virtualbonedeformer.solver",
-        "dev.turboism.plugin.virtualbonedeformer.storage"
+        "dev.turboism.plugin.virtualbonedeformer.storage",
+        "dev.turboism.plugin.virtualbonedeformer.ui"
       ]
     },
     ":plugins:warp-deformer-alt-symmetry": {
