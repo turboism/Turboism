@@ -254,8 +254,9 @@ final class ProjectedSceneRetimeSupport {
         }
 
         final Object sceneDocument = core.sceneDocument(scene.fileContent, scene.sceneSource);
-        core.writeWithUndos(
+        core.writeWithUndosWithLoopAssist(
                 sceneDocument,
+                scene.sceneSource,
                 UNDO_LABEL,
                 undoFactories,
                 () -> {
