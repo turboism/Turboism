@@ -142,6 +142,7 @@ public final class SurfaceWarpImagePlan {
      *
      * @param source the source
      * @return the face colors result
+     * @throws IOException if PNG encoding fails
      */
     public static Plan faceColors(Plan source) throws IOException {
         var pngs = new ArrayList<byte[]>();
@@ -181,6 +182,7 @@ public final class SurfaceWarpImagePlan {
      *
      * @param geometry the geometry
      * @return the compile result
+     * @throws IOException if PNG encoding fails
      */
     public static Plan compile(SurfaceWarpChartPlan.Plan geometry) throws IOException {
         return compilePixels(geometry).toPlan();
@@ -203,11 +205,14 @@ public final class SurfaceWarpImagePlan {
         }
         return compileSourcesPixels(geometry.sources(), inputs);
     }
-    /** Editable single-chart planes and original-corner texture baking. This
+    /**
+     * Editable single-chart planes and original-corner texture baking. This
+     * preparation is pure; unsupported chart/material coverage fails before mutation.
      *
      * @param geometry the geometry
      * @return the compile derived result
-     * preparation is pure; unsupported chart/material coverage fails before mutation. */
+     * @throws IOException if PNG encoding fails
+     */
     public static Plan compileDerived(SurfaceWarpChartPlan.Plan geometry) throws IOException {
         var sourcePlan = compilePixels(geometry);
         var inputs = new ArrayList<MeshInput>();
@@ -246,12 +251,15 @@ public final class SurfaceWarpImagePlan {
                 mapping,
                 true);
     }
-    /** Reflect both the editable source plane and its bitmap, keeping the rendered
+    /**
+     * Reflect both the editable source plane and its bitmap, keeping the rendered
      * material mapping and original 3D forms unchanged. This does not repair mixed
+     * winding or zero-area UV faces: callers must partition those explicitly first.
      *
      * @param original the original
      * @return the reflect vertically result
-     * winding or zero-area UV faces: callers must partition those explicitly first. */
+     * @throws IOException if decoding or encoding reflected PNGs fails
+     */
     public static Plan reflectVertically(Plan original) throws IOException {
         Objects.requireNonNull(original);
         var pngs = new ArrayList<byte[]>();
@@ -373,14 +381,17 @@ public final class SurfaceWarpImagePlan {
                 new Plan(images.width, images.height, images.sourceMaterialTiles, inputs, images.pngs, mapping, true),
                 queries);
     }
-    /** Native source planes use a positive image-space winding. Original 3D faces
+    /**
+     * Native source planes use a positive image-space winding. Original 3D faces
      * and UV corner attributes remain in geometry/provenance, including zero UV
+     * area faces whose material mapping needs its own nondegenerate image plane.
      *
      * @param original the original
      * @param camera the camera
      * @param maximumMeshes the maximum meshes
      * @return the compile editable vertex result
-     * area faces whose material mapping needs its own nondegenerate image plane. */
+     * @throws IOException if encoding editable source PNGs fails
+     */
     public static EditableVertex compileEditableVertex(
             SurfaceVertexPlan.Plan original, SurfaceProjection.Camera camera, int maximumMeshes) throws IOException {
         var provenance = SurfaceNativeSourceWindingPlan.compile(original, maximumMeshes);
@@ -532,6 +543,7 @@ public final class SurfaceWarpImagePlan {
      * @param geometry the geometry
      * @param camera the camera
      * @return the compile vertex result
+     * @throws IOException if PNG encoding fails
      */
     public static Plan compileVertex(SurfaceVertexPlan.Plan geometry, SurfaceProjection.Camera camera)
             throws IOException {

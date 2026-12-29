@@ -123,6 +123,7 @@ public final class SurfaceBaseColorPlan {
      * @param surfaces the surfaces
      * @param geometry the geometry
      * @return the compile result
+     * @throws IOException if encoding material PNG textures fails
      */
     public static Plan compile(List<GlbSurfaceReader.Surface> surfaces, SurfaceImportPlan.Plan geometry)
             throws IOException {
@@ -136,6 +137,7 @@ public final class SurfaceBaseColorPlan {
      * @param geometry the geometry
      * @param appearance the appearance
      * @return the compile result
+     * @throws IOException if encoding material PNG textures fails
      */
     public static Plan compile(
             List<GlbSurfaceReader.Surface> surfaces, SurfaceImportPlan.Plan geometry, Appearance appearance)
@@ -191,6 +193,7 @@ public final class SurfaceBaseColorPlan {
      * @param texture the texture
      * @param factor the factor
      * @return the source material result
+     * @throws IOException if encoding the material PNG fails
      */
     public static Material sourceMaterial(EmbeddedBaseColorTexture texture, List<Double> factor) throws IOException {
         int color = argb(factor);
@@ -215,6 +218,7 @@ public final class SurfaceBaseColorPlan {
      *
      * @param argb the argb
      * @return the diagnostic srgb result
+     * @throws IOException if encoding the diagnostic PNG fails
      */
     public static Material diagnosticSrgb(int argb) throws IOException {
         if ((argb >>> 24) != 255) throw new IllegalArgumentException("opaque diagnostic color required");

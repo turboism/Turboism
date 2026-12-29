@@ -93,6 +93,7 @@ public final class ModelImportPreparation {
      * @param request the request
      * @param appearance the appearance
      * @return the prepare result
+     * @throws IOException if model input normalization or image encoding fails
      */
     public static PreparedImport prepare(
             byte[] bytes, final SurfaceImportRequest request, final SurfaceBaseColorPlan.Appearance appearance)

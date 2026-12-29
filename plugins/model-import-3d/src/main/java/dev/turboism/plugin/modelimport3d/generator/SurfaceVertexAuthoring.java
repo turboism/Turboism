@@ -119,6 +119,7 @@ public final class SurfaceVertexAuthoring {
      * @param request the request
      * @param maximumMeshes the maximum meshes
      * @return the prepare framed result
+     * @throws java.io.IOException if encoding source image atlases fails
      */
     public static Prepared prepareFramed(byte[] bytes, SurfaceImportRequest request, int maximumMeshes)
             throws java.io.IOException {
@@ -144,6 +145,7 @@ public final class SurfaceVertexAuthoring {
      * @param request the request
      * @param maximumMeshes the maximum meshes
      * @return the prepare decoded result
+     * @throws java.io.IOException if encoding source image atlases fails
      */
     public static Prepared prepareDecoded(
             List<GlbSurfaceReader.Surface> sources, SurfaceImportRequest request, int maximumMeshes)
@@ -164,6 +166,7 @@ public final class SurfaceVertexAuthoring {
      * @param originalMeshes the original meshes
      * @param maximumEditableMeshes the maximum editable meshes
      * @return the prepare editable decoded result
+     * @throws java.io.IOException if encoding editable source image atlases fails
      */
     public static Prepared prepareEditableDecoded(
             List<GlbSurfaceReader.Surface> sources,

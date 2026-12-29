@@ -41,7 +41,10 @@ public final class ModelImportContracts {
     /** Localized {@link IllegalStateException} for user-facing import errors. */
     public static final class LocalizedIllegalStateException extends IllegalStateException
             implements LocalizedMessageCarrier {
+        /** Message bundle key for the localized error text. */
         private final String key;
+
+        /** Format arguments for the localized message. */
         private final Object[] args;
 
         /**
@@ -83,7 +86,10 @@ public final class ModelImportContracts {
     /** Localized {@link IllegalArgumentException} for user-facing validation errors. */
     public static final class LocalizedIllegalArgumentException extends IllegalArgumentException
             implements LocalizedMessageCarrier {
+        /** Message bundle key for the localized error text. */
         private final String key;
+
+        /** Format arguments for the localized message. */
         private final Object[] args;
 
         /**

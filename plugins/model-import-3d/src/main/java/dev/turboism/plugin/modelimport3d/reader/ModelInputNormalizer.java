@@ -48,7 +48,11 @@ public final class ModelInputNormalizer {
 
     /** MissingResource for 3D model import. */
     public static final class MissingResource extends IllegalArgumentException {
-        final String key, reference;
+        /** Normalized resource key identifying the missing entry. */
+        final String key;
+
+        /** Original resource reference path declared by the model. */
+        final String reference;
 
         /**
          * Creates a new {@code MissingResource} instance.
@@ -69,6 +73,7 @@ public final class ModelInputNormalizer {
      * @param input the input
      * @param resources the resources
      * @return the normalize selected result
+     * @throws IOException if reading or encoding model resources fails
      */
     public static byte[] normalizeSelected(byte[] input, Map<String, byte[]> resources) throws IOException {
         require(input != null && input.length > 0 && input.length <= LIMIT, "Model input exceeds the 16 MiB limit.");
@@ -88,6 +93,7 @@ public final class ModelInputNormalizer {
      *
      * @param input the input
      * @return the normalize result
+     * @throws IOException if reading or encoding model resources fails
      */
     public static byte[] normalize(byte[] input) throws IOException {
         require(input != null && input.length > 0 && input.length <= LIMIT, "Model input exceeds the 16 MiB limit.");
@@ -245,6 +251,7 @@ public final class ModelInputNormalizer {
      * @param files the files
      * @param base the base
      * @return the gltf result
+     * @throws IOException if reading or encoding glTF buffers or textures fails
      */
     // Parsed glTF JSON root is verified to be a Map before narrowing to Map<String, Object>.
     @SuppressWarnings("unchecked")

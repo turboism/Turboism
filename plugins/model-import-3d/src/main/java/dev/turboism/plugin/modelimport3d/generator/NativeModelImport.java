@@ -70,6 +70,7 @@ public final class NativeModelImport {
      * @param request the request
      * @param cancelled the cancelled
      * @return the prepare preset result
+     * @throws IOException if reading the preset or encoding textures fails
      */
     public static Prepared preparePreset(ModelPreset preset, SurfaceImportRequest request, BooleanSupplier cancelled)
             throws IOException {
@@ -88,6 +89,7 @@ public final class NativeModelImport {
      * @param request the request
      * @param cancelled the cancelled
      * @return the prepare result
+     * @throws IOException if decoding model data or encoding textures fails
      */
     public static Prepared prepare(byte[] bytes, SurfaceImportRequest request, BooleanSupplier cancelled)
             throws IOException {
@@ -102,6 +104,7 @@ public final class NativeModelImport {
      * @param appearance the appearance
      * @param cancelled the cancelled
      * @return the prepare result
+     * @throws IOException if decoding model data or encoding textures fails
      */
     public static Prepared prepare(
             byte[] bytes,

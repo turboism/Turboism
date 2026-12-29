@@ -66,6 +66,7 @@ public enum ModelPreset {
      * Returns or handles read.
      *
      * @return the read result
+     * @throws IOException if the bundled preset cannot be read or exceeds the size limit
      */
     public byte[] read() throws IOException {
         String resource = "/META-INF/turboism/model-import-3d/presets/" + id + ".glb";

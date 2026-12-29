@@ -133,6 +133,7 @@ public final class SurfaceImport {
      * @param glb the glb
      * @param request the request
      * @return the prepare result
+     * @throws IOException if encoding material PNGs fails
      */
     public static Prepared prepare(byte[] glb, SurfaceImportRequest request) throws IOException {
         return prepare(glb, request, SurfaceBaseColorPlan.Appearance.SOURCE_MATERIAL);
@@ -145,6 +146,7 @@ public final class SurfaceImport {
      * @param request the request
      * @param appearanceMode the appearance mode
      * @return the prepare result
+     * @throws IOException if encoding material PNGs fails
      */
     public static Prepared prepare(
             byte[] glb, SurfaceImportRequest request, SurfaceBaseColorPlan.Appearance appearanceMode)
@@ -162,6 +164,7 @@ public final class SurfaceImport {
      * @param request the request
      * @param appearanceMode the appearance mode
      * @return the prepare framed result
+     * @throws IOException if encoding material PNGs fails
      */
     public static Prepared prepareFramed(
             byte[] glb, SurfaceImportRequest request, SurfaceBaseColorPlan.Appearance appearanceMode)

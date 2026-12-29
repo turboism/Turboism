@@ -25,6 +25,11 @@ public final class SurfaceDerivedTexturePlan {
             png = png.clone();
         }
 
+        /**
+         * Returns a defensive copy of the encoded PNG bytes.
+         *
+         * @return the PNG image bytes
+         */
         @Override
         public byte[] png() {
             return png.clone();
@@ -49,6 +54,7 @@ public final class SurfaceDerivedTexturePlan {
      * @param originalImage the original image
      * @param source the source
      * @return the bake result
+     * @throws IOException if encoding the baked PNG fails
      */
     public static Texture bake(SurfaceDerivedPlanePlan.Plan plane, ArtMeshGeometry originalImage, BufferedImage source)
             throws IOException {
@@ -71,6 +77,7 @@ public final class SurfaceDerivedTexturePlan {
      * @param sourceWidth the source width
      * @param sourceHeight the source height
      * @return the bake result
+     * @throws IOException if encoding the baked PNG fails
      */
     public static Texture bake(
             SurfaceDerivedPlanePlan.Plan plane,

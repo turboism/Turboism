@@ -64,6 +64,7 @@ public final class ObjModelInput {
      * @param files the files
      * @param base the base
      * @return the normalize result
+     * @throws IOException if reading OBJ materials/textures or encoding GLB output fails
      */
     public static byte[] normalize(byte[] input, Map<String, byte[]> files, String base) throws IOException {
         var positions = new ArrayList<double[]>();

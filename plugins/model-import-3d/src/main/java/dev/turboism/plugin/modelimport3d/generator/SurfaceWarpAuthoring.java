@@ -192,6 +192,7 @@ public final class SurfaceWarpAuthoring {
      * @param requestedGrid the requested grid
      * @param maximumIdealErrorPixels the maximum ideal error pixels
      * @return the prepare result
+     * @throws IOException if encoding source image atlases fails
      */
     public static Prepared prepare(
             SurfaceWarpChartPlan.Plan geometry,
@@ -267,6 +268,7 @@ public final class SurfaceWarpAuthoring {
      *
      * @param prepared the prepared
      * @return the derived images result
+     * @throws IOException if encoding derived PNG images fails
      */
     public static Prepared derivedImages(Prepared prepared) throws IOException {
         var images = SurfaceWarpImagePlan.compileDerived(prepared.geometry);
@@ -287,6 +289,7 @@ public final class SurfaceWarpAuthoring {
      *
      * @param prepared the prepared
      * @return the face colors result
+     * @throws IOException if encoding face-color PNG images fails
      */
     public static Prepared faceColors(Prepared prepared) throws IOException {
         return new Prepared(

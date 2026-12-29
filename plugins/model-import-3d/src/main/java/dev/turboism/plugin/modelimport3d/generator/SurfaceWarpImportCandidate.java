@@ -73,6 +73,7 @@ public final class SurfaceWarpImportCandidate {
      * @param request the request
      * @param config the config
      * @return the prepare framed result
+     * @throws IOException if encoding source image atlases fails
      */
     public static Prepared prepareFramed(byte[] glb, SurfaceImportRequest request, Config config) throws IOException {
         Objects.requireNonNull(glb);
@@ -129,6 +130,7 @@ public final class SurfaceWarpImportCandidate {
      * @param request the request
      * @param config the config
      * @return the prepare decoded result
+     * @throws IOException if encoding source image atlases fails
      */
     public static Prepared prepareDecoded(
             List<GlbSurfaceReader.Surface> sources, SurfaceImportRequest request, Config config) throws IOException {

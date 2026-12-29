@@ -50,6 +50,7 @@ public final class PresetImportDialog implements AutoCloseable {
          *
          * @param preset the preset
          * @return the prepare result
+         * @throws Exception if preparing the preset fails
          */
         PreparedImport prepare(ModelPreset preset) throws Exception;
     }
@@ -62,6 +63,7 @@ public final class PresetImportDialog implements AutoCloseable {
          *
          * @param prepared the prepared
          * @return the describe result
+         * @throws Exception if describing the prepared import fails
          */
         String describe(PreparedImport prepared) throws Exception;
     }

@@ -51,6 +51,7 @@ public final class SurfaceWarpLayerAuthoring {
      *
      * @param candidate the candidate
      * @return the prepare storage bounded result
+     * @throws java.io.IOException if encoding layer image atlases fails
      */
     public static Prepared prepareStorageBounded(SurfaceWarpImportCandidate.Prepared candidate)
             throws java.io.IOException {
@@ -62,6 +63,7 @@ public final class SurfaceWarpLayerAuthoring {
      *
      * @param candidate the candidate
      * @return the prepare storage bounded derived result
+     * @throws java.io.IOException if encoding derived layer image atlases fails
      */
     public static Prepared prepareStorageBoundedDerived(SurfaceWarpImportCandidate.Prepared candidate)
             throws java.io.IOException {
@@ -106,6 +108,7 @@ public final class SurfaceWarpLayerAuthoring {
      *
      * @param candidate the candidate
      * @return the prepare result
+     * @throws java.io.IOException if encoding layer image atlases fails
      */
     public static Prepared prepare(SurfaceWarpImportCandidate.Prepared candidate) throws java.io.IOException {
         var old = candidate.authoring();
