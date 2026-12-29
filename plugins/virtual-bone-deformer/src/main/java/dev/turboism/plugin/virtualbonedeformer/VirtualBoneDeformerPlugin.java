@@ -277,7 +277,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
      * Returns whether the native host canvas overlay rendering and pointer bridge is currently
      * admitted and active for this plugin.
      *
-     * @return {@code true} when a live {@link CanvasOverlaySurface} is attached
+     * @return {@code true} when a live {@link dev.turboism.sdk.ui.CanvasOverlaySurface} is attached
      */
     public boolean isCanvasOverlayReady() {
         return canvasOverlay.isReady();
