@@ -4938,14 +4938,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         @Override
         void redo() {
-            redoAction.run();
-            notifyListeners();
-        }
-
-        void redo() {
             if (redoAction != null) {
                 redoAction.run();
             }
+            notifyListeners();
         }
     }
 
