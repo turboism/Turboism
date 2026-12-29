@@ -83,6 +83,9 @@ val checkEditorModelAliases by
             fileTree("scripts/verification-sources/families") { include("*.json") },
             fileTree("build/generated/verification") { include("*.json") },
             fileTree("runtime/src/main/java") { include("**/*.java") },
+            fileTree("runtime/src/main/resources/dev/turboism/mapping/call-site-bundles") {
+                include("*.json")
+            },
             "build/generated/verification/cubism-5.2.03-editor-model.json",
             "build/generated/verification/cubism-5.3.02-editor-model.json",
             "build/generated/verification/cubism-5.3.03-editor-model.json",
