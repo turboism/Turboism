@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Event-driven coordinator for priority-sorted canvas overlay scene composition and
@@ -28,10 +29,18 @@ public final class CanvasOverlayDispatcher {
     private static final Comparator<CanvasOverlayEntry> RENDER_ORDER =
             Comparator.comparingInt(CanvasOverlayEntry::priority).thenComparing(CanvasOverlayEntry::id);
 
+    private record CachedScene(long version, CanvasOverlayScene scene) {}
+
     private final Object lock = new Object();
+    private final AtomicLong sceneVersion = new AtomicLong();
+    private final AtomicLong mergeCount = new AtomicLong();
+    private final Runnable entrySceneChanged = this::onEntrySceneChanged;
+    private final Runnable entryPointerListenerChanged = this::onEntryPointerListenerChanged;
     private List<CanvasOverlayEntry> renderOrdered = List.of();
     private List<CanvasOverlayEntry> dispatchOrdered = List.of();
-    private String capturedOverlayId;
+    private volatile String capturedOverlayId;
+    private volatile boolean hasPointerListeners;
+    private volatile CachedScene cachedScene = new CachedScene(0L, CanvasOverlayScene.EMPTY);
 
     /**
      * Replaces the active overlay list, sorting by priority and cancelling any active drag
@@ -50,6 +59,7 @@ public final class CanvasOverlayDispatcher {
 
         CanvasOverlayEntry removedCaptured = null;
         synchronized (lock) {
+            final List<CanvasOverlayEntry> previous = this.renderOrdered;
             if (capturedOverlayId != null) {
                 final boolean stillPresent = ascending.stream().anyMatch(entry -> capturedOverlayId.equals(entry.id()));
                 if (!stillPresent) {
@@ -57,8 +67,19 @@ public final class CanvasOverlayDispatcher {
                     capturedOverlayId = null;
                 }
             }
+            for (final CanvasOverlayEntry oldEntry : previous) {
+                if (!ascending.contains(oldEntry)) {
+                    oldEntry.unbindDispatcherCallbacks(entrySceneChanged, entryPointerListenerChanged);
+                }
+            }
+            for (final CanvasOverlayEntry nextEntry : ascending) {
+                nextEntry.bindDispatcherCallbacks(entrySceneChanged, entryPointerListenerChanged);
+            }
             this.renderOrdered = List.copyOf(ascending);
             this.dispatchOrdered = List.copyOf(descending);
+            this.hasPointerListeners = computeHasPointerListeners(this.renderOrdered);
+            this.cachedScene = null;
+            this.sceneVersion.incrementAndGet();
         }
         if (removedCaptured != null) {
             invokeDragCancelSafely(removedCaptured);
@@ -85,14 +106,31 @@ public final class CanvasOverlayDispatcher {
     }
 
     /**
+     * Returns the monotonically increasing scene revision incremented whenever active entries or
+     * their scenes change.
+     *
+     * @return current scene version
+     */
+    public long sceneVersion() {
+        return sceneVersion.get();
+    }
+
+    /**
+     * Returns whether at least one active overlay currently has a registered pointer listener.
+     *
+     * @return {@code true} when any active overlay has a non-null pointer listener
+     */
+    public boolean hasPointerListeners() {
+        return hasPointerListeners;
+    }
+
+    /**
      * Returns whether an overlay currently holds an active pointer drag capture.
      *
      * @return {@code true} when an overlay currently holds drag capture
      */
     public boolean hasActiveDragCapture() {
-        synchronized (lock) {
-            return capturedOverlayId != null;
-        }
+        return capturedOverlayId != null;
     }
 
     /**
@@ -101,22 +139,54 @@ public final class CanvasOverlayDispatcher {
      * @return captured overlay identifier, or {@code null} when no drag is captured
      */
     public String capturedOverlayId() {
-        synchronized (lock) {
-            return capturedOverlayId;
-        }
+        return capturedOverlayId;
+    }
+
+    /** Returns how many times {@link #mergedScene()} has recomputed a merged scene (for tests). */
+    long mergeCount() {
+        return mergeCount.get();
     }
 
     /**
      * Merges all active overlay scenes in ascending priority order, converting circle layers
      * into closed polylines for uniform native line-entity rendering.
      *
+     * <p>The merged and tessellated scene is cached per {@link #sceneVersion()} so unchanged
+     * frames perform zero list allocations or circle tessellation.</p>
+     *
      * @return merged render scene containing only line and point layers
      */
     public CanvasOverlayScene mergedScene() {
+        final long version = sceneVersion.get();
+        final CachedScene cached = cachedScene;
+        if (cached != null && cached.version() == version) {
+            return cached.scene();
+        }
+        return recomputeMergedScene();
+    }
+
+    private CanvasOverlayScene recomputeMergedScene() {
         final List<CanvasOverlayEntry> snapshot;
+        final long version;
         synchronized (lock) {
+            version = sceneVersion.get();
+            final CachedScene cached = cachedScene;
+            if (cached != null && cached.version() == version) {
+                return cached.scene();
+            }
             snapshot = renderOrdered;
         }
+        final CanvasOverlayScene merged = buildMergedScene(snapshot);
+        synchronized (lock) {
+            if (sceneVersion.get() == version) {
+                cachedScene = new CachedScene(version, merged);
+            }
+        }
+        return merged;
+    }
+
+    private CanvasOverlayScene buildMergedScene(final List<CanvasOverlayEntry> snapshot) {
+        mergeCount.incrementAndGet();
         if (snapshot.isEmpty()) {
             return CanvasOverlayScene.EMPTY;
         }
@@ -138,6 +208,28 @@ public final class CanvasOverlayDispatcher {
             return CanvasOverlayScene.EMPTY;
         }
         return new CanvasOverlayScene(lineLayers, pointLayers, List.of());
+    }
+
+    private void onEntrySceneChanged() {
+        synchronized (lock) {
+            cachedScene = null;
+            sceneVersion.incrementAndGet();
+        }
+    }
+
+    private void onEntryPointerListenerChanged() {
+        synchronized (lock) {
+            hasPointerListeners = computeHasPointerListeners(renderOrdered);
+        }
+    }
+
+    private static boolean computeHasPointerListeners(final List<CanvasOverlayEntry> entries) {
+        for (final CanvasOverlayEntry entry : entries) {
+            if (entry.pointerListener() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

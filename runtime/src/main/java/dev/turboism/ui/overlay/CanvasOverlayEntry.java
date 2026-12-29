@@ -17,6 +17,8 @@ public final class CanvasOverlayEntry {
     private final AtomicReference<CanvasOverlayPointerListener> pointerListener = new AtomicReference<>();
     private final AtomicReference<Runnable> repaintCallback = new AtomicReference<>();
     private final AtomicReference<Runnable> cancelActiveDragCallback = new AtomicReference<>();
+    private final AtomicReference<Runnable> sceneChangedCallback = new AtomicReference<>();
+    private final AtomicReference<Runnable> pointerListenerChangedCallback = new AtomicReference<>();
 
     /**
      * Creates a new live overlay entry for {@code contribution}.
@@ -71,6 +73,7 @@ public final class CanvasOverlayEntry {
      */
     public void updateScene(final CanvasOverlayScene nextScene) {
         scene.set(Objects.requireNonNull(nextScene, "nextScene"));
+        notifySceneChanged();
         requestRepaint();
     }
 
@@ -90,6 +93,9 @@ public final class CanvasOverlayEntry {
      */
     public void setPointerListener(final CanvasOverlayPointerListener nextListener) {
         final CanvasOverlayPointerListener previous = pointerListener.getAndSet(nextListener);
+        if (previous != nextListener) {
+            notifyPointerListenerChanged();
+        }
         if (previous != null && previous != nextListener) {
             cancelActiveDrag();
         }
@@ -100,6 +106,8 @@ public final class CanvasOverlayEntry {
         cancelActiveDrag();
         pointerListener.set(null);
         scene.set(CanvasOverlayScene.EMPTY);
+        notifyPointerListenerChanged();
+        notifySceneChanged();
         requestRepaint();
     }
 
@@ -115,9 +123,36 @@ public final class CanvasOverlayEntry {
         cancelActiveDragCallback.set(null);
     }
 
+    /** Binds dispatcher scene/listener invalidation hooks when registered with a dispatcher. */
+    void bindDispatcherCallbacks(final Runnable onSceneChanged, final Runnable onPointerListenerChanged) {
+        sceneChangedCallback.set(onSceneChanged);
+        pointerListenerChangedCallback.set(onPointerListenerChanged);
+    }
+
+    /** Unbinds dispatcher hooks only if still owned by the detaching dispatcher. */
+    void unbindDispatcherCallbacks(
+            final Runnable expectedOnSceneChanged, final Runnable expectedOnPointerListenerChanged) {
+        sceneChangedCallback.compareAndSet(expectedOnSceneChanged, null);
+        pointerListenerChangedCallback.compareAndSet(expectedOnPointerListenerChanged, null);
+    }
+
     /** Requests an event-driven canvas repaint if currently attached to a host. */
     public void requestRepaint() {
         final Runnable callback = repaintCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private void notifySceneChanged() {
+        final Runnable callback = sceneChangedCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private void notifyPointerListenerChanged() {
+        final Runnable callback = pointerListenerChangedCallback.get();
         if (callback != null) {
             callback.run();
         }
