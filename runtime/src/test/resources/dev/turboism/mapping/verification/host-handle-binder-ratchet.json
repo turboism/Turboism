@@ -44,6 +44,7 @@
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureAtlasAppendAccess": 6,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureLibraryAccess": 1,
       "dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkHostReflection": 2,
+      "dev/turboism/adapter/cubism/editor/timeline/loopassist/TimelineLoopEditAssistHook": 4,
       "dev/turboism/adapter/cubism/editor/transaction/VerifiedEditorAuthoringTransactionHost": 5,
       "dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostAdapter": 4,
       "dev/turboism/adapter/cubism/guide/GuideSettingsAngleColumn": 2,
