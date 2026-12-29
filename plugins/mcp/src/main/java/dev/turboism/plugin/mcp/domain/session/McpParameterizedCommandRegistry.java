@@ -15,8 +15,6 @@ import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateYureRequest;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest;
-import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
-import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
 import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
@@ -70,7 +68,7 @@ import java.util.stream.Collectors;
  */
 final class McpParameterizedCommandRegistry {
 
-    private static final int MAX_ARGUMENT_STRING_LENGTH = 256;
+    static final int MAX_ARGUMENT_STRING_LENGTH = 256;
 
     /**
      * Parameterized request types requiring a {@code UserFileHandle} grant and therefore
@@ -550,81 +548,8 @@ final class McpParameterizedCommandRegistry {
                             List.of("kind", "parameterId")),
                     arguments -> new EditorEditReverseAllKeysRequest(
                             McpHistoryCommandDomain.requiredString(arguments, "parameterId"))),
-            new Contract(
-                    "edit_multikey",
-                    EditorParameterizedCommand.EDIT_MULTIKEY,
-                    EditorEditMultiKeyRequest.class,
-                    List.of(
-                            "opacity",
-                            "drawOrder",
-                            "opacityMode",
-                            "drawOrderMode",
-                            "multiplyColor",
-                            "multiplyColorMode",
-                            "screenColor",
-                            "screenColorMode",
-                            "normalParameterKeys",
-                            "blendShapeParameterKeys",
-                            "unfilteredKeyScope"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("edit_multikey")),
-                                    entry("opacity", numberSchema()),
-                                    entry("drawOrder", integerSchema("Draw order or relative delta.", -1000, 1000)),
-                                    entry(
-                                            "opacityMode",
-                                            stringSchema("ABSOLUTE or RELATIVE.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry(
-                                            "drawOrderMode",
-                                            stringSchema("ABSOLUTE or RELATIVE.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry("multiplyColor", multiKeyColorSchema()),
-                                    entry(
-                                            "multiplyColorMode",
-                                            stringSchema(
-                                                    "REPLACE, MULTIPLY, or SCREEN.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry("screenColor", multiKeyColorSchema()),
-                                    entry(
-                                            "screenColorMode",
-                                            stringSchema(
-                                                    "REPLACE, MULTIPLY, or SCREEN.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry(
-                                            "normalParameterKeys",
-                                            parameterKeySelectionsSchema("Normal parameter key filters.")),
-                                    entry(
-                                            "blendShapeParameterKeys",
-                                            parameterKeySelectionsSchema("Blendshape parameter key filters.")),
-                                    entry(
-                                            "unfilteredKeyScope",
-                                            stringSchema(
-                                                    "ALL_KEYFORMS or CURRENT_KEYFORM.",
-                                                    1,
-                                                    MAX_ARGUMENT_STRING_LENGTH))),
-                            List.of("kind")),
-                    McpParameterizedCommandRegistry::parseEditMultiKey),
-            new Contract(
-                    "edit_multikey_for_artpath",
-                    EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
-                    EditorEditMultiKeyForArtPathRequest.class,
-                    List.of(
-                            "normalParameterKeys",
-                            "blendShapeParameterKeys",
-                            "addMissingKeys",
-                            "projectSelectedControlPointsOnly"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("edit_multikey_for_artpath")),
-                                    entry(
-                                            "normalParameterKeys",
-                                            parameterKeySelectionsSchema(
-                                                    "Normal parameter key selections for ArtPath projection.")),
-                                    entry(
-                                            "blendShapeParameterKeys",
-                                            parameterKeySelectionsSchema(
-                                                    "Blendshape parameter key selections for ArtPath projection.")),
-                                    entry("addMissingKeys", booleanSchema()),
-                                    entry("projectSelectedControlPointsOnly", booleanSchema())),
-                            List.of("kind")),
-                    McpParameterizedCommandRegistry::parseEditMultiKeyForArtPath),
+            McpMultiKeyCommandContracts.editMultiKeyContract(),
+            McpMultiKeyCommandContracts.editMultiKeyForArtPathContract(),
             new Contract(
                     "auto_create_deformers",
                     EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
@@ -1124,8 +1049,7 @@ final class McpParameterizedCommandRegistry {
         return McpHistoryCommandDomain.requiredString(arguments, key);
     }
 
-    private static boolean optionalBoolean(
-            final Map<String, Object> arguments, final String key, final boolean defaultValue) {
+    static boolean optionalBoolean(final Map<String, Object> arguments, final String key, final boolean defaultValue) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return defaultValue;
         }
@@ -1156,7 +1080,7 @@ final class McpParameterizedCommandRegistry {
         }
     }
 
-    private static String optionalEmptyString(final Map<String, Object> arguments, final String key) {
+    static String optionalEmptyString(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return "";
@@ -1199,7 +1123,7 @@ final class McpParameterizedCommandRegistry {
         return Optional.of(McpHistoryCommandDomain.requiredBoolean(arguments, key));
     }
 
-    private static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
+    static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return Optional.empty();
@@ -1207,7 +1131,7 @@ final class McpParameterizedCommandRegistry {
         return Optional.of(McpHistoryCommandDomain.requiredFloat(arguments, key));
     }
 
-    private static Optional<Integer> optionalInteger(final Map<String, Object> arguments, final String key) {
+    static Optional<Integer> optionalInteger(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return Optional.empty();
@@ -1244,7 +1168,7 @@ final class McpParameterizedCommandRegistry {
                 entry("maxLength", maximum));
     }
 
-    private static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
+    static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
         return immutableMap(
                 entry("type", "integer"),
                 entry("description", description),
@@ -1252,7 +1176,7 @@ final class McpParameterizedCommandRegistry {
                 entry("maximum", maximum));
     }
 
-    private static Map<String, Object> booleanSchema() {
+    static Map<String, Object> booleanSchema() {
         return immutableMap(entry("type", "boolean"));
     }
 
@@ -1281,181 +1205,7 @@ final class McpParameterizedCommandRegistry {
                 entry("items", stringSchema("Non-blank identifier.", 1, MAX_ARGUMENT_STRING_LENGTH)));
     }
 
-    private static EditorEditMultiKeyRequest parseEditMultiKey(final Map<String, Object> arguments) {
-        final Optional<Float> opacity = optionalFloat(arguments, "opacity");
-        final Optional<Integer> drawOrder = optionalInteger(arguments, "drawOrder");
-        final EditorEditMultiKeyRequest.MultiKeyValueMode opacityMode =
-                optionalMultiKeyValueMode(arguments, "opacityMode");
-        final EditorEditMultiKeyRequest.MultiKeyValueMode drawOrderMode =
-                optionalMultiKeyValueMode(arguments, "drawOrderMode");
-        final Optional<EditorEditMultiKeyRequest.MultiKeyColor> multiplyColor =
-                optionalMultiKeyColor(arguments, "multiplyColor");
-        final EditorEditMultiKeyRequest.MultiKeyColorBlendMode multiplyColorMode =
-                optionalMultiKeyColorBlendMode(arguments, "multiplyColorMode");
-        final Optional<EditorEditMultiKeyRequest.MultiKeyColor> screenColor =
-                optionalMultiKeyColor(arguments, "screenColor");
-        final EditorEditMultiKeyRequest.MultiKeyColorBlendMode screenColorMode =
-                optionalMultiKeyColorBlendMode(arguments, "screenColorMode");
-        final List<EditorEditMultiKeyRequest.ParameterKeySelection> normalParameterKeys =
-                optionalParameterKeySelections(arguments, "normalParameterKeys");
-        final List<EditorEditMultiKeyRequest.ParameterKeySelection> blendShapeParameterKeys =
-                optionalParameterKeySelections(arguments, "blendShapeParameterKeys");
-        final EditorEditMultiKeyRequest.UnfilteredKeyScope unfilteredKeyScope =
-                optionalUnfilteredKeyScope(arguments, "unfilteredKeyScope");
-        return new EditorEditMultiKeyRequest(
-                opacity,
-                drawOrder,
-                opacityMode,
-                drawOrderMode,
-                multiplyColor,
-                multiplyColorMode,
-                screenColor,
-                screenColorMode,
-                normalParameterKeys,
-                blendShapeParameterKeys,
-                unfilteredKeyScope);
-    }
-
-    private static EditorEditMultiKeyForArtPathRequest parseEditMultiKeyForArtPath(
-            final Map<String, Object> arguments) {
-        final List<EditorEditMultiKeyRequest.ParameterKeySelection> normalParameterKeys =
-                optionalParameterKeySelections(arguments, "normalParameterKeys");
-        final List<EditorEditMultiKeyRequest.ParameterKeySelection> blendShapeParameterKeys =
-                optionalParameterKeySelections(arguments, "blendShapeParameterKeys");
-        final boolean addMissingKeys = optionalBoolean(arguments, "addMissingKeys", true);
-        final boolean projectSelectedControlPointsOnly =
-                optionalBoolean(arguments, "projectSelectedControlPointsOnly", true);
-        return new EditorEditMultiKeyForArtPathRequest(
-                normalParameterKeys, blendShapeParameterKeys, addMissingKeys, projectSelectedControlPointsOnly);
-    }
-
-    private static EditorEditMultiKeyRequest.MultiKeyValueMode optionalMultiKeyValueMode(
-            final Map<String, Object> arguments, final String key) {
-        final String raw = optionalEmptyString(arguments, key);
-        if (raw.isEmpty()) {
-            return EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE;
-        }
-        try {
-            return EditorEditMultiKeyRequest.MultiKeyValueMode.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be ABSOLUTE or RELATIVE");
-        }
-    }
-
-    private static EditorEditMultiKeyRequest.MultiKeyColorBlendMode optionalMultiKeyColorBlendMode(
-            final Map<String, Object> arguments, final String key) {
-        final String raw = optionalEmptyString(arguments, key);
-        if (raw.isEmpty()) {
-            return EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE;
-        }
-        try {
-            return EditorEditMultiKeyRequest.MultiKeyColorBlendMode.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be REPLACE, MULTIPLY, or SCREEN");
-        }
-    }
-
-    private static EditorEditMultiKeyRequest.UnfilteredKeyScope optionalUnfilteredKeyScope(
-            final Map<String, Object> arguments, final String key) {
-        final String raw = optionalEmptyString(arguments, key);
-        if (raw.isEmpty()) {
-            return EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS;
-        }
-        try {
-            return EditorEditMultiKeyRequest.UnfilteredKeyScope.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be ALL_KEYFORMS or CURRENT_KEYFORM");
-        }
-    }
-
-    private static Map<String, Object> toStringKeyedMap(final Map<?, ?> map, final String errorMessage) {
-        final Map<String, Object> copy = new LinkedHashMap<>(map.size());
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String key)) {
-                throw new McpHistoryCommandDomain.InputException(errorMessage);
-            }
-            copy.put(key, entry.getValue());
-        }
-        return copy;
-    }
-
-    private static Optional<EditorEditMultiKeyRequest.MultiKeyColor> optionalMultiKeyColor(
-            final Map<String, Object> arguments, final String key) {
-        final Object raw = arguments.get(key);
-        if (raw == null) {
-            return Optional.empty();
-        }
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be an object with red, green, blue");
-        }
-        final Map<String, Object> values = toStringKeyedMap(map, key + " must be an object with red, green, blue");
-        McpHistoryCommandDomain.only(values, "red", "green", "blue");
-        return Optional.of(new EditorEditMultiKeyRequest.MultiKeyColor(
-                McpHistoryCommandDomain.requiredFloat(values, "red"),
-                McpHistoryCommandDomain.requiredFloat(values, "green"),
-                McpHistoryCommandDomain.requiredFloat(values, "blue")));
-    }
-
-    private static List<EditorEditMultiKeyRequest.ParameterKeySelection> optionalParameterKeySelections(
-            final Map<String, Object> arguments, final String key) {
-        final Object raw = arguments.get(key);
-        if (raw == null) {
-            return List.of();
-        }
-        if (!(raw instanceof List<?> items)) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be an array");
-        }
-        final List<EditorEditMultiKeyRequest.ParameterKeySelection> result = new ArrayList<>(items.size());
-        for (Object item : items) {
-            if (!(item instanceof Map<?, ?> map)) {
-                throw new McpHistoryCommandDomain.InputException(
-                        key + " entries must be objects with parameterId and keyValues");
-            }
-            final Map<String, Object> entry =
-                    toStringKeyedMap(map, key + " entries must be objects with parameterId and keyValues");
-            McpHistoryCommandDomain.only(entry, "parameterId", "keyValues");
-            final String parameterId = McpHistoryCommandDomain.requiredString(entry, "parameterId");
-            final Object rawValues = entry.get("keyValues");
-            if (!(rawValues instanceof List<?> rawFloatList) || rawFloatList.isEmpty()) {
-                throw new McpHistoryCommandDomain.InputException("keyValues must be a non-empty array of numbers");
-            }
-            final List<Float> keyValues = new ArrayList<>(rawFloatList.size());
-            for (Object numObj : rawFloatList) {
-                if (!(numObj instanceof Number number)) {
-                    throw new McpHistoryCommandDomain.InputException("keyValues entries must be numbers");
-                }
-                keyValues.add(number.floatValue());
-            }
-            result.add(new EditorEditMultiKeyRequest.ParameterKeySelection(parameterId, keyValues));
-        }
-        return List.copyOf(result);
-    }
-
-    private static Map<String, Object> multiKeyColorSchema() {
-        return objectSchema(
-                immutableMap(
-                        entry("red", numberSchema()), entry("green", numberSchema()), entry("blue", numberSchema())),
-                List.of("red", "green", "blue"));
-    }
-
-    private static Map<String, Object> parameterKeySelectionsSchema(final String description) {
-        return immutableMap(
-                entry("type", "array"),
-                entry("description", description),
-                entry(
-                        "items",
-                        objectSchema(
-                                immutableMap(
-                                        entry(
-                                                "parameterId",
-                                                stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                        entry(
-                                                "keyValues",
-                                                immutableMap(entry("type", "array"), entry("items", numberSchema())))),
-                                List.of("parameterId", "keyValues"))));
-    }
-
-    private static Map<String, Object> numberSchema() {
+    static Map<String, Object> numberSchema() {
         return immutableMap(entry("type", "number"));
     }
 }
