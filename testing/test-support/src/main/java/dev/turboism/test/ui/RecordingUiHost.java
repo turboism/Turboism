@@ -140,6 +140,7 @@ public class RecordingUiHost implements UiHostCapabilityService {
 
     /** Optional exception thrown by {@link #confirmDialog(DialogRequest)} when non-null. */
     public volatile RuntimeException confirmFailure;
+
     private volatile DialogRequest lastConfirmRequest;
     private volatile FileChooserRequest lastFileChooserRequest;
     private volatile ChoiceDialogRequest lastChoiceRequest;

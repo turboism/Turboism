@@ -556,8 +556,7 @@ tasks.register<Exec>("formatPython") {
 
 tasks.register<Exec>("formatShell") {
     group = "formatting"
-    description =
-        "Formats managed shell scripts (excluding gradlew and validation/) with shfmt."
+    description = "Formats managed shell scripts (excluding gradlew and validation/) with shfmt."
     workingDir(rootDir)
     commandLine("bash", "scripts/check_shell_lint.sh", "--format")
 }
