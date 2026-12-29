@@ -78,6 +78,8 @@ Mirror Relation 随标准 Turboism 发行包内置，也可在官方插件市场
 - `turboism.cubism.project.read`：接收标识活动文档的项目文档生命周期状态。
 - `turboism.file.read`：从插件存储加载按模型持久化的镜像关系配置。
 - `turboism.file.write`：在插件存储中原子化持久化按模型的镜像关系配置。
+- `turboism.cubism.archive.read`：在项目归档存在时读取内嵌的 `turboism/mirror-relation.json` 条目。
+- `turboism.cubism.archive.write`：根据 Turboism 设置在项目归档中写入或移除 `turboism/mirror-relation.json` 条目。
 
 ## 隐私与数据
 

@@ -71,6 +71,8 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 | `turboism.cubism.model.read` | `application` | アクティブなテクスチャアトラスエディターセッションからモデル画像数を読み取ります。 |
 | `turboism.ui.panel.contribute` | `application` | 統計行をネイティブのテクスチャアトラスエディターウィンドウに追加します。 |
 | `turboism.action.register` | `application` | 独立したテクスチャアトラス統計ウィンドウを開くアクションを登録します。 |
+| `turboism.event.subscribe` | `application` | テクスチャアトラスの変更イベントを購読します。 |
+| `turboism.cubism.model.observe` | `application` | 件数を更新するテクスチャアトラスのライフサイクルイベントを監視します。 |
 
 ## プライバシーとデータ
 

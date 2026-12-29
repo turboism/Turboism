@@ -157,7 +157,11 @@ interface VerifiedParameterizedCommandExecutor {
                         new VerifiedWave2ModelingCommandExecutor(
                                 currentSupport, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
                         new VerifiedParameterSettingsCommandExecutor(
-                                currentSupport, extendedCommandResolver, modelingCommandResolver),
+                                currentSupport,
+                                extendedCommandResolver,
+                                modelingCommandResolver,
+                                editorModelResolver,
+                                activeModelSupplier),
                         validationExecutor)) {
                     for (EditorParameterizedCommand command : executor.supportedCommands()) {
                         if (map.put(command, executor) != null) {

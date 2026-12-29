@@ -78,6 +78,9 @@ interface: embedded
 | `turboism.ui.toolbar.main.contribute` | `application` | 縦の履歴ツールバーボタンを追加します。 |
 | `turboism.ui.status.notify` | `application` | 履歴スナップショットと移動試行を通知します。 |
 | `turboism.action.register` | `application` | パネル切り替えと履歴項目アクションを登録します。 |
+| `turboism.event.subscribe` | `application` | 履歴および選択変更のイベントを購読します。 |
+| `turboism.cubism.model.observe` | `application` | ドキュメント履歴の変更を監視します。 |
+| `turboism.cubism.selection.observe` | `application` | アクティブドキュメントおよび選択の変更を監視します。 |
 
 ## プライバシーとデータ
 
