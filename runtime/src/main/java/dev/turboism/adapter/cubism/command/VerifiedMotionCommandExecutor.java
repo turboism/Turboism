@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;

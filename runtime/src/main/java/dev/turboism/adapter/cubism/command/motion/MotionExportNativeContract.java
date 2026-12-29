@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.command;
+package dev.turboism.adapter.cubism.command.motion;
 
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.json.Json;
@@ -17,9 +17,9 @@ import java.util.Objects;
  * {@code cubism.editor-command.file.motion.export-json}, loaded from
  * {@code dev/turboism/adapter/cubism/command/motion-export-contract.json}.
  */
-final class MotionExportNativeContract {
+public final class MotionExportNativeContract {
 
-    static final String RESOURCE_PATH = "dev/turboism/adapter/cubism/command/motion-export-contract.json";
+    private static final String RESOURCE_PATH = "dev/turboism/adapter/cubism/command/motion-export-contract.json";
     private static final String EXPECTED_FORMAT = "turboism.motion-export-contract/v1";
     private static final int EXPECTED_SCHEMA_VERSION = 1;
     private static final int FIRST_OPTION_PARAM_INDEX = 2;
@@ -33,11 +33,24 @@ final class MotionExportNativeContract {
         this.bindings = List.copyOf(bindings);
     }
 
-    static MotionExportNativeContract instance() {
+    /**
+     * Returns the singleton motion export contract loaded from the bundled JSON resource.
+     *
+     * @return validated motion export native contract
+     */
+    public static MotionExportNativeContract instance() {
         return INSTANCE;
     }
 
-    Object[] buildInvocationArguments(
+    /**
+     * Builds the ordered native argument array for {@code cubism.editor-command.file.motion.export-json}.
+     *
+     * @param sceneDoc native Cubism {@code CSceneDocument} instance
+     * @param modelTrack native Cubism {@code IMotion3Exportable} track instance
+     * @param options typed SDK motion export options
+     * @return ordered native invocation arguments matching the externalized contract
+     */
+    public Object[] buildInvocationArguments(
             final Object sceneDoc, final Object modelTrack, final EditorMotionExportOptions options) {
         Objects.requireNonNull(options, "options");
         final Object[] args = new Object[FIRST_OPTION_PARAM_INDEX + bindings.size()];
