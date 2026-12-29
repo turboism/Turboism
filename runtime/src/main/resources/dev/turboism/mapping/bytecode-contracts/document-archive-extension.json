@@ -19,6 +19,15 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShapeSha256": "3b5bbe8ec58494f96cb85c2eb73f29504e7e20372eeda2fdd7b3b0a8f03b95d0",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "expectedShapeSha256": "809c04d6cb85076bccaa6c505fd3ee62966e9765f8c697023b659dff86161009"
+        },
+        "5.1.00..5.1.03": {
+          "expectedShapeSha256": "a1a23ae2141a53ddd9326460adc25167abb47672c0447d65484eb9d41448ddf5"
+        }
       }
     },
     "isModelFile": {
@@ -35,6 +44,15 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShapeSha256": "de4e700fbf8a126d446790d4453bea55be4796109bfd25cc09438ea2baf4f9fb",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "expectedShapeSha256": "d2b2ad917b0087519ab5068d542c3feed69e9bc19b59c637e948888376c1a61e"
+        },
+        "5.1.00..5.1.03": {
+          "expectedShapeSha256": "3ee7e1b55c4135a855cc0eef4c6a9d3aced88e0ae79a79ef73438ab1f5e9b766"
+        }
       }
     },
     "isAnimationFile": {
@@ -51,6 +69,15 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShapeSha256": "17b62aabce5f8d67297ecab5061d489ec3c7cf2e33fd9abb2ae1296a556fb428",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "expectedShapeSha256": "2d5344cef3af6657c292370e8ae9d54a25e29fa88a08ef8263b55c87b614a854"
+        },
+        "5.1.00..5.1.03": {
+          "expectedShapeSha256": "d2a8eaf0c74a6ed54d2e1b9b1d2a3f76a00a0e7cae8a660828a21721bb27bc5a"
+        }
       }
     }
   },

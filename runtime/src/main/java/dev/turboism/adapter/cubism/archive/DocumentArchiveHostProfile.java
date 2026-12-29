@@ -28,9 +28,9 @@ public record DocumentArchiveHostProfile(
     private static final String FORMAT_CHECK_PROJECT_METHOD_KEY = "formatCheckProjectMethod";
     private static final String FORMAT_CHECK_MODEL_METHOD_KEY = "formatCheckModelMethod";
     private static final String FORMAT_CHECK_ANIMATION_METHOD_KEY = "formatCheckAnimationMethod";
-    private static final String UU_SERIALIZE_CLASS = "com/live2d/serialize/UUSerialize";
-    private static final String ARCHIVE_READER_CLASS = "com/live2d/serialize/archiver/ArchiveReader";
-    private static final String ARCHIVE_WRITER_CLASS = "com/live2d/serialize/archiver/ArchiveWriter";
+    private static final String UU_SERIALIZE_CLASS_KEY = "uuSerializeClass";
+    private static final String ARCHIVE_READER_CLASS_KEY = "archiveReaderClass";
+    private static final String ARCHIVE_WRITER_CLASS_KEY = "archiveWriterClass";
     private static final String FILE_CHECK_DESCRIPTOR = "(Ljava/io/File;Z)Z";
 
     /**
@@ -72,9 +72,9 @@ public record DocumentArchiveHostProfile(
         }
         return Optional.of(new DocumentArchiveHostProfile(
                 version,
-                UU_SERIALIZE_CLASS,
-                ARCHIVE_READER_CLASS,
-                ARCHIVE_WRITER_CLASS,
+                TargetClassTable.value(TABLE, version, UU_SERIALIZE_CLASS_KEY),
+                TargetClassTable.value(TABLE, version, ARCHIVE_READER_CLASS_KEY),
+                TargetClassTable.value(TABLE, version, ARCHIVE_WRITER_CLASS_KEY),
                 TargetClassTable.value(TABLE, version, FORMAT_CHECK_OWNER_KEY)));
     }
 

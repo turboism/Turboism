@@ -1,17 +1,21 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@serialize.UUSerialize", "@serialize.archiver.ArchiveReader", "@serialize.archiver.ArchiveWriter", "@cubism.partPackageConstants" ],
+  "default": [ "@serialize.CompressOption", "@serialize.UUSerialize", "@serialize.archiver.ArchiveReader", "@serialize.archiver.ArchiveWriter", "@cubism.partPackageConstants" ],
   "values": {
     "default": {
+      "archiveReaderClass": "@serialize.archiver.ArchiveReader",
       "archiveReaderCloseMethod": "close",
       "archiveReaderGetFileByFilePathMethod": "getFileByFilePath",
       "archiveReaderPathToFileInfoMapField": "pathToFileInfoMap",
       "archiveWriterAddFileEntryMethod": "addFileEntry",
+      "archiveWriterClass": "@serialize.archiver.ArchiveWriter",
+      "compressOptionClass": "@serialize.CompressOption",
+      "formatCheckAnimationMethod": "c",
+      "formatCheckModelMethod": "b",
       "formatCheckOwner": "@cubism.partPackageConstants",
       "formatCheckProjectMethod": "a",
-      "formatCheckModelMethod": "b",
-      "formatCheckAnimationMethod": "c"
+      "uuSerializeClass": "@serialize.UUSerialize"
     }
   }
 }

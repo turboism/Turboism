@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
@@ -33,6 +35,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -253,6 +256,7 @@ class DocumentArchiveExtensionTest {
     }
 
     @Test
+    @ExtendWith(SyntheticReferenceShapeExtension.class)
     void formatCheckTransformerRecognizesTcmo3AndTcan3WithoutBreakingNativeChecks() throws Exception {
         final DocumentArchiveHostProfile profile =
                 DocumentArchiveHostProfile.forReviewedVersion("5.3.05").orElseThrow();
@@ -287,6 +291,60 @@ class DocumentArchiveExtensionTest {
         assertFalse((boolean) isAnim.invoke(instance, new File("notes.txt"), false));
     }
 
+    @Test
+    void formatCheckTransformerFailsClosedOnContractShapeAccessLoaderAndDeactivation() {
+        final DocumentArchiveHostProfile profile =
+                DocumentArchiveHostProfile.forReviewedVersion("5.3.05").orElseThrow();
+        final String owner = profile.formatCheckOwner();
+        final ClassLoader expectedLoader = getClass().getClassLoader();
+
+        // Without synthetic reference opt-in, synthetic stub shape does not match expectedShapeSha256.
+        final List<String> shapeDiagnostics = new ArrayList<>();
+        final DocumentFormatCheckTransformer strictTransformer =
+                new DocumentFormatCheckTransformer(profile, expectedLoader, null, shapeDiagnostics::add);
+        assertNull(strictTransformer.transform(
+                null, expectedLoader, owner, null, null, generateSyntheticFormatCheckerClass(owner)));
+        assertTrue(
+                shapeDiagnostics.stream().anyMatch(d -> d.contains("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SHAPE_MISMATCH")),
+                "expected contract shape mismatch diagnostic, got: " + shapeDiagnostics);
+
+        // Wrong access flags (non-final) fail closed before shape verification.
+        final List<String> accessDiagnostics = new ArrayList<>();
+        final DocumentFormatCheckTransformer accessTransformer =
+                new DocumentFormatCheckTransformer(profile, expectedLoader, null, accessDiagnostics::add);
+        assertNull(accessTransformer.transform(
+                null,
+                expectedLoader,
+                owner,
+                null,
+                null,
+                generateSyntheticFormatCheckerClass(owner, Opcodes.ACC_PUBLIC)));
+        assertTrue(
+                accessDiagnostics.stream()
+                        .anyMatch(d -> d.contains("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_ACCESS_MISMATCH")),
+                "expected contract access mismatch diagnostic, got: " + accessDiagnostics);
+
+        // Wrong ClassLoader fails closed.
+        final List<String> loaderDiagnostics = new ArrayList<>();
+        final DocumentFormatCheckTransformer loaderTransformer =
+                new DocumentFormatCheckTransformer(profile, expectedLoader, null, loaderDiagnostics::add);
+        final ClassLoader wrongLoader = new ByteArrayClassLoader(expectedLoader);
+        assertNull(loaderTransformer.transform(
+                null, wrongLoader, owner, null, null, generateSyntheticFormatCheckerClass(owner)));
+        assertTrue(
+                loaderDiagnostics.stream().anyMatch(d -> d.contains("DOCUMENT_ARCHIVE_FORMAT_LOADER_MISMATCH")),
+                "expected loader mismatch diagnostic, got: " + loaderDiagnostics);
+
+        // Deactivated transformer skips transformation with no diagnostics.
+        final List<String> deactivatedDiagnostics = new ArrayList<>();
+        final DocumentFormatCheckTransformer deactivatedTransformer =
+                new DocumentFormatCheckTransformer(profile, expectedLoader, null, deactivatedDiagnostics::add);
+        deactivatedTransformer.deactivate();
+        assertNull(deactivatedTransformer.transform(
+                null, expectedLoader, owner, null, null, generateSyntheticFormatCheckerClass(owner)));
+        assertTrue(deactivatedDiagnostics.isEmpty());
+    }
+
     private static void createSyntheticNativeArchive(final Path archive, final byte[] mainXml, final byte[] texture)
             throws IOException {
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(archive), StandardCharsets.UTF_8)) {
@@ -309,8 +367,12 @@ class DocumentArchiveExtensionTest {
     }
 
     private static byte[] generateSyntheticFormatCheckerClass(final String internalName) {
+        return generateSyntheticFormatCheckerClass(internalName, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL);
+    }
+
+    private static byte[] generateSyntheticFormatCheckerClass(final String internalName, final int methodAccess) {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
         final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         ctor.visitCode();
         ctor.visitVarInsn(Opcodes.ALOAD, 0);
@@ -320,7 +382,7 @@ class DocumentArchiveExtensionTest {
         ctor.visitEnd();
 
         for (final String methodName : List.of("a", "b", "c")) {
-            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(Ljava/io/File;Z)Z", null, null);
+            final MethodVisitor mv = cw.visitMethod(methodAccess, methodName, "(Ljava/io/File;Z)Z", null, null);
             mv.visitCode();
             mv.visitInsn(Opcodes.ICONST_0);
             mv.visitInsn(Opcodes.IRETURN);
