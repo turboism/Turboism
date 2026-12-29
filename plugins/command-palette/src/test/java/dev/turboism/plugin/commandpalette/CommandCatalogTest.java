@@ -231,6 +231,66 @@ class CommandCatalogTest {
         assertEquals(1, CommandCatalog.entries(throwing).size());
     }
 
+    @Test
+    void entriesSyncEffectiveShortcutsForActionsAndHostCommands() {
+        final ActionCatalogService.ShortcutSnapshot snapshot = new ActionCatalogService.ShortcutSnapshot(
+                java.util.Map.of(
+                        ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.rebound"),
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+Shift+R"),
+                                false,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.rebound")),
+                        ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.disabled"),
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.empty(),
+                                true,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.disabled"))),
+                java.util.Map.of(
+                        EditorCommand.SAVE,
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.of("Ctrl+Alt+S"), false, Optional.of("native:menu/file-save")),
+                        EditorCommand.UNDO,
+                        new ActionCatalogService.ShortcutInfo(
+                                Optional.empty(), true, Optional.of("native:menu/edit-undo"))));
+        final StubContext context = new StubContext(
+                Set.of(EditorCommand.SAVE, EditorCommand.UNDO, EditorCommand.REDO),
+                List.of(
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.rebound", "Rebound", Optional.of("Ctrl+R")),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.disabled", "Disabled", Optional.of("Ctrl+D")),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.fallback", "Fallback", Optional.of("Ctrl+F"))),
+                List.of(new RecentFileSummary(
+                        new RecentFileId("1"), "Haru.cmo3", Optional.empty(), Optional.of("/workspace/Haru.cmo3"))),
+                false,
+                snapshot);
+
+        final List<CommandMatcher.Entry> entries = CommandCatalog.entries(context);
+        final java.util.Map<String, CommandMatcher.Entry> byId = new java.util.LinkedHashMap<>();
+        for (final CommandMatcher.Entry entry : entries) {
+            byId.put(entry.id(), entry);
+        }
+
+        assertEquals("Ctrl+Shift+R", byId.get("other.rebound").shortcut());
+        assertEquals(null, byId.get("other.disabled").shortcut());
+        assertEquals("Ctrl+F", byId.get("other.fallback").shortcut());
+        assertEquals("Ctrl+Alt+S", byId.get(EditorCommand.SAVE.id()).shortcut());
+        assertEquals(null, byId.get(EditorCommand.UNDO.id()).shortcut());
+        assertEquals(null, byId.get(EditorCommand.REDO.id()).shortcut());
+
+        assertTrue(CommandCatalog.supportsKeybindingConfig(byId.get("other.rebound")));
+        assertTrue(CommandCatalog.supportsKeybindingConfig(byId.get(EditorCommand.SAVE.id())));
+        assertEquals(false, CommandCatalog.supportsKeybindingConfig(byId.get("project:1")));
+        assertEquals(
+                Optional.of("plugin:dev.turboism.plugin.other/other.rebound"),
+                CommandCatalog.keybindingRowId(snapshot, byId.get("other.rebound")));
+        assertEquals(
+                Optional.of("native:menu/file-save"),
+                CommandCatalog.keybindingRowId(snapshot, byId.get(EditorCommand.SAVE.id())));
+        assertEquals(Optional.empty(), CommandCatalog.keybindingRowId(snapshot, byId.get(EditorCommand.REDO.id())));
+    }
+
     private static final class StubContext extends FakePluginContext {
         private final EditorCommandService commands;
         private final ActionCatalogService catalog;
@@ -246,6 +306,20 @@ class CommandCatalogTest {
                 final List<ActionDescriptor> actionDescriptors,
                 final List<RecentFileSummary> recentFileEntries,
                 final boolean throwOnRecentList) {
+            this(
+                    availableCommands,
+                    actionDescriptors,
+                    recentFileEntries,
+                    throwOnRecentList,
+                    ActionCatalogService.ShortcutSnapshot.EMPTY);
+        }
+
+        StubContext(
+                final Set<EditorCommand> availableCommands,
+                final List<ActionDescriptor> actionDescriptors,
+                final List<RecentFileSummary> recentFileEntries,
+                final boolean throwOnRecentList,
+                final ActionCatalogService.ShortcutSnapshot shortcutSnapshot) {
             super(FakePluginContext.builder());
             commands = new EditorCommandService() {
                 @Override
@@ -278,6 +352,11 @@ class CommandCatalogTest {
 
                         @Override
                         public void invoke(final String pluginId, final String actionId) {}
+
+                        @Override
+                        public ShortcutSnapshot shortcuts() {
+                            return shortcutSnapshot;
+                        }
                     };
             recentFiles = recentFileEntries == null && !throwOnRecentList
                     ? RecentFileService.unavailable()

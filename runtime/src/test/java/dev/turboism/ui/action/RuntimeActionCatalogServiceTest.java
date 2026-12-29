@@ -135,6 +135,136 @@ class RuntimeActionCatalogServiceTest {
     }
 
     @Test
+    void shortcutsSubscriptionAndOpenKeybindingsReflectKeybindingServiceState() {
+        router = new RuntimeEditorUiActionRouter();
+        final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.internal.core.KeybindingService.Row> rows = List.of(
+                new dev.turboism.internal.core.KeybindingService.Row(
+                        "plugin:" + OWNER + "/owner.run",
+                        dev.turboism.internal.core.KeybindingService.Scope.PLUGIN,
+                        "Owner",
+                        "Run Owner",
+                        OWNER,
+                        "owner.run",
+                        "Ctrl+Shift+R",
+                        "Ctrl+R",
+                        "Ctrl+Shift+R",
+                        false,
+                        false,
+                        false,
+                        "",
+                        ""),
+                new dev.turboism.internal.core.KeybindingService.Row(
+                        "plugin:" + OWNER + "/owner.disabled",
+                        dev.turboism.internal.core.KeybindingService.Scope.PLUGIN,
+                        "Owner",
+                        "Disabled Action",
+                        OWNER,
+                        "owner.disabled",
+                        "",
+                        "Ctrl+D",
+                        "",
+                        true,
+                        false,
+                        false,
+                        "",
+                        ""),
+                new dev.turboism.internal.core.KeybindingService.Row(
+                        "native:menu/file-save",
+                        dev.turboism.internal.core.KeybindingService.Scope.NATIVE,
+                        "",
+                        "File › Save",
+                        "",
+                        "",
+                        "Ctrl+Alt+S",
+                        "Ctrl+S",
+                        "Ctrl+Alt+S",
+                        false,
+                        false,
+                        false,
+                        "",
+                        dev.turboism.sdk.cubism.command.EditorCommand.SAVE.id()));
+        final dev.turboism.internal.core.KeybindingService keybindings = stubKeybindingService(rows, listeners);
+        final List<String> openedTargets = new CopyOnWriteArrayList<>();
+        final RuntimeActionCatalogService catalog = new RuntimeActionCatalogService(
+                CALLER,
+                router,
+                new CubismPermissionGate(CALLER, List.of(invokeGrant()), event -> {}, CLOCK),
+                noopLogger(),
+                keybindings,
+                (rowId, query) -> {
+                    openedTargets.add(rowId + "|" + query);
+                    return true;
+                });
+
+        final dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot snapshot = catalog.shortcuts();
+        final var runInfo = snapshot.forAction(OWNER, "owner.run").orElseThrow();
+        assertEquals(java.util.Optional.of("Ctrl+Shift+R"), runInfo.effectiveShortcut());
+        assertEquals(false, runInfo.disabled());
+        assertEquals(java.util.Optional.of("plugin:" + OWNER + "/owner.run"), runInfo.keybindingRowId());
+
+        final var disabledInfo = snapshot.forAction(OWNER, "owner.disabled").orElseThrow();
+        assertTrue(disabledInfo.effectiveShortcut().isEmpty());
+        assertTrue(disabledInfo.disabled());
+
+        final var saveInfo = snapshot.forCommand(dev.turboism.sdk.cubism.command.EditorCommand.SAVE)
+                .orElseThrow();
+        assertEquals(java.util.Optional.of("Ctrl+Alt+S"), saveInfo.effectiveShortcut());
+        assertEquals(java.util.Optional.of("native:menu/file-save"), saveInfo.keybindingRowId());
+
+        final java.util.concurrent.atomic.AtomicInteger events = new java.util.concurrent.atomic.AtomicInteger();
+        final dev.turboism.sdk.plugin.Registration reg = catalog.subscribeShortcutChanges(events::incrementAndGet);
+        listeners.forEach(Runnable::run);
+        assertEquals(1, events.get());
+        reg.close();
+        listeners.forEach(Runnable::run);
+        assertEquals(1, events.get());
+
+        assertTrue(catalog.openKeybindings("native:menu/file-save", "Save"));
+        assertEquals(List.of("native:menu/file-save|Save"), openedTargets);
+    }
+
+    @Test
+    void shortcutsSubscriptionAndOpenKeybindingsFailClosedWithoutInvokePermission() {
+        router = new RuntimeEditorUiActionRouter();
+        final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+        final dev.turboism.internal.core.KeybindingService keybindings = stubKeybindingService(
+                List.of(new dev.turboism.internal.core.KeybindingService.Row(
+                        "native:menu/file-save",
+                        dev.turboism.internal.core.KeybindingService.Scope.NATIVE,
+                        "",
+                        "Save",
+                        "",
+                        "",
+                        "",
+                        "Ctrl+S",
+                        "Ctrl+S",
+                        false,
+                        false,
+                        false,
+                        "",
+                        dev.turboism.sdk.cubism.command.EditorCommand.SAVE.id())),
+                listeners);
+        final java.util.concurrent.atomic.AtomicBoolean openerCalled = new java.util.concurrent.atomic.AtomicBoolean();
+        final RuntimeActionCatalogService denied = new RuntimeActionCatalogService(
+                CALLER,
+                router,
+                new CubismPermissionGate(CALLER, List.of(), event -> {}, CLOCK),
+                noopLogger(),
+                keybindings,
+                (rowId, query) -> {
+                    openerCalled.set(true);
+                    return true;
+                });
+
+        assertEquals(dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot.EMPTY, denied.shortcuts());
+        denied.subscribeShortcutChanges(() -> {}).close();
+        assertTrue(listeners.isEmpty());
+        assertEquals(false, denied.openKeybindings("native:menu/file-save", "Save"));
+        assertEquals(false, openerCalled.get());
+    }
+
+    @Test
     void enumeratesActionScopeAndRefusesDirectInvocationOfInternalWidgetActions() throws InterruptedException {
         // Given
         router = new RuntimeEditorUiActionRouter();
@@ -165,6 +295,86 @@ class RuntimeActionCatalogServiceTest {
         // Panel-originated UiActionEvent routing through RuntimeEditorUiActionRouter still works
         router.invoke(OWNER, "owner.widget", java.util.Optional.of(UiActionEvent.toggle("slider.1", true)));
         assertTrue(widgetInvoked.await(2, TimeUnit.SECONDS));
+    }
+
+    private static dev.turboism.internal.core.KeybindingService stubKeybindingService(
+            final List<dev.turboism.internal.core.KeybindingService.Row> rows, final List<Runnable> listeners) {
+        return new dev.turboism.internal.core.KeybindingService() {
+            @Override
+            public List<Row> snapshot() {
+                return rows;
+            }
+
+            @Override
+            public void bind(final String rowId, final String keystroke) {}
+
+            @Override
+            public void disable(final String rowId) {}
+
+            @Override
+            public void reset(final String rowId) {}
+
+            @Override
+            public void setNativeStroke(final String rowId, final String nativeStroke) {}
+
+            @Override
+            public String addNativeCommand(final String label, final String nativeStroke) {
+                return "";
+            }
+
+            @Override
+            public void removeRow(final String rowId) {}
+
+            @Override
+            public void resetAll() {}
+
+            @Override
+            public String exportProfileJson() {
+                return "{}";
+            }
+
+            @Override
+            public ProfileImportPreview previewImportProfileJson(final String json) {
+                return ProfileImportPreview.empty();
+            }
+
+            @Override
+            public void importProfileJson(final String json) {}
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration listen(final Runnable listener) {
+                listeners.add(listener);
+                return () -> listeners.remove(listener);
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration suspendInterception() {
+                return () -> {};
+            }
+        };
+    }
+
+    private PluginLogger noopLogger() {
+        return new PluginLogger() {
+            @Override
+            public void debug(final String message) {}
+
+            @Override
+            public void info(final String message) {
+                logLines.add(message);
+            }
+
+            @Override
+            public void warn(final String message) {
+                logLines.add(message);
+            }
+
+            @Override
+            public void error(final String message) {}
+
+            @Override
+            public void error(final String message, final Throwable error) {}
+        };
     }
 
     private RuntimeActionRegistry registry(final String owner) {

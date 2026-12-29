@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.11` |
+| 版本 | `0.68.12` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -117,6 +117,10 @@ interface: swing
 | 按 Enter 后命令或操作未执行 | 查看宿主日志；当执行被拒绝或失败时会记录结果状态。 |
 
 ## 更新日志
+
+### 0.68.12
+
+- 将命令面板中显示的快捷键与 `KeybindingService` 同步（包括宿主 `EditorCommand` 自定义覆盖与已禁用的快捷键），在打开期间通过事件驱动实时刷新，并支持通过 `Alt+K` 或右键菜单直接跳转到快捷键设置中的对应条目。
 
 ### 0.68.11
 

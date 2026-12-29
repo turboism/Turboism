@@ -452,6 +452,16 @@ public final class CoreShell implements ShellHandle {
         return windows.showPluginSettingsModal(owner, pluginId);
     }
 
+    @Override
+    public boolean showKeybindings(final String rowId, final String fallbackQuery) {
+        final SettingsWindows windows = settingsWindows;
+        if (closed || windows == null) {
+            return false;
+        }
+        windows.showKeybindings(rowId, fallbackQuery);
+        return true;
+    }
+
     /** Test seam: returns the shared shell window lifecycle host, or {@code null} before {@link #start}. */
     ShellWindowHost windowHost() {
         return windowHost;
