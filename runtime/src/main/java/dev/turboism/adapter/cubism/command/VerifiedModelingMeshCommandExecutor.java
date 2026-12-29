@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -53,6 +54,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
+    private VerifiedModelingScaleCallSites scaleCallSites;
     private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
             (operation, commandId, action) -> action.get();
 
@@ -60,6 +62,13 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.modelingCommandResolver = modelingCommandResolver;
+    }
+
+    private synchronized VerifiedModelingScaleCallSites scaleCallSites() {
+        if (scaleCallSites == null) {
+            scaleCallSites = VerifiedModelingScaleCallSites.bind(modelingCommandResolver);
+        }
+        return scaleCallSites;
     }
 
     /**
@@ -133,7 +142,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
-                Aliases.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
+                VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
                 Aliases.MODELING_DEFORMER_SOURCE_CLASS,
                 Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
                 Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
@@ -141,33 +150,34 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 Aliases.MODELING_CONTROLLABLE_KEYFORMS,
                 Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
                 Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT,
-                Aliases.MODELING_MODEL_GET_OBJECT,
-                Aliases.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
-                Aliases.MODELING_WARP_DEFORMER_FORM_CLASS,
-                Aliases.MODELING_DRAWABLE_FORM_CLASS,
-                Aliases.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
-                Aliases.MODELING_GRECTF_CTOR,
-                Aliases.MODELING_GRECTF_GET_CENTER,
-                Aliases.MODELING_GVECTOR2_GET_X,
-                Aliases.MODELING_GVECTOR2_GET_Y,
-                Aliases.MODELING_CAFFINE_CTOR,
-                Aliases.MODELING_CAFFINE_TRANSLATE,
-                Aliases.MODELING_CAFFINE_SCALE,
-                Aliases.MODELING_AFFINE_TRANSFORM_CTOR,
-                Aliases.MODELING_ACFORM_TRANSFORM_DEFAULT,
-                Aliases.MODELING_COPYABLE_COPY_DEFAULT,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_CLASS,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
+                VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
+                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_X,
+                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_Y,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE,
+                VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
                 Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
         VerifiedCommandSupport.requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
 
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final VerifiedModelingScaleCallSites scaleSites = scaleCallSites();
 
         // Native CUB3-2246 guard: FormAnimationView extends ModelingView and must be rejected.
-        if (sites.modelingViewContextFormAnimationViewClass().isInstance(context.viewContext())) {
+        if (scaleSites.viewContextFormAnimationViewClass().isInstance(context.viewContext())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
@@ -206,12 +216,12 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 if (guid == null) {
                     return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
                 }
-                final Object runtimeObj = sites.modelingModelGetObject().invoke(context.model(), guid);
+                final Object runtimeObj = scaleSites.modelGetObject().invoke(context.model(), guid);
                 if (runtimeObj == null) {
                     return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
                 }
                 final Object currentForm =
-                        sites.modelingControllableCurrentKeyform().invoke(runtimeObj);
+                        scaleSites.controllableCurrentKeyform().invoke(runtimeObj);
                 // Native CUB3-1019 (all missing) and CUB3-1020 (partial missing) fail closed headlessly.
                 if (currentForm == null) {
                     return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -252,7 +262,8 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                             throw new IllegalStateException(
                                     "Controllable handler is required to register keyform edit undo");
                         }
-                        final Object keyformUndo = sites.modelingControllableHandlerCreateUndoKeyformEdit()
+                        final Object keyformUndo = scaleSites
+                                .controllableHandlerCreateUndoKeyformEdit()
                                 .invoke(handler, undoLabel);
                         if (keyformUndo == null) {
                             throw new IllegalStateException("Keyform edit undo must not be null");
@@ -262,26 +273,25 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
                     int updatedForms = 0;
                     for (Object form : targetForms) {
-                        if (sites.modelingWarpDeformerFormClass().isInstance(form)) {
-                            final Object unitRect =
-                                    sites.newModelingGrectfCtor().construct(0.0f, 0.0f, 1.0f, 1.0f);
-                            applyAffineFormScale(sites, form, unitRect, scaleX, scaleY, undoLabel, groupUndo);
+                        if (scaleSites.warpDeformerFormClass().isInstance(form)) {
+                            final Object unitRect = scaleSites.newGrectfCtor().construct(0.0f, 0.0f, 1.0f, 1.0f);
+                            applyAffineFormScale(scaleSites, form, unitRect, scaleX, scaleY, undoLabel, groupUndo);
                             updatedForms++;
-                        } else if (sites.modelingDrawableFormClass().isInstance(form)) {
+                        } else if (scaleSites.drawableFormClass().isInstance(form)) {
                             final Object boundsRect =
-                                    sites.modelingDrawableFormBoundsRect().invoke(form);
+                                    scaleSites.drawableFormBoundsRect().invoke(form);
                             if (boundsRect == null) {
                                 continue;
                             }
-                            applyAffineFormScale(sites, form, boundsRect, scaleX, scaleY, undoLabel, groupUndo);
+                            applyAffineFormScale(scaleSites, form, boundsRect, scaleX, scaleY, undoLabel, groupUndo);
                             updatedForms++;
-                        } else if (sites.modelingRotationDeformerFormClass().isInstance(form)) {
+                        } else if (scaleSites.rotationDeformerFormClass().isInstance(form)) {
                             final float oldScale = (Float)
-                                    sites.modelingRotationDeformerFormGetScale().invoke(form);
+                                    scaleSites.rotationDeformerFormGetScale().invoke(form);
                             final float newScale = oldScale * scaleX;
-                            sites.modelingRotationDeformerFormSetScale().invoke(form, newScale);
+                            scaleSites.rotationDeformerFormSetScale().invoke(form, newScale);
                             final float actualScale = (Float)
-                                    sites.modelingRotationDeformerFormGetScale().invoke(form);
+                                    scaleSites.rotationDeformerFormGetScale().invoke(form);
                             if (Float.compare(actualScale, newScale) != 0) {
                                 throw new IllegalStateException("Rotation deformer scale readback mismatch: expected="
                                         + newScale + " actual=" + actualScale);
@@ -298,7 +308,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private void applyAffineFormScale(
-            final VerifiedCommandCallSites sites,
+            final VerifiedModelingScaleCallSites scaleSites,
             final Object form,
             final Object boundsRect,
             final float scaleX,
@@ -306,19 +316,19 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final String undoLabel,
             final Object groupUndo) {
         final Object center = Objects.requireNonNull(
-                sites.modelingGrectfGetCenter().invoke(boundsRect), "GRectF.getCenter() must not return null");
-        final float centerX = (Float) sites.modelingGvector2GetX().invoke(center);
-        final float centerY = (Float) sites.modelingGvector2GetY().invoke(center);
-        final Object affine = sites.newModelingCaffineCtor().construct();
-        sites.modelingCaffineTranslate().invoke(affine, centerX, centerY);
-        sites.modelingCaffineScale().invoke(affine, scaleX, scaleY);
-        sites.modelingCaffineTranslate().invoke(affine, -centerX, -centerY);
+                scaleSites.grectfGetCenter().invoke(boundsRect), "GRectF.getCenter() must not return null");
+        final float centerX = (Float) scaleSites.gvector2GetX().invoke(center);
+        final float centerY = (Float) scaleSites.gvector2GetY().invoke(center);
+        final Object affine = scaleSites.newCaffineCtor().construct();
+        scaleSites.caffineTranslate().invoke(affine, centerX, centerY);
+        scaleSites.caffineScale().invoke(affine, scaleX, scaleY);
+        scaleSites.caffineTranslate().invoke(affine, -centerX, -centerY);
         registerSimpleUndo(undoLabel, form, groupUndo);
-        final Object transform = sites.newModelingAffineTransformCtor().construct(affine);
+        final Object transform = scaleSites.newAffineTransformCtor().construct(affine);
         final Object transformed = Objects.requireNonNull(
-                sites.modelingAcformTransformDefaultStatic().invokeStatic(form, transform, null, 2, null),
+                scaleSites.acformTransformDefaultStatic().invokeStatic(form, transform, null, 2, null),
                 "ACForm.transform$default must not return null");
-        sites.modelingCopyableCopyDefaultStatic().invokeStatic(form, transformed, null, 2, null);
+        scaleSites.copyableCopyDefaultStatic().invokeStatic(form, transformed, null, 2, null);
     }
 
     private EditorCommandResult generateMesh(

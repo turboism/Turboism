@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
@@ -2925,52 +2926,78 @@ class VerifiedWave1Wave2ExecutorsTest {
             String formTxC = internalName(FakeFormTransform.class);
 
             selectors.addAll(List.of(
-                    StaticSelector.classSelector(Aliases.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimViewC),
+                    StaticSelector.classSelector(
+                            VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimViewC),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_GET_OBJECT,
+                            VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
                             modelC,
                             "getObject",
                             "(Ljava/lang/String;)L" + ctrlInstC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                            VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
                             ctrlInstC,
                             "getCurrentKeyform",
                             "()Ljava/lang/Object;",
                             PUB),
-                    StaticSelector.classSelector(Aliases.MODELING_WARP_DEFORMER_FORM_CLASS, warpFormC),
+                    StaticSelector.classSelector(
+                            VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS, warpFormC),
                     StaticSelector.method(
-                            Aliases.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                            VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
                             formC,
                             "getBoundsRect",
                             "()L" + grectFC + ";",
                             PUB),
-                    StaticSelector.constructor(Aliases.MODELING_GRECTF_CTOR, grectFC, "(FFFF)V", PUB),
-                    StaticSelector.method(
-                            Aliases.MODELING_GRECTF_GET_CENTER, grectFC, "getCenter", "()L" + gvec2C + ";", PUB),
-                    StaticSelector.constructor(Aliases.MODELING_CAFFINE_CTOR, caffineC, "()V", PUB),
-                    StaticSelector.method(Aliases.MODELING_CAFFINE_TRANSLATE, caffineC, "translate", "(FF)V", PUB),
-                    StaticSelector.method(Aliases.MODELING_CAFFINE_SCALE, caffineC, "scale", "(FF)V", PUB),
                     StaticSelector.constructor(
-                            Aliases.MODELING_AFFINE_TRANSFORM_CTOR, affineTxC, "(L" + caffineC + ";)V", PUB),
+                            VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR, grectFC, "(FFFF)V", PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
+                            grectFC,
+                            "getCenter",
+                            "()L" + gvec2C + ";",
+                            PUB),
+                    StaticSelector.constructor(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR, caffineC, "()V", PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
+                            caffineC,
+                            "translate",
+                            "(FF)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE, caffineC, "scale", "(FF)V", PUB),
+                    StaticSelector.constructor(
+                            VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
+                            affineTxC,
+                            "(L" + caffineC + ";)V",
+                            PUB),
                     StaticSelector.staticMethod(
-                            Aliases.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                            VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
                             formTxC,
                             "transformDefault",
                             "(Ljava/lang/Object;L" + affineTxC
                                     + ";Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
                             PUB_STATIC),
                     StaticSelector.staticMethod(
-                            Aliases.MODELING_COPYABLE_COPY_DEFAULT,
+                            VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
                             formTxC,
                             "copyDefault",
                             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)V",
                             PUB_STATIC),
-                    StaticSelector.classSelector(Aliases.MODELING_ROTATION_DEFORMER_FORM_CLASS, rotFormC),
+                    StaticSelector.classSelector(
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS, rotFormC),
                     StaticSelector.method(
-                            Aliases.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE, rotFormC, "getScale", "()F", PUB),
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                            rotFormC,
+                            "getScale",
+                            "()F",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE, rotFormC, "setScale", "(F)V", PUB),
+                            VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                            rotFormC,
+                            "setScale",
+                            "(F)V",
+                            PUB),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, wdC),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_CLASS, formC),
                     StaticSelector.classSelector(MultiKeyCommandAliases.MODELING_DEFORMER_FORM_CLASS, defFormC),
