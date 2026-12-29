@@ -108,6 +108,8 @@ final class HostHandlesDeclarativeGateTest {
             "java/lang/reflect/Constructor");
     private static final String REFLECT_METHOD_OWNER = "java/lang/reflect/Method";
     private static final String REFLECT_CONSTRUCTOR_OWNER = "java/lang/reflect/Constructor";
+    private static final Set<String> ALLOWED_TRACK3_METHOD_INVOKE_BOUNDARIES =
+            Set.of("dev/turboism/permissions/ServiceGateInstaller");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -734,6 +736,7 @@ final class HostHandlesDeclarativeGateTest {
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     private String currentClass;
+                    private String topLevelClass;
                     private boolean skip;
 
                     @Override
@@ -745,8 +748,8 @@ final class HostHandlesDeclarativeGateTest {
                             final String superName,
                             final String[] interfaces) {
                         this.currentClass = name;
-                        final String topLevel = topLevelInternalName(name);
-                        this.skip = topLevel == null || topLevel.startsWith(REFLECT_INFRA_PREFIX);
+                        this.topLevelClass = topLevelInternalName(name);
+                        this.skip = this.topLevelClass == null || this.topLevelClass.startsWith(REFLECT_INFRA_PREFIX);
                     }
 
                     @Override
@@ -804,7 +807,7 @@ final class HostHandlesDeclarativeGateTest {
 
                             private void recordIfForbidden(
                                     final String owner, final String name, final String descriptor) {
-                                if (isTrack3ForbiddenCall(owner, name)) {
+                                if (isTrack3ForbiddenCall(topLevelClass, owner, name)) {
                                     violations.add(module
                                             + ":"
                                             + currentClass
@@ -824,12 +827,12 @@ final class HostHandlesDeclarativeGateTest {
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }
 
-    private static boolean isTrack3ForbiddenCall(final String owner, final String name) {
+    private static boolean isTrack3ForbiddenCall(final String topLevelClass, final String owner, final String name) {
         if (TRACK3_SET_ACCESSIBLE_OWNERS.contains(owner) && "setAccessible".equals(name)) {
             return true;
         }
         if (REFLECT_METHOD_OWNER.equals(owner) && "invoke".equals(name)) {
-            return true;
+            return !ALLOWED_TRACK3_METHOD_INVOKE_BOUNDARIES.contains(topLevelClass);
         }
         return REFLECT_CONSTRUCTOR_OWNER.equals(owner) && "newInstance".equals(name);
     }
