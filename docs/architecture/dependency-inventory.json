@@ -197,6 +197,7 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":plugins:shared:psd",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [

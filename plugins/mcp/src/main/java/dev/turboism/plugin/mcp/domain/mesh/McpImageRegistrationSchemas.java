@@ -129,10 +129,16 @@ public final class McpImageRegistrationSchemas {
                         false));
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> coverageReportSchema() {
-        var props = new LinkedHashMap<>(
-                (Map<String, Object>) McpUvAlphaCoverage.summarySchema().get("properties"));
+        var props = new LinkedHashMap<String, Object>();
+        Object rawProps = McpUvAlphaCoverage.summarySchema().get("properties");
+        if (rawProps instanceof Map<?, ?> map) {
+            for (var entry : map.entrySet()) {
+                if (entry.getKey() instanceof String key) {
+                    props.put(key, entry.getValue());
+                }
+            }
+        }
         props.put("uncoveredExceeded", Map.of("type", "boolean"));
         props.put("maximumUncoveredOpaqueFraction", Map.of("type", "number", "minimum", 0, "maximum", 1));
         props.put("recommendation", Map.of("type", List.of("string", "null")));

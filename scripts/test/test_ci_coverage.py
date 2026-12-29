@@ -2164,6 +2164,8 @@ def self_test_affected_selector() -> None:
     ]
     # Shared plugin subprojects under plugins/shared/ map to their own tests/javadoc + consuming plugins + reverse dependents.
     assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
+        ":plugins:external-psd-edit:javadoc",
+        ":plugins:external-psd-edit:test",
         ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
         ":plugins:psd-clip-mask-import:javadoc",
