@@ -57,15 +57,15 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String ITERATOR_DESCRIPTOR = "()Ljava/util/Iterator;";
     private static final String ITERATOR_OWNER = "java/util/Iterator";
     private static final String HAS_NEXT_METHOD = "hasNext";
-    private static final String LIST_OWNER = "java/util/List";
-    private static final String LIST_SIZE_METHOD = "size";
-    private static final String LIST_SIZE_DESCRIPTOR = "()I";
-    private static final String LIST_GET_METHOD = "get";
-    private static final String LIST_GET_DESCRIPTOR = "(I)Ljava/lang/Object;";
-    private static final String ARRAY_LIST_OWNER = "java/util/ArrayList";
+    static final String LIST_OWNER = "java/util/List";
+    static final String LIST_SIZE_METHOD = "size";
+    static final String LIST_SIZE_DESCRIPTOR = "()I";
+    static final String LIST_GET_METHOD = "get";
+    static final String LIST_GET_DESCRIPTOR = "(I)Ljava/lang/Object;";
+    static final String ARRAY_LIST_OWNER = "java/util/ArrayList";
     private static final String ARRAY_LIST_INIT_CAPACITY_DESCRIPTOR = "(I)V";
-    private static final String COLLECTION_ADD_METHOD = "add";
-    private static final String COLLECTION_ADD_DESCRIPTOR = "(Ljava/lang/Object;)Z";
+    static final String COLLECTION_ADD_METHOD = "add";
+    static final String COLLECTION_ADD_DESCRIPTOR = "(Ljava/lang/Object;)Z";
     private static final String LIST_REMOVE_METHOD = "remove";
     private static final String LIST_REMOVE_DESCRIPTOR = "(I)Ljava/lang/Object;";
     private static final String LIST_IS_EMPTY_METHOD = "isEmpty";
@@ -88,20 +88,20 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
     private static final String FIELD_DEBUG_FLAG_D = OptimizationRenderHostNames.FIELD_DEBUG_FLAG_D;
     private static final String FIELD_RENDERERS_H = OptimizationRenderHostNames.FIELD_RENDERERS_H;
-    private static final String BOOLEAN_DESCRIPTOR = "Z";
+    static final String BOOLEAN_DESCRIPTOR = "Z";
     private static final String CARRAY_LIST_DESCRIPTOR = "Lcom/live2d/type/CArrayList;";
     private static final String ROOT_ENTITY_GETTER_METHOD = OptimizationRenderHostNames.ROOT_ENTITY_GETTER_METHOD;
     private static final String ROOT_ENTITY_GETTER_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/GEntity;";
     private static final String CLEAR_METHOD = "clear";
     private static final String VOID_DESCRIPTOR = "()V";
-    private static final String GET_CHILDREN_METHOD = "getChildren";
-    private static final String GET_CHILDREN_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/Entities;";
-    private static final String GET_LIST_METHOD = "getList";
-    private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
-    private static final String GET_ENABLED_METHOD = "getEnabled";
-    private static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
-    private static final String GET_RENDERER_METHOD = "getRenderer";
-    private static final String GET_RENDERER_DESCRIPTOR = "()Lcom/live2d/graphics3d/component/AGRenderer;";
+    static final String GET_CHILDREN_METHOD = "getChildren";
+    static final String GET_CHILDREN_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/Entities;";
+    static final String GET_LIST_METHOD = "getList";
+    static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
+    static final String GET_ENABLED_METHOD = "getEnabled";
+    static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
+    static final String GET_RENDERER_METHOD = "getRenderer";
+    static final String GET_RENDERER_DESCRIPTOR = "()Lcom/live2d/graphics3d/component/AGRenderer;";
     private static final String GET_SORTING_INFO_METHOD = "getSortingInfo";
     private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationRenderHostNames.GET_SORTING_INFO_DESCRIPTOR2;
     private static final String TRAVERSE_OLD_METHOD = "traverse";
@@ -323,7 +323,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                             if (target.hasRecursiveTraverseMethod()
                                     && RenderPassTraversalTarget.TRAVERSE_METHOD.equals(methodName)
                                     && RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR.equals(descriptor)) {
-                                return new RecursiveTraverseRewriter(
+                                return new RenderPassRecursiveTraverseRewriter(
                                         downstream, target, traverseContract, traverseHostMaxLocals, appliedSites);
                             }
                             return downstream;
@@ -873,231 +873,6 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     cameraLocal,
                     List.copyOf(drawLoops),
                     List.copyOf(labelSites));
-        }
-    }
-
-    private static final class RecursiveTraverseRewriter extends MethodVisitor {
-
-        private final RenderPassTraversalTarget target;
-        private final int[] appliedSites;
-        private final int paramEntity;
-        private final int paramInGroup;
-        private final int paramIgnored;
-        private final int paramExport;
-        private final int paramOut;
-        private final int localIgnored;
-        private final int localShouldDraw;
-        private final int localRenderer;
-        private final int localNextInGroup;
-        private final int localChildren;
-        private final int localCount;
-        private final int localIndex;
-
-        RecursiveTraverseRewriter(
-                final MethodVisitor downstream,
-                final RenderPassTraversalTarget target,
-                final BytecodeContractTable.MethodContract contract,
-                final int hostMaxLocals,
-                final int[] appliedSites) {
-            super(Opcodes.ASM9, null);
-            this.downstream = downstream;
-            this.target = target;
-            this.appliedSites = appliedSites;
-            this.paramEntity = contract.hostSlot("entity");
-            this.paramInGroup = contract.hostSlot("inGroup");
-            this.paramIgnored = contract.hostSlot("ignored");
-            this.paramExport = contract.hostSlot("export");
-            this.paramOut = contract.hostSlot("out");
-            final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(hostMaxLocals, contract.scratchSlots());
-            this.localIgnored = allocator.allocateInt();
-            this.localShouldDraw = allocator.allocateInt();
-            this.localRenderer = allocator.allocateRef();
-            this.localNextInGroup = allocator.allocateInt();
-            this.localChildren = allocator.allocateRef();
-            this.localCount = allocator.allocateInt();
-            this.localIndex = allocator.allocateInt();
-        }
-
-        private final MethodVisitor downstream;
-
-        @Override
-        public void visitCode() {
-            downstream.visitCode();
-            emitBody();
-            appliedSites[0]++;
-        }
-
-        @Override
-        public void visitMaxs(final int maxStack, final int maxLocals) {
-            downstream.visitMaxs(0, 0);
-        }
-
-        @Override
-        public void visitEnd() {
-            downstream.visitEnd();
-        }
-
-        private void emitBody() {
-            final Label enabled = new Label();
-            final Label ignoredTrue = new Label();
-            final Label ignoredStore = new Label();
-            final Label checkInGroup = new Label();
-            final Label drawFalse = new Label();
-            final Label drawStore = new Label();
-            final Label checkGroup = new Label();
-            final Label checkRenderer = new Label();
-            final Label testInstanceOf = new Label();
-            final Label storeNextInGroup = new Label();
-            final Label traverseChildren = new Label();
-            final Label loopCond = new Label();
-            final Label doneReturn = new Label();
-
-            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITY_OWNER,
-                    GET_ENABLED_METHOD,
-                    "()" + BOOLEAN_DESCRIPTOR,
-                    false);
-            downstream.visitJumpInsn(Opcodes.IFNE, enabled);
-            downstream.visitInsn(Opcodes.RETURN);
-
-            downstream.visitLabel(enabled);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramIgnored);
-            downstream.visitJumpInsn(Opcodes.IFNE, ignoredTrue);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITY_OWNER,
-                    GET_IGNORE_GROUP_METHOD,
-                    "()" + BOOLEAN_DESCRIPTOR,
-                    false);
-            downstream.visitJumpInsn(Opcodes.IFNE, ignoredTrue);
-            downstream.visitInsn(Opcodes.ICONST_0);
-            downstream.visitJumpInsn(Opcodes.GOTO, ignoredStore);
-            downstream.visitLabel(ignoredTrue);
-            downstream.visitInsn(Opcodes.ICONST_1);
-            downstream.visitLabel(ignoredStore);
-            downstream.visitVarInsn(Opcodes.ISTORE, localIgnored);
-
-            downstream.visitVarInsn(Opcodes.ILOAD, localIgnored);
-            downstream.visitJumpInsn(Opcodes.IFEQ, checkInGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
-            downstream.visitJumpInsn(Opcodes.IFNE, drawFalse);
-            downstream.visitInsn(Opcodes.ICONST_1);
-            downstream.visitJumpInsn(Opcodes.GOTO, drawStore);
-            downstream.visitLabel(checkInGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramInGroup);
-            downstream.visitJumpInsn(Opcodes.IFNE, drawFalse);
-            downstream.visitInsn(Opcodes.ICONST_1);
-            downstream.visitJumpInsn(Opcodes.GOTO, drawStore);
-            downstream.visitLabel(drawFalse);
-            downstream.visitInsn(Opcodes.ICONST_0);
-            downstream.visitLabel(drawStore);
-            downstream.visitVarInsn(Opcodes.ISTORE, localShouldDraw);
-
-            downstream.visitInsn(Opcodes.ACONST_NULL);
-            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
-
-            downstream.visitVarInsn(Opcodes.ILOAD, localShouldDraw);
-            downstream.visitJumpInsn(Opcodes.IFEQ, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITY_OWNER,
-                    GET_RENDERER_METHOD,
-                    GET_RENDERER_DESCRIPTOR,
-                    false);
-            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
-            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
-            downstream.visitJumpInsn(Opcodes.IFNULL, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.RENDERER_OWNER,
-                    GET_ENABLED_METHOD,
-                    "()" + BOOLEAN_DESCRIPTOR,
-                    false);
-            downstream.visitJumpInsn(Opcodes.IFEQ, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramOut);
-            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, ARRAY_LIST_OWNER, COLLECTION_ADD_METHOD, COLLECTION_ADD_DESCRIPTOR, false);
-            downstream.visitInsn(Opcodes.POP);
-
-            downstream.visitLabel(checkGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramInGroup);
-            downstream.visitJumpInsn(Opcodes.IFEQ, checkRenderer);
-            downstream.visitInsn(Opcodes.ICONST_1);
-            downstream.visitJumpInsn(Opcodes.GOTO, storeNextInGroup);
-            downstream.visitLabel(checkRenderer);
-            downstream.visitVarInsn(Opcodes.ILOAD, localShouldDraw);
-            downstream.visitJumpInsn(Opcodes.IFNE, testInstanceOf);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITY_OWNER,
-                    GET_RENDERER_METHOD,
-                    GET_RENDERER_DESCRIPTOR,
-                    false);
-            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
-            downstream.visitLabel(testInstanceOf);
-            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
-            downstream.visitTypeInsn(Opcodes.INSTANCEOF, RenderPassTraversalTarget.GROUP_RENDERER_OWNER);
-            downstream.visitLabel(storeNextInGroup);
-            downstream.visitVarInsn(Opcodes.ISTORE, localNextInGroup);
-
-            downstream.visitVarInsn(Opcodes.ILOAD, localNextInGroup);
-            downstream.visitJumpInsn(Opcodes.IFEQ, traverseChildren);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
-            downstream.visitJumpInsn(Opcodes.IFNE, doneReturn);
-
-            downstream.visitLabel(traverseChildren);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITY_OWNER,
-                    GET_CHILDREN_METHOD,
-                    GET_CHILDREN_DESCRIPTOR,
-                    false);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    RenderPassTraversalTarget.ENTITIES_OWNER,
-                    GET_LIST_METHOD,
-                    GET_LIST_DESCRIPTOR,
-                    false);
-            downstream.visitVarInsn(Opcodes.ASTORE, localChildren);
-            downstream.visitVarInsn(Opcodes.ALOAD, localChildren);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_SIZE_METHOD, LIST_SIZE_DESCRIPTOR, true);
-            downstream.visitVarInsn(Opcodes.ISTORE, localCount);
-            downstream.visitInsn(Opcodes.ICONST_0);
-            downstream.visitVarInsn(Opcodes.ISTORE, localIndex);
-
-            downstream.visitLabel(loopCond);
-            downstream.visitVarInsn(Opcodes.ILOAD, localIndex);
-            downstream.visitVarInsn(Opcodes.ILOAD, localCount);
-            downstream.visitJumpInsn(Opcodes.IF_ICMPGE, doneReturn);
-            downstream.visitVarInsn(Opcodes.ALOAD, 0);
-            downstream.visitVarInsn(Opcodes.ALOAD, localChildren);
-            downstream.visitVarInsn(Opcodes.ILOAD, localIndex);
-            downstream.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET_METHOD, LIST_GET_DESCRIPTOR, true);
-            downstream.visitTypeInsn(Opcodes.CHECKCAST, RenderPassTraversalTarget.ENTITY_OWNER);
-            downstream.visitVarInsn(Opcodes.ILOAD, localNextInGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, localIgnored);
-            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
-            downstream.visitVarInsn(Opcodes.ALOAD, paramOut);
-            downstream.visitMethodInsn(
-                    Opcodes.INVOKESPECIAL,
-                    target.renderSystemOwner(),
-                    RenderPassTraversalTarget.TRAVERSE_METHOD,
-                    RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR,
-                    false);
-            downstream.visitIincInsn(localIndex, 1);
-            downstream.visitJumpInsn(Opcodes.GOTO, loopCond);
-
-            downstream.visitLabel(doneReturn);
-            downstream.visitInsn(Opcodes.RETURN);
         }
     }
 
