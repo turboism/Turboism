@@ -11,6 +11,7 @@ import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
 import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -30,6 +31,7 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 /** Replays the JVM retransform protocol over licensed reference bytes; never runs Editor code. */
+@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
 class VerifiedElisionInstallerRollbackTest {
     enum Hook {
         UPLOAD(SkippedFrameUploadElisionTransformer.class, "turboism.upload-elision."),

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.bootstrap.installer.VerifiedMemoryLeakMitigationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@ReviewedCubismArtifactTest
 class VerifiedMemoryLeakMitigationInstallerTest {
 
     private static final Path MISSING_ARTIFACT = Path.of("missing-cubism-host.jar");

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -27,6 +28,7 @@ import org.objectweb.asm.Opcodes;
 final class WarpAltMirrorActionContextTest {
 
     @Test
+    @ReviewedCubismArtifactTest
     void configuredHostHasPinnedReadOnlyActionView() throws Exception {
         final String hostJar = System.getProperty("turboism.cubismHostJar", "");
         org.junit.jupiter.api.Assumptions.assumeTrue(!hostJar.isBlank(), "Requires a local licensed Cubism JAR");

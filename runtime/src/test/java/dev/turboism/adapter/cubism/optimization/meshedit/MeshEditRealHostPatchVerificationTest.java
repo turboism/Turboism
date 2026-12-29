@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
@@ -82,6 +84,7 @@ final class MeshEditRealHostPatchVerificationTest {
             MeshEditMutationPatcher.ART_MESH_INTERNAL);
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesVerifyAllTargetsAndIsIdempotentAcrossAllTwentyOneCubismJars(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -167,6 +170,8 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires full host runtime classpath for GEditableMesh2 checkSimilarEdge_exe parity scenario.")
     void patchedHostClassesMatchUnpatchedOutputsAcrossEarliestAndLatestHosts(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -207,6 +212,7 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void artMeshMutationHooksEnableZeroScanQueriesAndImmediateInvalidationAcrossEarliestAndLatestHosts(
             @TempDir final Path tempDir) throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -357,6 +363,7 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void subdivisionUtilsFastPathAndFallbacksMatchUnpatchedHostAcrossEarliestAndLatestHosts(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -674,6 +681,7 @@ final class MeshEditRealHostPatchVerificationTest {
     private record SubdivisionOutput(float[] positions, float[] uvs, int[] indices) {}
 
     @Test
+    @ReviewedCubismArtifactTest
     void incrementalTenThousandPlusEdgesAvoidFullRebuildsAndMatchParity(@TempDir final Path tempDir) throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
         Assumptions.assumeTrue(
@@ -716,6 +724,7 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void denseMeshRenderAndTopologyCachesDetectSingleVertexDragWithoutVersionBump(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -856,6 +865,7 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void renderPassReusesDigestsPointCacheAndExactHandlesAcrossIdleMutatedAndStandalonePasses(
             @TempDir final Path tempDir) throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
@@ -1170,6 +1180,7 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchedGEditableMesh2InvalidatesOnSetEdgeUpdatedInitByIndicesAndAddEdgeExceptions(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();

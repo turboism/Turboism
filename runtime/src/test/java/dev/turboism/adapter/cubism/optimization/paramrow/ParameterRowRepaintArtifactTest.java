@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
 import java.lang.invoke.MethodHandle;
@@ -47,6 +48,7 @@ import org.objectweb.asm.Type;
  * Exact-artifact admission, fail-closed rejection, and state-change elision tests for
  * {@link ParameterRowRepaintTransformer} and {@link ParameterRowRepaintBridge}.
  */
+@ReviewedCubismArtifactTest
 public class ParameterRowRepaintArtifactTest {
 
     private static final int EXPECTED_MATCHES = 1;

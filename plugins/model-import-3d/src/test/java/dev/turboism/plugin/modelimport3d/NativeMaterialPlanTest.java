@@ -3,8 +3,8 @@ package dev.turboism.plugin.modelimport3d;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.modelimport3d.planner.NativeMaterialPlan;
-import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import java.io.IOException;
 import java.nio.file.Files;

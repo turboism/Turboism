@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.OptimizationTransformers;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
@@ -38,6 +39,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Verifies 21-release host bytecode patching, idempotency, and strict -Xverify:all linkage.
  */
+@ReviewedCubismArtifactTest
 final class RuntimeExportRealHostPatchVerificationTest {
 
     private static final int EXPECTED_TOTAL_JARS = 21;

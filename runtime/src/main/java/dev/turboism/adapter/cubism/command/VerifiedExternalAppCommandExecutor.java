@@ -63,30 +63,36 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
                 Aliases.EXTERNAL_COMPANION);
         support.requireResolvable(Aliases.CONFIG_INSTANCE, Aliases.CONFIG_READ, Aliases.CONFIG_WRITE);
         final VerifiedMemberResolver resolver = support.resolver();
-        final Object manager = external.readStaticField(Aliases.EXTERNAL_MANAGER);
-        final Object instance = external.invoke(Aliases.EXTERNAL_INSTANCE, manager);
-        final boolean connected = (Boolean) external.invoke(Aliases.EXTERNAL_CONNECTED, instance);
+        final Object manager =
+                support.domainCallSites(external).externalManager().readStatic();
+        final Object instance =
+                support.domainCallSites(external).externalInstance().invoke(manager);
+        final boolean connected =
+                (Boolean) support.domainCallSites(external).externalConnected().invoke(instance);
         if (connected) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int oldPort = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance);
-        final boolean oldRemote = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE);
+        final int oldPort =
+                (Integer) support.domainCallSites(external).externalGetPort().invoke(instance);
+        final boolean oldRemote =
+                (Boolean) support.domainCallSites(external).externalGetRemote().invokeStatic();
         final Object config =
                 support.callSites(resolver).configInstanceStaticField().readStatic();
         final Object oldConfigRemote = support.callSites(resolver)
                 .configRead()
                 .invoke(config, VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY, false);
-        final Object companion = external.readStaticField(Aliases.EXTERNAL_COMPANION);
+        final Object companion =
+                support.domainCallSites(external).externalCompanion().readStatic();
         try {
-            external.invoke(Aliases.EXTERNAL_SET_PORT, instance, settings.port());
-            external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, settings.allowRemoteConnections());
+            support.domainCallSites(external).externalSetPort().invoke(instance, settings.port());
+            support.domainCallSites(external).externalSetRemote().invoke(companion, settings.allowRemoteConnections());
             support.callSites(resolver)
                     .configWrite()
                     .invoke(
                             config,
                             VerifiedTypedEditorCommandOperations.EXTERNAL_APP_REMOTE_CONFIG_KEY,
                             settings.allowRemoteConnections());
-            external.invoke(Aliases.EXTERNAL_START, instance);
+            support.domainCallSites(external).externalStart().invoke(instance);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
             try {
@@ -112,13 +118,13 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
         final VerifiedMemberResolver resolver = support.resolver();
         Throwable failure = null;
         try {
-            external.invoke(Aliases.EXTERNAL_STOP, manager);
+            support.domainCallSites(external).externalStop().invoke(manager);
         } catch (RuntimeException stopFailure) {
             failure = stopFailure;
         }
         try {
-            external.invoke(Aliases.EXTERNAL_SET_PORT, instance, oldPort);
-            external.invoke(Aliases.EXTERNAL_SET_REMOTE, companion, oldRemote);
+            support.domainCallSites(external).externalSetPort().invoke(instance, oldPort);
+            support.domainCallSites(external).externalSetRemote().invoke(companion, oldRemote);
             support.callSites(resolver)
                     .configWrite()
                     .invoke(
@@ -132,8 +138,13 @@ final class VerifiedExternalAppCommandExecutor implements VerifiedParameterizedC
         final boolean remoteRestored;
         final boolean configRestored;
         try {
-            portRestored = (Integer) external.invoke(Aliases.EXTERNAL_GET_PORT, instance) == oldPort;
-            remoteRestored = (Boolean) external.invokeStatic(Aliases.EXTERNAL_GET_REMOTE) == oldRemote;
+            portRestored = (Integer)
+                            support.domainCallSites(external).externalGetPort().invoke(instance)
+                    == oldPort;
+            remoteRestored = (Boolean) support.domainCallSites(external)
+                            .externalGetRemote()
+                            .invokeStatic()
+                    == oldRemote;
             configRestored = Objects.equals(
                     support.callSites(resolver)
                             .configRead()

@@ -46,6 +46,7 @@ IMPLEMENTATION_ROOT = "runtime/src/main/java"
 IMPLEMENTATION_RESOURCE_CATALOGS = (
     "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json",
 )
+CALL_SITE_BUNDLE_ROOT = "runtime/src/main/resources/dev/turboism/mapping/call-site-bundles"
 FAMILY_ROOT = "scripts/verification-sources/families"
 FAMILY_FORMAT = "turboism.verification-source-family/v1"
 NO_RECORD_PATH = "scripts/verification-sources/no-record-aliases.json"
@@ -493,6 +494,19 @@ def implementation_scan(
             continue
         for alias in ALIAS_LITERAL.findall(catalog.read_text(encoding="utf-8")):
             admit(alias, catalog)
+    bundle_dir = root / CALL_SITE_BUNDLE_ROOT
+    if bundle_dir.is_dir():
+        for bundle_path in sorted(bundle_dir.glob("*.json")):
+            document = read_json(bundle_path)
+            entries = document.get("entries")
+            if not isinstance(entries, dict):
+                continue
+            for entry in entries.values():
+                if not isinstance(entry, dict):
+                    continue
+                alias = entry.get("alias")
+                if isinstance(alias, str):
+                    admit(alias, bundle_path, alias_position=True)
     return aliases, unresolved
 
 

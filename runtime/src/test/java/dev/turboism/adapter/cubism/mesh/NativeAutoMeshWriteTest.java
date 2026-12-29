@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.live2d.core.ICopyable;
 import com.live2d.core.a;
 import dev.turboism.automesh.AutoMeshWriteLayout;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.lang.reflect.Method;
@@ -271,6 +272,7 @@ class NativeAutoMeshWriteTest {
      * fake-mesh tests stay green. This case reads the production constants, not a test copy.</p>
      */
     @Test
+    @ReviewedCubismArtifactTest
     void everyHostClassNameTheWriteLoadsExistsInEachReviewedArtifact() throws Exception {
         final Path root = referenceRoot();
         org.junit.jupiter.api.Assumptions.assumeTrue(root != null, NO_ARCHIVE_MESSAGE);
@@ -295,6 +297,7 @@ class NativeAutoMeshWriteTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void eachReviewedArtifactCarriesOneSourceUpdateActionTheModelingWriteNames() throws Exception {
         final Path root = referenceRoot();
         org.junit.jupiter.api.Assumptions.assumeTrue(root != null, NO_ARCHIVE_MESSAGE);

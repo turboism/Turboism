@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
  * Exact-artifact admission for the model-instance coalescer. Versions without a
  * configured official jar are skipped, not failed.
  */
+@ReviewedCubismArtifactTest
 class ModelInstanceCoalesceArtifactTest {
 
     @Test

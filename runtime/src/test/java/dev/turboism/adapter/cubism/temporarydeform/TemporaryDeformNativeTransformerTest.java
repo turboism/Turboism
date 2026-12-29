@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
@@ -444,6 +445,7 @@ class TemporaryDeformNativeTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void transformsRealCubismHostJarsAcrossSupportedVersionsWithZeroTurboismReferences() throws Exception {
         final Path baseDir = resolveCubismArtifactsRoot();
         assumeTrue(Files.isDirectory(baseDir), "local Cubism host artifacts directory is absent");

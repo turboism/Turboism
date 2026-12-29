@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -64,6 +65,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies exact-artifact admission, fail-closed rejection, {@code f$c.c} bake preservation,
  * and interactive overlay/drag/camera bridge behavior across all reviewed Cubism releases.
  */
+@ReviewedCubismArtifactTest
 public class AtlasInteractiveRenderArtifactTest {
 
     /**

@@ -648,18 +648,6 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         return require(keyformBindingParameter, "cubism.editor-history.semantic.keyform-binding.parameter");
     }
 
-    VerifiedMethodCallSite keyformGridUndoAfter() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoBefore() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before");
-    }
-
-    VerifiedMethodCallSite keyformGridUndoTarget() {
-        return methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.target");
-    }
-
     VerifiedMethodCallSite keyformGridFormsForGuid() {
         return require(keyformGridFormsForGuid, "cubism.editor-history.semantic.keyform-grid.forms-for-guid");
     }
