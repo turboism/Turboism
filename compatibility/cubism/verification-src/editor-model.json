@@ -100562,6 +100562,216 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-history.semantic.auto-face-slider.obj",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo",
+        "memberName": "getObj",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/n;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_history_semantic.method.auto_face_slider_obj"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.auto-face-slider.obj",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo",
+        "memberName": "getObj",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/o;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.2.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.auto_face_slider_obj"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.auto-face-slider.slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/n",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlider;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_history_semantic.method.auto_face_slider_slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.auto-face-slider.slider",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/o",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/ui/control/CSlider;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.2.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.auto_face_slider_slider"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.auto-face-slider.slider-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/control/CSlider",
+        "memberName": "getValue",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.auto_face_slider_slider_value"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.deformer-original-shape.extension-class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/CDeformerOriginalShapeExtension",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.editor_history_semantic.class.deformer_original_shape_extension"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/CDeformerOriginalShapeExtension",
+        "memberName": "getOriginalShape",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.deformer_original_shape_extension_original_shape"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.attr.freeze-mode",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr",
@@ -103341,12 +103551,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -103355,7 +103561,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -105531,12 +105744,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -105545,7 +105754,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -107722,12 +107938,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -107736,7 +107948,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -109914,12 +110133,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -109928,7 +110143,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -112202,12 +112424,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -112216,7 +112434,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -114495,12 +114720,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -114509,7 +114730,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -116788,12 +117016,8 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
-        2730,
-        2731,
         2732,
         2733,
         2734,
@@ -116802,7 +117026,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -119221,9 +119452,7 @@
         2723,
         2724,
         2725,
-        2726,
         2727,
-        2728,
         2729,
         2730,
         2731,
@@ -119235,7 +119464,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -121653,9 +121889,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -121668,7 +121902,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -124171,9 +124412,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -124186,7 +124425,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -126697,9 +126943,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -126712,7 +126956,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -129223,9 +129474,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -129238,7 +129487,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -131749,9 +132005,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -131764,7 +132018,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     },
     {
@@ -134275,9 +134536,7 @@
         2722,
         2723,
         2724,
-        2725,
         2726,
-        2727,
         2728,
         2729,
         2730,
@@ -134290,7 +134549,14 @@
         2737,
         2738,
         2739,
-        2740
+        2740,
+        2741,
+        2742,
+        2743,
+        2744,
+        2745,
+        2746,
+        2747
       ]
     }
   ],
