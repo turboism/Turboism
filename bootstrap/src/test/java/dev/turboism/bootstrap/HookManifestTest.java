@@ -10,6 +10,7 @@ import dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor;
 import dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor;
 import dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor;
 import dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor;
+import dev.turboism.bootstrap.contributor.CanvasOverlayHookContributor;
 import dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
@@ -145,6 +146,7 @@ final class HookManifestTest {
                         // Rewrites the preview model holder class on load, which happens after install.
                         PhysicsOpenHookContributor.class,
                         BoundingBoxOverlayHookContributor.class,
+                        CanvasOverlayHookContributor.class,
                         ControlAppearanceHookContributor.class,
                         // Measurement-only: no behaviour, no ordering constraints.
                         DeclarativeHookContributor.class,

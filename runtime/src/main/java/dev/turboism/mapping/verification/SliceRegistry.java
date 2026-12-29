@@ -21,6 +21,10 @@ public final class SliceRegistry {
             BoundingBoxOverlayButtonVerificationManifest.ADAPTER_SLICE_ID,
             BoundingBoxOverlayButtonVerificationManifest::forArtifact);
 
+    /** Modeling-canvas overlay rendering and pointer dispatch slice descriptor. */
+    public static final SliceDescriptor CANVAS_OVERLAY = new SliceDescriptor(
+            CanvasOverlayVerificationManifest.ADAPTER_SLICE_ID, CanvasOverlayVerificationManifest::forArtifact);
+
     /** Clip-mask slice descriptor. */
     public static final SliceDescriptor CLIP_MASK = new SliceDescriptor(
             ClipMaskVerificationManifest.ADAPTER_SLICE_ID, ClipMaskVerificationManifest::forArtifact);
@@ -120,6 +124,7 @@ public final class SliceRegistry {
     private static final List<SliceDescriptor> ALL = List.of(
             AUTO_BACKUP,
             BOUNDING_BOX_OVERLAY_BUTTON,
+            CANVAS_OVERLAY,
             CLIP_MASK,
             CONTROL_APPEARANCE,
             CORE_PUBLIC_API,

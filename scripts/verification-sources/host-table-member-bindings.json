@@ -11854,6 +11854,22 @@
         "descriptor": "()Z"
       } ]
     },
+    "ui.event.j": {
+      "expectedSuperName": "com/live2d/ui/event/h",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "A",
+        "descriptor": "()Ljava/awt/event/KeyEvent;"
+      } ]
+    },
+    "ui.event.m": {
+      "expectedSuperName": "com/live2d/ui/event/h",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "L",
+        "descriptor": "()Ljava/awt/event/MouseEvent;"
+      } ]
+    },
     "util.xmlStringMethod": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -11864,6 +11880,93 @@
     }
   },
   "tables": {
+    "canvas-overlay.json": {
+      "actionPackAltMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackCtrlMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackIsMouseDraggedMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackIsMouseMovedMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackIsMousePressedMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackIsMouseReleasedMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackKeyMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/event/j;"
+      },
+      "actionPackMouseMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/event/m;"
+      },
+      "actionPackPosOnCanvasMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "actionPackShiftMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
+      "actionPackViewContextMethod": {
+        "owner": "@cubism.view.context.actionManager.N",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext;"
+      },
+      "floatBufferUploadMethod": {
+        "owner": "@graphics3d.mesh.a.a",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "keyEventAwtMethod": {
+        "owner": "@ui.event.j",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/event/KeyEvent;"
+      },
+      "lineShaderFieldName": {
+        "owner": "@graphics3d.shader.a",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/shader/a;"
+      },
+      "mouseEventAwtMethod": {
+        "owner": "@ui.event.m",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/event/MouseEvent;"
+      },
+      "pointShaderMethodName": {
+        "owner": "@cubism.setting.temporaryDeformPointShader",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/shader/GShader;"
+      },
+      "sortingLayerUiFieldName": {
+        "owner": "@graphics3d.component.a.c.c",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;"
+      }
+    },
     "animation-acceleration.json": {
       "graphEditorDecimalFormatField": {
         "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",

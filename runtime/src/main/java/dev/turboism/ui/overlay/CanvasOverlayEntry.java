@@ -1,0 +1,104 @@
+package dev.turboism.ui.overlay;
+
+import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.OverlayContribution;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Live runtime state backing a registered {@link dev.turboism.sdk.ui.CanvasOverlaySurface}
+ * or legacy {@link OverlayContribution}.
+ */
+public final class CanvasOverlayEntry {
+
+    private final OverlayContribution contribution;
+    private final AtomicReference<CanvasOverlayScene> scene = new AtomicReference<>(CanvasOverlayScene.EMPTY);
+    private final AtomicReference<CanvasOverlayPointerListener> pointerListener = new AtomicReference<>();
+    private final AtomicReference<Runnable> repaintCallback = new AtomicReference<>();
+    private final AtomicReference<Runnable> cancelActiveDragCallback = new AtomicReference<>();
+
+    /**
+     * Creates a new live overlay entry for {@code contribution}.
+     *
+     * @param contribution overlay contribution metadata
+     */
+    public CanvasOverlayEntry(final OverlayContribution contribution) {
+        this.contribution = Objects.requireNonNull(contribution, "contribution");
+    }
+
+    /** Returns the underlying SDK contribution metadata. */
+    public OverlayContribution contribution() {
+        return contribution;
+    }
+
+    /** Returns the overlay identifier. */
+    public String id() {
+        return contribution.id();
+    }
+
+    /** Returns the overlay priority. */
+    public int priority() {
+        return contribution.priority();
+    }
+
+    /** Returns the latest declarative scene pushed by the plugin. */
+    public CanvasOverlayScene scene() {
+        final CanvasOverlayScene current = scene.get();
+        return current != null ? current : CanvasOverlayScene.EMPTY;
+    }
+
+    /** Updates the scene and triggers an event-driven canvas repaint when attached. */
+    public void updateScene(final CanvasOverlayScene nextScene) {
+        scene.set(Objects.requireNonNull(nextScene, "nextScene"));
+        requestRepaint();
+    }
+
+    /** Returns the current pointer listener, or {@code null} when none is attached. */
+    public CanvasOverlayPointerListener pointerListener() {
+        return pointerListener.get();
+    }
+
+    /** Updates the pointer listener, cancelling any active drag captured by the previous listener. */
+    public void setPointerListener(final CanvasOverlayPointerListener nextListener) {
+        final CanvasOverlayPointerListener previous = pointerListener.getAndSet(nextListener);
+        if (previous != null && previous != nextListener) {
+            cancelActiveDrag();
+        }
+    }
+
+    /** Clears scene and pointer listener on surface close and triggers a repaint. */
+    public void clear() {
+        cancelActiveDrag();
+        pointerListener.set(null);
+        scene.set(CanvasOverlayScene.EMPTY);
+        requestRepaint();
+    }
+
+    /** Binds host-side repaint and active-drag cancel hooks when admitted by the provider. */
+    void bindHostCallbacks(final Runnable repaint, final Runnable cancelActiveDrag) {
+        repaintCallback.set(repaint);
+        cancelActiveDragCallback.set(cancelActiveDrag);
+    }
+
+    /** Unbinds host-side callbacks when detached from the provider. */
+    void unbindHostCallbacks() {
+        repaintCallback.set(null);
+        cancelActiveDragCallback.set(null);
+    }
+
+    /** Requests an event-driven canvas repaint if currently attached to a host. */
+    public void requestRepaint() {
+        final Runnable callback = repaintCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private void cancelActiveDrag() {
+        final Runnable callback = cancelActiveDragCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+}

@@ -429,6 +429,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`atlas-interactive-render.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`automesh-ui.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`canvas-overlay.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |

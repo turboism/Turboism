@@ -429,6 +429,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`atlas-interactive-render.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`atlas-tile-bbox.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`automesh-ui.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`canvas-overlay.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |

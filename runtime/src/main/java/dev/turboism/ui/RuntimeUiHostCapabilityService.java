@@ -13,6 +13,10 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.BoundingBoxOverlayButton;
 import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.CanvasHintNotification;
+import dev.turboism.sdk.ui.CanvasOverlayCapabilityStatus;
+import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.CanvasOverlaySurface;
 import dev.turboism.sdk.ui.CardWindowRequest;
 import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.CollapsibleSectionContribution;
@@ -40,6 +44,7 @@ import dev.turboism.ui.contribution.EditorUiContributionAuthority;
 import dev.turboism.ui.contribution.EditorUiContributionIdentity;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
+import dev.turboism.ui.overlay.CanvasOverlayEntry;
 import dev.turboism.ui.panel.PanelCollapsibleContentCoordinator;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.surface.BoundedKeyedStore;
@@ -643,6 +648,91 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         permissionChecker.check(UI_OVERLAY_CONTRIBUTE, "ui.overlay.contribute");
         return authoritativeRegistration(
                 EditorUiFamily.OVERLAY_STATUS, contribution.id(), contribution.priority(), contribution, overlays);
+    }
+
+    @Override
+    public CanvasOverlayCapabilityStatus canvasOverlayCapabilities() {
+        if (contributionAuthority.isProviderAdmitted(EditorUiFamily.OVERLAY_STATUS)) {
+            return new CanvasOverlayCapabilityStatus(true, true);
+        }
+        return CanvasOverlayCapabilityStatus.UNAVAILABLE;
+    }
+
+    @Override
+    public CanvasOverlaySurface openCanvasOverlay(final OverlayContribution contribution) {
+        Objects.requireNonNull(contribution, "contribution");
+        permissionChecker.check(UI_OVERLAY_CONTRIBUTE, "ui.overlay.contribute");
+        final CanvasOverlayCapabilityStatus capabilities = canvasOverlayCapabilities();
+        if (!capabilities.isReady()) {
+            throw new IllegalStateException(
+                    "Host canvas overlay provider is unavailable on this Cubism Editor session");
+        }
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(contribution);
+        final Registration authorityRegistration = contributionAuthority.contribute(new EditorUiContribution<>(
+                new EditorUiContributionIdentity(pluginId, EditorUiFamily.OVERLAY_STATUS, contribution.id()),
+                contribution.priority(),
+                entry));
+        overlays.add(contribution);
+        final AtomicBoolean closed = new AtomicBoolean();
+        final Registration lifecycleRegistration = () -> {
+            if (closed.compareAndSet(false, true)) {
+                entry.clear();
+                overlays.remove(contribution);
+                authorityRegistration.close();
+            }
+        };
+        try {
+            disposableScope.register(lifecycleRegistration);
+        } catch (RuntimeException failure) {
+            lifecycleRegistration.close();
+            throw failure;
+        }
+        return new CanvasOverlaySurface() {
+            @Override
+            public OverlayContribution contribution() {
+                return contribution;
+            }
+
+            @Override
+            public void setScene(final CanvasOverlayScene scene) {
+                Objects.requireNonNull(scene, "scene");
+                if (closed.get()) {
+                    return;
+                }
+                entry.updateScene(scene);
+            }
+
+            @Override
+            public Registration setPointerListener(final CanvasOverlayPointerListener listener) {
+                if (closed.get()) {
+                    return () -> {};
+                }
+                entry.setPointerListener(listener);
+                if (listener == null) {
+                    return () -> {};
+                }
+                return () -> {
+                    if (!closed.get() && entry.pointerListener() == listener) {
+                        entry.setPointerListener(null);
+                    }
+                };
+            }
+
+            @Override
+            public boolean isRenderReady() {
+                return !closed.get() && canvasOverlayCapabilities().renderReady();
+            }
+
+            @Override
+            public boolean isPointerDispatchReady() {
+                return !closed.get() && canvasOverlayCapabilities().pointerDispatchReady();
+            }
+
+            @Override
+            public void close() {
+                lifecycleRegistration.close();
+            }
+        };
     }
 
     @Override

@@ -2,6 +2,7 @@ package dev.turboism.plugin.virtualbonedeformer.overlay;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformRenderScene;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.util.ArrayList;
 import java.util.List;
@@ -204,5 +205,66 @@ public record BoneOverlayScene(
         }
 
         return new TemporaryDeformRenderScene(lineLayers, pointLayers);
+    }
+
+    /**
+     * Converts this overlay scene into a toolkit-neutral SDK {@link CanvasOverlayScene} for
+     * event-driven rendering through {@link dev.turboism.sdk.ui.CanvasOverlaySurface}.
+     *
+     * @return immutable canvas overlay scene
+     */
+    public CanvasOverlayScene toCanvasOverlayScene() {
+        if (bones.isEmpty() && ikTargets.isEmpty() && constraintLinks.isEmpty()) {
+            return CanvasOverlayScene.EMPTY;
+        }
+        final List<List<Point2>> normalBoneLines = new ArrayList<>();
+        final List<List<Point2>> selectedBoneLines = new ArrayList<>();
+        final List<List<Point2>> linkLines = new ArrayList<>();
+        final List<Point2> jointPoints = new ArrayList<>();
+        final List<Point2> ikPoints = new ArrayList<>();
+
+        for (final BoneShape shape : bones) {
+            if (shape.selected()) {
+                selectedBoneLines.add(shape.outline());
+            } else {
+                normalBoneLines.add(shape.outline());
+            }
+            jointPoints.add(shape.origin());
+        }
+        for (final ConstraintLink link : constraintLinks) {
+            linkLines.add(List.of(link.from(), link.to()));
+        }
+        for (final IkTargetMarker marker : ikTargets) {
+            ikPoints.add(marker.position());
+        }
+
+        final List<CanvasOverlayScene.LineLayer> lineLayers = new ArrayList<>();
+        if (!normalBoneLines.isEmpty()) {
+            lineLayers.add(new CanvasOverlayScene.LineLayer(
+                    normalBoneLines, new UiColor(79f / 255f, 195f / 255f, 247f / 255f, 230f / 255f), 2.0f));
+        }
+        if (!selectedBoneLines.isEmpty()) {
+            lineLayers.add(new CanvasOverlayScene.LineLayer(
+                    selectedBoneLines, new UiColor(1.0f, 193f / 255f, 7f / 255f, 1.0f), 2.5f));
+        }
+        if (!linkLines.isEmpty()) {
+            lineLayers.add(new CanvasOverlayScene.LineLayer(
+                    linkLines, new UiColor(1.0f, 112f / 255f, 67f / 255f, 190f / 255f), 1.5f));
+        }
+
+        final List<CanvasOverlayScene.PointLayer> pointLayers = new ArrayList<>();
+        if (!jointPoints.isEmpty()) {
+            pointLayers.add(new CanvasOverlayScene.PointLayer(
+                    jointPoints,
+                    7,
+                    new UiColor(1.0f, 1.0f, 1.0f, 1.0f),
+                    new UiColor(2f / 255f, 136f / 255f, 209f / 255f, 1.0f)));
+        }
+        if (!ikPoints.isEmpty()) {
+            pointLayers.add(new CanvasOverlayScene.PointLayer(
+                    ikPoints, 9, new UiColor(1.0f, 87f / 255f, 34f / 255f, 1.0f), new UiColor(1.0f, 1.0f, 1.0f, 1.0f)));
+        }
+
+        return new CanvasOverlayScene(lineLayers, pointLayers, List.of());
     }
 }

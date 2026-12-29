@@ -94,6 +94,10 @@ interface HostAdapterConnection extends AutoCloseable {
         throw new IllegalStateException("Verified bounding-box overlay resolver is unavailable.");
     }
 
+    default VerifiedMemberResolver canvasOverlayResolver() {
+        throw new IllegalStateException("Verified canvas overlay resolver is unavailable.");
+    }
+
     /**
      * Returns all verified resolvers held by this connection whose capabilities may depend on
      * {@code hook:editor-ui} so lifecycle loss withdraws them immediately.

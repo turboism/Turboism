@@ -51,6 +51,12 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.CanvasOverlaySurface;
+import dev.turboism.sdk.ui.CanvasPointerButton;
+import dev.turboism.sdk.ui.CanvasPointerDisposition;
+import dev.turboism.sdk.ui.CanvasPointerEvent;
 import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.StatusNotification;
@@ -160,6 +166,12 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private volatile String selectedBoneNodeId;
     private volatile VirtualBoneExportOrchestrator.ExportBakeReport lastExportReport;
     private volatile boolean lastCompilationSucceeded;
+    private volatile CanvasOverlaySurface overlaySurface;
+    private volatile boolean canvasOverlayReady;
+    private volatile ActiveBoneDrag activeBoneDrag;
+
+    private record ActiveBoneDrag(
+            String modelGuid, BoneOverlayScene.ManipulationHandle handle, VirtualBoneRig initialRig) {}
 
     /** Creates a new {@code VirtualBoneDeformerPlugin} instance. */
     public VirtualBoneDeformerPlugin() {}
@@ -215,6 +227,9 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         selectedBoneNodeId = null;
         exportOrchestrator = null;
         lastCompilationSucceeded = false;
+        activeBoneDrag = null;
+        overlaySurface = null;
+        canvasOverlayReady = false;
         logger.info("VirtualBoneDeformerPlugin disabled");
     }
 
@@ -256,6 +271,16 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
      */
     public Optional<BoneOverlayScene> overlaySceneForModel(final String modelGuid) {
         return Optional.ofNullable(overlaySceneByModel.get(modelGuid));
+    }
+
+    /**
+     * Returns whether the native host canvas overlay rendering and pointer bridge is currently
+     * admitted and active for this plugin.
+     *
+     * @return {@code true} when a live {@link CanvasOverlaySurface} is attached
+     */
+    public boolean isCanvasOverlayReady() {
+        return canvasOverlayReady;
     }
 
     /**
@@ -361,6 +386,10 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
         overlaySceneByModel.remove(modelGuid);
+        if (activeBoneDrag != null && modelGuid.equals(activeBoneDrag.modelGuid())) {
+            activeBoneDrag = null;
+        }
+        publishActiveOverlayScene(modelGuid);
         if (removed != null) {
             for (final VirtualBoneRig rig : removed.values()) {
                 for (final BoneDefinition bone : rig.bones()) {
@@ -889,13 +918,167 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
     private void registerCanvasOverlay() {
         if (uiHost == null || !uiHost.isAvailable()) {
+            canvasOverlayReady = false;
             return;
         }
+        final OverlayContribution contribution = new OverlayContribution(OVERLAY_ID, "canvas", OVERLAY_PRIORITY);
         try {
-            registrations.add(
-                    uiHost.contributeOverlay(new OverlayContribution(OVERLAY_ID, "canvas", OVERLAY_PRIORITY)));
+            final var capabilities = uiHost.canvasOverlayCapabilities();
+            if (capabilities != null && capabilities.isReady()) {
+                final CanvasOverlaySurface surface = uiHost.openCanvasOverlay(contribution);
+                surface.setPointerListener(new BoneCanvasPointerListener());
+                this.overlaySurface = surface;
+                this.canvasOverlayReady = true;
+                registrations.add(surface);
+                return;
+            }
+        } catch (final UnsupportedOperationException | IllegalStateException ex) {
+            this.overlaySurface = null;
+            this.canvasOverlayReady = false;
+            logger.info("Interactive canvas overlay surface unavailable; falling back: " + ex.getMessage());
+        }
+        this.canvasOverlayReady = false;
+        try {
+            registrations.add(uiHost.contributeOverlay(contribution));
+            notifyStatus(
+                    "INFO",
+                    i18n.text(
+                            "status.canvas_overlay_unavailable",
+                            "Canvas overlay bridge is unavailable; tree and Inspector controls remain active."));
         } catch (final UnsupportedOperationException ignored) {
             logger.info("Canvas overlay host surface is unavailable in this environment");
+        }
+    }
+
+    private void publishActiveOverlayScene(final String modelGuid) {
+        final CanvasOverlaySurface surface = this.overlaySurface;
+        if (surface == null) {
+            return;
+        }
+        final BoneOverlayScene scene = overlaySceneByModel.get(modelGuid);
+        try {
+            surface.setScene(scene == null ? CanvasOverlayScene.EMPTY : scene.toCanvasOverlayScene());
+        } catch (final RuntimeException failure) {
+            logger.warn("Failed to publish virtual bone overlay scene: " + failure.getMessage());
+        }
+    }
+
+    private Optional<String> resolveOverlayTargetModelGuid() {
+        final Optional<String> active = activeModelGuid();
+        if (active.isPresent() && overlaySceneByModel.containsKey(active.get())) {
+            return active;
+        }
+        if (overlaySceneByModel.size() == 1) {
+            return Optional.of(overlaySceneByModel.keySet().iterator().next());
+        }
+        return active;
+    }
+
+    private final class BoneCanvasPointerListener implements CanvasOverlayPointerListener {
+
+        @Override
+        public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+            if (!enabled.get() || event.button() != CanvasPointerButton.PRIMARY) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final Optional<String> modelGuidOpt = resolveOverlayTargetModelGuid();
+            if (modelGuidOpt.isEmpty()) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final String modelGuid = modelGuidOpt.get();
+            final BoneOverlayScene scene = overlaySceneByModel.get(modelGuid);
+            if (scene == null) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final double x = event.canvasPosition().x();
+            final double y = event.canvasPosition().y();
+            final Optional<BoneOverlayScene.ManipulationHandle> hit =
+                    BoneOverlayInteractionController.hitTest(scene, x, y);
+            if (hit.isEmpty()) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final BoneOverlayScene.ManipulationHandle handle = hit.get();
+            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(modelGuid);
+            if (modelMap == null) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final VirtualBoneRig rig = modelMap.get(handle.rigId());
+            if (rig == null) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            activeBoneDrag = new ActiveBoneDrag(modelGuid, handle, rig);
+            return CanvasPointerDisposition.CONSUMED;
+        }
+
+        @Override
+        public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
+            final ActiveBoneDrag drag = activeBoneDrag;
+            if (!enabled.get() || drag == null) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
+            if (modelMap == null) {
+                activeBoneDrag = null;
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final VirtualBoneRig currentRig = modelMap.get(drag.handle().rigId());
+            if (currentRig == null) {
+                activeBoneDrag = null;
+                return CanvasPointerDisposition.IGNORED;
+            }
+            final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(drag.modelGuid(), Map.of());
+            final RigPoseState pose = RigEvaluator.evaluateKinematic(currentRig, paramValues);
+            final VirtualBoneRig updated = BoneOverlayInteractionController.applyHandleDrag(
+                    currentRig,
+                    pose,
+                    drag.handle(),
+                    event.canvasPosition().x(),
+                    event.canvasPosition().y());
+            modelMap.put(updated.rigId(), updated);
+            rebuildOverlayScene(drag.modelGuid());
+            return CanvasPointerDisposition.CONSUMED;
+        }
+
+        @Override
+        public CanvasPointerDisposition onPointerRelease(final CanvasPointerEvent event) {
+            final ActiveBoneDrag drag = activeBoneDrag;
+            if (!enabled.get() || drag == null) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            activeBoneDrag = null;
+            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
+            if (modelMap == null) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+            final VirtualBoneRig currentRig = modelMap.get(drag.handle().rigId());
+            if (currentRig == null) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+            final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(drag.modelGuid(), Map.of());
+            final RigPoseState pose = RigEvaluator.evaluateKinematic(currentRig, paramValues);
+            final VirtualBoneRig updated = BoneOverlayInteractionController.applyHandleDrag(
+                    currentRig,
+                    pose,
+                    drag.handle(),
+                    event.canvasPosition().x(),
+                    event.canvasPosition().y());
+            upsertRig(updated);
+            return CanvasPointerDisposition.CONSUMED;
+        }
+
+        @Override
+        public boolean onDragCancel() {
+            final ActiveBoneDrag drag = activeBoneDrag;
+            if (drag == null) {
+                return false;
+            }
+            activeBoneDrag = null;
+            final Map<String, VirtualBoneRig> modelMap = rigsByModel.get(drag.modelGuid());
+            if (modelMap != null) {
+                modelMap.put(drag.initialRig().rigId(), drag.initialRig());
+                syncPartsTreeAndOverlay(drag.modelGuid());
+            }
+            return true;
         }
     }
 
@@ -1035,6 +1218,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         final Map<String, VirtualBoneRig> modelRigs = rigsByModel.get(modelGuid);
         if (modelRigs == null || modelRigs.isEmpty()) {
             overlaySceneByModel.remove(modelGuid);
+            publishActiveOverlayScene(modelGuid);
             return;
         }
         final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(modelGuid, Map.of());
@@ -1057,6 +1241,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             allHandles.addAll(scene.handles());
         }
         overlaySceneByModel.put(modelGuid, new BoneOverlayScene(allShapes, allIk, allLinks, allHandles));
+        publishActiveOverlayScene(modelGuid);
     }
 
     private void loadActiveModelRigsIfPresent() {

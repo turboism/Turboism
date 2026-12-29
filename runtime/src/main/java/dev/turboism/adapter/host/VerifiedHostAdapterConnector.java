@@ -14,6 +14,7 @@ import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
+import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.MainToolbarVerificationManifest;
@@ -33,7 +34,9 @@ import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.menu.TopMenuContributionProvider;
 import dev.turboism.ui.menu.VerifiedTopMenuHostOperations;
 import dev.turboism.ui.overlay.BoundingBoxOverlayButtonContributionProvider;
+import dev.turboism.ui.overlay.CanvasOverlayContributionProvider;
 import dev.turboism.ui.overlay.VerifiedBoundingBoxOverlayButtonHostOperations;
+import dev.turboism.ui.overlay.VerifiedCanvasOverlayHostOperations;
 import dev.turboism.ui.panel.EmbeddedPanelContributionProvider;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.resource.CubismNativeIconResolver;
@@ -80,6 +83,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EditorCommandResolverFactory editorCommandExtendedResolverFactory;
     private final ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
+    private final CanvasOverlayResolverFactory canvasOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
     private final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation;
@@ -110,6 +114,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.mainToolbarResolverFactory = builder.mainToolbarResolverFactory;
         this.embeddedPanelResolverFactory = builder.embeddedPanelResolverFactory;
         this.boundingBoxOverlayResolverFactory = builder.boundingBoxOverlayResolverFactory;
+        this.canvasOverlayResolverFactory = builder.canvasOverlayResolverFactory;
         this.editorUiPluginResources = builder.editorUiPluginResources;
         this.editorUiActionRouter = builder.editorUiActionRouter;
         this.embeddedPanelActivation = builder.embeddedPanelActivation;
@@ -158,6 +163,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 slice -> resolverForSlice(slice, SliceRegistry.EMBEDDED_PANEL.resolverFactory());
         private BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.BOUNDING_BOX_OVERLAY_BUTTON.resolverFactory());
+        private CanvasOverlayResolverFactory canvasOverlayResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.CANVAS_OVERLAY.resolverFactory());
         private EditorUiPluginResourceRegistry editorUiPluginResources;
         private dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
         private RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation;
@@ -223,6 +230,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         Builder boundingBoxOverlayResolverFactory(
                 final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory) {
             this.boundingBoxOverlayResolverFactory = boundingBoxOverlayResolverFactory;
+            return this;
+        }
+
+        Builder canvasOverlayResolverFactory(final CanvasOverlayResolverFactory canvasOverlayResolverFactory) {
+            this.canvasOverlayResolverFactory = canvasOverlayResolverFactory;
             return this;
         }
 
@@ -546,6 +558,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 shapeCopyPasteResolverFactory == null ? null : shapeCopyPasteResolverFactory::create));
                 final Future<TimedValue<OverlayMaterial>> overlayFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence));
+                final Future<TimedValue<CanvasOverlayMaterial>> canvasOverlayFuture =
+                        submitWiringTask(lane, parentScope, submitted, () -> optionalCanvasOverlayMaterial(evidence));
 
                 final TimedValue<VerifiedMemberResolver> sharedPanelTimed =
                         panelResolverFuture == null ? null : awaitTimed(panelResolverFuture);
@@ -603,6 +617,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 final VerifiedMemberResolver shapeCopyPaste =
                         awaitEditorCommandSlice(shapeCopyPasteFuture, wiringTimeline, "shapeCopyPaste");
                 final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
+                final CanvasOverlayMaterial canvasOverlay =
+                        awaitStep(canvasOverlayFuture, wiringTimeline, "canvasOverlay");
                 if (toolbar == null
                         && panel == null
                         && topMenu == null
@@ -610,6 +626,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         && !editorCommandResolvers.hasAny()
                         && shapeCopyPaste == null
                         && overlay == null
+                        && canvasOverlay == null
                         && workspace == null
                         && textureAtlasProvider == null
                         && (editorUiPluginResources == null || editorUiActionRouter == null)) {
@@ -637,6 +654,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         editorCommandResolvers,
                         shapeCopyPaste,
                         overlay,
+                        canvasOverlay,
                         appearanceProvider,
                         core,
                         workspace,
@@ -923,6 +941,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         }
     }
 
+    private CanvasOverlayMaterial optionalCanvasOverlayMaterial(final HostVerificationEvidence evidence) {
+        try {
+            return canvasOverlayMaterial(evidence);
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
     /** Reports where host-admission wiring spent its time; one line per connect. */
     private static void logWiringTimeline(final StringBuilder timeline, final long mark, final long startedAt) {
         dev.turboism.runtime.log.RuntimeDiagnostics.info(
@@ -1077,6 +1103,20 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 contract.declaredVersion(), artifact.size(), artifact.sha256())));
     }
 
+    private CanvasOverlayMaterial canvasOverlayMaterial(final HostVerificationEvidence evidence) throws Exception {
+        if (evidence.canvasOverlay().isEmpty() || canvasOverlayResolverFactory == null) {
+            return null;
+        }
+        final HostVerificationEvidence.Slice slice = evidence.canvasOverlay().orElseThrow();
+        return new CanvasOverlayMaterial(
+                canvasOverlayResolverFactory.create(slice),
+                sliceAdmissionEvidence(
+                        slice,
+                        CanvasOverlayVerificationManifest::admissionForArtifact,
+                        (contract, artifact) -> new CanvasOverlayVerificationManifest.AdmissionEvidence(
+                                contract.declaredVersion(), artifact.size(), artifact.sha256())));
+    }
+
     private static RuntimeHostAdapters boardHost(
             final PanelMaterial panel,
             final dev.turboism.ui.action.EditorUiActionRouter actionRouter,
@@ -1106,6 +1146,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final EditorCommandResolvers editorCommandResolvers,
             final VerifiedMemberResolver shapeCopyPaste,
             final OverlayMaterial overlay,
+            final CanvasOverlayMaterial canvasOverlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
             final dev.turboism.ui.workspace.WorkspaceHostProvider workspace,
@@ -1198,6 +1239,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             if (topMenu != null && topMenu.resolver() != null) uiResolvers.add(topMenu.resolver());
             if (controlAppearance != null) uiResolvers.add(controlAppearance);
             if (overlay != null && overlay.resolver() != null) uiResolvers.add(overlay.resolver());
+            if (canvasOverlay != null && canvasOverlay.resolver() != null) uiResolvers.add(canvasOverlay.resolver());
             final List<VerifiedMemberResolver> boundEditorUiResolvers = List.copyOf(uiResolvers);
             return new HostAdapterConnection() {
                 @Override
@@ -1397,6 +1439,13 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 }
 
                 @Override
+                public VerifiedMemberResolver canvasOverlayResolver() {
+                    return canvasOverlay == null
+                            ? HostAdapterConnection.super.canvasOverlayResolver()
+                            : canvasOverlay.resolver();
+                }
+
+                @Override
                 public List<EditorUiContributionProvider> editorUiProviders(final long hostGeneration) {
                     final List<EditorUiContributionProvider> providers = new ArrayList<>();
                     final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler menuHandler =
@@ -1493,6 +1542,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         verificationEvidence(overlay.admission())),
                                 new VerifiedBoundingBoxOverlayButtonHostOperations(
                                         overlay.resolver(), editorUiPluginResources, resolver)));
+                    }
+                    if (canvasOverlay != null) {
+                        providers.add(new CanvasOverlayContributionProvider(
+                                EditorUiProviderAdmission.admitted(
+                                        EditorUiFamily.OVERLAY_STATUS,
+                                        hostGeneration,
+                                        verificationEvidence(canvasOverlay.admission())),
+                                new VerifiedCanvasOverlayHostOperations(canvasOverlay.resolver())));
                     }
                     return List.copyOf(providers);
                 }
@@ -1698,6 +1755,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 evidence.adapterSliceId());
     }
 
+    private static EditorUiProviderAdmission.VerificationEvidence verificationEvidence(
+            final CanvasOverlayVerificationManifest.AdmissionEvidence evidence) {
+        return new EditorUiProviderAdmission.VerificationEvidence(
+                evidence.cubismVersion(),
+                evidence.artifactSize(),
+                evidence.artifactSha256(),
+                CanvasOverlayVerificationManifest.ADAPTER_SLICE_ID);
+    }
+
     private record ToolbarMaterial(
             VerifiedMemberResolver resolver, MainToolbarVerificationManifest.AdmissionEvidence admission) {}
 
@@ -1710,6 +1776,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private record OverlayMaterial(
             VerifiedMemberResolver resolver,
             BoundingBoxOverlayButtonVerificationManifest.AdmissionEvidence admission) {}
+
+    private record CanvasOverlayMaterial(
+            VerifiedMemberResolver resolver, CanvasOverlayVerificationManifest.AdmissionEvidence admission) {}
 
     @FunctionalInterface
     interface PanelMaterialFactory {
@@ -1863,6 +1932,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface BoundingBoxOverlayResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface CanvasOverlayResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 

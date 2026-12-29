@@ -111,7 +111,8 @@ class SdkEventStratificationContractTest {
     private static final Set<String> TIER_2_VALUE_CARRIER_EVENTS = Set.of(
             "dev.turboism.sdk.action.UiActionEvent",
             "dev.turboism.sdk.cubism.event.CubismOperationEvent",
-            "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformPointerEvent");
+            "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformPointerEvent",
+            "dev.turboism.sdk.ui.CanvasPointerEvent");
 
     @Test
     void everySdkEventSourceFileIsExplicitlyStratified() throws IOException {

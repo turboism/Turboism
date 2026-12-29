@@ -45,6 +45,12 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.CanvasOverlayPointerListener;
+import dev.turboism.sdk.ui.CanvasOverlayScene;
+import dev.turboism.sdk.ui.CanvasOverlaySurface;
+import dev.turboism.sdk.ui.CanvasPointerButton;
+import dev.turboism.sdk.ui.CanvasPointerDisposition;
+import dev.turboism.sdk.ui.CanvasPointerEvent;
 import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
@@ -108,6 +114,8 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
 
     private Registration overlayRegistration;
     private Registration panelRegistration;
+    private volatile CanvasOverlaySurface overlaySurface;
+    private volatile boolean canvasOverlayReady;
 
     @Override
     public void init(final PluginContext context) {
@@ -143,6 +151,8 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         panelRegistration = null;
         closeQuietly(overlayRegistration);
         overlayRegistration = null;
+        overlaySurface = null;
+        canvasOverlayReady = false;
         if (logger != null) {
             logger.info("RotationChainIkFkPlugin disabled");
         }
@@ -243,6 +253,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      */
     public DragOutcome handleCanvasPointerPress(final Point2 pointerCanvas) {
         final DragOutcome outcome = dragController.onPointerPress(pointerCanvas, chainState);
+        publishOverlayScene(outcome.scene());
         if (outcome.kind() == OutcomeKind.YIELDED) {
             rebuildPanel();
         }
@@ -268,6 +279,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 chainState,
                 preferences,
                 keyformCoords);
+        publishOverlayScene(outcome.scene());
         if (outcome.solveResult().isPresent()) {
             this.lastSolveResult = outcome.solveResult().get();
             rebuildPanel();
@@ -295,6 +307,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 chainState,
                 preferences,
                 keyformCoords);
+        publishOverlayScene(outcome.scene());
         if (outcome.solveResult().isPresent()) {
             final PoseSolveResult res = outcome.solveResult().get();
             this.lastSolveResult = res;
@@ -320,6 +333,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      */
     public DragOutcome handleCanvasDragCancel() {
         final DragOutcome outcome = dragController.onCancelDrag(activeModel().orElse(null), chainState);
+        publishOverlayScene(outcome.scene());
         if (outcome.kind() == OutcomeKind.CANCELLED) {
             notifyStatus(
                     "INFO", txt("status.drag_cancelled", "IK drag cancelled; pose restored with zero Undo changes."));
@@ -412,6 +426,16 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     }
 
     /**
+     * Returns whether the native host canvas overlay rendering and pointer bridge is currently
+     * admitted and active for this plugin.
+     *
+     * @return {@code true} when a live {@link CanvasOverlaySurface} is attached
+     */
+    public boolean isCanvasOverlayReady() {
+        return canvasOverlayReady;
+    }
+
+    /**
      * Returns the active per-model IK/FK preferences.
      *
      * @return active preferences
@@ -482,14 +506,90 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
 
     private void contributeOverlayIfAvailable() {
         if (!uiHost.isAvailable()) {
+            canvasOverlayReady = false;
             return;
         }
+        final OverlayContribution contribution = new OverlayContribution(OVERLAY_ID, OVERLAY_ANCHOR, OVERLAY_PRIORITY);
         try {
-            overlayRegistration =
-                    uiHost.contributeOverlay(new OverlayContribution(OVERLAY_ID, OVERLAY_ANCHOR, OVERLAY_PRIORITY));
+            final var capabilities = uiHost.canvasOverlayCapabilities();
+            if (capabilities != null && capabilities.isReady()) {
+                final CanvasOverlaySurface surface = uiHost.openCanvasOverlay(contribution);
+                surface.setPointerListener(new IkCanvasPointerListener());
+                this.overlaySurface = surface;
+                this.overlayRegistration = surface;
+                this.canvasOverlayReady = true;
+                context.disposableScope().register(surface);
+                return;
+            }
+        } catch (final UnsupportedOperationException | IllegalStateException ex) {
+            this.overlaySurface = null;
+            this.canvasOverlayReady = false;
+            logger.debug("Interactive canvas overlay surface unavailable: " + ex.getMessage());
+        }
+        this.canvasOverlayReady = false;
+        try {
+            overlayRegistration = uiHost.contributeOverlay(contribution);
             context.disposableScope().register(overlayRegistration);
         } catch (final UnsupportedOperationException ex) {
             logger.debug("Canvas overlay contribution unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void publishOverlayScene(final IkOverlayScene scene) {
+        final CanvasOverlaySurface surface = this.overlaySurface;
+        if (surface == null) {
+            return;
+        }
+        try {
+            surface.setScene(scene == null ? CanvasOverlayScene.EMPTY : scene.toCanvasOverlayScene());
+        } catch (final RuntimeException failure) {
+            logger.warn("Failed to publish IK overlay scene: " + failure.getMessage());
+        }
+    }
+
+    private static CanvasPointerDisposition toDisposition(final DragOutcome outcome) {
+        if (outcome == null) {
+            return CanvasPointerDisposition.IGNORED;
+        }
+        return switch (outcome.kind()) {
+            case DRAG_STARTED, PREVIEWED, COMMITTED -> CanvasPointerDisposition.CONSUMED;
+            case YIELDED -> CanvasPointerDisposition.YIELDED;
+            case IGNORED, CANCELLED -> CanvasPointerDisposition.IGNORED;
+        };
+    }
+
+    private final class IkCanvasPointerListener implements CanvasOverlayPointerListener {
+
+        @Override
+        public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+            if (disabled.get() || event.button() != CanvasPointerButton.PRIMARY) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            return toDisposition(handleCanvasPointerPress(event.canvasPosition()));
+        }
+
+        @Override
+        public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
+            if (disabled.get()) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            return toDisposition(handleCanvasPointerMove(event.canvasPosition()));
+        }
+
+        @Override
+        public CanvasPointerDisposition onPointerRelease(final CanvasPointerEvent event) {
+            if (disabled.get()) {
+                return CanvasPointerDisposition.IGNORED;
+            }
+            return toDisposition(handleCanvasPointerRelease(event.canvasPosition()));
+        }
+
+        @Override
+        public boolean onDragCancel() {
+            if (disabled.get()) {
+                return false;
+            }
+            return handleCanvasDragCancel().consumed();
         }
     }
 
@@ -510,6 +610,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
             this.chainState = DiscoveredChainState.none();
             stagedFkAngles.clear();
             dragController.updateScene(IkOverlayScene.empty());
+            publishOverlayScene(IkOverlayScene.empty());
             rebuildPanel();
             return;
         }
@@ -527,6 +628,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
 
         final IkOverlayScene scene = IkOverlaySceneBuilder.build(model.get(), discovered);
         dragController.updateScene(scene);
+        publishOverlayScene(scene);
         rebuildPanel();
     }
 
@@ -550,7 +652,13 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
     private void rebuildPanel() {
         final boolean archiveAvailable = preferenceStore != null && preferenceStore.isArchiveExtensionAvailable();
         final PanelView view = RotationChainPosePanelView.build(
-                i18n, chainState, preferences, stagedFkAngles, Optional.ofNullable(lastSolveResult), archiveAvailable);
+                i18n,
+                chainState,
+                preferences,
+                stagedFkAngles,
+                Optional.ofNullable(lastSolveResult),
+                archiveAvailable,
+                canvasOverlayReady);
         this.currentPanelView = view;
         if (!uiHost.isAvailable()) {
             return;
