@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -22,6 +24,9 @@ import org.objectweb.asm.Opcodes;
  * ({@code com.live2d.cubism.g} / {@code com.live2d.cubism.h} methods {@code a}, {@code b}, {@code c})
  * to recognize {@code .tcmo3} and {@code .tcan3} archives while keeping {@code .cmo3} and
  * {@code .can3} behavior completely intact.
+ *
+ * <p>Every transformation enforces {@link BytecodeContractTable} method signatures, access flags,
+ * and host local slots before emitting bytecode, failing closed on any contract drift.</p>
  */
 public final class DocumentFormatCheckTransformer implements ClassFileTransformer {
 
@@ -38,6 +43,26 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
     private final Path expectedArtifact;
     private final Consumer<String> diagnostic;
     private final AtomicBoolean active = new AtomicBoolean(true);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
+    private final AtomicInteger transformedCount = new AtomicInteger();
+
+    /** Fail-closed outcome of the latest transformation attempt. */
+    public enum Outcome {
+        /** No transformation has been attempted yet. */
+        NONE,
+        /** Target class matched the verified contract and was transformed. */
+        TARGET_TRANSFORMED,
+        /** Target class was loaded by an unexpected class loader. */
+        LOADER_MISMATCH,
+        /** Target class did not come from the expected verified host artifact. */
+        ARTIFACT_MISMATCH,
+        /** Target class or profile disagreed with the verified bytecode contract. */
+        CONTRACT_MISMATCH,
+        /** Target class lacked one or more required format-check methods or access flags. */
+        METHOD_SHAPE_MISMATCH,
+        /** Bytecode rewriting failed unexpectedly. */
+        TRANSFORMATION_FAILED
+    }
 
     /**
      * Creates a transformer bound to one reviewed host profile, loader, and artifact.
@@ -60,6 +85,38 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
     }
 
+    /**
+     * Returns the exact reviewed owner internal name this transformer targets.
+     *
+     * @return target class internal name
+     */
+    public String targetClassName() {
+        return profile.formatCheckOwner();
+    }
+
+    /**
+     * Returns how many target classes were transformed since the last reset.
+     *
+     * @return number of transformed classes
+     */
+    public int transformedCount() {
+        return transformedCount.get();
+    }
+
+    /** Resets the transformation counter before a new installation pass. */
+    public void resetTransformedCount() {
+        transformedCount.set(0);
+    }
+
+    /**
+     * Returns the latest fail-closed transformation outcome.
+     *
+     * @return latest outcome
+     */
+    public Outcome outcome() {
+        return outcome.outcome();
+    }
+
     /** Disables further transformations. */
     public void deactivate() {
         active.set(false);
@@ -80,18 +137,17 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
             return null;
         }
         if (expectedClassLoader != null && loader != expectedClassLoader) {
-            diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_LOADER_MISMATCH owner=" + className);
-            return null;
+            return reject(Outcome.LOADER_MISMATCH, "DOCUMENT_ARCHIVE_FORMAT_LOADER_MISMATCH owner=" + className);
         }
         if (expectedArtifact != null && !expectedArtifact.equals(CodeSources.pathOf(protectionDomain))) {
-            diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_ARTIFACT_MISMATCH owner=" + className);
-            return null;
+            return reject(Outcome.ARTIFACT_MISMATCH, "DOCUMENT_ARCHIVE_FORMAT_ARTIFACT_MISMATCH owner=" + className);
         }
         try {
             final String version = profile.editorVersion();
             if (!CONTRACT.supportsVersion(version)) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_UNSUPPORTED_VERSION version=" + version);
-                return null;
+                return reject(
+                        Outcome.CONTRACT_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_UNSUPPORTED_VERSION version=" + version);
             }
             final String projectMethod = profile.formatCheckProjectMethod();
             final String modelMethod = profile.formatCheckModelMethod();
@@ -106,8 +162,9 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
             if (!matchesContractSignature(projectContract, className, projectMethod, expectedDescriptor)
                     || !matchesContractSignature(modelContract, className, modelMethod, expectedDescriptor)
                     || !matchesContractSignature(animationContract, className, animationMethod, expectedDescriptor)) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SIGNATURE_MISMATCH owner=" + className);
-                return null;
+                return reject(
+                        Outcome.CONTRACT_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SIGNATURE_MISMATCH owner=" + className);
             }
 
             if (!matchesContractAccess(
@@ -119,21 +176,23 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
                     modelContract,
                     animationMethod,
                     animationContract)) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_ACCESS_MISMATCH owner=" + className);
-                return null;
+                return reject(
+                        Outcome.METHOD_SHAPE_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_ACCESS_MISMATCH owner=" + className);
             }
 
             final ReviewedMethodShape.ClassShapes shapes = ReviewedMethodShape.inspectClass(classfileBuffer, className);
             if (shapes.resolveExpected(projectContract, projectMethod, expectedDescriptor) == null
                     || shapes.resolveExpected(modelContract, modelMethod, expectedDescriptor) == null
                     || shapes.resolveExpected(animationContract, animationMethod, expectedDescriptor) == null) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SHAPE_MISMATCH owner=" + className);
-                return null;
+                return reject(
+                        Outcome.METHOD_SHAPE_MISMATCH,
+                        "DOCUMENT_ARCHIVE_FORMAT_CONTRACT_SHAPE_MISMATCH owner=" + className);
             }
 
-            final boolean[] patchedA = {false};
-            final boolean[] patchedB = {false};
-            final boolean[] patchedC = {false};
+            final int[] patchedA = {0};
+            final int[] patchedB = {0};
+            final int[] patchedC = {0};
             final byte[] rewritten = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
@@ -147,31 +206,37 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
                                 final String[] exceptions) {
                             final MethodVisitor delegate =
                                     super.visitMethod(access, name, descriptor, signature, exceptions);
-                            if (!expectedDescriptor.equals(descriptor)) {
-                                return delegate;
-                            }
+                            final BytecodeContractTable.MethodContract matched;
                             final String bridgeMethod;
-                            if (projectMethod.equals(name) && projectContract.matchesAccess(access)) {
-                                patchedA[0] = true;
+                            if (projectContract.matchesSignature(className, name, descriptor)
+                                    && projectContract.matchesAccess(access)) {
+                                patchedA[0]++;
+                                matched = projectContract;
                                 bridgeMethod = "isStandaloneProjectFile";
-                            } else if (modelMethod.equals(name) && modelContract.matchesAccess(access)) {
-                                patchedB[0] = true;
+                            } else if (modelContract.matchesSignature(className, name, descriptor)
+                                    && modelContract.matchesAccess(access)) {
+                                patchedB[0]++;
+                                matched = modelContract;
                                 bridgeMethod = "isStandaloneModelFile";
-                            } else if (animationMethod.equals(name) && animationContract.matchesAccess(access)) {
-                                patchedC[0] = true;
+                            } else if (animationContract.matchesSignature(className, name, descriptor)
+                                    && animationContract.matchesAccess(access)) {
+                                patchedC[0]++;
+                                matched = animationContract;
                                 bridgeMethod = "isStandaloneAnimationFile";
                             } else {
+                                matched = null;
                                 bridgeMethod = null;
                             }
-                            if (bridgeMethod == null) {
+                            if (matched == null) {
                                 return delegate;
                             }
+                            final int fileSlot = matched.hostSlot("file");
                             return new MethodVisitor(Opcodes.ASM9, delegate) {
                                 @Override
                                 public void visitCode() {
                                     super.visitCode();
                                     final Label continueNormal = new Label();
-                                    visitVarInsn(Opcodes.ALOAD, 1);
+                                    visitVarInsn(Opcodes.ALOAD, fileSlot);
                                     visitMethodInsn(
                                             Opcodes.INVOKESTATIC, BRIDGE, bridgeMethod, FILE_BRIDGE_DESCRIPTOR, false);
                                     visitJumpInsn(Opcodes.IFEQ, continueNormal);
@@ -182,17 +247,26 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
                             };
                         }
                     },
-                    () -> patchedA[0] && patchedB[0] && patchedC[0]);
+                    () -> patchedA[0] == 1 && patchedB[0] == 1 && patchedC[0] == 1);
             if (rewritten == null) {
-                diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_METHODS_MISSING owner=" + className);
-                return null;
+                return reject(
+                        Outcome.METHOD_SHAPE_MISMATCH, "DOCUMENT_ARCHIVE_FORMAT_METHODS_MISSING owner=" + className);
             }
+            transformedCount.incrementAndGet();
+            outcome.set(Outcome.TARGET_TRANSFORMED);
             return rewritten;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_TRANSFORM_FAILED owner=" + className + " error=" + failure);
-            return null;
+            return reject(
+                    Outcome.TRANSFORMATION_FAILED,
+                    "DOCUMENT_ARCHIVE_FORMAT_TRANSFORM_FAILED owner=" + className + " error=" + failure);
         }
+    }
+
+    private byte[] reject(final Outcome failureOutcome, final String message) {
+        outcome.set(failureOutcome);
+        diagnostic.accept(message);
+        return null;
     }
 
     private static boolean matchesContractSignature(

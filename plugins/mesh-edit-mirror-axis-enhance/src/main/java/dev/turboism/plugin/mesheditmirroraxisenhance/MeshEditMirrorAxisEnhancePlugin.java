@@ -62,8 +62,6 @@ public final class MeshEditMirrorAxisEnhancePlugin implements TurboismPlugin {
                     : DocumentArchiveExtensionService.unavailable();
             if (this.archiveExtensions.isAvailable()) {
                 this.archiveSettings.set(this.archiveExtensions.settings());
-                context.disposableScope()
-                        .register(this.archiveExtensions.onSettingsChanged(this::applyArchiveSettings));
             }
             registerAction(
                     MeshInspectorService.INSPECT_ACTION_ID,

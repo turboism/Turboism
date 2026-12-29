@@ -1,0 +1,89 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.transaction",
+  "className": "GeneratedEditorTransactionCallSites",
+  "description": "Prebound verified call-site handle table for VerifiedEditorAuthoringTransactionHost.",
+  "entries": {
+    "modelingDocumentEditMode": {
+      "alias": "cubism.editor-model.modeling-document.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeBegin": {
+      "alias": "cubism.editor-model.edit-mode.begin",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeEnd": {
+      "alias": "cubism.editor-model.edit-mode.end",
+      "kind": "method",
+      "optional": true
+    },
+    "undoGroupUndo": {
+      "alias": "cubism.editor-model.undo.group-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "appControllerCompletePack": {
+      "alias": "cubism.editor-model.app-controller.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdateParameter": {
+      "alias": "cubism.editor-model.complete-pack.update-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdateProject": {
+      "alias": "cubism.editor-model.complete-pack.update-project",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdatePartPalette": {
+      "alias": "cubism.editor-model.complete-pack.update-part-palette",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdateDeformerPalette": {
+      "alias": "cubism.editor-model.complete-pack.update-deformer-palette",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentMarkDirty": {
+      "alias": "cubism.editor-model.modeling-document.mark-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackRepaintCanvas": {
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "historyDocumentUndoManager": {
+      "alias": "cubism.editor-history.document.undo-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "historyManagerEntries": {
+      "alias": "cubism.editor-history.manager.entries",
+      "kind": "method",
+      "optional": true
+    },
+    "historyEntryPresentationName": {
+      "alias": "cubism.editor-history.entry.presentation-name",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

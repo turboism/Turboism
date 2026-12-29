@@ -18,12 +18,14 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +49,22 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
             final Supplier<T> action) {
         return PhysicsSettingsWriteCoordinator.execute(
                 lifecycleEvents, operation, modelIdentity, groupCount, settingFps, action);
+    }
+
+    /**
+     * Test-only bridge allowing cross-package facade tests to invoke the package-private
+     * {@link PhysicsSettingsWriteCoordinator#executeAsync} entry point.
+     */
+    public static <T> CompletionStage<T> executeAsyncThroughCoordinator(
+            final PhysicsSettingsLifecycleEvents lifecycleEvents,
+            final PhysicsSettingsLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final int groupCount,
+            final int settingFps,
+            final Supplier<? extends CompletionStage<T>> action,
+            final Predicate<T> reachedResult) {
+        return PhysicsSettingsWriteCoordinator.executeAsync(
+                lifecycleEvents, operation, modelIdentity, groupCount, settingFps, action, reachedResult);
     }
 
     @Test

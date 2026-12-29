@@ -244,13 +244,10 @@ public final class PsdRleBridge {
             try {
                 final Class<?> readerClass = psdReader.getClass();
                 final Field wrapperDataReader = HostHandleBinder.declaredField(readerClass, READER_WRAPPER_FIELD);
-                wrapperDataReader.setAccessible(true);
 
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
                 final Field streamBytes = HostHandleBinder.declaredField(dataReaderClass, STREAM_BYTES_FIELD);
-                streamBytes.setAccessible(true);
                 final Field streamPos = HostHandleBinder.declaredField(dataReaderClass, STREAM_POS_FIELD);
-                streamPos.setAccessible(true);
 
                 final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
                 final Constructor<?> resultCtor =

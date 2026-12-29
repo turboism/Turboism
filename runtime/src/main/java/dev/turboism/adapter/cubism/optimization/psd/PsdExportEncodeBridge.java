@@ -639,17 +639,8 @@ public final class PsdExportEncodeBridge {
                 final Field writerPos = HostHandleBinder.declaredField(writerClass, WRITER_POS_FIELD);
                 final Field writerBuffer = HostHandleBinder.declaredField(writerClass, WRITER_BUF_FIELD);
 
-                layerChannels.setAccessible(true);
-                layerCompression.setAccessible(true);
-                layerRleInfo.setAccessible(true);
-                rleHeaders.setAccessible(true);
-                rleScanlineLengths.setAccessible(true);
-                writerPos.setAccessible(true);
-                writerBuffer.setAccessible(true);
-
                 final Constructor<?> resultCtor =
                         HostHandleBinder.declaredConstructorMember(resultClass, int[].class, int[].class);
-                resultCtor.setAccessible(true);
                 final MethodHandle newResult = MethodHandles.lookup().unreflectConstructor(resultCtor);
 
                 final Handles created = new Handles(

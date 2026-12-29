@@ -195,6 +195,25 @@ val checkCommandTablesSelfTest by
         )
     }
 
+val checkCallSiteBundlesSelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description = "Self-test for the declarative call-site bundle generator."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/generate_call_site_bundles.py",
+            "scripts/test/test_generate_call_site_bundles.py",
+        )
+        VerificationStamps.apply(this)
+        commandLine(
+            "python3",
+            "-m",
+            "unittest",
+            "-v",
+            "scripts.test.test_generate_call_site_bundles",
+        )
+    }
+
 val checkReviewedReleases by
     tasks.registering(Exec::class) {
         group = "verification"

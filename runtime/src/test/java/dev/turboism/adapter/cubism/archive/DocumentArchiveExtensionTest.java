@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -17,8 +18,10 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.io.ByteArrayOutputStream;
@@ -338,6 +341,349 @@ class DocumentArchiveExtensionTest {
         assertFalse((boolean) isProject.invoke(instance, new File("notes.txt"), false));
         assertFalse((boolean) isModel.invoke(instance, new File("notes.txt"), false));
         assertFalse((boolean) isAnim.invoke(instance, new File("notes.txt"), false));
+    }
+
+    @Test
+    void publishesFourPhaseLifecycleEventsAndAbortsOnBeforeVetoCancellation() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 16, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("archive-lifecycle-test");
+            owner.activate();
+
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<DocumentArchiveLifecycleEvent.Descriptor> descriptors = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterWrite = new CountDownLatch(1);
+            final CountDownLatch afterRemove = new CountDownLatch(1);
+            final CountDownLatch afterLoad = new CountDownLatch(1);
+            final CountDownLatch afterPersist = new CountDownLatch(1);
+            final CountDownLatch afterExport = new CountDownLatch(1);
+            final CountDownLatch afterSettings = new CountDownLatch(1);
+
+            final java.util.concurrent.atomic.AtomicBoolean cancelNext =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.BeforeVeto.class, veto -> {
+                phases.add("BeforeVeto:" + veto.descriptor().operation());
+                descriptors.add(veto.descriptor());
+                if (cancelNext.get()) {
+                    veto.cancel("blocked by test");
+                }
+            });
+            broker.subscribe(
+                    owner.key(),
+                    DocumentArchiveLifecycleEvent.Before.class,
+                    before -> phases.add("Before:" + before.descriptor().operation()));
+            broker.subscribe(
+                    owner.key(),
+                    DocumentArchiveLifecycleEvent.On.class,
+                    on -> phases.add("On:" + on.descriptor().operation()));
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.After.class, after -> {
+                phases.add("After:" + after.descriptor().operation());
+                switch (after.descriptor().operation()) {
+                    case WRITE -> afterWrite.countDown();
+                    case REMOVE -> afterRemove.countDown();
+                    case LOAD -> afterLoad.countDown();
+                    case PERSIST -> afterPersist.countDown();
+                    case EXPORT -> afterExport.countDown();
+                    case APPLY_SETTINGS -> afterSettings.countDown();
+                }
+            });
+
+            final RuntimeDocumentArchiveService service =
+                    new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, false));
+            service.attachEventBroker(broker);
+
+            // 1. WRITE full 4 phases.
+            service.writeUtf8("doc-lp", "mirror-relation", "{\"v\":1}");
+            assertTrue(afterWrite.await(3, TimeUnit.SECONDS));
+
+            // 2. PERSIST full 4 phases with sanitized base filename only.
+            final Path archive = tempDir.resolve("nested/dir/model.cmo3");
+            Files.createDirectories(archive.getParent());
+            createSyntheticNativeArchive(
+                    archive,
+                    "<main_xml/>".getBytes(StandardCharsets.UTF_8),
+                    new byte[] {1},
+                    service.entriesForProjectSave("doc-lp"));
+            assertTrue(service.onDocumentSaved("doc-lp", archive));
+            assertTrue(afterPersist.await(3, TimeUnit.SECONDS));
+
+            // 3. LOAD full 4 phases with sanitized base filename only.
+            assertEquals(1, service.onDocumentOpened("doc-lp-2", archive, null).size());
+            assertTrue(afterLoad.await(3, TimeUnit.SECONDS));
+
+            // 4. EXPORT full 4 phases with sanitized base filename only.
+            final Path moc3 = tempDir.resolve("nested/out/hero.moc3");
+            service.exportRuntimeModel("doc-lp", moc3, new byte[] {'M', 'O', 'C', '3'});
+            assertTrue(afterExport.await(3, TimeUnit.SECONDS));
+
+            // 5. REMOVE full 4 phases.
+            service.remove("doc-lp", "mirror-relation");
+            assertTrue(afterRemove.await(3, TimeUnit.SECONDS));
+
+            // 6. APPLY_SETTINGS full 4 phases.
+            service.applySettings(new DocumentArchiveSettings(false, true));
+            assertTrue(afterSettings.await(3, TimeUnit.SECONDS));
+
+            for (final DocumentArchiveLifecycleEvent.Operation op : DocumentArchiveLifecycleEvent.Operation.values()) {
+                assertTrue(phases.contains("BeforeVeto:" + op), "missing BeforeVeto for " + op);
+                assertTrue(phases.contains("Before:" + op), "missing Before for " + op);
+                assertTrue(phases.contains("On:" + op), "missing On for " + op);
+                assertTrue(phases.contains("After:" + op), "missing After for " + op);
+            }
+            for (final DocumentArchiveLifecycleEvent.Descriptor desc : descriptors) {
+                desc.targetName().ifPresent(name -> {
+                    assertFalse(name.contains("/"), "targetName must not contain '/': " + name);
+                    assertFalse(name.contains("\\"), "targetName must not contain '\\': " + name);
+                });
+            }
+
+            // 7. Vetoed WRITE aborts before mutating cache and emits no Before/On/After.
+            phases.clear();
+            cancelNext.set(true);
+            service.writeUtf8("doc-veto", "mirror-relation", "{\"blocked\":true}");
+            assertEquals(Optional.empty(), service.readUtf8("doc-veto", "mirror-relation"));
+            assertEquals(List.of("BeforeVeto:WRITE"), phases);
+
+            // 8. Vetoed APPLY_SETTINGS leaves current settings untouched.
+            phases.clear();
+            final DocumentArchiveSettings beforeVetoSettings = service.settings();
+            service.applySettings(new DocumentArchiveSettings(true, false));
+            assertEquals(beforeVetoSettings, service.settings());
+            assertEquals(List.of("BeforeVeto:APPLY_SETTINGS"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void applySettingsIsolatesThrowingDirectListenersAndStillPublishesEventBusUpdate() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("archive-settings-isolation");
+            owner.activate();
+
+            final CountDownLatch busDelivered = new CountDownLatch(1);
+            broker.subscribe(owner.key(), DocumentArchiveSettingsChangedEvent.class, event -> busDelivered.countDown());
+
+            final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            service.attachEventBroker(broker);
+
+            final List<DocumentArchiveSettings> healthyNotifications = new ArrayList<>();
+            service.onSettingsChanged(settings -> {
+                throw new IllegalStateException("boom from failing listener");
+            });
+            service.onSettingsChanged(healthyNotifications::add);
+
+            // Must not throw out of applySettings (protects RuntimeSettingsFileService post-commit callback).
+            service.applySettings(new DocumentArchiveSettings(true, false));
+
+            assertTrue(service.settings().writeConfigToProjectFile());
+            assertEquals(1, healthyNotifications.size(), "subsequent listener must still be notified");
+            assertTrue(busDelivered.await(3, TimeUnit.SECONDS), "EventBus update must still be published");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void wiresProjectFileAndExportLifecycleCoordinatorsToArchiveServiceWithoutLeakingPaths() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("archive-coordinator-wiring");
+            owner.activate();
+
+            final List<ProjectFileLifecycleEvent.On> projectOnEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch savedEventLatch = new CountDownLatch(2);
+            broker.subscribe(owner.key(), ProjectFileLifecycleEvent.On.class, event -> {
+                projectOnEvents.add(event);
+                savedEventLatch.countDown();
+            });
+
+            final RuntimeDocumentArchiveService archiveService =
+                    new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, true));
+            final ProjectFileLifecycleCoordinator projectCoordinator = new ProjectFileLifecycleCoordinator();
+            projectCoordinator.attachEventBroker(broker);
+            projectCoordinator.registerInternalArchiveListener(
+                    new ProjectFileLifecycleCoordinator.InternalArchiveLifecycleListener() {
+                        @Override
+                        public void onDocumentOpened(
+                                final String documentId, final Path archivePath, final ClassLoader hostLoader) {
+                            try {
+                                archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
+                            } catch (IOException ex) {
+                                throw new RuntimeException(ex);
+                            }
+                        }
+
+                        @Override
+                        public void onDocumentSaved(final String documentId, final Path archivePath) {
+                            archiveService.onDocumentSaved(documentId, archivePath);
+                        }
+
+                        @Override
+                        public void onDocumentClosed(final String documentId) {
+                            archiveService.onDocumentClosed(documentId);
+                        }
+                    });
+
+            final Path projectPath = tempDir.resolve("secret-folder/hero.cmo3");
+            Files.createDirectories(projectPath.getParent());
+            createSyntheticNativeArchive(projectPath, "<main_xml/>".getBytes(StandardCharsets.UTF_8), new byte[] {7});
+            final ProjectContentSnapshot snapshot = new ProjectContentSnapshot(
+                    "hero.cmo3",
+                    "hero.cmo3",
+                    ProjectContentKind.MODEL,
+                    Optional.empty(),
+                    List.of("hero.cmo3"),
+                    List.of());
+
+            archiveService.writeUtf8("hero.cmo3", "mirror-relation", "{\"pairs\":1}");
+            createSyntheticNativeArchive(
+                    projectPath,
+                    "<main_xml/>".getBytes(StandardCharsets.UTF_8),
+                    new byte[] {7},
+                    archiveService.entriesForProjectSave("hero.cmo3"));
+            final ProjectFileLifecycleCoordinator.Invocation savePending =
+                    projectCoordinator.begin(new ProjectFileOperation(
+                            ProjectContentKind.MODEL,
+                            ProjectFileOperationType.SAVE,
+                            Optional.of("hero.cmo3"),
+                            "hero.cmo3",
+                            Optional.of("hero.cmo3")));
+            projectCoordinator.complete(savePending, snapshot, true, null, projectPath, null);
+
+            final ProjectFileLifecycleCoordinator.Invocation closePending =
+                    projectCoordinator.begin(new ProjectFileOperation(
+                            ProjectContentKind.MODEL,
+                            ProjectFileOperationType.CLOSE,
+                            Optional.of("hero.cmo3"),
+                            "hero.cmo3",
+                            Optional.of("hero.cmo3")));
+            projectCoordinator.complete(closePending, snapshot, true, null, projectPath, null);
+            assertEquals(Optional.empty(), archiveService.readUtf8("hero.cmo3", "mirror-relation"));
+
+            final ProjectFileLifecycleCoordinator.Invocation openPending =
+                    projectCoordinator.begin(new ProjectFileOperation(
+                            ProjectContentKind.MODEL,
+                            ProjectFileOperationType.OPEN,
+                            Optional.of("hero.cmo3"),
+                            "hero.cmo3",
+                            Optional.of("hero.cmo3")));
+            projectCoordinator.complete(openPending, snapshot, true, null, projectPath, null);
+            assertEquals(Optional.of("{\"pairs\":1}"), archiveService.readUtf8("hero.cmo3", "mirror-relation"));
+
+            assertTrue(savedEventLatch.await(3, TimeUnit.SECONDS));
+            for (final ProjectFileLifecycleEvent.On event : projectOnEvents) {
+                event.operation().fileName().ifPresent(name -> assertFalse(name.contains("secret-folder")));
+                assertEquals(Optional.empty(), event.content().filePath());
+            }
+
+            // ExportLifecycleCoordinator wiring for standalone .tmoc3 path resolution & export.
+            final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
+            exportCoordinator.bindInternalArchiveHook(
+                    new ExportLifecycleCoordinator.InternalRuntimeExportArchiveHook() {
+                        @Override
+                        public Path resolveTargetSavePath(final Path requestedPath) {
+                            return archiveService.resolveTargetSavePath(requestedPath);
+                        }
+
+                        @Override
+                        public Path exportRuntimeModel(
+                                final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                                throws IOException {
+                            return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                        }
+                    });
+
+            final Path requestedMoc3 = tempDir.resolve("export/hero.moc3");
+            assertEquals(
+                    tempDir.resolve("export/hero.tmoc3"), exportCoordinator.resolveRuntimeExportPath(requestedMoc3));
+            final Path exported = exportCoordinator.exportRuntimeModel(
+                    "hero.cmo3", requestedMoc3, new byte[] {'M', 'O', 'C', '3', 1, 2});
+            assertEquals(tempDir.resolve("export/hero.tmoc3"), exported);
+            assertTrue(Files.isRegularFile(exported));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void formatCheckTransformerFailsClosedOnContractViolations() {
+        final DocumentArchiveHostProfile profile =
+                DocumentArchiveHostProfile.forReviewedVersion("5.3.05").orElseThrow();
+        final String owner = profile.formatCheckOwner();
+
+        // 1. Static method violates ACC_PUBLIC non-static BytecodeContract requirement -> fail closed.
+        final ClassWriter staticCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        staticCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        for (final String m : List.of("a", "b", "c")) {
+            final MethodVisitor mv =
+                    staticCw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, m, "(Ljava/io/File;Z)Z", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ICONST_0);
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(1, 2);
+            mv.visitEnd();
+        }
+        staticCw.visitEnd();
+
+        final DocumentFormatCheckTransformer staticTransformer =
+                new DocumentFormatCheckTransformer(profile, null, null, msg -> {});
+        assertEquals(
+                null,
+                staticTransformer.transform(
+                        null, getClass().getClassLoader(), owner, null, null, staticCw.toByteArray()));
+        assertEquals(DocumentFormatCheckTransformer.Outcome.METHOD_SHAPE_MISMATCH, staticTransformer.outcome());
+
+        // 2. Missing one of the 3 required methods -> fail closed.
+        final ClassWriter incompleteCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        incompleteCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        for (final String m : List.of("a", "b")) {
+            final MethodVisitor mv = incompleteCw.visitMethod(Opcodes.ACC_PUBLIC, m, "(Ljava/io/File;Z)Z", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.ICONST_0);
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(1, 3);
+            mv.visitEnd();
+        }
+        incompleteCw.visitEnd();
+
+        final DocumentFormatCheckTransformer incompleteTransformer =
+                new DocumentFormatCheckTransformer(profile, null, null, msg -> {});
+        assertEquals(
+                null,
+                incompleteTransformer.transform(
+                        null, getClass().getClassLoader(), owner, null, null, incompleteCw.toByteArray()));
+        assertEquals(DocumentFormatCheckTransformer.Outcome.METHOD_SHAPE_MISMATCH, incompleteTransformer.outcome());
+    }
+
+    private static void createSyntheticNativeArchive(
+            final Path archive, final byte[] mainXml, final byte[] texture, final Map<String, String> extensions)
+            throws IOException {
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(archive), StandardCharsets.UTF_8)) {
+            out.putNextEntry(new ZipEntry("main_xml"));
+            out.write(mainXml);
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("texture_00.png"));
+            out.write(texture);
+            out.closeEntry();
+            for (final Map.Entry<String, String> entry : extensions.entrySet()) {
+                out.putNextEntry(new ZipEntry("turboism/" + entry.getKey() + ".json"));
+                out.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+    }
+
+    private static void createSyntheticNativeArchive(final Path archive, final byte[] mainXml, final byte[] texture)
+            throws IOException {
+        createSyntheticNativeArchive(archive, mainXml, texture, Map.of());
     }
 
     @Test

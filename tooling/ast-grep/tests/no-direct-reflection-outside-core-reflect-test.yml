@@ -1,0 +1,9 @@
+id: no-direct-reflection-outside-core-reflect
+valid:
+  - 'class Adapter { void run(Field f) { HostHandleBinder.open(f); } }'
+  - 'class Adapter { Field find(Class<?> c) throws Exception { return HostHandleBinder.declaredField(c, "x"); } }'
+invalid:
+  - 'class Adapter { void run(Field f) { f.setAccessible(true); } }'
+  - 'class Adapter { void run(Method m) { m.setAccessible(true); } }'
+  - 'class Adapter { void run(Constructor<?> c) { c.setAccessible(true); } }'
+  - 'class Adapter { void run(Field[] f) { AccessibleObject.setAccessible(f, true); } }'

@@ -319,7 +319,7 @@ class CommandPalettePluginTest {
         boolean deferTeardown;
         boolean queueOpens;
         int teardowns;
-        final List<Runnable> opens = new ArrayList<>();
+        final List<Runnable> opens = new java.util.concurrent.CopyOnWriteArrayList<>();
         final List<Runnable> cleanups = new ArrayList<>();
 
         @Override
@@ -399,29 +399,43 @@ class CommandPalettePluginTest {
     void shortcutChangeNotificationRefreshesOpenPaletteAndUnsubscribesOnDisable() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         final var context = new StubPluginContext();
+        context.scheduler.queueOpens = true;
         final var plugin = new CommandPalettePlugin();
         plugin.init(context);
         plugin.enable();
         try {
             assertEquals(1, context.shortcutListeners.size(), "enable must subscribe to shortcut changes");
             context.actions.get(0).handler().accept(new ActionRegistry.ActionContext() {});
-            javax.swing.SwingUtilities.invokeAndWait(() -> {});
-            final CommandPaletteDialog dialog = (CommandPaletteDialog) palette(plugin);
-            assertTrue(dialog != null && dialog.isShowing());
-            onEdt(() -> assertEquals("Ctrl+R", dialog.selectedEntry().shortcut()));
+            assertFalse(context.scheduler.opens.isEmpty(), "open action must schedule UI work");
+            onEdt(() -> {
+                while (!context.scheduler.opens.isEmpty()) {
+                    context.scheduler.opens.remove(0).run();
+                }
+                final CommandPaletteDialog dialog;
+                try {
+                    dialog = (CommandPaletteDialog) palette(plugin);
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                assertTrue(dialog != null && dialog.isShowing());
+                assertEquals("Ctrl+R", dialog.selectedEntry().shortcut());
 
-            context.shortcutSnapshot.set(new dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot(
-                    java.util.Map.of(
-                            dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot.actionKey(
-                                    "dev.turboism.plugin.other", "other.run"),
-                            new dev.turboism.sdk.action.ActionCatalogService.ShortcutInfo(
-                                    java.util.Optional.of("Ctrl+Shift+M"),
-                                    false,
-                                    java.util.Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
-                    java.util.Map.of()));
-            context.shortcutListeners.forEach(Runnable::run);
-            javax.swing.SwingUtilities.invokeAndWait(() -> {});
-            onEdt(() -> assertEquals("Ctrl+Shift+M", dialog.selectedEntry().shortcut()));
+                context.shortcutSnapshot.set(new dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot(
+                        java.util.Map.of(
+                                dev.turboism.sdk.action.ActionCatalogService.ShortcutSnapshot.actionKey(
+                                        "dev.turboism.plugin.other", "other.run"),
+                                new dev.turboism.sdk.action.ActionCatalogService.ShortcutInfo(
+                                        java.util.Optional.of("Ctrl+Shift+M"),
+                                        false,
+                                        java.util.Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                        java.util.Map.of()));
+                context.shortcutListeners.forEach(Runnable::run);
+                assertFalse(context.scheduler.opens.isEmpty(), "shortcut change must schedule UI refresh");
+                while (!context.scheduler.opens.isEmpty()) {
+                    context.scheduler.opens.remove(0).run();
+                }
+                assertEquals("Ctrl+Shift+M", dialog.selectedEntry().shortcut());
+            });
 
             plugin.disable();
             assertEquals(0, context.shortcutListeners.size(), "disable must unsubscribe shortcut listener");

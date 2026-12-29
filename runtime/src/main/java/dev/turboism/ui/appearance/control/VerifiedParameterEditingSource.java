@@ -1,6 +1,8 @@
 package dev.turboism.ui.appearance.control;
 
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import javax.swing.JComponent;
@@ -9,6 +11,7 @@ import javax.swing.SwingUtilities;
 /** Reads exact native editor components, without modifying native model state or layout. */
 public final class VerifiedParameterEditingSource implements BiFunction<Object, Boolean, ParameterEditorControls> {
     private final VerifiedMemberResolver resolver;
+    private GeneratedParameterAppearanceCallSites callSites;
 
     /**
      * Creates a new {@code VerifiedParameterEditingSource} instance.
@@ -23,29 +26,41 @@ public final class VerifiedParameterEditingSource implements BiFunction<Object, 
     public ParameterEditorControls apply(final Object row, final Boolean secondary) {
         if (row == null || !SwingUtilities.isEventDispatchThread()) return null;
         try {
+            final GeneratedParameterAppearanceCallSites sites = callSites();
             final boolean isSingle = row.getClass()
                     .getName()
                     .equals(resolver.verifiedSelector("cubism.editor-model.parameter-single-row.slider")
                             .ownerInternalName()
                             .replace('/', '.'));
-            final String slider = isSingle
-                    ? "cubism.editor-model.parameter-single-row.slider"
-                    : secondary
-                            ? "cubism.editor-model.parameter-double-row.secondary-slider"
-                            : "cubism.editor-model.parameter-double-row.slider";
-            final String paint = isSingle
-                    ? "cubism.editor-model.parameter-single-row.paint"
-                    : "cubism.editor-model.parameter-double-row.paint";
-            final Object sliderWidget = resolver.invoke(slider, row);
-            final Object drag = resolver.readField(paint, row);
-            return new ParameterEditorControls(component(row), component(drag), component(sliderWidget));
+            final VerifiedMethodCallSite slider = isSingle
+                    ? sites.parameterSingleRowSlider()
+                    : Boolean.TRUE.equals(secondary)
+                            ? sites.parameterDoubleRowSecondarySlider()
+                            : sites.parameterDoubleRowSlider();
+            final VerifiedFieldHandle paint =
+                    isSingle ? sites.parameterSingleRowPaint() : sites.parameterDoubleRowPaint();
+            final VerifiedMethodCallSite jcomponent = sites.widgetJComponent();
+            if (slider == null || paint == null || jcomponent == null) {
+                return null;
+            }
+            final Object sliderWidget = slider.invoke(row);
+            final Object drag = paint.read(row);
+            return new ParameterEditorControls(
+                    component(jcomponent, row), component(jcomponent, drag), component(jcomponent, sliderWidget));
         } catch (RuntimeException unavailable) {
             // Missing exact evidence or detached controls must not disable unrelated widgets.
             return null;
         }
     }
 
-    private JComponent component(final Object widget) {
-        return (JComponent) resolver.invoke("cubism.editor-model.widget.jcomponent", widget);
+    private GeneratedParameterAppearanceCallSites callSites() {
+        if (callSites == null) {
+            callSites = GeneratedParameterAppearanceCallSites.bind(resolver);
+        }
+        return callSites;
+    }
+
+    private static JComponent component(final VerifiedMethodCallSite jcomponent, final Object widget) {
+        return (JComponent) jcomponent.invoke(widget);
     }
 }
