@@ -10663,15 +10663,65 @@
             "slots": false
           },
           "fields": {
+            "DEFAULT_BASE_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 500
+            },
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 1000
+            },
+            "MAX_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": 100
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 0
+            },
+            "MIN_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6,
+              "value": 0
+            },
             "draw_order": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
               "value": null
+            },
+            "step_mode": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "step_value": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
             }
           },
           "is_dataclass": true,
           "methods": {
+            "auto_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorChangeAllMeshDrawOrderRequest"
+              }
+            ],
             "command": [
               {
                 "is_async": false,
@@ -10687,8 +10737,109 @@
                 "params": [],
                 "return_annotation": "str"
               }
+            ],
+            "compute_centered_start_value": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "is_auto_step": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "manual_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "EditorChangeAllMeshDrawOrderRequest"
+              }
+            ],
+            "resolve_auto_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "resolve_step_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  }
+                ],
+                "return_annotation": "int"
+              }
             ]
           }
+        },
+        "EditorChangeAllMeshDrawOrderRequest.StepMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AUTO": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest$StepMode",
+                "AUTO"
+              ]
+            },
+            "MANUAL": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest$StepMode",
+                "MANUAL"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorChangeMeshDrawOrderRequest": {
           "bases": [
@@ -10704,10 +10855,40 @@
             "slots": false
           },
           "fields": {
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 1000
+            },
+            "MAX_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 100
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 0
+            },
+            "MIN_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 0
+            },
             "draw_order": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "step_value": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -10727,6 +10908,35 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "EditorChangeMeshDrawOrderRequest"
+              }
+            ],
+            "start_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -17791,6 +18001,9 @@
         "Status": {
           "annotation": null
         },
+        "StepMode": {
+          "annotation": null
+        },
         "TargetScope": {
           "annotation": null
         },
@@ -17896,6 +18109,7 @@
         "SdkRecord",
         "SourceMode",
         "Status",
+        "StepMode",
         "TargetScope",
         "TargetType",
         "VersionMismatchPolicy",
@@ -39508,6 +39722,310 @@
             ]
           }
         },
+        "RuntimeExportFidelityHandling": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPROXIMATED": {
+              "annotation": "RuntimeExportFidelityHandling",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling",
+                "APPROXIMATED"
+              ]
+            },
+            "BAKED": {
+              "annotation": "RuntimeExportFidelityHandling",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling",
+                "BAKED"
+              ]
+            },
+            "DROPPED": {
+              "annotation": "RuntimeExportFidelityHandling",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling",
+                "DROPPED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_id": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw"
+                  }
+                ],
+                "return_annotation": "RuntimeExportFidelityHandling"
+              }
+            ],
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "severity_rank": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "RuntimeExportFidelityLoss": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "CANONICAL_ORDER": {
+              "annotation": "ClassVar[Any]",
+              "has_default": false,
+              "order": 10
+            },
+            "feature": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "handling": {
+              "annotation": "RuntimeExportFidelityHandling",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "note": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "object_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "object_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "required_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "stage": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "suggestion": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RuntimeExportFidelityReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "losses": {
+              "annotation": "list[RuntimeExportFidelityLoss]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "summary": {
+              "annotation": "RuntimeExportFidelitySummary",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_lossless": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "lossless": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismMocFormat",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_format"
+                  }
+                ],
+                "return_annotation": "RuntimeExportFidelityReport"
+              }
+            ]
+          }
+        },
+        "RuntimeExportFidelitySummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "approximated_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "baked_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "dropped_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "lossless": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "total_loss_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "RuntimeExportFidelitySummary"
+              }
+            ],
+            "from_counts": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "baked_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "approximated_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "dropped_count"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "truncated"
+                  }
+                ],
+                "return_annotation": "RuntimeExportFidelitySummary"
+              }
+            ]
+          }
+        },
         "RuntimeExportPreflightDecision": {
           "bases": [
             "SdkEnum"
@@ -39662,6 +40180,33 @@
                   }
                 ],
                 "return_annotation": "RuntimeExportPreflightReport"
+              }
+            ],
+            "scan_fidelity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.CubismMocFormat",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_format"
+                  },
+                  {
+                    "annotation": "Callable[[], bool]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancelled"
+                  }
+                ],
+                "return_annotation": "RuntimeExportFidelityReport"
               }
             ]
           }
@@ -39998,6 +40543,18 @@
               "order": 6,
               "value": null
             },
+            "fidelity_losses": {
+              "annotation": "list[RuntimeExportFidelityLoss]",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "fidelity_summary": {
+              "annotation": "RuntimeExportFidelitySummary",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
             "issues": {
               "annotation": "list[RuntimeExportPreflightIssue]",
               "has_default": true,
@@ -40049,6 +40606,14 @@
           },
           "is_dataclass": true,
           "methods": {
+            "is_lossless": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "is_ready": [
               {
                 "is_async": false,
@@ -40395,6 +40960,10 @@
         "RuntimeAnimationAssetKind",
         "RuntimeAnimationExportSettings",
         "RuntimeAnimationExporter",
+        "RuntimeExportFidelityHandling",
+        "RuntimeExportFidelityLoss",
+        "RuntimeExportFidelityReport",
+        "RuntimeExportFidelitySummary",
         "RuntimeExportPreflightDecision",
         "RuntimeExportPreflightEngine",
         "RuntimeExportPreflightIssue",
@@ -73109,6 +73678,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "clear_selection": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -73127,6 +73704,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ModelObjectReference]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
                   },
                   {
                     "annotation": "bool",
@@ -73181,6 +73779,14 @@
           },
           "is_dataclass": false,
           "methods": {
+            "clear_selection": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -73199,6 +73805,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ModelObjectReference]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
                   },
                   {
                     "annotation": "bool",
@@ -127706,6 +128333,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "default_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Any | None"
+              }
+            ],
             "of": [
               {
                 "is_async": false,
@@ -127722,6 +128357,31 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "writer"
+                  }
+                ],
+                "return_annotation": "SettingsBinding"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Callable[[], Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reader"
+                  },
+                  {
+                    "annotation": "Callable[[Any], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "writer"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "default_value"
                   }
                 ],
                 "return_annotation": "SettingsBinding"

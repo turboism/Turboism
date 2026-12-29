@@ -21,6 +21,8 @@ import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.core.*;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityHandling;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityReport;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
@@ -257,6 +259,8 @@ public final class McpMocExportDomain implements AutoCloseable {
             double poseFadeInTime = parseFadeTime(args.get("poseFadeInTime"), 0.5);
             var poseGroups = parsePoseGroups(args.get("poseGroups"));
             var expressions = parseExpressions(args.get("expressions"));
+            boolean failOnFidelityLoss = Boolean.TRUE.equals(args.get("failOnFidelityLoss"));
+            int maxAllowedFidelityRank = parseMaxAllowedFidelityRank(args.get("maxAllowedFidelityHandling"));
             var settings = McpMocPackage.settings(
                     args.get("settings"), includePhysics && !usePhysicsSimulator, includeUserData, includeHitAreas);
             var raw = (Map<?, ?>) args.get("budgets");
@@ -297,6 +301,8 @@ public final class McpMocExportDomain implements AutoCloseable {
                     poseFadeInTime,
                     poseGroups,
                     expressions,
+                    failOnFidelityLoss,
+                    maxAllowedFidelityRank,
                     budget,
                     request,
                     clock.getAsLong());
@@ -384,6 +390,13 @@ public final class McpMocExportDomain implements AutoCloseable {
                             job.phase = "EXPORTING";
                         }
                         var model = context.get().model();
+                        var preExportFormat =
+                                plan.settings.targetFormat().orElseGet(() -> resolveTargetFormatFromModel(model));
+                        var fidelityReport = RuntimeExportPreflightEngine.scanFidelity(
+                                model,
+                                preExportFormat,
+                                () -> Thread.currentThread().isInterrupted());
+                        enforceFidelityPolicy(plan, fidelityReport);
                         var export = model.exportMoc(plan.settings);
                         if (!export.settings().equals(plan.settings)) throw new IllegalArgumentException();
                         var moc = export.moc3();
@@ -391,6 +404,16 @@ public final class McpMocExportDomain implements AutoCloseable {
                         validateTextures(export, plan.source, plan.budget);
                         var info = core.mocInspector().inspect(MocData.copyOf(moc));
                         validateMocInfo(info, plan.settings.targetFormat());
+                        if (plan.settings.targetFormat().isEmpty()) {
+                            var actualFormat = mocFormatFromVersion(info.version());
+                            if (actualFormat != preExportFormat) {
+                                fidelityReport = RuntimeExportPreflightEngine.scanFidelity(
+                                        model,
+                                        actualFormat,
+                                        () -> Thread.currentThread().isInterrupted());
+                                enforceFidelityPolicy(plan, fidelityReport);
+                            }
+                        }
                         String physicsJson = null;
                         if (plan.usePhysicsSimulator) {
                             var simulator = cubism.physicsSimulator();
@@ -431,7 +454,8 @@ public final class McpMocExportDomain implements AutoCloseable {
                                 plan,
                                 export,
                                 info.version(),
-                                new McpMocPackage.BundledAssets(physicsJson, expressionJsons, poseJson));
+                                new McpMocPackage.BundledAssets(physicsJson, expressionJsons, poseJson),
+                                fidelityReport);
                     }));
             check(job);
             var archive = McpMocPackage.build(
@@ -442,7 +466,8 @@ public final class McpMocExportDomain implements AutoCloseable {
                     exported.mocVersion,
                     exported.assets.physicsJson(),
                     exported.assets.expressions(),
-                    exported.assets.poseJson());
+                    exported.assets.poseJson(),
+                    exported.fidelityReport);
             check(job);
             McpRequestRegistry.inSession(
                     job.key.session(),
@@ -483,6 +508,8 @@ public final class McpMocExportDomain implements AutoCloseable {
             finish(job, "NOT_WRITTEN", "BUDGET_EXCEEDED");
         } catch (InvalidMoc failure) {
             finish(job, "NOT_WRITTEN", "MOC_VALIDATION_FAILED");
+        } catch (FidelityPolicyViolation failure) {
+            finish(job, "NOT_WRITTEN", "FIDELITY_LOSS_REJECTED");
         } catch (IOException failure) {
             finish(job, "NOT_WRITTEN", "ENCODING_FAILED");
         } catch (RuntimeException failure) {
@@ -514,6 +541,63 @@ public final class McpMocExportDomain implements AutoCloseable {
             case V5_00_00 -> MocVersion.V5_0;
             case V5_03_00 -> MocVersion.V5_3;
         };
+    }
+
+    private static CubismMocFormat mocFormatFromVersion(MocVersion version) {
+        return switch (version) {
+            case V3_0 -> CubismMocFormat.V3_00_00;
+            case V3_3 -> CubismMocFormat.V3_03_00;
+            case V4_0 -> CubismMocFormat.V4_00_00;
+            case V4_2 -> CubismMocFormat.V4_02_00;
+            case V5_0 -> CubismMocFormat.V5_00_00;
+            case V5_3 -> CubismMocFormat.V5_03_00;
+            case UNKNOWN -> throw new InvalidMoc();
+        };
+    }
+
+    private static CubismMocFormat resolveTargetFormatFromModel(CubismModel model) {
+        try {
+            var configured = model.targetVersion();
+            if (configured != null && configured.isPresent()) {
+                return switch (configured.orElseThrow()) {
+                    case CUBISM_3_0 -> CubismMocFormat.V3_00_00;
+                    case CUBISM_3_3 -> CubismMocFormat.V3_03_00;
+                    case CUBISM_4_0 -> CubismMocFormat.V4_00_00;
+                    case CUBISM_4_2 -> CubismMocFormat.V4_02_00;
+                    case CUBISM_5_0 -> CubismMocFormat.V5_00_00;
+                    case CUBISM_5_3, LATEST_NO_SDK -> CubismMocFormat.V5_03_00;
+                };
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Fall through to V5_03_00 default before Core inspection confirms exact version.
+        }
+        return CubismMocFormat.V5_03_00;
+    }
+
+    private static int parseMaxAllowedFidelityRank(Object raw) {
+        if (raw == null) {
+            return RuntimeExportFidelityHandling.DROPPED.severityRank();
+        }
+        if (!(raw instanceof String text) || text.isBlank()) {
+            throw new IllegalArgumentException("maxAllowedFidelityHandling must be a non-blank string");
+        }
+        String normalized = text.trim().toLowerCase(Locale.ROOT);
+        if ("none".equals(normalized)) {
+            return 0;
+        }
+        return RuntimeExportFidelityHandling.fromId(normalized).severityRank();
+    }
+
+    private static void enforceFidelityPolicy(Plan plan, RuntimeExportFidelityReport report) {
+        if (plan.failOnFidelityLoss && !report.isLossless()) {
+            throw new FidelityPolicyViolation();
+        }
+        int maxRank = plan.maxAllowedFidelityRank;
+        for (var loss : report.losses()) {
+            if (loss.handling().severityRank() > maxRank) {
+                throw new FidelityPolicyViolation();
+            }
+        }
     }
 
     private static void validateTextures(
@@ -781,16 +865,24 @@ public final class McpMocExportDomain implements AutoCloseable {
             double poseFadeInTime,
             List<List<RuntimeAnimationExportSettings.PosePart>> poseGroups,
             List<ExpressionSpec> expressions,
+            boolean failOnFidelityLoss,
+            int maxAllowedFidelityRank,
             McpMocPackage.Budgets budget,
             Map<String, Object> request,
             long created) {}
 
     private record Exported(
-            Plan plan, CubismMocExport export, MocVersion mocVersion, McpMocPackage.BundledAssets assets) {}
+            Plan plan,
+            CubismMocExport export,
+            MocVersion mocVersion,
+            McpMocPackage.BundledAssets assets,
+            RuntimeExportFidelityReport fidelityReport) {}
 
     private static class EmptyAtlas extends RuntimeException {}
 
     private static class InvalidMoc extends RuntimeException {}
+
+    private static class FidelityPolicyViolation extends RuntimeException {}
 
     private static final class Job implements McpAsyncJobState {
         final McpAsyncJobCoordinator.JobKey key;

@@ -7952,31 +7952,48 @@
         "additionalProperties": false,
         "properties": {
           "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+            "description": "Legacy alias for startValue in [0, 1000] (provide either startValue or drawOrder).",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
           "kind": {
             "const": "change_mesh_draw_order"
-          }
-        },
-        "required": [ "drawOrder", "kind" ],
-        "type": "object"
-      }, {
-        "additionalProperties": false,
-        "properties": {
-          "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+          },
+          "startValue": {
+            "description": "Starting draw order in [0, 1000].",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
-          "kind": {
-            "const": "change_all_mesh_draw_order"
+          "stepValue": {
+            "description": "Optional per-mesh decrement in [0, 100] (defaults to 0).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "drawOrder", "kind" ],
+        "required": [ "kind" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "change_all_mesh_draw_order"
+          },
+          "stepMode": {
+            "description": "Step mode (AUTO uses Cubism's piecewise table; MANUAL uses stepValue). Defaults to AUTO.",
+            "enum": [ "AUTO", "MANUAL" ],
+            "type": "string"
+          },
+          "stepValue": {
+            "description": "Manual step decrement in [0, 100] (required when stepMode is MANUAL, omitted for AUTO).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -69682,7 +69699,7 @@
     "op": "moc.plan",
     "familyTool": "turboism.family.export",
     "title": "Plan authorized MOC package",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -69752,6 +69769,11 @@
       "required": true,
       "description": ""
     }, {
+      "name": "failOnFidelityLoss",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "grantId",
       "type": "string",
       "required": true,
@@ -69784,6 +69806,11 @@
     }, {
       "name": "includeUserData",
       "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "maxAllowedFidelityHandling",
+      "type": "string",
       "required": false,
       "description": ""
     }, {
@@ -69984,6 +70011,9 @@
           "minItems": 0,
           "type": "array"
         },
+        "failOnFidelityLoss": {
+          "type": "boolean"
+        },
         "grantId": {
           "maxLength": 128,
           "minLength": 1,
@@ -70006,6 +70036,10 @@
         },
         "includeUserData": {
           "type": "boolean"
+        },
+        "maxAllowedFidelityHandling": {
+          "enum": [ "none", "baked", "approximated", "dropped" ],
+          "type": "string"
         },
         "modelId": {
           "maxLength": 4096,
@@ -70182,6 +70216,39 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "fidelitySummary": {
+                "additionalProperties": false,
+                "properties": {
+                  "approximatedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bakedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "droppedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lossless": {
+                    "type": "boolean"
+                  },
+                  "totalLossCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+                "type": "object"
+              },
               "sourceSnapshotId": {
                 "maxLength": 128,
                 "minLength": 1,
@@ -70204,7 +70271,7 @@
                 "type": "integer"
               }
             },
-            "required": [ "blockingStages", "decision", "errorCount", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+            "required": [ "blockingStages", "decision", "errorCount", "fidelitySummary", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
             "type": "object"
           },
           "settings": {
@@ -70412,7 +70479,7 @@
     "op": "moc.execute",
     "familyTool": "turboism.family.export",
     "title": "Export authorized MOC package",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation" ],
@@ -70576,9 +70643,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -70721,7 +70821,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -70786,7 +70886,7 @@
     "op": "moc.result",
     "familyTool": "turboism.family.export",
     "title": "Read MOC export result",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -70932,9 +71032,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -71077,7 +71210,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -71142,7 +71275,7 @@
     "op": "moc.cancel",
     "familyTool": "turboism.family.export",
     "title": "Request MOC export cancellation",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation" ],
@@ -71278,9 +71411,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -71423,7 +71589,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -71488,7 +71654,7 @@
     "op": "preflight",
     "familyTool": "turboism.family.export",
     "title": "Run runtime export preflight",
-    "description": "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, per-stage summaries, and remediation suggestions.",
+    "description": "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, cross-version fidelity losses, per-stage summaries, and remediation suggestions.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -71638,6 +71804,93 @@
             "minimum": 0,
             "type": "integer"
           },
+          "fidelityLosses": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "feature": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "handling": {
+                  "enum": [ "baked", "approximated", "dropped" ]
+                },
+                "note": {
+                  "maxLength": 2048,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectId": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectKind": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectName": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "requiredFormat": {
+                  "enum": [ "V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00" ]
+                },
+                "stage": {
+                  "enum": [ "moc3", "textures", "motion3", "exp3", "pose3", "userdata3", "fade", "cdi3", "model3", "physics3" ]
+                },
+                "suggestion": {
+                  "maxLength": 2048,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "targetFormat": {
+                  "enum": [ "V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00" ]
+                }
+              },
+              "required": [ "feature", "handling", "note", "objectId", "objectKind", "objectName", "requiredFormat", "stage", "suggestion", "targetFormat" ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 0,
+            "type": "array"
+          },
+          "fidelitySummary": {
+            "additionalProperties": false,
+            "properties": {
+              "approximatedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "bakedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "droppedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lossless": {
+                "type": "boolean"
+              },
+              "totalLossCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+            "type": "object"
+          },
           "issues": {
             "items": {
               "additionalProperties": false,
@@ -71769,7 +72022,7 @@
             "type": "integer"
           }
         },
-        "required": [ "decision", "errorCount", "issues", "maxFindings", "ok", "sourceSnapshotId", "stages", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+        "required": [ "decision", "errorCount", "fidelityLosses", "fidelitySummary", "issues", "maxFindings", "ok", "sourceSnapshotId", "stages", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -77945,6 +78198,39 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "fidelitySummary": {
+                "additionalProperties": false,
+                "properties": {
+                  "approximatedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bakedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "droppedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lossless": {
+                    "type": "boolean"
+                  },
+                  "totalLossCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+                "type": "object"
+              },
               "sourceSnapshotId": {
                 "maxLength": 128,
                 "minLength": 1,
@@ -77967,7 +78253,7 @@
                 "type": "integer"
               }
             },
-            "required": [ "blockingStages", "decision", "errorCount", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+            "required": [ "blockingStages", "decision", "errorCount", "fidelitySummary", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
             "type": "object"
           },
           "settings": {

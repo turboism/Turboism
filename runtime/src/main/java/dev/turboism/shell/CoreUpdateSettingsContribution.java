@@ -36,13 +36,16 @@ final class CoreUpdateSettingsContribution {
                 new SettingsControl.Toggle(
                         CONTRIBUTION_ID,
                         i18n.text("settings.updates.automatic"),
-                        SettingsBinding.of(() -> updates.preferences().automaticChecksEnabled(), enabled -> {
-                            final CoreUpdateService.PreferenceSaveResult result =
-                                    updates.saveAutomaticChecksEnabled(enabled);
-                            if (!result.saved()) {
-                                throw new IllegalStateException(result.message());
-                            }
-                        })));
+                        SettingsBinding.of(
+                                () -> updates.preferences().automaticChecksEnabled(),
+                                enabled -> {
+                                    final CoreUpdateService.PreferenceSaveResult result =
+                                            updates.saveAutomaticChecksEnabled(enabled);
+                                    if (!result.saved()) {
+                                        throw new IllegalStateException(result.message());
+                                    }
+                                },
+                                Boolean.TRUE)));
     }
 
     static SettingsContribution createChannel(final PluginLocalization i18n, final CoreUpdateService updates) {
@@ -60,12 +63,16 @@ final class CoreUpdateSettingsContribution {
                         CHANNEL_CONTRIBUTION_ID,
                         i18n.text("settings.updates.channel"),
                         options,
-                        SettingsBinding.of(updates::updateChannel, channel -> {
-                            final CoreUpdateService.PreferenceSaveResult result = updates.saveUpdateChannel(channel);
-                            if (!result.saved()) {
-                                throw new IllegalStateException(result.message());
-                            }
-                        }),
+                        SettingsBinding.of(
+                                updates::updateChannel,
+                                channel -> {
+                                    final CoreUpdateService.PreferenceSaveResult result =
+                                            updates.saveUpdateChannel(channel);
+                                    if (!result.saved()) {
+                                        throw new IllegalStateException(result.message());
+                                    }
+                                },
+                                CoreUpdateService.CHANNEL_STABLE),
                         (previous, proposed) -> {
                             if (Objects.equals(previous, proposed)) {
                                 return SettingsChangeDecision.allow();
@@ -93,12 +100,15 @@ final class CoreUpdateSettingsContribution {
                 new SettingsControl.Toggle(
                         PLUGIN_UPDATES_CONTRIBUTION_ID,
                         i18n.text("settings.plugins.automatic-updates"),
-                        SettingsBinding.of(pluginUpdates::automaticPluginUpdatesEnabled, enabled -> {
-                            final CoreUpdateService.PreferenceSaveResult result =
-                                    pluginUpdates.saveAutomaticPluginUpdatesEnabled(enabled);
-                            if (!result.saved()) {
-                                throw new IllegalStateException(result.message());
-                            }
-                        })));
+                        SettingsBinding.of(
+                                pluginUpdates::automaticPluginUpdatesEnabled,
+                                enabled -> {
+                                    final CoreUpdateService.PreferenceSaveResult result =
+                                            pluginUpdates.saveAutomaticPluginUpdatesEnabled(enabled);
+                                    if (!result.saved()) {
+                                        throw new IllegalStateException(result.message());
+                                    }
+                                },
+                                Boolean.TRUE)));
     }
 }

@@ -2126,6 +2126,10 @@
     "method": "evaluate",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+    "method": "scanFidelity",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
     "method": "closeWindow",
     "readOnly": false
@@ -4699,11 +4703,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "clearSelection",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "isAvailable",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "selectObject",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "selectObjects",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
