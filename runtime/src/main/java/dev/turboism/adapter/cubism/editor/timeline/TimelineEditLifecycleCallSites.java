@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 
@@ -62,6 +63,8 @@ final class TimelineEditLifecycleCallSites {
     final VerifiedMethodCallSite tempMotionSyncMapIsTemporary;
     final VerifiedMethodCallSite tempMotionSyncMapResetSourceListAndUpdateTargetId;
     final VerifiedMethodCallSite tempMotionSyncMapRemoveAllTemporarySources;
+    final VerifiedConstructorCallSite simpleUndoCreate;
+    final VerifiedConstructorCallSite sceneHandlerCreate;
 
     TimelineEditLifecycleCallSites(final VerifiedCallSiteBundle bundle) {
         this.sceneHandlerBasicUndo = bundle.bindOptional("cubism.editor-model.scene-handler.basic-undo");
@@ -130,6 +133,16 @@ final class TimelineEditLifecycleCallSites {
                 bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id");
         this.tempMotionSyncMapRemoveAllTemporarySources =
                 bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources");
+        this.simpleUndoCreate = bundle.bindConstructorOptional("cubism.editor-model.simple-undo.create");
+        this.sceneHandlerCreate = bundle.bindConstructorOptional("cubism.editor-model.scene-handler.create");
+    }
+
+    VerifiedConstructorCallSite simpleUndoCreate() {
+        return EditorTimelineCallSites.require(simpleUndoCreate, "cubism.editor-model.simple-undo.create");
+    }
+
+    VerifiedConstructorCallSite sceneHandlerCreate() {
+        return EditorTimelineCallSites.require(sceneHandlerCreate, "cubism.editor-model.scene-handler.create");
     }
 
     VerifiedMethodCallSite sceneHandlerBasicUndo() {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 233,
+  "operationCount": 235,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -178,9 +178,9 @@
     "scopes": [ "all", "read_only", "modeling", "animation" ]
   }, {
     "domain": "animation",
-    "toolCount": 18,
+    "toolCount": 20,
     "readCount": 8,
-    "writeCount": 10,
+    "writeCount": 12,
     "scopes": [ "all", "read_only", "animation" ]
   }, {
     "domain": "files",
@@ -7952,31 +7952,48 @@
         "additionalProperties": false,
         "properties": {
           "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+            "description": "Legacy alias for startValue in [0, 1000] (provide either startValue or drawOrder).",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
           "kind": {
             "const": "change_mesh_draw_order"
-          }
-        },
-        "required": [ "drawOrder", "kind" ],
-        "type": "object"
-      }, {
-        "additionalProperties": false,
-        "properties": {
-          "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+          },
+          "startValue": {
+            "description": "Starting draw order in [0, 1000].",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
-          "kind": {
-            "const": "change_all_mesh_draw_order"
+          "stepValue": {
+            "description": "Optional per-mesh decrement in [0, 100] (defaults to 0).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "drawOrder", "kind" ],
+        "required": [ "kind" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "change_all_mesh_draw_order"
+          },
+          "stepMode": {
+            "description": "Step mode (AUTO uses Cubism's piecewise table; MANUAL uses stepValue). Defaults to AUTO.",
+            "enum": [ "AUTO", "MANUAL" ],
+            "type": "string"
+          },
+          "stepValue": {
+            "description": "Manual step decrement in [0, 100] (required when stepMode is MANUAL, omitted for AUTO).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -69682,7 +69699,7 @@
     "op": "moc.plan",
     "familyTool": "turboism.family.export",
     "title": "Plan authorized MOC package",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -69752,6 +69769,11 @@
       "required": true,
       "description": ""
     }, {
+      "name": "failOnFidelityLoss",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "grantId",
       "type": "string",
       "required": true,
@@ -69784,6 +69806,11 @@
     }, {
       "name": "includeUserData",
       "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "maxAllowedFidelityHandling",
+      "type": "string",
       "required": false,
       "description": ""
     }, {
@@ -69984,6 +70011,9 @@
           "minItems": 0,
           "type": "array"
         },
+        "failOnFidelityLoss": {
+          "type": "boolean"
+        },
         "grantId": {
           "maxLength": 128,
           "minLength": 1,
@@ -70006,6 +70036,10 @@
         },
         "includeUserData": {
           "type": "boolean"
+        },
+        "maxAllowedFidelityHandling": {
+          "enum": [ "none", "baked", "approximated", "dropped" ],
+          "type": "string"
         },
         "modelId": {
           "maxLength": 4096,
@@ -70182,6 +70216,39 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "fidelitySummary": {
+                "additionalProperties": false,
+                "properties": {
+                  "approximatedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bakedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "droppedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lossless": {
+                    "type": "boolean"
+                  },
+                  "totalLossCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+                "type": "object"
+              },
               "sourceSnapshotId": {
                 "maxLength": 128,
                 "minLength": 1,
@@ -70204,7 +70271,7 @@
                 "type": "integer"
               }
             },
-            "required": [ "blockingStages", "decision", "errorCount", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+            "required": [ "blockingStages", "decision", "errorCount", "fidelitySummary", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
             "type": "object"
           },
           "settings": {
@@ -70412,7 +70479,7 @@
     "op": "moc.execute",
     "familyTool": "turboism.family.export",
     "title": "Export authorized MOC package",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation" ],
@@ -70576,9 +70643,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -70721,7 +70821,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -70786,7 +70886,7 @@
     "op": "moc.result",
     "familyTool": "turboism.family.export",
     "title": "Read MOC export result",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -70932,9 +71032,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -71077,7 +71210,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -71142,7 +71275,7 @@
     "op": "moc.cancel",
     "familyTool": "turboism.family.export",
     "title": "Request MOC export cancellation",
-    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
+    "description": "Official MOC3 plus PNG atlas, normalized native model3.json (with optional HitAreas), optional physics3.json (includePhysics), cdi3.json (settings.includeArtMeshDisplayInfo), userdata3.json (includeUserData/settings.includeUserDataJson), pose3.json (includePose), expressions/<name>.exp3.json (expressions), and manifest ZIP. Plan reads bounded atlas metadata/history and Core inspection availability, normalizes explicit float export settings and optional targetFormat, and retains a same-session immutable plan for 5 minutes (16 plans). No exporter/inspection/file/grant consumption or operation reservation during plan; writeAdmission NOT_CHECKED. Execute accepts exact issued executeRequest; repeats never re-export/write. One active job, 128 retained identities, no eviction. Source verification covers document/model/history and atlas id/name/order/dimensions/version/image-count only, not a full immutable geometry snapshot. Runtime exporter also guards native instance/texture membership; exact host/permission admission remains authoritative. Native output is capped by SDK allocations before client post-return budgets (64MiB MOC, 128MiB archive, 33554432 total texture pixels; per page 8192 and 16777216 pixels). Checks settings/texture count/index dimensions and Core MOC version/CONSISTENT before encoding; unknown/inconsistent/mismatched/unavailable fails closed. Generated paths only: model.moc3, textures/texture_NN.png, optional model.cdi3.json, model.physics3.json, model.userdata3.json, model.pose3.json, expressions/<name>.exp3.json, model.model3.json, export-fidelity-report.json, export-manifest.json. PNG preserves owned top-left ARGB; texture order is native MOC index order. Before write, recheck plan TTL/source/history and consume same-session one-use WRITE grant with exactly zip extension filter. Explicit REPLACE_AUTHORIZED_FILE permits atomic replacement of that user-selected target, not arbitrary paths. Pending SDK write retains lease/global slot until actual completion; no cancel of its stage. Cancel/close/disconnect only prevent write admission and never claim admitted native export or file write cancelled/rolled back. written=false is NOT_WRITTEN per SDK atomic contract; lost/exceptional completion is OUTCOME_UNKNOWN, never blind retry. WRITTEN records SDK atomic-write confirmation, not file reread, durable fsync/player loading/real-host acceptance. No binary/base64/file paths in results; only metadata/hash. Not transactionEligible or Undoable. Session/restart drops result access, not admitted filesystem effects.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation" ],
@@ -71278,9 +71411,42 @@
                     "required": [ "byteLength", "height", "mimeType", "path", "sha256", "textureIndex", "width" ],
                     "type": "object"
                   },
-                  "maxItems": 105,
-                  "minItems": 3,
+                  "maxItems": 106,
+                  "minItems": 4,
                   "type": "array"
+                },
+                "fidelitySummary": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approximatedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bakedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "droppedCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "lossless": {
+                      "type": "boolean"
+                    },
+                    "reportPath": {
+                      "const": "export-fidelity-report.json"
+                    },
+                    "totalLossCount": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "reportPath", "totalLossCount" ],
+                  "type": "object"
                 },
                 "format": {
                   "const": "MOC_STATIC_PACKAGE"
@@ -71423,7 +71589,7 @@
                   "type": "object"
                 }
               },
-              "required": [ "artifacts", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
+              "required": [ "artifacts", "fidelitySummary", "format", "fullCharacterDelivery", "mocValidation", "omittedAssets", "schemaVersion", "settings", "sourceHash", "sourceState" ],
               "type": "object"
             }, {
               "type": "null"
@@ -71488,7 +71654,7 @@
     "op": "preflight",
     "familyTool": "turboism.family.export",
     "title": "Run runtime export preflight",
-    "description": "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, per-stage summaries, and remediation suggestions.",
+    "description": "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, cross-version fidelity losses, per-stage summaries, and remediation suggestions.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -71638,6 +71804,93 @@
             "minimum": 0,
             "type": "integer"
           },
+          "fidelityLosses": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "feature": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "handling": {
+                  "enum": [ "baked", "approximated", "dropped" ]
+                },
+                "note": {
+                  "maxLength": 2048,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectId": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectKind": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectName": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "requiredFormat": {
+                  "enum": [ "V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00" ]
+                },
+                "stage": {
+                  "enum": [ "moc3", "textures", "motion3", "exp3", "pose3", "userdata3", "fade", "cdi3", "model3", "physics3" ]
+                },
+                "suggestion": {
+                  "maxLength": 2048,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "targetFormat": {
+                  "enum": [ "V3_00_00", "V3_03_00", "V4_00_00", "V4_02_00", "V5_00_00", "V5_03_00" ]
+                }
+              },
+              "required": [ "feature", "handling", "note", "objectId", "objectKind", "objectName", "requiredFormat", "stage", "suggestion", "targetFormat" ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 0,
+            "type": "array"
+          },
+          "fidelitySummary": {
+            "additionalProperties": false,
+            "properties": {
+              "approximatedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "bakedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "droppedCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lossless": {
+                "type": "boolean"
+              },
+              "totalLossCount": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+            "type": "object"
+          },
           "issues": {
             "items": {
               "additionalProperties": false,
@@ -71769,7 +72022,7 @@
             "type": "integer"
           }
         },
-        "required": [ "decision", "errorCount", "issues", "maxFindings", "ok", "sourceSnapshotId", "stages", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+        "required": [ "decision", "errorCount", "fidelityLosses", "fidelitySummary", "issues", "maxFindings", "ok", "sourceSnapshotId", "stages", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -73276,6 +73529,830 @@
             "maxLength": 128,
             "minLength": 1,
             "type": "string"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.animation.selection.retime",
+    "portableName": "turboism_animation_selection_retime",
+    "domain": "animation",
+    "op": "selection.retime",
+    "familyTool": "turboism.family.animation",
+    "title": "Retime selected animation keyframes, markers, and user-data events",
+    "description": "Atomically scales an explicit multi-track subset of keyframes, scene markers, and track user-data events around the EARLIEST or LATEST anchor with Bezier handle scaling/preset recomputation and full collision/bounds/lock/monotonicity preflight. Set dryRun=true for a read-only preview.",
+    "effect": "UNDOABLE_WRITE",
+    "readOnly": false,
+    "scopes": [ "all", "animation" ],
+    "inputFields": [ {
+      "name": "dryRun",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "fixedEnd",
+      "type": "any",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "intervalPresetsByAttributeGuid",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "operationId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "scaleFactor",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "sceneGuid",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "selectedKeyframesByAttributeGuid",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "selectedMarkerFrames",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "selectedUserDataEventFramesByTrackGuid",
+      "type": "object",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dryRun": {
+          "type": "boolean"
+        },
+        "fixedEnd": {
+          "enum": [ "EARLIEST", "LATEST" ]
+        },
+        "intervalPresetsByAttributeGuid": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "enum": [ "LINEAR", "SINE_IN", "SINE_OUT", "SINE_IN_OUT", "QUAD_IN", "QUAD_OUT", "QUAD_IN_OUT", "CUBIC_IN", "CUBIC_OUT", "CUBIC_IN_OUT", "QUART_IN", "QUART_OUT", "QUART_IN_OUT", "QUINT_IN", "QUINT_OUT", "QUINT_IN_OUT", "EXPO_IN", "EXPO_OUT", "EXPO_IN_OUT", "CIRC_IN", "CIRC_OUT", "CIRC_IN_OUT", "BACK_IN", "BACK_OUT", "BACK_IN_OUT" ]
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "operationId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scaleFactor": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "sceneGuid": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "selectedKeyframesByAttributeGuid": {
+          "additionalProperties": {
+            "items": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "selectedMarkerFrames": {
+          "items": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "selectedUserDataEventFramesByTrackGuid": {
+          "additionalProperties": {
+            "items": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        }
+      },
+      "required": [ "fixedEnd", "scaleFactor" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "affectedAttributes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "affectedCount": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "anchorFrame": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "attributePlans": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "fixedEnd": {
+            "enum": [ "EARLIEST", "LATEST" ]
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "markerMoves": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "movedKeyframes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "movedMarkers": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "movedUserDataEvents": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ok": {
+            "const": true
+          },
+          "operationId": {
+            "oneOf": [ {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "scaleFactor": {
+            "type": "number"
+          },
+          "userDataEventMoves": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [ "action", "dryRun", "ok", "valid" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.animation.keyframe.paste",
+    "portableName": "turboism_animation_keyframe_paste",
+    "domain": "animation",
+    "op": "keyframe.paste",
+    "familyTool": "turboism.family.animation",
+    "title": "Paste animation keyframes with Bezier segments at a frame offset",
+    "description": "Atomically pastes keyframes with incoming Bezier segments or easing presets at a signed frame offset, auto-creating or activating missing Live2D parameter attributes on model tracks with range/bounds/monotonicity preflight. Set dryRun=true for a read-only preview.",
+    "effect": "UNDOABLE_WRITE",
+    "readOnly": false,
+    "scopes": [ "all", "animation" ],
+    "inputFields": [ {
+      "name": "dryRun",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.attributeGuid",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.curveType",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.forceFixSmoothHandle",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment.curveType",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment.easingPreset",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment.inHandle",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment.previousOutHandle",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.incomingSegment.restrictedThirds",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.outHandle",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.outHandle.corner",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.outHandle.frame",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.outHandle.value",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.parameterId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.sourceFrame",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.trackGuid",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "entries.value",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.x",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "entries.y",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "missingParameterPolicy",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "offsetFrame",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operationId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "replaceExistingInRange",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sceneGuid",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "dryRun": {
+          "type": "boolean"
+        },
+        "entries": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "attributeGuid": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "curveType": {
+                "enum": [ "LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP" ]
+              },
+              "forceFixSmoothHandle": {
+                "type": "boolean"
+              },
+              "incomingSegment": {
+                "additionalProperties": false,
+                "properties": {
+                  "curveType": {
+                    "enum": [ "LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP" ]
+                  },
+                  "easingPreset": {
+                    "enum": [ "LINEAR", "SINE_IN", "SINE_OUT", "SINE_IN_OUT", "QUAD_IN", "QUAD_OUT", "QUAD_IN_OUT", "CUBIC_IN", "CUBIC_OUT", "CUBIC_IN_OUT", "QUART_IN", "QUART_OUT", "QUART_IN_OUT", "QUINT_IN", "QUINT_OUT", "QUINT_IN_OUT", "EXPO_IN", "EXPO_OUT", "EXPO_IN_OUT", "CIRC_IN", "CIRC_OUT", "CIRC_IN_OUT", "BACK_IN", "BACK_OUT", "BACK_IN_OUT" ]
+                  },
+                  "inHandle": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "corner": {
+                        "type": "boolean"
+                      },
+                      "frame": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "corner", "frame", "value" ],
+                    "type": "object"
+                  },
+                  "previousOutHandle": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "corner": {
+                        "type": "boolean"
+                      },
+                      "frame": {
+                        "type": "number"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "corner", "frame", "value" ],
+                    "type": "object"
+                  },
+                  "restrictedThirds": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ ],
+                "type": "object"
+              },
+              "outHandle": {
+                "additionalProperties": false,
+                "properties": {
+                  "corner": {
+                    "type": "boolean"
+                  },
+                  "frame": {
+                    "type": "number"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "corner", "frame", "value" ],
+                "type": "object"
+              },
+              "parameterId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "sourceFrame": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "trackGuid": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [ "sourceFrame", "trackGuid" ],
+            "type": "object"
+          },
+          "maxItems": 4096,
+          "type": "array"
+        },
+        "missingParameterPolicy": {
+          "enum": [ "AUTO_CREATE_OR_ACTIVATE", "SKIP_UNDEFINED_PARAMETER", "FAIL_ON_MISSING_ATTRIBUTE" ]
+        },
+        "offsetFrame": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "operationId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "replaceExistingInRange": {
+          "type": "boolean"
+        },
+        "sceneGuid": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [ "entries", "offsetFrame" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "activatedAttributes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "affectedAttributes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "affectedCount": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "attributePlans": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "createdAttributes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "offsetFrame": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "ok": {
+            "const": true
+          },
+          "operationId": {
+            "oneOf": [ {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "unmatchedParameters": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "writtenKeyframes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [ "action", "dryRun", "ok", "valid" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "ok": {
             "const": false
@@ -77945,6 +79022,39 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "fidelitySummary": {
+                "additionalProperties": false,
+                "properties": {
+                  "approximatedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "bakedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "droppedCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "lossless": {
+                    "type": "boolean"
+                  },
+                  "totalLossCount": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "approximatedCount", "bakedCount", "droppedCount", "lossless", "totalLossCount", "truncated" ],
+                "type": "object"
+              },
               "sourceSnapshotId": {
                 "maxLength": 128,
                 "minLength": 1,
@@ -77967,7 +79077,7 @@
                 "type": "integer"
               }
             },
-            "required": [ "blockingStages", "decision", "errorCount", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
+            "required": [ "blockingStages", "decision", "errorCount", "fidelitySummary", "sourceSnapshotId", "targetFormat", "totalIssueCount", "truncated", "warningCount" ],
             "type": "object"
           },
           "settings": {
