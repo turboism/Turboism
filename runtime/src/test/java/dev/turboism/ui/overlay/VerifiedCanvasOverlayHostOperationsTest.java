@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
@@ -150,7 +151,8 @@ final class VerifiedCanvasOverlayHostOperationsTest {
             assertFalse(host.dispatcher().hasActiveDragCapture());
             assertEquals(1, cancels.get());
             assertEquals(1, moves.get());
-            assertTrue(view1.repaintCount > 0);
+            SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(view1.repaintCount.get() > 0);
         }
     }
 
@@ -216,14 +218,14 @@ final class VerifiedCanvasOverlayHostOperationsTest {
     }
 
     public static class FakeModelingViewBase {
-        int repaintCount;
+        final AtomicInteger repaintCount = new AtomicInteger();
 
         public Object getModel() {
             return null;
         }
 
         public void repaintCanvas() {
-            repaintCount++;
+            repaintCount.incrementAndGet();
         }
 
         public Object getSceneGraph() {
