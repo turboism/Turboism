@@ -69,7 +69,9 @@ final class CorePluginContextComposition {
                 env.localization(),
                 boundaryProxy,
                 env.recentPreviewCacheRegistry(),
-                env.screenshotCaptureEngine());
+                env.screenshotCaptureEngine(),
+                env.keybindingService(),
+                env.keybindingsOpener());
         final HostCapabilityBundle hostCapabilities = HostCapabilityBundle.create(hostAccess, env, boundaryProxy);
         return new Composition(
                 resolvedDependencies,

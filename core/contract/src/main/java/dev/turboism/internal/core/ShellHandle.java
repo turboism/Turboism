@@ -36,4 +36,16 @@ public interface ShellHandle extends AutoCloseable {
     default boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
         return false;
     }
+
+    /**
+     * Opens the Keybindings window focused on {@code rowId}, or filtered by {@code fallbackQuery}
+     * when {@code rowId} is absent or no matching row exists.
+     *
+     * @param rowId optional stable keybinding row identifier
+     * @param fallbackQuery optional fallback filter text
+     * @return {@code true} when the Keybindings window open request was accepted
+     */
+    default boolean showKeybindings(final String rowId, final String fallbackQuery) {
+        return false;
+    }
 }
