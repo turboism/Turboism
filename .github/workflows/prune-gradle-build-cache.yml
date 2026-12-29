@@ -1,0 +1,67 @@
+# Event-driven reclamation for superseded Gradle build-cache and Gradle home snapshots
+# on refs/heads/main. Runs after CI completes on main (including failed runs, because
+# setup-gradle saves new immutable cache entries even when a build fails) and strictly
+# skips shared deduplicated dependency/wrapper/transform caches.
+
+name: Prune Gradle build cache
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: ["main"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      keep_build_cache:
+        description: Number of newest gradle-build-cache-v2-* snapshots to retain on main (1 or 2)
+        required: false
+        type: choice
+        options:
+          - "1"
+          - "2"
+        default: "1"
+      keep_gradle_home:
+        description: Number of newest gradle-home-v2|Linux-X64|dev-check snapshots to retain on main (1 or 2)
+        required: false
+        type: choice
+        options:
+          - "1"
+          - "2"
+        default: "2"
+      dry_run:
+        description: Report superseded cache entries without deleting them
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: prune-gradle-build-cache
+  cancel-in-progress: false
+
+jobs:
+  prune-cache:
+    name: Prune superseded main Gradle caches
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Prune superseded Gradle build-cache snapshots on main
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KEEP_BUILD_CACHE: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_build_cache || '1' }}
+          KEEP_GRADLE_HOME: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_gradle_home || '2' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+        run: python3 scripts/prune_gradle_build_cache.py

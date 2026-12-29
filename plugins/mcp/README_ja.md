@@ -204,7 +204,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.render.pose_grid` | ライブパラメーターを変更せず Undo 項目も追加せずに、分離された不変スナップショット上で最大 9 姿勢を描画します。 |
 | `turboism.render.interpolation` | ラベル付き PNG シート、個別 PNG、または GIF プレビューでキー区間・パラメーター行列・経路を検査します。 |
 | `turboism.authoring.masks.read` | ソース GUID を含む ArtMesh または Cubism 5.3 Part（`kind: "art_mesh" \| "part"`）の有界クリッピングマスク依存スナップショットを読み取ります。 |
-| `turboism.authoring.masks.write` | 単一の SDK トランザクション内で ArtMesh または Cubism 5.3 Part のクリッピングマスク一覧と `invertClippingMask` を条件付き置換します。 |
+| `turboism.authoring.masks.write` | 単一の SDK トランザクション内で ArtMesh または Cubism 5.3 Part のクリッピングマスク一覧と `replacements[].inverted` を条件付き置換します。 |
 | `turboism.authoring.mirror.warp` | 保存されたモデル状態を変更せずに、明示的な軸を基準として Warp Deformer の形状をミラーリングします。 |
 | `turboism.authoring.mirror.inspect` | アクティブモデルオブジェクトの対称ミラーペアリングと対応先診断を検査します。 |
 | `turboism.authoring.mirror.apply` | 検証済みの対称ミラー更新を Warp Deformer およびペアオブジェクトへ適用します。 |
@@ -334,7 +334,7 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 | `turboism.authoring.parts.read` | オーサリングスナップショットから保存済み Part 階層と属性を読み取ります。 |
 | `turboism.authoring.spatial_summary.read` | 任意の `partIds` および `nameContains` フィルタ付きで、有界なアクティブモデルの空間境界とオブジェクト数を返します。 |
 | `turboism.authoring.blend_shapes.read` | オーサリングスナップショットからブレンドシェイプのパラメーター定義、ウェイト、保存済み形状を読み取ります。 |
-| `turboism.authoring.blend_shapes.apply` | `expectedState` CAS 検証とネイティブ Undo 付きで型付きブレンドシェイプのパラメーターウェイトと形状更新を適用します。 |
+| `turboism.authoring.blend_shapes.apply` | ネイティブ Undo 付きで型付きブレンドシェイプのパラメーターウェイトと形状更新を適用します。 |
 | `turboism.authoring.head3d.load` | 1 回限りの READ グラントからユーザー承認済み `.glb` または `.obj` 3D 頭部参照メッシュを現在の MCP セッションへ読み込みます。 |
 | `turboism.authoring.keyforms.manage` | ネイティブ Undo 対応で ArtMesh・Warp Deformer・Rotation Deformer の通常キーフォームエントリを追加・削除・コピー・反転・正規化します。 |
 | `turboism.authoring.masks.import_psd` | 承認済み PSD からクリッピングマスク関係をプレビュー（`dryRun: true`）またはネイティブ Undo 付きでアクティブモデルへインポートします。 |
