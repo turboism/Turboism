@@ -77,11 +77,19 @@ public record HostArtifactDigest(long size, String sha256) {
     }
 
     /**
-     * Explicitly re-verifies the digest of a host artifact against its current file attributes and
-     * sampled edge bytes, even when an {@link ArtifactJarSession} is active.
+     * Verifies the digest of a host artifact against its current file identity.
      *
-     * <p>Use this method at post-attestation or phase-end TOCTOU boundaries where same-size,
-     * same-timestamp in-place overwrites must be detected immediately.
+     * <p>When an {@link ArtifactJarSession} is active on the calling thread and the underlying
+     * archive attributes and resolved path are unchanged, this reuses the session's verified
+     * snapshot without repeating {@code FileChannel} edge-byte sampling; any attribute change or
+     * symlink retargeting immediately invalidates the snapshot and re-verifies through
+     * {@link HostArtifactDigestCache}.</p>
+     *
+     * <p>When no {@link ArtifactJarSession} is active, every call delegates directly to
+     * {@link HostArtifactDigestCache} to perform full symlink resolution, file-attribute checks,
+     * and head/tail 4 KiB edge-byte sampling, immediately detecting same-size, same-timestamp
+     * in-place overwrites. Callers that require an unconditional full re-read regardless of an
+     * active session should use {@link #from(Path)} or re-verify after closing the session.</p>
      *
      * @param artifact file to verify
      * @return its current byte length and lowercase hex SHA-256
