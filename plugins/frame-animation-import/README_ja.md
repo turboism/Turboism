@@ -76,6 +76,8 @@ interface: swing
 
 | 権限 | スコープ | 要求理由 |
 |---|---|---|
+| `turboism.config.plugin.read` | `application` | 起動時にインポート設定を復元します。 |
+| `turboism.config.plugin.write` | `application` | インポート設定の変更を保存します。 |
 | `turboism.cubism.model.read` | `application` | モデルのパーツ、描画オブジェクト、パラメータ定義の読み取り。 |
 | `turboism.cubism.model.write` | `application` | パーツやメッシュの作成、パラメータのバインドと不透明度設定。 |
 | `turboism.file.read` | `application` | 選択されたコマ画像およびスプライトシートファイルの読み取り。 |

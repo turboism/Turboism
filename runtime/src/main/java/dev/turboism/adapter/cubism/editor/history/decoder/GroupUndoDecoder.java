@@ -217,16 +217,30 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES);
         final boolean keyformGridAuthorized = NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES);
-        if (!simpleAuthorized && !listAuthorized && !keyformGridAuthorized) {
+        final boolean formAnimationAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES);
+        final boolean formAnimationAllAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES);
+        if (!simpleAuthorized
+                && !listAuthorized
+                && !keyformGridAuthorized
+                && !formAnimationAuthorized
+                && !formAnimationAllAuthorized) {
             return;
         }
 
-        final WriterScan scan =
-                new WriterScan(resolver, handles, simpleAuthorized, listAuthorized, keyformGridAuthorized);
+        final WriterScan scan = new WriterScan(
+                resolver,
+                handles,
+                simpleAuthorized,
+                listAuthorized,
+                keyformGridAuthorized,
+                formAnimationAuthorized,
+                formAnimationAllAuthorized);
         scan.root(root, nativeChildren, projectedCount, depth, count);
         if (!scan.complete()) {
             // A bounded scan that cannot prove the complete writer order must not allow any
-            // discovered SimpleUndo, ListUndo, or KeyFormGridUndo to read live state: an unseen
+            // discovered SimpleUndo, ListUndo, KeyFormGridUndo, or FormAnimationUndo* to read live state: an unseen
             // writer may be later in the truncated or unknown portion of the graph.
             for (final Object writerEntry : scan.writerEntries()) {
                 context.withholdLivePostState(writerEntry);
@@ -253,6 +267,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         private final boolean simpleAuthorized;
         private final boolean listAuthorized;
         private final boolean keyformGridAuthorized;
+        private final boolean formAnimationAuthorized;
+        private final boolean formAnimationAllAuthorized;
         private final java.util.IdentityHashMap<Object, Boolean> visited = new java.util.IdentityHashMap<>();
         private final java.util.IdentityHashMap<Object, Object> lastWriters = new java.util.IdentityHashMap<>();
         private final java.util.IdentityHashMap<Object, Object> keyformGridKeyformsLists =
@@ -272,12 +288,16 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 final HistoryDecoderCallSites handles,
                 final boolean simpleAuthorized,
                 final boolean listAuthorized,
-                final boolean keyformGridAuthorized) {
+                final boolean keyformGridAuthorized,
+                final boolean formAnimationAuthorized,
+                final boolean formAnimationAllAuthorized) {
             this.resolver = resolver;
             this.handles = handles;
             this.simpleAuthorized = simpleAuthorized;
             this.listAuthorized = listAuthorized;
             this.keyformGridAuthorized = keyformGridAuthorized;
+            this.formAnimationAuthorized = formAnimationAuthorized;
+            this.formAnimationAllAuthorized = formAnimationAllAuthorized;
         }
 
         private void root(
@@ -403,6 +423,24 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 }
             }
 
+            if (formAnimationAuthorized
+                    && scanFormAnimationWriter(
+                            entry,
+                            visitOrdinal,
+                            "cubism.editor-history.semantic.form-animation.class",
+                            "cubism.editor-history.semantic.form-animation.form-animation-set")) {
+                return false;
+            }
+
+            if (formAnimationAllAuthorized
+                    && scanFormAnimationWriter(
+                            entry,
+                            visitOrdinal,
+                            "cubism.editor-history.semantic.form-animation-all.class",
+                            "cubism.editor-history.semantic.form-animation-all.form-animation-set")) {
+                return false;
+            }
+
             if (NativeHistoryDecoderRegistry.authorized(
                     resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
                 try {
@@ -457,6 +495,36 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 complete = false;
             }
             return false;
+        }
+
+        private boolean scanFormAnimationWriter(
+                final Object entry, final int visitOrdinal, final String classAlias, final String targetAlias) {
+            final boolean matches;
+            try {
+                matches = handles.isExactClass(classAlias, entry);
+            } catch (RuntimeException unavailable) {
+                maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
+                return true;
+            }
+            if (!matches) {
+                return false;
+            }
+            writerEntries.add(entry);
+            writerVisitOrdinals.put(entry, visitOrdinal);
+            final Object target;
+            try {
+                target = handles.methodByAlias(targetAlias).invoke(entry);
+            } catch (RuntimeException unavailable) {
+                complete = false;
+                return true;
+            }
+            if (target == null) {
+                complete = false;
+            } else {
+                writers.add(new Writer(entry, target));
+                lastWriters.put(target, entry);
+            }
+            return true;
         }
 
         private void scanChildren(final List<?> children, final int projectedCount, final int parentDepth) {

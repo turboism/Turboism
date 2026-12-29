@@ -80,7 +80,8 @@ interface: swing
 | `turboism.cubism.model.write` | `application` | パレットで選択された書き込み系 Editor コマンドを実行し、選択したモデルオブジェクトやパラメータを選択状態にします。 |
 | `turboism.cubism.mesh.read` | `application` | コマンドパレットにアートメッシュ（ArtMesh）を索引付けし、選択されたアートメッシュを選択状態にします。 |
 | `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
-| `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行できるようにします。 |
+| `turboism.file.read` | `application` | プラグインストレージから最近実行したコマンド履歴を読み込みます。 |
+| `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行し、最近実行したコマンドをプラグインストレージに保存できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
 | `turboism.process.run` | `application` | ローカルフォルダーを開く Editor コマンドをパレットから起動できるようにします。 |
 

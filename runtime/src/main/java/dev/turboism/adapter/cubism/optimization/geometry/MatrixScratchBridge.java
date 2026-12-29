@@ -15,7 +15,6 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -73,7 +72,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String STAT_SORT_SCOPE_HITS = "sortScopeHits";
     private static final String STAT_SORT_SCOPE_FALLBACKS = "sortScopeFallbacks";
     private static final String BINDING_TABLE = "matrix-scratch";
-    private static final int INITIAL_SORT_SCOPE_CAPACITY = 4;
+    static final int INITIAL_SORT_SCOPE_CAPACITY = 4;
     private static final int MAX_SORT_SCOPE_DEPTH = 64;
 
     private static final String MESH_CONTAINER_OWNER = "com/live2d/graphics3d/component/GMeshContainer";
@@ -153,7 +152,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
     private static final int MATRIX_DIM = 4;
-    private static final int MATRIX_LENGTH = 16;
+    static final int MATRIX_LENGTH = 16;
     private static final int COL_0_OFFSET = 0;
     private static final int COL_1_OFFSET = 4;
     private static final int COL_2_OFFSET = 8;
@@ -163,45 +162,45 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final int ROW_2 = 2;
     private static final int ROW_3 = 3;
 
-    private static final int PACKET_BITS_INDEX = 0;
-    private static final int PACKET_STATIC_DATA_INDEX = 1;
-    private static final int PACKET_PARENT_INDEX = 2;
-    private static final int PACKET_STATIC_MATRIX_INDEX = 3;
-    private static final int PACKET_SIZE = 4;
-    private static final int HOLDER_ARRAY_INDEX = 0;
-    private static final int HOLDER_MATRIX_INDEX = 1;
-    private static final int HOLDER_SIZE = 2;
+    static final int PACKET_BITS_INDEX = 0;
+    static final int PACKET_STATIC_DATA_INDEX = 1;
+    static final int PACKET_PARENT_INDEX = 2;
+    static final int PACKET_STATIC_MATRIX_INDEX = 3;
+    static final int PACKET_SIZE = 4;
+    static final int HOLDER_ARRAY_INDEX = 0;
+    static final int HOLDER_MATRIX_INDEX = 1;
+    static final int HOLDER_SIZE = 2;
 
-    private static final int PX_BITS = 0;
+    static final int PX_BITS = 0;
     private static final int PY_BITS = 1;
     private static final int PZ_BITS = 2;
-    private static final int EX_BITS = 3;
+    static final int EX_BITS = 3;
     private static final int EY_BITS = 4;
     private static final int EZ_BITS = 5;
-    private static final int SX_BITS = 6;
+    static final int SX_BITS = 6;
     private static final int SY_BITS = 7;
     private static final int SZ_BITS = 8;
-    private static final int VECTOR_BITS_COUNT = 9;
+    static final int VECTOR_BITS_COUNT = 9;
 
-    private static final int CACHE_SET_COUNT = 4096;
-    private static final int CACHE_WAY_SHIFT = 2;
-    private static final int CACHE_WAY_COUNT = 4;
-    private static final int CACHE_TOTAL_SLOTS = CACHE_SET_COUNT * CACHE_WAY_COUNT;
-    private static final int CACHE_SET_MASK = CACHE_SET_COUNT - 1;
-    private static final int WAY_0 = 0;
-    private static final int WAY_1 = 1;
-    private static final int WAY_2 = 2;
-    private static final int WAY_3 = 3;
-    private static final int PLRU_RIGHT_MASK = 0x01;
-    private static final int PLRU_LEFT_SUB_MASK = 0x02;
-    private static final int PLRU_RIGHT_SUB_MASK = 0x04;
-    private static final int PLRU_SET_WAY0 = 0x03;
-    private static final int PLRU_SET_WAY1 = 0x01;
-    private static final int PLRU_CLEAR_WAY1 = ~0x02;
-    private static final int PLRU_SET_WAY2 = 0x04;
-    private static final int PLRU_CLEAR_WAY2 = ~0x01;
-    private static final int PLRU_CLEAR_WAY3 = ~0x05;
-    private static final int PLRU_BYTE_MASK = 0xFF;
+    static final int CACHE_SET_COUNT = 4096;
+    static final int CACHE_WAY_SHIFT = 2;
+    static final int CACHE_WAY_COUNT = 4;
+    static final int CACHE_TOTAL_SLOTS = CACHE_SET_COUNT * CACHE_WAY_COUNT;
+    static final int CACHE_SET_MASK = CACHE_SET_COUNT - 1;
+    static final int WAY_0 = 0;
+    static final int WAY_1 = 1;
+    static final int WAY_2 = 2;
+    static final int WAY_3 = 3;
+    static final int PLRU_RIGHT_MASK = 0x01;
+    static final int PLRU_LEFT_SUB_MASK = 0x02;
+    static final int PLRU_RIGHT_SUB_MASK = 0x04;
+    static final int PLRU_SET_WAY0 = 0x03;
+    static final int PLRU_SET_WAY1 = 0x01;
+    static final int PLRU_CLEAR_WAY1 = ~0x02;
+    static final int PLRU_SET_WAY2 = 0x04;
+    static final int PLRU_CLEAR_WAY2 = ~0x01;
+    static final int PLRU_CLEAR_WAY3 = ~0x05;
+    static final int PLRU_BYTE_MASK = 0xFF;
     private static final int HASH_SHIFT = 16;
     private static final int FIBONACCI_HASH_MULTIPLIER = 0x9e3779b9;
     private static final int MAX_CHAIN_DEPTH = 4096;
@@ -216,13 +215,13 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final int POS_X_INDEX = 0;
     private static final int POS_Y_INDEX = 1;
     private static final int POS_Z_INDEX = 2;
-    private static final int SORTING_PACKET_FLAGS_INDEX = 0;
-    private static final int SORTING_PACKET_POSITIONS_INDEX = 1;
-    private static final int SORTING_PACKET_TRANSFORM_INDEX = 2;
-    private static final int SORTING_PACKET_SIZE = 3;
-    private static final int SORTING_STATUS_FALLBACK = 0;
-    private static final int SORTING_STATUS_ZERO = 1;
-    private static final int FLAG_ARRAY_INDEX = 0;
+    static final int SORTING_PACKET_FLAGS_INDEX = 0;
+    static final int SORTING_PACKET_POSITIONS_INDEX = 1;
+    static final int SORTING_PACKET_TRANSFORM_INDEX = 2;
+    static final int SORTING_PACKET_SIZE = 3;
+    static final int SORTING_STATUS_FALLBACK = 0;
+    static final int SORTING_STATUS_ZERO = 1;
+    static final int FLAG_ARRAY_INDEX = 0;
     private static final int MATRIX_IDX_X0 = 0;
     private static final int MATRIX_IDX_Y0 = 1;
     private static final int MATRIX_IDX_Z0 = 2;
@@ -247,10 +246,10 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private final BiPredicate<Object, Object> selfReader;
     private final BiFunction<Object, Object, Object> parentReader;
     private final Consumer<Object> matrixAllocator;
-    private final RenderAccessors renderAccessors;
+    private final MatrixScratchSupport.RenderAccessors renderAccessors;
 
     private final AtomicBoolean active = new AtomicBoolean();
-    private final Set<ThreadCounters> threadCounters = ConcurrentHashMap.newKeySet();
+    private final Set<MatrixScratchSupport.ThreadCounters> threadCounters = ConcurrentHashMap.newKeySet();
     private final AtomicLong retiredCalls = new AtomicLong();
     private final AtomicLong retiredCacheHits = new AtomicLong();
     private final AtomicLong retiredIdentityHits = new AtomicLong();
@@ -259,7 +258,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private final AtomicLong retiredFailures = new AtomicLong();
     private final AtomicLong retiredSortScopeHits = new AtomicLong();
     private final AtomicLong retiredSortScopeFallbacks = new AtomicLong();
-    private final ThreadLocal<ThreadState> threadState = ThreadLocal.withInitial(this::registerThreadState);
+    private final ThreadLocal<MatrixScratchSupport.ThreadState> threadState =
+            ThreadLocal.withInitial(this::registerThreadState);
 
     private final Function<Object, Object> callback = this::resolveWorldMatrix;
     private final Function<Object, Object> renderCallback = this::resolveRenderMatrix;
@@ -311,7 +311,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
             this.parentReader = (BiFunction<Object, Object, Object>) compiled;
             this.matrixAllocator = (Consumer<Object>) compiled;
         } else {
-            final FallbackAccessors fallback = new FallbackAccessors(
+            final MatrixScratchSupport.FallbackAccessors fallback = new MatrixScratchSupport.FallbackAccessors(
                     getEntityHandle,
                     getParentEntityHandle,
                     getTransformHandle,
@@ -434,7 +434,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         long totalFailures = retiredFailures.get();
         long totalSortScopeHits = retiredSortScopeHits.get();
         long totalSortScopeFallbacks = retiredSortScopeFallbacks.get();
-        for (final ThreadCounters counters : threadCounters) {
+        for (final MatrixScratchSupport.ThreadCounters counters : threadCounters) {
             totalCalls += counters.calls;
             totalHits += counters.cacheHits;
             totalIdentityHits += counters.identityHits;
@@ -460,27 +460,27 @@ public final class MatrixScratchBridge implements AutoCloseable {
     public void close() {
         active.set(false);
         threadState.remove();
-        for (final ThreadCounters counters : threadCounters) {
+        for (final MatrixScratchSupport.ThreadCounters counters : threadCounters) {
             retireCounters(counters);
         }
     }
 
-    private ThreadState registerThreadState() {
+    private MatrixScratchSupport.ThreadState registerThreadState() {
         pruneDeadThreadCounters();
-        final ThreadState state = new ThreadState();
+        final MatrixScratchSupport.ThreadState state = new MatrixScratchSupport.ThreadState();
         threadCounters.add(state.counters);
         return state;
     }
 
     private void pruneDeadThreadCounters() {
-        for (final ThreadCounters counters : threadCounters) {
+        for (final MatrixScratchSupport.ThreadCounters counters : threadCounters) {
             if (counters.isDead()) {
                 retireCounters(counters);
             }
         }
     }
 
-    private void retireCounters(final ThreadCounters counters) {
+    private void retireCounters(final MatrixScratchSupport.ThreadCounters counters) {
         if (threadCounters.remove(counters)) {
             retiredCalls.addAndGet(counters.calls);
             retiredCacheHits.addAndGet(counters.cacheHits);
@@ -497,7 +497,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         if (!active.get() || !admission.get() || transform == null || transform.getClass() != transformType) {
             return null;
         }
-        final ThreadState state = threadState.get();
+        final MatrixScratchSupport.ThreadState state = threadState.get();
         state.counters.calls++;
         try {
             final float[] worldData = resolveWorldData(transform, state, state.staticHolder, state.scratchC, false);
@@ -531,7 +531,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         if (!active.get() || !admission.get() || transform == null || transform.getClass() != transformType) {
             return null;
         }
-        final ThreadState state = threadState.get();
+        final MatrixScratchSupport.ThreadState state = threadState.get();
         state.counters.calls++;
         try {
             final float[] worldData = resolveWorldData(transform, state, state.staticHolder, state.scratchC, false);
@@ -564,7 +564,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 || (camera != null && camera.getClass() != renderAccessors.cameraType())) {
             return SORTING_FALLBACK;
         }
-        final ThreadState state = threadState.get();
+        final MatrixScratchSupport.ThreadState state = threadState.get();
         state.counters.calls++;
         try {
             if (!renderAccessors.rendererProbe().test(meshRenderer, state.sortingPacket)) {
@@ -624,7 +624,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 || camera.getClass() != renderAccessors.cameraType()) {
             return false;
         }
-        final ThreadState state = threadState.get();
+        final MatrixScratchSupport.ThreadState state = threadState.get();
         if (state.sortScopeDepth >= MAX_SORT_SCOPE_DEPTH) {
             return false;
         }
@@ -655,7 +655,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         }
     }
 
-    private float[] resolveWorldToCameraData(final Object camera, final ThreadState state) {
+    private float[] resolveWorldToCameraData(final Object camera, final MatrixScratchSupport.ThreadState state) {
         final Function<Object, Object> camCacheFn = OptimizationRuntimeSignals.cameraMatrixCacheGetter();
         if (camCacheFn != null) {
             final Object cachedMatrix = camCacheFn.apply(camera);
@@ -686,7 +686,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private float[] resolveWorldData(
             final Object transform,
-            final ThreadState state,
+            final MatrixScratchSupport.ThreadState state,
             final Object[] outStaticMatrixHolder,
             final float[] scratchFinal,
             final boolean destRequired) {
@@ -761,7 +761,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final float[] left,
             final float[] right,
             final float[] dest,
-            final ThreadState state,
+            final MatrixScratchSupport.ThreadState state,
             final boolean destRequired) {
         if (left == IDENTITY_MATRIX_DATA && right == IDENTITY_MATRIX_DATA) {
             if (!destRequired) {
@@ -801,7 +801,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return true;
     }
 
-    private boolean ensureScratchMatrix(final ThreadState state, final ScratchMatrix slot) {
+    private boolean ensureScratchMatrix(
+            final MatrixScratchSupport.ThreadState state, final MatrixScratchSupport.ScratchMatrix slot) {
         if (slot.data != null) {
             return true;
         }
@@ -837,7 +838,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return SORTING_VALID_BIT | (Float.floatToRawIntBits(value) & FLOAT_BITS_MASK);
     }
 
-    private static RenderAccessors resolveRenderAccessors(
+    private static MatrixScratchSupport.RenderAccessors resolveRenderAccessors(
             final ClassLoader loader,
             final HostTableHandleBinder binder,
             final Class<?> entityType,
@@ -872,7 +873,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 // Generated render-accessor class explicitly implements BiFunction<Object, Object, Object>.
                 @SuppressWarnings("unchecked")
                 final var cameraOrInvert = (BiFunction<Object, Object, Object>) compiled;
-                return new RenderAccessors(
+                return new MatrixScratchSupport.RenderAccessors(
                         meshRendererType, cameraType, true, rendererProbe, matrixDataReader, cameraOrInvert);
             }
 
@@ -881,17 +882,18 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final MethodType intUnary = MethodType.methodType(int.class, Object.class);
             final MethodType objectBinary = MethodType.methodType(Object.class, Object.class, Object.class);
 
-            final FallbackRenderAccessors fallback = new FallbackRenderAccessors(
-                    binder.virtual("meshRendererGetContainer", objectUnary),
-                    binder.virtual("containerGetMesh", objectUnary),
-                    binder.virtual("meshGetPositions", floatArrayUnary),
-                    binder.virtual("meshGetStep", intUnary),
-                    binder.virtual("meshRendererGetEntity", objectUnary),
-                    entityGetTransform,
-                    binder.virtual("cameraGetTransform", objectUnary),
-                    binder.virtual("matrixGetData", floatArrayUnary),
-                    binder.virtual("matrixInvert", objectBinary));
-            return new RenderAccessors(
+            final MatrixScratchSupport.FallbackRenderAccessors fallback =
+                    new MatrixScratchSupport.FallbackRenderAccessors(
+                            binder.virtual("meshRendererGetContainer", objectUnary),
+                            binder.virtual("containerGetMesh", objectUnary),
+                            binder.virtual("meshGetPositions", floatArrayUnary),
+                            binder.virtual("meshGetStep", intUnary),
+                            binder.virtual("meshRendererGetEntity", objectUnary),
+                            entityGetTransform,
+                            binder.virtual("cameraGetTransform", objectUnary),
+                            binder.virtual("matrixGetData", floatArrayUnary),
+                            binder.virtual("matrixInvert", objectBinary));
+            return new MatrixScratchSupport.RenderAccessors(
                     meshRendererType, cameraType, false, fallback, fallback, fallback::applyCameraOrInvert);
         } catch (final ReflectiveOperationException optionalMissing) {
             return null;
@@ -1199,7 +1201,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
         mv.visitEnd();
     }
 
-    private static float[] resolveNodeData(final Object transform, final Object[] packet, final ThreadState state) {
+    private static float[] resolveNodeData(
+            final Object transform, final Object[] packet, final MatrixScratchSupport.ThreadState state) {
         if (packet[PACKET_STATIC_MATRIX_INDEX] != null) {
             state.counters.staticHits++;
             final float[] data = (float[]) packet[PACKET_STATIC_DATA_INDEX];
@@ -1208,7 +1211,8 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return resolveCachedLocalToParent(transform, state);
     }
 
-    private static float[] resolveCachedLocalToParent(final Object transform, final ThreadState state) {
+    private static float[] resolveCachedLocalToParent(
+            final Object transform, final MatrixScratchSupport.ThreadState state) {
         final int[] b = state.bits;
         final int pxBits = b[PX_BITS];
         final int pyBits = b[PY_BITS];
@@ -1229,7 +1233,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return IDENTITY_MATRIX_DATA;
         }
 
-        final TransformSlot slot = state.cache.findOrBind(transform);
+        final MatrixScratchSupport.TransformSlot slot = state.cache.findOrBind(transform);
         if (slot.valid && slot.matches(pxBits, pyBits, pzBits, exBits, eyBits, ezBits, sxBits, syBits, szBits)) {
             state.counters.cacheHits++;
             return slot.matrix;
@@ -1348,7 +1352,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         }
     }
 
-    private static int mixHash(final int hash) {
+    static int mixHash(final int hash) {
         return (hash ^ (hash >>> HASH_SHIFT)) * FIBONACCI_HASH_MULTIPLIER;
     }
 
@@ -1633,409 +1637,5 @@ public final class MatrixScratchBridge implements AutoCloseable {
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
-    }
-
-    private record FallbackAccessors(
-            MethodHandle getEntityHandle,
-            MethodHandle getParentEntityHandle,
-            MethodHandle getTransformHandle,
-            MethodHandle getPositionHandle,
-            MethodHandle getEulerAnglesHandle,
-            MethodHandle getScaleHandle,
-            MethodHandle vectorXHandle,
-            MethodHandle vectorYHandle,
-            MethodHandle vectorZHandle,
-            MethodHandle matrixConstructorHandle,
-            MethodHandle matrixDataHandle,
-            MethodHandle staticMatrixHandle)
-            implements BiPredicate<Object, Object>, BiFunction<Object, Object, Object>, Consumer<Object> {
-
-        @Override
-        public boolean test(final Object transform, final Object packetObj) {
-            try {
-                final Object entity = (Object) getEntityHandle.invokeExact(transform);
-                if (entity == null) {
-                    return false;
-                }
-                final Object[] packet = (Object[]) packetObj;
-                packet[PACKET_PARENT_INDEX] = (Object) getParentEntityHandle.invokeExact(entity);
-                return readNode(transform, packet);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw wrapThrowable(failure);
-            }
-        }
-
-        @Override
-        public Object apply(final Object entity, final Object packetObj) {
-            try {
-                final Object transform = (Object) getTransformHandle.invokeExact(entity);
-                if (transform == null) {
-                    return null;
-                }
-                final Object[] packet = (Object[]) packetObj;
-                packet[PACKET_PARENT_INDEX] = (Object) getParentEntityHandle.invokeExact(entity);
-                return readNode(transform, packet) ? transform : null;
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw wrapThrowable(failure);
-            }
-        }
-
-        @Override
-        public void accept(final Object holderObj) {
-            try {
-                final Object matrix = (Object) matrixConstructorHandle.invokeExact();
-                final Object[] holder = (Object[]) holderObj;
-                holder[HOLDER_ARRAY_INDEX] = (float[]) matrixDataHandle.invokeExact(matrix);
-                holder[HOLDER_MATRIX_INDEX] = matrix;
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw wrapThrowable(failure);
-            }
-        }
-
-        private boolean readNode(final Object transform, final Object[] packet) throws Throwable {
-            final Object staticMatrix = (Object) staticMatrixHandle.invokeExact(transform);
-            if (staticMatrix != null) {
-                packet[PACKET_STATIC_MATRIX_INDEX] = staticMatrix;
-                packet[PACKET_STATIC_DATA_INDEX] = (float[]) matrixDataHandle.invokeExact(staticMatrix);
-                return true;
-            }
-            packet[PACKET_STATIC_MATRIX_INDEX] = null;
-            final Object position = (Object) getPositionHandle.invokeExact(transform);
-            final Object euler = (Object) getEulerAnglesHandle.invokeExact(transform);
-            final Object scale = (Object) getScaleHandle.invokeExact(transform);
-            if (position == null || euler == null || scale == null) {
-                return false;
-            }
-            final int[] bits = (int[]) packet[PACKET_BITS_INDEX];
-            writeVectorBits(bits, position, PX_BITS);
-            writeVectorBits(bits, euler, EX_BITS);
-            writeVectorBits(bits, scale, SX_BITS);
-            return true;
-        }
-
-        private void writeVectorBits(final int[] bits, final Object vector, final int base) throws Throwable {
-            bits[base] = Float.floatToRawIntBits((float) vectorXHandle.invokeExact(vector));
-            bits[base + 1] = Float.floatToRawIntBits((float) vectorYHandle.invokeExact(vector));
-            bits[base + 2] = Float.floatToRawIntBits((float) vectorZHandle.invokeExact(vector));
-        }
-
-        private static RuntimeException wrapThrowable(final Throwable failure) {
-            if (failure instanceof RuntimeException runtime) {
-                return runtime;
-            }
-            if (failure instanceof Error error) {
-                throw error;
-            }
-            return new IllegalStateException(failure);
-        }
-    }
-
-    private record FallbackRenderAccessors(
-            MethodHandle getMeshContainer,
-            MethodHandle getMesh,
-            MethodHandle getPositions,
-            MethodHandle getStep,
-            MethodHandle rendererGetEntity,
-            MethodHandle entityGetTransform,
-            MethodHandle cameraGetTransform,
-            MethodHandle matrixDataReader,
-            MethodHandle matrixInvertInto)
-            implements BiPredicate<Object, Object>, Function<Object, Object> {
-
-        @Override
-        public boolean test(final Object renderer, final Object packetObj) {
-            final Object[] packet = (Object[]) packetObj;
-            final int[] flags = (int[]) packet[SORTING_PACKET_FLAGS_INDEX];
-            try {
-                final Object container = (Object) getMeshContainer.invokeExact(renderer);
-                if (container == null) {
-                    flags[FLAG_ARRAY_INDEX] = SORTING_STATUS_ZERO;
-                    return false;
-                }
-                final Object mesh = (Object) getMesh.invokeExact(container);
-                if (mesh == null) {
-                    flags[FLAG_ARRAY_INDEX] = SORTING_STATUS_ZERO;
-                    return false;
-                }
-                final float[] positions = (float[]) getPositions.invokeExact(mesh);
-                if (positions == null || positions.length == 0) {
-                    flags[FLAG_ARRAY_INDEX] = SORTING_STATUS_ZERO;
-                    return false;
-                }
-                packet[SORTING_PACKET_POSITIONS_INDEX] = positions;
-                flags[FLAG_ARRAY_INDEX] = (int) getStep.invokeExact(mesh);
-                final Object entity = (Object) rendererGetEntity.invokeExact(renderer);
-                if (entity == null) {
-                    flags[FLAG_ARRAY_INDEX] = SORTING_STATUS_FALLBACK;
-                    return false;
-                }
-                final Object transform = (Object) entityGetTransform.invokeExact(entity);
-                if (transform == null) {
-                    flags[FLAG_ARRAY_INDEX] = SORTING_STATUS_FALLBACK;
-                    return false;
-                }
-                packet[SORTING_PACKET_TRANSFORM_INDEX] = transform;
-                return true;
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw FallbackAccessors.wrapThrowable(failure);
-            }
-        }
-
-        @Override
-        public Object apply(final Object matrix) {
-            try {
-                return (float[]) matrixDataReader.invokeExact(matrix);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw FallbackAccessors.wrapThrowable(failure);
-            }
-        }
-
-        private Object applyCameraOrInvert(final Object first, final Object second) {
-            try {
-                if (second == null) {
-                    return (Object) cameraGetTransform.invokeExact(first);
-                }
-                return (Object) matrixInvertInto.invokeExact(first, second);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw FallbackAccessors.wrapThrowable(failure);
-            }
-        }
-    }
-
-    private record RenderAccessors(
-            Class<?> meshRendererType,
-            Class<?> cameraType,
-            boolean compiled,
-            BiPredicate<Object, Object> rendererProbe,
-            Function<Object, Object> matrixDataReader,
-            BiFunction<Object, Object, Object> cameraOrInvert) {}
-
-    private static final class ScratchMatrix {
-        Object instance;
-        float[] data;
-    }
-
-    private static final class ThreadCounters {
-        final WeakReference<Thread> owner = new WeakReference<>(Thread.currentThread());
-        long calls;
-        long cacheHits;
-        long identityHits;
-        long cacheMisses;
-        long staticHits;
-        long failures;
-        long sortScopeHits;
-        long sortScopeFallbacks;
-
-        boolean isDead() {
-            final Thread thread = owner.get();
-            return thread == null || !thread.isAlive();
-        }
-    }
-
-    private static final class ThreadState {
-        final ThreadCounters counters = new ThreadCounters();
-        final int[] bits = new int[VECTOR_BITS_COUNT];
-        final int[] sortingFlags = new int[1];
-        final Object[] packet = new Object[PACKET_SIZE];
-        final Object[] sortingPacket = new Object[SORTING_PACKET_SIZE];
-        final Object[] matrixOutHolder = new Object[HOLDER_SIZE];
-        final Object[] staticHolder = new Object[1];
-        final float[] scratchA = new float[MATRIX_LENGTH];
-        final float[] scratchB = new float[MATRIX_LENGTH];
-        final float[] scratchC = new float[MATRIX_LENGTH];
-        final ScratchMatrix renderScratch = new ScratchMatrix();
-        final ScratchMatrix cameraWorldScratch = new ScratchMatrix();
-        final ScratchMatrix cameraInverseScratch = new ScratchMatrix();
-        final LocalCache cache = new LocalCache();
-        SortScopeFrame[] sortScopeStack = new SortScopeFrame[INITIAL_SORT_SCOPE_CAPACITY];
-        int sortScopeDepth;
-        Object scopedCamera;
-        float[] scopedCameraData;
-
-        ThreadState() {
-            packet[PACKET_BITS_INDEX] = bits;
-            sortingPacket[SORTING_PACKET_FLAGS_INDEX] = sortingFlags;
-        }
-
-        void pushSortScope(final Object camera, final float[] cameraData) {
-            if (sortScopeDepth == sortScopeStack.length) {
-                sortScopeStack = Arrays.copyOf(sortScopeStack, sortScopeStack.length * 2);
-            }
-            SortScopeFrame frame = sortScopeStack[sortScopeDepth];
-            if (frame == null) {
-                frame = new SortScopeFrame();
-                sortScopeStack[sortScopeDepth] = frame;
-            }
-            frame.camera = camera;
-            System.arraycopy(cameraData, 0, frame.matrix, 0, MATRIX_LENGTH);
-            sortScopeDepth++;
-            scopedCamera = camera;
-            scopedCameraData = frame.matrix;
-        }
-
-        void popSortScope() {
-            if (sortScopeDepth <= 0) {
-                scopedCamera = null;
-                scopedCameraData = null;
-                return;
-            }
-            sortScopeDepth--;
-            final SortScopeFrame popped = sortScopeStack[sortScopeDepth];
-            if (popped != null) {
-                popped.camera = null;
-            }
-            if (sortScopeDepth > 0) {
-                final SortScopeFrame parent = sortScopeStack[sortScopeDepth - 1];
-                scopedCamera = parent.camera;
-                scopedCameraData = parent.matrix;
-            } else {
-                scopedCamera = null;
-                scopedCameraData = null;
-            }
-        }
-    }
-
-    private static final class SortScopeFrame {
-        Object camera;
-        final float[] matrix = new float[MATRIX_LENGTH];
-    }
-
-    private static final class TransformSlot extends WeakReference<Object> {
-        boolean valid;
-        int pxBits;
-        int pyBits;
-        int pzBits;
-        int exBits;
-        int eyBits;
-        int ezBits;
-        int sxBits;
-        int syBits;
-        int szBits;
-        final float[] matrix;
-
-        TransformSlot(final Object transform, final float[] matrix) {
-            super(transform);
-            this.matrix = matrix;
-        }
-
-        boolean matches(
-                final int px,
-                final int py,
-                final int pz,
-                final int ex,
-                final int ey,
-                final int ez,
-                final int sx,
-                final int sy,
-                final int sz) {
-            return pxBits == px
-                    && pyBits == py
-                    && pzBits == pz
-                    && exBits == ex
-                    && eyBits == ey
-                    && ezBits == ez
-                    && sxBits == sx
-                    && syBits == sy
-                    && szBits == sz;
-        }
-
-        void recordState(
-                final int px,
-                final int py,
-                final int pz,
-                final int ex,
-                final int ey,
-                final int ez,
-                final int sx,
-                final int sy,
-                final int sz) {
-            pxBits = px;
-            pyBits = py;
-            pzBits = pz;
-            exBits = ex;
-            eyBits = ey;
-            ezBits = ez;
-            sxBits = sx;
-            syBits = sy;
-            szBits = sz;
-            valid = true;
-        }
-    }
-
-    /**
-     * Thread-confined four-way PLRU identity cache preventing 2-way conflict thrashing.
-     */
-    private static final class LocalCache {
-        private final TransformSlot[] slots = new TransformSlot[CACHE_TOTAL_SLOTS];
-        private final int[] hashes = new int[CACHE_TOTAL_SLOTS];
-        private final byte[] plruBits = new byte[CACHE_SET_COUNT];
-
-        TransformSlot findOrBind(final Object transform) {
-            final int rawHash = System.identityHashCode(transform);
-            final int setIndex = mixHash(rawHash) & CACHE_SET_MASK;
-            final int base = setIndex << CACHE_WAY_SHIFT;
-
-            for (int way = 0; way < CACHE_WAY_COUNT; way++) {
-                final int index = base + way;
-                if (hashes[index] == rawHash) {
-                    final TransformSlot slot = slots[index];
-                    if (slot != null && slot.refersTo(transform)) {
-                        markUsed(setIndex, way);
-                        return slot;
-                    }
-                }
-            }
-            for (int way = 0; way < CACHE_WAY_COUNT; way++) {
-                final int index = base + way;
-                final TransformSlot slot = slots[index];
-                if (slot == null || slot.refersTo(null)) {
-                    return bindSlot(index, setIndex, way, rawHash, transform, slot);
-                }
-            }
-            final int victimWay = selectVictimWay(setIndex);
-            final int victimIndex = base + victimWay;
-            return bindSlot(victimIndex, setIndex, victimWay, rawHash, transform, slots[victimIndex]);
-        }
-
-        private void markUsed(final int setIndex, final int way) {
-            final int bits = plruBits[setIndex] & PLRU_BYTE_MASK;
-            final int next =
-                    switch (way) {
-                        case WAY_0 -> bits | PLRU_SET_WAY0;
-                        case WAY_1 -> (bits | PLRU_SET_WAY1) & PLRU_CLEAR_WAY1;
-                        case WAY_2 -> (bits & PLRU_CLEAR_WAY2) | PLRU_SET_WAY2;
-                        default -> bits & PLRU_CLEAR_WAY3;
-                    };
-            plruBits[setIndex] = (byte) next;
-        }
-
-        private int selectVictimWay(final int setIndex) {
-            final int bits = plruBits[setIndex] & PLRU_BYTE_MASK;
-            if ((bits & PLRU_RIGHT_MASK) == 0) {
-                return (bits & PLRU_LEFT_SUB_MASK) == 0 ? WAY_0 : WAY_1;
-            }
-            return (bits & PLRU_RIGHT_SUB_MASK) == 0 ? WAY_2 : WAY_3;
-        }
-
-        private TransformSlot bindSlot(
-                final int slotIndex,
-                final int setIndex,
-                final int way,
-                final int rawHash,
-                final Object transform,
-                final TransformSlot previous) {
-            final float[] matrix = previous != null ? previous.matrix : new float[MATRIX_LENGTH];
-            final TransformSlot bound = new TransformSlot(transform, matrix);
-            slots[slotIndex] = bound;
-            hashes[slotIndex] = rawHash;
-            markUsed(setIndex, way);
-            return bound;
-        }
     }
 }
