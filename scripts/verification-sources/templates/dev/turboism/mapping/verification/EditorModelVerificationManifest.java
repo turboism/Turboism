@@ -606,6 +606,7 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TRACK_BASIC_DATA_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MESH_EDITOR_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MODELING_GUIDES_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.EXTENDED_INTERPOLATION_DOMAIN_REQUIRED_ALIASES,
@@ -3744,7 +3745,6 @@ public final class EditorModelVerificationManifest {
                 cubism5_2_00Aliases(),
                 EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES,
-                EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
                 EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
@@ -3997,7 +3997,6 @@ public final class EditorModelVerificationManifest {
         values.addAll(
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .MORPH_CACHE_ALIASES);
-        values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_OPTIONAL_VERSIONED_ALIASES);
@@ -4069,7 +4068,6 @@ public final class EditorModelVerificationManifest {
         values.addAll(
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .MORPH_CACHE_ALIASES);
-        values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);

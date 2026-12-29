@@ -193,44 +193,124 @@ class HostArtifactDigestCacheTest {
                     cache.contentSampleCount(),
                     "repeated concurrent session lookups must not reopen FileChannel for edge sampling");
 
-            // Explicit boundary verification performs 1 edge-byte sample and reuses cached digest without rehashing.
-            assertEquals(expected, ArtifactJarSession.verifyCachedDigest(jar, cache));
-            assertEquals(1, readerCalls.get(), "explicit boundary check on unchanged JAR must not rehash");
-            assertEquals(3L, cache.contentSampleCount(), "explicit boundary check must perform one edge sample");
+            // verifyCachedDigest inside an active session reuses the bound snapshot without extra edge sampling.
+            for (int i = 0; i < 5; i++) {
+                assertEquals(expected, ArtifactJarSession.verifyCachedDigest(jar, cache));
+            }
+            assertEquals(1, readerCalls.get(), "active-session verifyCachedDigest on unchanged JAR must not rehash");
+            assertEquals(
+                    2L,
+                    cache.contentSampleCount(),
+                    "active-session verifyCachedDigest on unchanged JAR must reuse bound snapshot without edge sampling");
         } finally {
             pool.shutdownNow();
         }
 
         // After session closes, outside-session calls resume full FileStamp sampling.
+        assertEquals(expected, ArtifactJarSession.verifyCachedDigest(jar, cache));
+        assertEquals(3L, cache.contentSampleCount());
         assertEquals(expected, cache.digest(jar));
         assertEquals(4L, cache.contentSampleCount());
     }
 
     @Test
-    void sameSizeSameTimestampOverwriteIsDetectedOutsideSessionAndAtExplicitBoundary() throws Exception {
+    void concurrentVerifyCachedDigestInActiveSessionSingleFlightsAndReusesSnapshot() throws Exception {
+        final Path jar = writeLargeJar("session-verify-concurrent.jar", (byte) 0x45);
+        final HostArtifactDigest expected = HostArtifactDigest.from(jar);
+        final AtomicInteger readerCalls = new AtomicInteger();
+        final HostArtifactDigestCache cache = new HostArtifactDigestCache(path -> {
+            readerCalls.incrementAndGet();
+            return HostArtifactDigest.from(path);
+        });
+
+        final int threads = 8;
+        final int callsPerThread = 20;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try (ArtifactJarSession ignored = ArtifactJarSession.open()) {
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final CountDownLatch start = new CountDownLatch(1);
+            final List<Future<Void>> futures = new ArrayList<>(threads);
+            for (int t = 0; t < threads; t++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try (ArtifactJarSession workerSession = ArtifactJarSession.join(scope)) {
+                        for (int i = 0; i < callsPerThread; i++) {
+                            assertEquals(expected, ArtifactJarSession.verifyCachedDigest(jar, cache));
+                        }
+                        return null;
+                    }
+                }));
+            }
+            start.countDown();
+            for (final Future<Void> future : futures) {
+                future.get(10, TimeUnit.SECONDS);
+            }
+
+            assertEquals(1, readerCalls.get(), "concurrent verifyCachedDigest must hash unchanged JAR once");
+            assertEquals(
+                    2L,
+                    cache.contentSampleCount(),
+                    "concurrent verifyCachedDigest in active session must single-flight via PathLock and reuse snapshot");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void sameSizeSameTimestampOverwriteIsDetectedOutsideSessionAndStampChangesInvalidateActiveSession()
+            throws Exception {
         final Path jar = writeLargeJar("same-tick.jar", (byte) 0x51);
         final HostArtifactDigest initial = HostArtifactDigest.from(jar);
         final HostArtifactDigestCache cache = new HostArtifactDigestCache();
 
-        assertEquals(initial, cache.digest(jar));
+        assertEquals(initial, ArtifactJarSession.verifyCachedDigest(jar, cache));
+        final long samplesAfterInitial = cache.contentSampleCount();
         overwriteTailBytePreservingSizeAndMtime(jar);
-        final HostArtifactDigest mutatedOutside = cache.digest(jar);
-        assertNotEquals(initial, mutatedOutside, "outside-session digest must detect same-size same-mtime overwrite");
+        final HostArtifactDigest mutatedOutside = ArtifactJarSession.verifyCachedDigest(jar, cache);
+        assertNotEquals(
+                initial,
+                mutatedOutside,
+                "outside-session verifyCachedDigest must detect same-size same-mtime overwrite");
+        assertTrue(
+                cache.contentSampleCount() > samplesAfterInitial,
+                "outside-session verifyCachedDigest must perform disk edge sampling on every call");
 
-        // Now verify inside an active ArtifactJarSession with explicit verifyCachedDigest boundary.
+        // Inside an active session, ArchiveStamp invalidation triggers immediate re-measurement and snapshot refresh.
+        final HostArtifactDigest mutatedMidSession;
         try (ArtifactJarSession ignored = ArtifactJarSession.open()) {
-            assertEquals(mutatedOutside, ArtifactJarSession.cachedDigest(jar, cache));
-            overwriteTailBytePreservingSizeAndMtime(jar);
-            final HostArtifactDigest mutatedAtBoundary = ArtifactJarSession.verifyCachedDigest(jar, cache);
+            assertEquals(mutatedOutside, ArtifactJarSession.verifyCachedDigest(jar, cache));
+            final long samplesBound = cache.contentSampleCount();
+            assertEquals(mutatedOutside, ArtifactJarSession.verifyCachedDigest(jar, cache));
+            assertEquals(
+                    samplesBound,
+                    cache.contentSampleCount(),
+                    "consecutive verifyCachedDigest in active session must skip redundant edge sampling");
+
+            // Mutate content and advance mtime so ArchiveStamp changes.
+            final byte[] bytes = Files.readAllBytes(jar);
+            bytes[bytes.length - 1] ^= 0x3C;
+            Files.write(jar, bytes);
+            Files.setLastModifiedTime(
+                    jar, FileTime.fromMillis(Files.getLastModifiedTime(jar).toMillis() + 2_000L));
+
+            mutatedMidSession = ArtifactJarSession.verifyCachedDigest(jar, cache);
             assertNotEquals(
                     mutatedOutside,
-                    mutatedAtBoundary,
-                    "explicit boundary recheck inside session must detect same-size same-mtime overwrite");
+                    mutatedMidSession,
+                    "ArchiveStamp change inside active session must trigger immediate re-verification");
             assertEquals(
-                    mutatedAtBoundary,
+                    mutatedMidSession,
                     ArtifactJarSession.cachedDigest(jar, cache),
-                    "session snapshot must refresh after explicit boundary detects change");
+                    "session snapshot must refresh after ArchiveStamp invalidation");
         }
+
+        // After closing the session, same-size same-mtime overwrite is detected immediately again.
+        overwriteTailBytePreservingSizeAndMtime(jar);
+        final HostArtifactDigest mutatedAfterClose = ArtifactJarSession.verifyCachedDigest(jar, cache);
+        assertNotEquals(
+                mutatedMidSession,
+                mutatedAfterClose,
+                "verifyCachedDigest after session close must detect same-size same-mtime overwrite");
     }
 
     private Path writeLargeJar(final String fileName, final byte fillByte) throws IOException {
