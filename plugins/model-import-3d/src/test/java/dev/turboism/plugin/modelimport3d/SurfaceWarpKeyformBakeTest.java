@@ -2,6 +2,8 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpKeyformBake;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceKeyPlan;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Point2;

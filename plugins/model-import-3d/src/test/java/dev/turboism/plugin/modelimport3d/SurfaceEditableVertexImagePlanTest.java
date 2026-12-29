@@ -2,6 +2,13 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceAutoCamera;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceEditableTopologyPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceNativeSourceWindingPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceVertexPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpImagePlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.file.*;

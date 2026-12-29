@@ -2,6 +2,11 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeControlWarpPlan;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.NativeCharacterPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
 import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.*;
@@ -52,7 +57,7 @@ class NativeControlWarpPlanTest {
     }
 
     private static NativeCharacterPlan.Plan geometry(ViewerScene scene) {
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Test",
                 new ParameterId("Y"),
                 new ParameterId("X"),

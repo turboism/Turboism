@@ -3,6 +3,8 @@ package dev.turboism.plugin.modelimport3d;
 import static dev.turboism.plugin.modelimport3d.SurfaceWarpAuthoringTest.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfacePlacementAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceRotationAuthoring;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;

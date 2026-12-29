@@ -2,6 +2,14 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.ModelTextureAtlasAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceImport;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceVertexAuthoring;
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpLayerAuthoring;
+import dev.turboism.plugin.modelimport3d.model.ModelImportContracts.AtlasSummary;
+import dev.turboism.plugin.modelimport3d.model.ModelImportContracts.OptimizationSummary;
+import dev.turboism.plugin.modelimport3d.planner.ModelTextureAtlasPlanner;
+import dev.turboism.plugin.modelimport3d.ui.ModelImportUi.Ui;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -77,7 +85,7 @@ class ModelTextureAtlasCallsiteRegressionTest {
         }
     }
 
-    static final class TestWorld implements ModelImportPlugin.Ui {
+    static final class TestWorld implements Ui {
         final ModelId modelId = new ModelId("test-model");
         final List<MockTextureAtlas> atlases = new ArrayList<>();
         final Map<ArtMeshId, ArtMeshTextureInput> meshInputs = new HashMap<>();
@@ -288,7 +296,7 @@ class ModelTextureAtlasCallsiteRegressionTest {
         }
 
         // Capture UI confirm info
-        ModelImportPlugin.AtlasSummary capturedAtlasSummary;
+        AtlasSummary capturedAtlasSummary;
         boolean confirmResult = true;
         int choice = 1; // FACE_COLORS uses full-circle layered import
 
@@ -786,7 +794,7 @@ class ModelTextureAtlasCallsiteRegressionTest {
         }
 
         @Override
-        public boolean confirm(SurfaceImport.Prepared p, ModelImportPlugin.AtlasSummary summary) {
+        public boolean confirm(SurfaceImport.Prepared p, AtlasSummary summary) {
             capturedAtlasSummary = summary;
             return confirm(p);
         }
@@ -798,7 +806,7 @@ class ModelTextureAtlasCallsiteRegressionTest {
         }
 
         @Override
-        public boolean confirmLayers(SurfaceWarpLayerAuthoring.Prepared p, ModelImportPlugin.AtlasSummary summary) {
+        public boolean confirmLayers(SurfaceWarpLayerAuthoring.Prepared p, AtlasSummary summary) {
             capturedAtlasSummary = summary;
             return confirmLayers(p);
         }
@@ -810,16 +818,14 @@ class ModelTextureAtlasCallsiteRegressionTest {
         }
 
         @Override
-        public boolean confirmVertices(SurfaceVertexAuthoring.Prepared p, ModelImportPlugin.AtlasSummary summary) {
+        public boolean confirmVertices(SurfaceVertexAuthoring.Prepared p, AtlasSummary summary) {
             capturedAtlasSummary = summary;
             return confirmVertices(p);
         }
 
         @Override
         public boolean confirmVertices(
-                SurfaceVertexAuthoring.Prepared p,
-                ModelImportPlugin.OptimizationSummary optimization,
-                ModelImportPlugin.AtlasSummary summary) {
+                SurfaceVertexAuthoring.Prepared p, OptimizationSummary optimization, AtlasSummary summary) {
             capturedAtlasSummary = summary;
             return confirmVertices(p);
         }
