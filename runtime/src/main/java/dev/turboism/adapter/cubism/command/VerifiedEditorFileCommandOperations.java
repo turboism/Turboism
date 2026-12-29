@@ -785,11 +785,6 @@ final class VerifiedEditorFileCommandOperations {
         return new ActiveModelingContext(viewContext, doc, source);
     }
 
-    Object activeModelingDocument() {
-        final ActiveModelingContext ctx = activeModelingContext();
-        return ctx == null ? null : ctx.modelingDocument();
-    }
-
     Object activeModelSource() {
         final ActiveModelingContext ctx = activeModelingContext();
         return ctx == null ? null : ctx.modelSource();

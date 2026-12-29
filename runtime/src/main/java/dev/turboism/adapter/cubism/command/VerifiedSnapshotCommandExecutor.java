@@ -1162,12 +1162,8 @@ final class VerifiedSnapshotCommandExecutor {
                                 Optional.empty(),
                                 includeModelJson,
                                 includePhysicsJson);
-        final RuntimeModelExportHooks.Hook exportHook = RuntimeModelExportHooks.active();
-        final Path effectiveMocPath =
-                exportHook == null ? command.file() : exportHook.resolveTargetSavePath(command.file());
-        final String effectiveMocFileName = effectiveMocPath.getFileName() == null
-                ? mocFileName
-                : effectiveMocPath.getFileName().toString();
+        final Path effectiveMocPath = RuntimeModelExportHooks.resolveEffectivePath(command.file());
+        final String effectiveMocFileName = RuntimeModelExportHooks.effectiveFileName(effectiveMocPath, mocFileName);
         final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
         final CubismMocExport export = access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
         final EditorMocExportBundleLayout layout =
@@ -1188,38 +1184,21 @@ final class VerifiedSnapshotCommandExecutor {
                 .forEach((relativePath, json) -> companionOutputs.put(
                         EditorMocExportBundleLayout.resolve(bundleRoot, relativePath),
                         json.getBytes(StandardCharsets.UTF_8)));
-        if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, effectiveMocPath, command.overwritePolicy())
-                .allowed()) {
+        final java.util.function.Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
+                        bundleRoot, outputPath, command.overwritePolicy())
+                .allowed();
+        if (!RuntimeModelExportHooks.allAdmitted(effectiveMocPath, companionOutputs.keySet(), writeAdmitter)) {
             return rejected(command);
         }
-        for (Path outputPath : companionOutputs.keySet()) {
-            if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
-                    .allowed()) {
-                return rejected(command);
-            }
-        }
         try {
-            if (exportHook != null) {
-                final String documentId = resolveActiveModelDocumentId(baseName);
-                exportHook.exportRuntimeModel(documentId, command.file(), export.moc3());
-            } else {
-                final Path parent = effectiveMocPath.getParent();
-                if (parent != null && !Files.exists(parent)) {
-                    Files.createDirectories(parent);
-                }
-                Files.write(effectiveMocPath, export.moc3());
-            }
-            for (Map.Entry<Path, byte[]> entry : companionOutputs.entrySet()) {
-                final Path outputPath = entry.getKey();
-                final Path parent = outputPath.getParent();
-                if (parent != null && !Files.exists(parent)) {
-                    Files.createDirectories(parent);
-                }
-                if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
-                        .allowed()) {
-                    return rejected(command);
-                }
-                Files.write(outputPath, entry.getValue());
+            final ActiveModelingContext ctx = ops.activeModelingContext();
+            final String documentId = ctx != null && ctx.modelingDocument() != null
+                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(
+                            ctx.modelingDocument())
+                    : (baseName != null && !baseName.isBlank() ? baseName : "model");
+            if (!RuntimeModelExportHooks.writeExportBundle(
+                    documentId, command.file(), effectiveMocPath, export.moc3(), companionOutputs, writeAdmitter)) {
+                return rejected(command);
             }
         } catch (IOException failure) {
             return failed(command);
@@ -1399,13 +1378,5 @@ final class VerifiedSnapshotCommandExecutor {
         } catch (IOException failure) {
             return failed(command);
         }
-    }
-
-    private String resolveActiveModelDocumentId(final String fallbackName) {
-        final Object doc = ops.activeModelingDocument();
-        if (doc != null) {
-            return dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(doc);
-        }
-        return fallbackName != null && !fallbackName.isBlank() ? fallbackName : "model";
     }
 }
