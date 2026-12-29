@@ -8,9 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.70.20] - 2026-12-29
+
+### Added
+
+- Added new official bundled plugins — **Virtual Bone Deformer** (Spine 2D FK/IK, 4-DOF physics, LBS/DQS baking, batch canvas-space warp keyform writes, and isolated export), **Rotation Chain IK/FK**, **Modeling Guide**, and **Parameter Lock** — and published **Turbo Mesh** to the Plugin Market.
+- Added the host canvas overlay render and pointer/cancel dispatch bridge, native CAFF document archive extension API and lifecycle hooks, `ModelSelectionService` (all object kinds, multi-select, and `clearSelection`), per-ArtMesh texel density metrics with a standalone **Texture Atlas Stats** window, and bound image replacement with PSD reload UV alpha coverage diagnostics.
+- Expanded SDK, timeline, and MCP tooling with 2D point keyframe spatial corners, pure selection retime and Bezier-segment offset paste, seamless loop closure and `exactLoop` export, `AnimationParameterGroup` projection and `attrFrameStep`, cross-version MOC3 capability matrix and fidelity loss reports, cross-ArtMesh skinning and Glue weight transfer, rig-preserving local mesh topology editing, 60 Hz physics/VTS face-tracking audit, raster-free interval scanning (`turboism.validation.interval_scan`), event-driven draft sessions, SSE streams, and an offline static MCP help catalog.
+- Added launcher **Safe Mode** with crash recovery and bulk plugin disable, non-destructive **Restricted Mode**, `turboism://` URI deep-link intake, portable profile export/import, Plugin Market rollback/bulk updates/changelog previews, WebDAV remote snapshot browser, **ACP** session search/rename/pin/Markdown export, **Settings** default contracts and cross-tab search, **Keybindings** keystroke search and JSON profiles, and **Command Palette** `@` entity hints and shortcut sync.
+
 ### Changed
 
 - **Breaking (Python SDK)**: Unified zero-argument instance accessors on 50 Python SDK interface families (113 interface properties, 32 non-record proxy classes such as `BeforeVeto`/`Before`, and 3 record non-component overrides) to read-only `@property` attributes so interfaces, non-record proxies, and `@dataclass(frozen=True)` `SdkRecord` variants share identical polymorphic attribute access without `# pyright: ignore[reportIncompatibleMethodOverride]` suppressions (for example, `event.kind()` -> `event.kind`). See the [Python SDK Interface Property Migration Guide](../python-sdk-property-migration.md) for the complete symbol list and migration examples.
+- Migrated runtime reflection hot paths to declarative prebound call-site tables, added load-session generation isolation with a unified model-open memory budget, and accelerated physics transient hot paths, render-pass topology epochs, soft-ref atlas LRU caching, analytical `DRY_RUN` pose solving, and PSD/PNG loading.
+- Aligned `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, mesh draw-order commands, and `EditorMotionExportOptions` with native Cubism Editor semantics, and surfaced structured plugin failure diagnostics with filtered log navigation.
+
+### Fixed
+
+- Restored the 21-JAR static host-table verification baseline on `main`, wired document format-check bootstrap and CAFF host mappings, and enforced semantic lifecycle and veto guardrails across SDK write services.
+- Fixed Python SDK gateway codecs (`OptionalLong`, `BigDecimal`/`BigInteger`, `SdkWritableStream`, overloaded keyword binding), per-owner FIFO callback dispatch, ZIP extension guards, and Python AST scanner rules.
+- Fixed motion-import Undo and lossless overlay merge, History Panel Swing host ID unwrapping and localized target tokens, and unified install/delivery wording across all 44 bundled official plugins.
 
 ## [0.70.19-beta.1] - 2026-12-25
 
