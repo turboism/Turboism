@@ -3,10 +3,12 @@ package dev.turboism.plugin.mcp.domain.keyform;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
+import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.*;
 import dev.turboism.sdk.cubism.history.*;
@@ -390,6 +392,98 @@ final class McpKeyformWriteDomainTest {
         assertEquals(new Point2(1.0F, 1.0F), f.replacedGrid.controlPoints().get(12));
     }
 
+    @Test
+    void manageRejectsFlippedMeshAndRollsBackWithStructuredSafetyReport() {
+        var f = new Fixture();
+        final List<Point2> beforeM1 = f.mesh.forms().get(1).positions();
+        final long revBefore = f.revision;
+        // Swap vertices 1 and 2 of triangle [(0,0),(1,0),(0,1)] -> inverted winding!
+        var flipped = f.manage(List.of(Map.of(
+                "action",
+                "adjust_mesh",
+                "objectKind",
+                "art_mesh",
+                "objectId",
+                "mesh",
+                "coordinates",
+                Map.of("ParamX", 1.0),
+                "positions",
+                List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 0.0, "y", 1.0), Map.of("x", 1.0, "y", 0.0)))));
+
+        assertEquals(false, flipped.get("ok"), flipped.toString());
+        assertEquals(McpPreCommitGeometryGate.ERROR_CODE, flipped.get("error"));
+        assertEquals(revBefore, f.revision, "Rejected write must not advance Undo history");
+        assertEquals(beforeM1, f.mesh.forms().get(1).positions(), "Rejected write must roll back mesh state");
+        @SuppressWarnings("unchecked")
+        final var report = (Map<String, Object>) flipped.get("safetyReport");
+        assertNotNull(report);
+        assertEquals(false, report.get("safe"));
+        assertTrue(((Number) report.get("newFlipCount")).intValue() >= 1);
+        assertEquals("enforce", report.get("policy"));
+    }
+
+    @Test
+    void manageAllowsFlippedMeshUnderWarnOnlyAndReturnsFullSafetyReport() {
+        var f = new Fixture();
+        @SuppressWarnings("unchecked")
+        var result = (Map<String, Object>) f.tools
+                .call(
+                        McpKeyformWriteDomain.MANAGE,
+                        Map.of(
+                                "geometrySafety",
+                                "warn_only",
+                                "operations",
+                                List.of(Map.of(
+                                        "action",
+                                        "adjust_mesh",
+                                        "objectKind",
+                                        "art_mesh",
+                                        "objectId",
+                                        "mesh",
+                                        "coordinates",
+                                        Map.of("ParamX", 1.0),
+                                        "positions",
+                                        List.of(
+                                                Map.of("x", 0.0, "y", 0.0),
+                                                Map.of("x", 0.0, "y", 1.0),
+                                                Map.of("x", 1.0, "y", 0.0))))))
+                .get("structuredContent");
+
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(1L, f.revision);
+        @SuppressWarnings("unchecked")
+        final var report = (Map<String, Object>) result.get("safetyReport");
+        assertNotNull(report);
+        assertEquals(false, report.get("safe"));
+        assertEquals("warn_only", report.get("policy"));
+        assertTrue(((Number) report.get("newFlipCount")).intValue() >= 1);
+    }
+
+    @Test
+    void writePlanBoundaryEnforcesGeometryGateAndAllowsWarnOnly() {
+        var f = new Fixture();
+        final var badPlan = McpKeyformWritePlan.prepare(
+                f.mesh,
+                List.of(Map.of(
+                        "formGuid",
+                        "m1",
+                        "coordinates",
+                        List.of(Map.of("parameterGuid", "guid-x", "value", 1.0)),
+                        "positions",
+                        List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 0.0, "y", 1.0), Map.of("x", 1.0, "y", 0.0)))));
+        final var gate = new McpPreCommitGeometryGate();
+        assertThrows(
+                McpPreCommitGeometryGate.GeometrySafetyRejectedException.class,
+                () -> McpKeyformWriteDomain.applyWithGeometryGate(
+                        f.model, List.of(badPlan), gate, McpPreCommitGeometryGate.Policy.ENFORCE));
+
+        var f2 = new Fixture();
+        final var warnReport = McpKeyformWriteDomain.applyWithGeometryGate(
+                f2.model, List.of(badPlan), gate, McpPreCommitGeometryGate.Policy.WARN_ONLY);
+        assertFalse(warnReport.safe());
+        assertTrue(warnReport.newFlipCount() >= 1);
+    }
+
     private static final class Fixture {
         ArtMeshAuthoringSnapshot mesh = mesh();
         WarpAuthoringSnapshot warp = warp();
@@ -403,6 +497,9 @@ final class McpKeyformWriteDomainTest {
 
         final Parameter paramX = proxy(Parameter.class, (m, a) -> switch (m) {
             case "id" -> new ParameterId("ParamX");
+            case "name" -> "ParamX";
+            case "getMinimumValue" -> -30.0F;
+            case "getMaximumValue" -> 30.0F;
             case "getValue" -> paramXValue;
             case "getDefaultValue" -> 0.0F;
             case "setValue" -> {
@@ -412,6 +509,8 @@ final class McpKeyformWriteDomainTest {
             default -> throw new UnsupportedOperationException(m);
         });
         final WarpDeformer parentWarpHandle = proxy(WarpDeformer.class, (m, a) -> switch (m) {
+            case "id" -> new DeformerId("parent-warp");
+            case "name" -> "parent-warp";
             case "parentDeformerId" -> Optional.empty();
             case "parameterIds" -> List.of(new ParameterId("ParamX"));
             default -> throw new UnsupportedOperationException(m);
@@ -423,15 +522,20 @@ final class McpKeyformWriteDomainTest {
         ArtPathAuthoringSnapshot artPath = artPath();
         final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
             case "id" -> new ModelId("model-1");
-            case "drawables" -> proxy(Drawables.class, (n, b) -> drawable);
+            case "drawables" -> proxy(Drawables.class, (n, b) -> "all".equals(n) ? List.of(drawable) : drawable);
             case "artPaths" -> proxy(ArtPaths.class, (n, b) -> artPathHandle);
             case "parameters" -> proxy(Parameters.class, (n, b) -> List.of(paramX));
+            case "parts" -> proxy(Parts.class, (n, b) -> List.of());
+            case "glues" -> proxy(Glues.class, (n, b) -> List.of());
             case "update" -> null;
             case "deformers" ->
-                proxy(Deformers.class, (n, b) -> switch (((DeformerId) b[0]).value()) {
-                    case "warp" -> warpHandle;
-                    case "parent-warp" -> parentWarpHandle;
-                    default -> rotationHandle;
+                proxy(Deformers.class, (n, b) -> {
+                    if ("all".equals(n)) return List.of(warpHandle, rotationHandle);
+                    return switch (((DeformerId) b[0]).value()) {
+                        case "warp" -> warpHandle;
+                        case "parent-warp" -> parentWarpHandle;
+                        default -> rotationHandle;
+                    };
                 });
             default -> throw new UnsupportedOperationException(m);
         });
@@ -480,6 +584,30 @@ final class McpKeyformWriteDomainTest {
 
         @SuppressWarnings("unchecked")
         private Object object(String method, Object[] args, String kind) {
+            if (method.equals("id")) {
+                return switch (kind) {
+                    case "mesh" -> mesh.artMeshId();
+                    case "art_path" -> artPath.artPathId();
+                    case "warp" -> warp.deformerId();
+                    default -> rotation.deformerId();
+                };
+            }
+            if (method.equals("name")) return kind;
+            if (method.equals("isVisible")) return true;
+            if (method.equals("getOpacity")) return 1.0F;
+            if (method.equals("getDrawOrder")) return 500;
+            if (method.equals("getVertexPositions") && kind.equals("mesh")) {
+                final List<Point2> pts = mesh.forms().get(0).positions();
+                final float[] flat = new float[pts.size() * 2];
+                for (int i = 0; i < pts.size(); i++) {
+                    flat[i * 2] = pts.get(i).x();
+                    flat[i * 2 + 1] = pts.get(i).y();
+                }
+                return floats(flat);
+            }
+            if (method.equals("getTriangleIndices") && kind.equals("mesh")) {
+                return ints(0, 1, 2);
+            }
             if (method.equals("authoringSnapshot")) {
                 return switch (kind) {
                     case "mesh" -> mesh;
@@ -758,6 +886,34 @@ final class McpKeyformWriteDomainTest {
                         new ArtPathAuthoringSnapshot.Form("ap-def", pts, 500, Optional.of(1F)),
                         new ArtPathAuthoringSnapshot.Form("ap-pos", pts, 500, Optional.of(1F))),
                 List.of());
+    }
+
+    private static FloatSequence floats(float... values) {
+        return new FloatSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public float get(int index) {
+                return values[index];
+            }
+        };
+    }
+
+    private static IntSequence ints(int... values) {
+        return new IntSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public int get(int index) {
+                return values[index];
+            }
+        };
     }
 
     @SuppressWarnings("unchecked")

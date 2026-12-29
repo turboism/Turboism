@@ -71,6 +71,8 @@ interface: swing
 | `turboism.cubism.model.read` | `application` | 从活动纹理图集编辑器会话读取模型图像数量。 |
 | `turboism.ui.panel.contribute` | `application` | 将统计行附加到原生纹理图集编辑器窗口。 |
 | `turboism.action.register` | `application` | 注册用于打开独立纹理图集统计窗口的动作。 |
+| `turboism.event.subscribe` | `application` | 订阅纹理图集变更事件。 |
+| `turboism.cubism.model.observe` | `application` | 观察用于更新统计数量的纹理图集生命周期事件。 |
 
 ## 隐私与数据
 
