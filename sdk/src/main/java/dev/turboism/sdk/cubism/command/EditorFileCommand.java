@@ -22,14 +22,29 @@ public enum EditorFileCommand {
     // reviewed release.
     /** Save as option. */
     SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    // Record scope: CSV model ID and parameter selectors are pinned on every reviewed release.
-    /** Csv import model IDs option. */
+    // Record scope: native CSV model ID and parameter engine selectors are pinned on every reviewed release.
+    /**
+     * Imports a native 5-column Cubism model object CSV ({@code GUID, Types, ID, Name, Label color})
+     * with GUID-driven batch ID conversion, non-modal native validation, and a single native Undo
+     * group. Optionally accepts {@link EditorCsvModelIdsImportOptions}.
+     */
     CSV_IMPORT_MODEL_IDS(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
-    /** Csv import model IDs parameter option. */
+    /**
+     * Imports a native 11-column Cubism parameter/group CSV ({@code GUID, Types, ID, Name, Group,
+     * Min, Default, Max, Repeat, Description, Label color}) with non-modal native validation and a
+     * single native Undo group. Optionally accepts {@link EditorCsvParameterImportOptions}.
+     */
     CSV_IMPORT_MODEL_IDS_PARAMETER(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
-    /** Csv export model IDs option. */
+    /**
+     * Exports a native 5-column Cubism model object CSV ({@code GUID, Types, ID, Name, Label color})
+     * without modal dialogs. Optionally accepts {@link EditorCsvModelIdsExportOptions}.
+     */
     CSV_EXPORT_MODEL_IDS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    /** Csv export model IDs parameter option. */
+    /**
+     * Exports a native 11-column Cubism parameter/group CSV ({@code GUID, Types, ID, Name, Group,
+     * Min, Default, Max, Repeat, Description, Label color}) without modal dialogs. Optionally
+     * accepts {@link EditorCsvParameterExportOptions}.
+     */
     CSV_EXPORT_MODEL_IDS_PARAMETER(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: timeline scene import exists on Cubism 5.0.03 and later.
     /**

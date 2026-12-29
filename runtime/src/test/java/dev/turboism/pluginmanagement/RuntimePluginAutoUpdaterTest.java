@@ -158,6 +158,61 @@ final class RuntimePluginAutoUpdaterTest {
     }
 
     @Test
+    void catalogVerifierAcceptsUpTo256CubismVersionsAndRejects257() throws Exception {
+        assertEquals(256, PluginCatalogVerifier.MAX_CUBISM_VERSIONS);
+        final KeyPair keyPair = generateEd25519KeyPair();
+        final PluginCatalogVerifier verifier = testVerifier(keyPair);
+        final List<String> all257 = new ArrayList<>(257);
+        for (int i = 0; i < 257; i++) {
+            all257.add("5." + (i / 100) + "." + String.format(java.util.Locale.ROOT, "%02d", i % 100));
+        }
+        final List<String> versions101 = all257.subList(0, 101);
+        final List<String> versions256 = all257.subList(0, 256);
+
+        final BuiltArtifact artifact101 =
+                buildArtifact("dev.turboism.cubism101", "cubism101", "1.0.0", "[0.70.0,1.0.0)", true, versions101);
+        final byte[] catalog101 = catalogWithReleases(
+                1L,
+                "dev.turboism.cubism101",
+                "cubism101",
+                "official",
+                List.of(releaseJson(
+                        "1.0.0", "stable", "active", "[0.70.0,1.0.0)", true, versions101, List.of(), artifact101)));
+        final PluginCatalog verified101 =
+                verifier.verify(catalog101, signEnvelope(catalog101, keyPair.getPrivate(), TEST_KEY_ID));
+        assertEquals(
+                101,
+                verified101.plugins().get(0).releases().get(0).cubismVersions().size());
+
+        final BuiltArtifact artifact256 =
+                buildArtifact("dev.turboism.cubism256", "cubism256", "1.0.0", "[0.70.0,1.0.0)", true, versions256);
+        final byte[] catalog256 = catalogWithReleases(
+                2L,
+                "dev.turboism.cubism256",
+                "cubism256",
+                "official",
+                List.of(releaseJson(
+                        "1.0.0", "stable", "active", "[0.70.0,1.0.0)", true, versions256, List.of(), artifact256)));
+        final PluginCatalog verified256 =
+                verifier.verify(catalog256, signEnvelope(catalog256, keyPair.getPrivate(), TEST_KEY_ID));
+        assertEquals(
+                256,
+                verified256.plugins().get(0).releases().get(0).cubismVersions().size());
+
+        final byte[] catalog257 = catalogWithReleases(
+                3L,
+                "dev.turboism.cubism257",
+                "cubism257",
+                "official",
+                List.of(releaseJson(
+                        "1.0.0", "stable", "active", "[0.70.0,1.0.0)", true, all257, List.of(), artifact256)));
+        final PluginCatalogVerificationException tooMany = assertThrows(
+                PluginCatalogVerificationException.class,
+                () -> verifier.verify(catalog257, signEnvelope(catalog257, keyPair.getPrivate(), TEST_KEY_ID)));
+        assertEquals("PLUGIN_CATALOG_SCHEMA_INVALID", tooMany.code());
+    }
+
+    @Test
     void catalogClientEnforcesHttpsIdentityEncodingSizeCapsAndEtagRevalidation() throws Exception {
         assertThrows(
                 IllegalArgumentException.class,

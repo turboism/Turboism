@@ -13,6 +13,7 @@ import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpJsonTextSupport;
+import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
@@ -221,6 +222,7 @@ public final class AcpChatWindow implements AcpChatController.View {
     private final JFrame settingsFrame;
     private JDialog activePermissionDialog;
     private JDialog activeCustomCommandDialog;
+    private JDialog activeRenameDialog;
     private TurboismProgressDialog sessionCreateProgress;
     private boolean creatingSession;
     private AcpGuideWindow guideWindow;
@@ -245,12 +247,22 @@ public final class AcpChatWindow implements AcpChatController.View {
     private final JButton saveSettings = new JButton();
     private final JButton authenticate = new JButton();
     private final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
+    private final List<SessionItem> allSessions = new ArrayList<>();
+    private String activeSessionId;
     private final MessageRail messageRail = new MessageRail();
     private final AcpAnimatedSessionList sessionList = new AcpAnimatedSessionList(sessions);
+    private final AcpComposerPanel.PromptSearchField sessionSearch;
+    private final JLabel sessionEmptyState = new JLabel();
+    private final CardLayout sessionListCards = new CardLayout();
+    private final JPanel sessionListContainer = new JPanel(sessionListCards);
     private final JButton newSession = new JButton();
+    private final JButton exportSession = new JButton();
     private final JButton reloadSession = new JButton();
     private JPanel sessionHeaderPanel;
     private JLabel sessionTitleLabel;
+    private static final String SESSION_CARD_LIST = "list";
+    private static final String SESSION_CARD_EMPTY = "empty";
+    private static final String EXPORT_LABEL = "button.export-session";
     private static final String RELOAD_LABEL = "button.reload-session";
     private static final String ACCESS_READ = "access.read";
     private static final String ACCESS_WRITE = "access.write";
@@ -304,7 +316,7 @@ public final class AcpChatWindow implements AcpChatController.View {
     private final java.util.Set<AcpAttachment> loadingPreviews = new java.util.HashSet<>();
     private java.nio.file.Path attachmentBaseDirectory;
     private final JButton cancel = new JButton();
-    private final SubmitSlotPanel submitSlot = new SubmitSlotPanel();
+    private final AcpSubmitSlotPanel submitSlot = new AcpSubmitSlotPanel(send::isEnabled, cancel::isEnabled);
     private AcpComposerPanel composerCard;
     private final JButton composerAgent = new AcpComposerPanel.OptionButton("");
     private JButton quickCommands;
@@ -378,6 +390,10 @@ public final class AcpChatWindow implements AcpChatController.View {
     private Runnable onNewSession = () -> {};
     private Consumer<String> onSelectSession = ignored -> {};
     private Consumer<String> onDeleteSession = ignored -> {};
+    private BiConsumer<String, String> onRenameSession = (id, title) -> {};
+    private BiConsumer<String, Boolean> onPinSession = (id, pinned) -> {};
+    private BiConsumer<String, Consumer<AcpMarkdownExporter.ExportedMarkdown>> onExportSession =
+            (id, callback) -> callback.accept(null);
     private Runnable onDetectAgents = () -> {};
     private Consumer<String> onAuthenticate = ignored -> {};
     private Runnable onAgentLogin = () -> {};
@@ -488,13 +504,14 @@ public final class AcpChatWindow implements AcpChatController.View {
         this.taskClock = Objects.requireNonNull(taskClock, "taskClock");
         this.turnMeter = new AcpTurnMeter(this.taskClock);
         this.localization = Objects.requireNonNull(localization, "localization");
+        sessionSearch = new AcpComposerPanel.PromptSearchField(localization.text("session.search.placeholder"));
         projectAccess = new ProjectAccessSwitch(localization.text(ACCESS_READ), localization.text(ACCESS_WRITE));
         projectAccess.setToolTipText(localization.text(ACCESS_HINT));
         projectAccess.setName("turboism-acp.project-access");
         agentFrame = frame("window.agent-title");
         settingsFrame = frame("window.settings-title");
         configureComponents(selectedAgentId, savedCustomCommand, savedInitialPrompt, savedProxyAddress);
-        titleBar = new AcpTitleBar(localization, reloadSession, openSettings);
+        titleBar = new AcpTitleBar(localization, exportSession, reloadSession, openSettings);
         configureFrames();
         bindComponentEvents();
         showFailure("status.disconnected");
@@ -579,6 +596,22 @@ public final class AcpChatWindow implements AcpChatController.View {
      */
     public void bindSessionDeletion(final Consumer<String> deleteSessionAction) {
         onDeleteSession = Objects.requireNonNull(deleteSessionAction, "deleteSessionAction");
+    }
+
+    /**
+     * Binds session rename, pin, and Markdown export actions.
+     *
+     * @param renameSessionAction callback accepting {@code (sessionId, newTitle)}
+     * @param pinSessionAction callback accepting {@code (sessionId, pinned)}
+     * @param exportSessionAction callback accepting {@code (sessionId, onReady)}
+     */
+    public void bindSessionManagement(
+            final BiConsumer<String, String> renameSessionAction,
+            final BiConsumer<String, Boolean> pinSessionAction,
+            final BiConsumer<String, Consumer<AcpMarkdownExporter.ExportedMarkdown>> exportSessionAction) {
+        onRenameSession = Objects.requireNonNull(renameSessionAction, "renameSessionAction");
+        onPinSession = Objects.requireNonNull(pinSessionAction, "pinSessionAction");
+        onExportSession = Objects.requireNonNull(exportSessionAction, "exportSessionAction");
     }
 
     /**
@@ -897,40 +930,56 @@ public final class AcpChatWindow implements AcpChatController.View {
             final List<AcpSessionSummary> available, final String activeSessionId, final boolean durableSessions) {
         if (!acceptingEvents.get()) return;
         durableSessionsAvailable = durableSessions;
+        this.activeSessionId = activeSessionId;
         final Map<String, AcpSessionSummary> unique = new LinkedHashMap<>();
         for (AcpSessionSummary summary : available) unique.putIfAbsent(summary.sessionId(), summary);
         if (activeSessionId != null && !unique.containsKey(activeSessionId)) {
             unique.put(activeSessionId, new AcpSessionSummary(activeSessionId, "unknown"));
         }
+        allSessions.clear();
+        int row = 0;
+        for (AcpSessionSummary summary : unique.values()) {
+            final SessionItem previous = sessionDisplay.get(summary.sessionId());
+            final String fallback = localization.format("session.label", row + 1);
+            final String relative = relativeSessionTime(summary.updatedAt());
+            final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
+            final String absolute = sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
+            final SessionItem item = new SessionItem(
+                    summary.sessionId(),
+                    summary.title().isBlank() ? fallback : summary.title(),
+                    date,
+                    summary.model(),
+                    absolute,
+                    summary.pinned());
+            sessionDisplay.put(item.sessionId(), item);
+            allSessions.add(item);
+            row++;
+        }
+        sessionDisplay.keySet().retainAll(unique.keySet());
+        applySessionFilter();
+        setConversationControls(connected, prompting || dispatchingFollowUp);
+    }
+
+    private void applySessionFilter() {
         applyingSessions = true;
         try {
-            int row = 0;
-            SessionItem selected = null;
-            for (AcpSessionSummary summary : unique.values()) {
-                final SessionItem previous = sessionDisplay.get(summary.sessionId());
-                final String fallback = localization.format("session.label", row + 1);
-                final String relative = relativeSessionTime(summary.updatedAt());
-                final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
-                final String absolute = sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
-                final SessionItem item = new SessionItem(
-                        summary.sessionId(),
-                        summary.title().isBlank() ? fallback : summary.title(),
-                        date,
-                        summary.model(),
-                        absolute);
-                sessionDisplay.put(item.sessionId(), item);
-                if (row == sessions.size()) sessions.addElement(item);
-                else if (!item.equals(sessions.get(row))) sessions.set(row, item);
-                row++;
-                if (item.sessionId().equals(activeSessionId)) selected = item;
-            }
-            if (row < sessions.size()) sessions.removeRange(row, sessions.size() - 1);
-            sessionDisplay.keySet().retainAll(unique.keySet());
-            if (!Objects.equals(selected, sessionList.getSelectedValue())) sessionList.setSelectedValue(selected, true);
+            AcpSessionActions.applyFilter(
+                    sessionSearch,
+                    sessionList,
+                    allSessions,
+                    sessions,
+                    activeSessionId,
+                    sessionListCards,
+                    sessionListContainer,
+                    SESSION_CARD_LIST,
+                    SESSION_CARD_EMPTY);
         } finally {
             applyingSessions = false;
         }
-        setConversationControls(connected, prompting || dispatchingFollowUp);
+    }
+
+    static boolean matchesSessionFilter(final SessionItem item, final String normalizedQuery) {
+        return AcpSessionActions.matchesFilter(item, normalizedQuery);
     }
 
     @Override
@@ -1115,6 +1164,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         turnMeter.reset();
         refreshTodoPill();
         refreshTpsPill();
+        updateExportButtonEnabled();
     }
 
     @Override
@@ -1804,6 +1854,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         saveSettings.setName("turboism-acp.save-settings");
         settingsStatus.setName("turboism-acp.settings-status");
         sessionList.setName("turboism-acp.sessions");
+        AcpSessionActions.configureSearchComponents(sessionSearch, sessionEmptyState, localization);
         newSession.setName("turboism-acp.new-session");
         openGuide.setName(NAME_OPEN_GUIDE);
         openSettings.setName("turboism-acp.open-settings");
@@ -1939,6 +1990,11 @@ public final class AcpChatWindow implements AcpChatController.View {
         newSession.setToolTipText(localization.text("button.new-session"));
         newSession.getAccessibleContext().setAccessibleName(localization.text("button.new-session"));
         newSession.setPreferredSize(new Dimension(AcpTitleBar.CONTROL, AcpTitleBar.CONTROL));
+        exportSession.setName("turboism-acp.export-session");
+        exportSession.setToolTipText(localization.text(EXPORT_LABEL));
+        exportSession.getAccessibleContext().setAccessibleName(localization.text(EXPORT_LABEL));
+        exportSession.setIcon(AcpIcons.export());
+        exportSession.setEnabled(false);
         reloadSession.setName("turboism-acp.reload-session");
         reloadSession.setToolTipText(localization.text(RELOAD_LABEL));
         reloadSession.getAccessibleContext().setAccessibleName(localization.text(RELOAD_LABEL));
@@ -1962,13 +2018,15 @@ public final class AcpChatWindow implements AcpChatController.View {
                 List.of(settingsGuide, saveSettings, detectAgents, agentLogin, agentLogout, authenticate)) {
             AcpThemeControls.styleButton(secondary, AcpThemeControls.ButtonVariant.SECONDARY);
         }
-        for (JButton ghost : List.of(newSession, reloadSession, quickConnect, openGuide, openSettings)) {
+        for (JButton ghost : List.of(newSession, exportSession, reloadSession, quickConnect, openGuide, openSettings)) {
             AcpThemeControls.styleButton(ghost, AcpThemeControls.ButtonVariant.GHOST);
         }
         AcpThemeControls.styleMutedLabel(agentDetection);
         AcpThemeControls.styleMutedLabel(agentHint);
         AcpThemeControls.styleMutedLabel(proxyHint);
         AcpThemeControls.styleMutedLabel(settingsStatus);
+        AcpThemeControls.styleMutedLabel(sessionEmptyState);
+        AcpThemeControls.styleTextField(sessionSearch);
         AcpThemeControls.styleTextField(customCommand);
         AcpThemeControls.styleTextField(proxyAddress);
         AcpThemeControls.styleComboBox(agentSelector);
@@ -1984,7 +2042,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         newSession.setEnabled(false);
         sessionList.setEnabled(false);
         sessionList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        sessionList.setCellRenderer(new SessionRenderer());
+        sessionList.setCellRenderer(new SessionRenderer(localization.text("session.pinned-badge")));
         sessionList.setFixedCellHeight(SESSION_CELL_HEIGHT);
         sessionList.setFixedCellWidth(0);
         sessionList.setBorder(BorderFactory.createEmptyBorder(0, SESSION_PADDING, 0, SESSION_PADDING));
@@ -2132,6 +2190,13 @@ public final class AcpChatWindow implements AcpChatController.View {
             showSessionCreating(true);
             onNewSession.run();
         });
+        exportSession.addActionListener(ignored -> showExportPopup());
+        AcpSessionActions.bindSidebarControls(
+                sessionSearch,
+                sessionList,
+                this::applySessionFilter,
+                () -> acceptingEvents.get() && sessionList.isEnabled() && !prompting,
+                this::showRenameSessionDialog);
         openGuide.addActionListener(ignored -> showGuide(agentFrame));
         openSettings.addActionListener(ignored -> showSettingsAndFront());
         sessionList.addListSelectionListener(ignored -> {
@@ -2168,14 +2233,88 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     private void showSessionContextMenu(final java.awt.event.MouseEvent event, final SessionItem item) {
         if (!acceptingEvents.get() || item == null) return;
-        final JPopupMenu menu = new JPopupMenu();
-        menu.setName("turboism-acp.session-context-menu");
-        final javax.swing.JMenuItem deleteItem = new javax.swing.JMenuItem(localization.text("session.delete"));
-        deleteItem.setName("turboism-acp.session-delete-item");
-        deleteItem.setEnabled(sessionList.isEnabled() && !prompting);
-        deleteItem.addActionListener(ignored -> sessionList.animateDeleteSession(item.sessionId()));
-        menu.add(deleteItem);
+        final JPopupMenu menu = buildSessionContextMenu(item);
         menu.show(event.getComponent(), event.getX(), event.getY());
+    }
+
+    JPopupMenu buildSessionContextMenu(final SessionItem item) {
+        return AcpSessionActions.buildContextMenu(
+                localization,
+                item,
+                sessionList.isEnabled() && !prompting,
+                prompting,
+                this::showRenameSessionDialog,
+                (sessionId, pinned) -> {
+                    if (acceptingEvents.get() && !prompting) onPinSession.accept(sessionId, pinned);
+                },
+                this::copySessionMarkdown,
+                this::exportSessionMarkdownFile,
+                sessionList::animateDeleteSession);
+    }
+
+    private void showExportPopup() {
+        if (!acceptingEvents.get() || !exportSession.isEnabled()) return;
+        final String targetId = activeSessionId;
+        if (targetId == null || targetId.isBlank()) return;
+        AcpSessionActions.showExportPopup(
+                exportSession, localization, targetId, this::copySessionMarkdown, this::exportSessionMarkdownFile);
+    }
+
+    private void showRenameSessionDialog(final SessionItem item) {
+        if (!acceptingEvents.get() || item == null || prompting) return;
+        final JDialog dialog = createRenameSessionDialog(agentFrame, item, title -> {
+            if (acceptingEvents.get() && !prompting) {
+                onRenameSession.accept(item.sessionId(), title);
+            }
+        });
+        activeRenameDialog = dialog;
+        try {
+            dialog.setVisible(true);
+        } finally {
+            if (activeRenameDialog == dialog) activeRenameDialog = null;
+            dialog.dispose();
+        }
+    }
+
+    JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
+        return AcpSessionActions.createRenameDialog(
+                owner, localization, item, AcpChatWindow::applyThemeTree, onConfirm);
+    }
+
+    private void copySessionMarkdown(final String sessionId) {
+        if (!acceptingEvents.get() || prompting) return;
+        AcpSessionActions.copyMarkdown(
+                sessionId, acceptingEvents::get, localization, onExportSession, this::showSessionActionStatus);
+    }
+
+    private void exportSessionMarkdownFile(final String sessionId) {
+        if (!acceptingEvents.get() || prompting) return;
+        AcpSessionActions.exportMarkdownFile(
+                agentFrame,
+                sessionId,
+                acceptingEvents::get,
+                localization,
+                onExportSession,
+                this::showSessionActionStatus);
+    }
+
+    private void showSessionActionStatus(final String message) {
+        agentStatus.setText(message);
+        agentStatus.setToolTipText(message);
+    }
+
+    private void updateExportButtonEnabled() {
+        exportSession.setEnabled(
+                !prompting && activeSessionId != null && !activeSessionId.isBlank() && hasExportableTranscript());
+    }
+
+    private boolean hasExportableTranscript() {
+        for (TranscriptEntry entry : transcriptEntries) {
+            if (entry.sender == Sender.USER || entry.sender == Sender.AGENT || entry.sender == Sender.TOOL) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void offerAuthMethods() {
@@ -2308,8 +2447,6 @@ public final class AcpChatWindow implements AcpChatController.View {
             }
         };
 
-        final JPanel sessionPanel = new JPanel(new BorderLayout());
-        sessionPanel.setMinimumSize(new Dimension(180, 0));
         final JPanel sessionHeader = new JPanel(new BorderLayout(4, 0));
         sessionHeader.setPreferredSize(new Dimension(0, AcpTitleBar.HEIGHT));
         sessionHeader.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 6));
@@ -2322,12 +2459,16 @@ public final class AcpChatWindow implements AcpChatController.View {
         sessionHeader.add(sessionActions, BorderLayout.EAST);
         sessionHeaderPanel = sessionHeader;
         sessionTitleLabel = sessionTitle;
-        sessionPanel.add(sessionHeader, BorderLayout.NORTH);
-        final JScrollPane sessionScroll = new JScrollPane(sessionList);
-        sessionScroll.setBorder(BorderFactory.createEmptyBorder());
-        sessionScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        AcpThemeControls.configureScrollPane(sessionScroll, true);
-        sessionPanel.add(sessionScroll, BorderLayout.CENTER);
+        final JPanel sessionPanel = AcpSessionActions.buildSidebarPanel(
+                sessionHeader,
+                sessionSearch,
+                sessionList,
+                sessionEmptyState,
+                sessionListCards,
+                sessionListContainer,
+                SESSION_CARD_LIST,
+                SESSION_CARD_EMPTY,
+                SESSION_PADDING);
 
         conversation.setBorder(BorderFactory.createEmptyBorder(
                 CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET));
@@ -3394,22 +3535,33 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void dispatchPrompt(final String text, final boolean fromComposer) {
-        final int selected = sessionList.getSelectedIndex();
-        if (selected >= 0) {
-            final SessionItem current = sessions.get(selected);
-            final String preview = (text.isEmpty() ? pendingAttachments.get(0).name() : text).replaceAll("\\s+", " ");
-            final String fallback = localization.format("session.label", selected + 1);
-            final String title = current.label().equals(fallback)
-                    ? preview.substring(0, safePrefixLength(preview, Math.min(48, preview.length())))
-                    : current.label();
-            final SessionItem updated = new SessionItem(
-                    current.sessionId(), title, sessionDateTime(Instant.now().toString(), ZoneId.systemDefault()));
-            sessionDisplay.put(updated.sessionId(), updated);
-            applyingSessions = true;
-            try {
-                sessions.set(selected, updated);
-            } finally {
-                applyingSessions = false;
+        final String targetId = activeSessionId != null
+                ? activeSessionId
+                : (sessionList.getSelectedValue() == null
+                        ? null
+                        : sessionList.getSelectedValue().sessionId());
+        if (targetId != null) {
+            for (int index = 0; index < allSessions.size(); index++) {
+                final SessionItem current = allSessions.get(index);
+                if (!targetId.equals(current.sessionId())) continue;
+                final String preview =
+                        (text.isEmpty() ? pendingAttachments.get(0).name() : text).replaceAll("\\s+", " ");
+                final String fallback = localization.format("session.label", index + 1);
+                final String title = current.label().equals(fallback)
+                        ? preview.substring(0, safePrefixLength(preview, Math.min(48, preview.length())))
+                        : current.label();
+                final String now = Instant.now().toString();
+                final SessionItem updated = new SessionItem(
+                        current.sessionId(),
+                        title,
+                        relativeSessionTime(now),
+                        current.model(),
+                        sessionDateTime(now, ZoneId.systemDefault()),
+                        current.pinned());
+                sessionDisplay.put(updated.sessionId(), updated);
+                allSessions.set(index, updated);
+                applySessionFilter();
+                break;
             }
         }
         submittedPrompt = fromComposer ? text : null;
@@ -3858,6 +4010,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         composerPermissionMode.setEnabled(true);
         newSession.setEnabled(connectionReady && !busy && !creatingSession);
         reloadSession.setEnabled(connectionReady && !busy && durableSessionsAvailable);
+        updateExportButtonEnabled();
         sessionList.setEnabled(!connecting && !busy && (localHistory || connectionReady && durableSessionsAvailable));
         composerOptionButtons.values().forEach(button -> button.setEnabled(connectionReady && !configUpdating));
     }
@@ -4002,6 +4155,7 @@ public final class AcpChatWindow implements AcpChatController.View {
                 sender == Sender.USER || sender == Sender.AGENT ? currentMessageTimestamp(sender) : "");
         transcriptEntries.add(entry);
         transcriptChars += entry.weight();
+        updateExportButtonEnabled();
         if (trimTranscript()) {
             renderTranscript();
         } else if (isActivity(sender)) {
@@ -4289,6 +4443,7 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void renderTranscript() {
+        updateExportButtonEnabled();
         transcriptScroll.repaint();
         final StyledDocument document = transcript.getStyledDocument();
         try {
@@ -5557,6 +5712,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         sessionList.setSelectionForeground(Color.WHITE);
         if (activePermissionDialog != null) applyThemeTree(activePermissionDialog.getContentPane());
         if (activeCustomCommandDialog != null) applyThemeTree(activeCustomCommandDialog.getContentPane());
+        if (activeRenameDialog != null) applyThemeTree(activeRenameDialog.getContentPane());
         for (Component child : agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
                     && split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
@@ -5590,6 +5746,7 @@ public final class AcpChatWindow implements AcpChatController.View {
         settingsFrame.repaint();
         if (activePermissionDialog != null) activePermissionDialog.repaint();
         if (activeCustomCommandDialog != null) activeCustomCommandDialog.repaint();
+        if (activeRenameDialog != null) activeRenameDialog.repaint();
     }
 
     private static void applyThemeTree(final Component component) {
@@ -5895,243 +6052,33 @@ public final class AcpChatWindow implements AcpChatController.View {
      * Sidebar row in the reference layout: conversation title, the model document the chat is bound
      * to, and the relative activity stamp pinned to the right edge.
      */
-    static final class SessionRenderer extends JPanel implements javax.swing.ListCellRenderer<SessionItem> {
-        /** One family draws both scripts, so Chinese and Latin read at the same visual size. */
-        private static final String[] CJK_FAMILIES = {
-            "Microsoft YaHei UI",
-            "Microsoft YaHei",
-            "Microsoft JhengHei UI",
-            "Yu Gothic UI",
-            "Meiryo UI",
-            "Malgun Gothic",
-            "PingFang SC",
-            "Noto Sans CJK SC",
-            "Source Han Sans SC"
-        };
-
-        private final JLabel title = new JLabel();
-        private final JLabel model = new JLabel();
-        private final JLabel stamp = new JLabel();
-        private int swipeOffsetX;
-        private float rowAlpha = 1.0F;
-
+    static final class SessionRenderer extends AcpSessionRowRenderer {
         SessionRenderer() {
-            super(new BorderLayout(8, 0));
-            setBorder(BorderFactory.createEmptyBorder(
-                    SESSION_TEXT_PADDING, SESSION_TITLE_PADDING, SESSION_TEXT_PADDING, SESSION_TITLE_PADDING));
-            for (JLabel label : List.of(title, model, stamp)) {
-                label.putClientProperty("html.disable", true);
-            }
-            title.setFont(rowFont(title.getFont(), Font.PLAIN, title.getFont().getSize2D() + 0.5F));
-            model.setFont(rowFont(
-                    model.getFont(), Font.PLAIN, Math.max(10.5F, model.getFont().getSize2D() - 0.5F)));
-            stamp.setFont(rowFont(
-                    stamp.getFont(), Font.PLAIN, Math.max(10F, stamp.getFont().getSize2D() - 1F)));
-            stamp.setHorizontalAlignment(javax.swing.SwingConstants.TRAILING);
-            stamp.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-            stamp.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-            final JPanel text = new JPanel(new BorderLayout(0, 1));
-            text.setOpaque(false);
-            text.add(title, BorderLayout.NORTH);
-            text.add(model, BorderLayout.CENTER);
-            add(text, BorderLayout.CENTER);
-            add(stamp, BorderLayout.EAST);
+            super();
         }
 
-        /**
-         * Picks a font that draws CJK and Latin glyphs from the same physical family. Logical
-         * fonts such as {@code Dialog} fall back to a differently sized CJK face, which makes the
-         * Chinese and English parts of one row look like different font sizes.
-         */
-        private static Font rowFont(final Font base, final int style, final float size) {
-            if (drawsCjkNatively(base)) return base.deriveFont(style, size);
-            for (String family : CJK_FAMILIES) {
-                final Font candidate = new Font(family, style, 12).deriveFont(size);
-                // An unknown family resolves to the logical Dialog font.
-                if (candidate.getFamily().equalsIgnoreCase(Font.DIALOG)) continue;
-                if (candidate.canDisplayUpTo("猫") != -1) continue;
-                return candidate;
-            }
-            return base.deriveFont(style, size);
-        }
-
-        private static boolean drawsCjkNatively(final Font font) {
-            final String family = font.getFamily();
-            if (family.equalsIgnoreCase(Font.DIALOG)
-                    || family.equalsIgnoreCase(Font.DIALOG_INPUT)
-                    || family.equalsIgnoreCase(Font.SANS_SERIF)
-                    || family.equalsIgnoreCase(Font.SERIF)
-                    || family.equalsIgnoreCase(Font.MONOSPACED)) {
-                return false;
-            }
-            return font.canDisplayUpTo("猫") == -1;
-        }
-
-        JLabel titleLabel() {
-            return title;
-        }
-
-        JLabel modelLabel() {
-            return model;
-        }
-
-        JLabel stampLabel() {
-            return stamp;
-        }
-
-        @Override
-        public Component getListCellRendererComponent(
-                final JList<? extends SessionItem> list,
-                final SessionItem value,
-                final int index,
-                final boolean selected,
-                final boolean focus) {
-            if (list instanceof AcpAnimatedSessionList animated) {
-                swipeOffsetX = animated.swipeOffsetForRow(index);
-                rowAlpha = animated.alphaForRow(index);
-            } else {
-                swipeOffsetX = 0;
-                rowAlpha = 1.0F;
-            }
-            final String modelName = value.model();
-            final boolean hasModel = !modelName.isBlank();
-            final Color secondary = selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk();
-            title.setText(value.label());
-            model.setVisible(hasModel);
-            model.setText(hasModel ? modelName : "");
-            stamp.setText(value.dateTime());
-            setOpaque(!(list instanceof AcpAnimatedSessionList));
-            setBackground(selected ? list.getSelectionBackground() : list.getBackground());
-            title.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
-            model.setForeground(secondary);
-            stamp.setForeground(secondary);
-            setToolTipText(value.label()
-                    + (hasModel ? " · " + modelName : "")
-                    + (value.stamp().isBlank() ? "" : " · " + value.stamp()));
-            getAccessibleContext().setAccessibleName(getToolTipText());
-            return this;
-        }
-
-        @Override
-        protected void paintChildren(final java.awt.Graphics graphics) {
-            if (swipeOffsetX == 0 && rowAlpha >= 0.999F) {
-                super.paintChildren(graphics);
-                return;
-            }
-            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
-            try {
-                if (rowAlpha < 0.999F) {
-                    g.setComposite(java.awt.AlphaComposite.getInstance(
-                            java.awt.AlphaComposite.SRC_OVER, Math.max(0.0F, Math.min(1.0F, rowAlpha))));
-                }
-                if (swipeOffsetX != 0) {
-                    g.translate(swipeOffsetX, 0);
-                }
-                super.paintChildren(g);
-            } finally {
-                g.dispose();
-            }
+        SessionRenderer(final String pinnedBadge) {
+            super(pinnedBadge);
         }
     }
 
-    /** Morphs the circular submit disc and icon smoothly between send and stop modes. */
-    private final class SubmitSlotPanel extends JPanel {
-        private static final int DISC_DIAMETER = 34;
-        private static final int GLYPH_OFFSET = 8;
-        private static final double MIN_GLYPH_SCALE = 0.65;
-        private final AcpMotion.Track morphTrack = new AcpMotion.Track(0.0);
-        private boolean stopMode;
-
-        private SubmitSlotPanel() {
-            super(new CardLayout());
-            setOpaque(false);
-        }
-
-        void setStopMode(final boolean stop) {
-            final boolean changed = stopMode != stop;
-            stopMode = stop;
-            ((CardLayout) getLayout()).show(this, stop ? "stop" : "send");
-            if (!changed) return;
-            final double target = stop ? 1.0 : 0.0;
-            final int durationMs =
-                    AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.SUBMIT_MORPH_MS;
-            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
-            morphTrack.animateTo(target, durationMs, curve, this::repaint, this::repaint);
-        }
-
-        void stopAnimations() {
-            morphTrack.stop();
-        }
-
-        @Override
-        public void paint(final java.awt.Graphics graphics) {
-            if (!morphTrack.isRunning()) {
-                super.paint(graphics);
-                return;
-            }
-            final double value = AcpMotion.clamp01(morphTrack.value());
-            final double progress = stopMode ? value : 1.0 - value;
-            final boolean reduceMotion = AcpMotion.isReduceMotion();
-            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
-            try {
-                g.setRenderingHint(
-                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                final Color sendDisc = send.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.surface();
-                final Color stopDisc = cancel.isEnabled() ? AcpChatTheme.error() : AcpChatTheme.surface();
-                g.setColor(AcpMotion.blendColor(sendDisc, stopDisc, value));
-                g.fillOval(1, 1, DISC_DIAMETER, DISC_DIAMETER);
-
-                final Color sendGlyph = send.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
-                final Color stopGlyph = cancel.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
-                final AcpIcons.Kind outKind = stopMode ? AcpIcons.Kind.SEND : AcpIcons.Kind.STOP;
-                final AcpIcons.Kind inKind = stopMode ? AcpIcons.Kind.STOP : AcpIcons.Kind.SEND;
-                final Color outColor = stopMode ? sendGlyph : stopGlyph;
-                final Color inColor = stopMode ? stopGlyph : sendGlyph;
-
-                final float outAlpha = AcpMotion.exitAlpha(progress);
-                if (outAlpha > 0.0F) {
-                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(1.0, MIN_GLYPH_SCALE, progress);
-                    paintMorphGlyph(g, outKind, outColor, outAlpha, scale);
-                }
-                final float inAlpha = AcpMotion.enterAlpha(progress);
-                if (inAlpha > 0.0F) {
-                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(MIN_GLYPH_SCALE, 1.0, progress);
-                    paintMorphGlyph(g, inKind, inColor, inAlpha, scale);
-                }
-            } finally {
-                g.dispose();
-            }
-        }
-
-        private void paintMorphGlyph(
-                final java.awt.Graphics2D graphics,
-                final AcpIcons.Kind kind,
-                final Color color,
-                final float alpha,
-                final double scale) {
-            final java.awt.Graphics2D layer = (java.awt.Graphics2D) graphics.create();
-            try {
-                layer.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
-                final double center = getWidth() / 2.0;
-                layer.translate(center, getHeight() / 2.0);
-                layer.scale(scale, scale);
-                layer.translate(-center, -getHeight() / 2.0);
-                final JLabel glyph = new JLabel();
-                glyph.setForeground(color);
-                AcpIcons.icon(kind).paintIcon(glyph, layer, GLYPH_OFFSET, GLYPH_OFFSET);
-            } finally {
-                layer.dispose();
-            }
-        }
-    }
-
-    static record SessionItem(String sessionId, String label, String dateTime, String model, String stamp) {
+    static record SessionItem(
+            String sessionId, String label, String dateTime, String model, String stamp, boolean pinned) {
         SessionItem(final String sessionId, final String label, final String dateTime) {
-            this(sessionId, label, dateTime, "", "");
+            this(sessionId, label, dateTime, "", "", false);
         }
 
         SessionItem(final String sessionId, final String label, final String dateTime, final String model) {
-            this(sessionId, label, dateTime, model, "");
+            this(sessionId, label, dateTime, model, "", false);
+        }
+
+        SessionItem(
+                final String sessionId,
+                final String label,
+                final String dateTime,
+                final String model,
+                final String stamp) {
+            this(sessionId, label, dateTime, model, stamp, false);
         }
 
         SessionItem {

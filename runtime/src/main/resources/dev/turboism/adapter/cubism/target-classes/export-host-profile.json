@@ -5,8 +5,8 @@
   "values": {
     "default": {
       "settingsDialogOwner": "@cubism.doc.model.exporter.e",
-      "settingsDialogSettingData": "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
-      "settingsModelSource": "com/live2d/cubism/doc/model/CModelSource",
+      "settingsDialogSettingData": "@cubism.doc.model.exporter.CModelExportSettingDialogData",
+      "settingsModelSource": "@cubism.doc.model.CModelSource",
       "settingsWindowBase": "@ui.window.y.2",
       "chooserExporter": "@cubism.doc.model.exporter.b",
       "standardTextureInputExtension": "com.live2d.cubism.doc.model.extension.textureInput.CTextureInputExtension",

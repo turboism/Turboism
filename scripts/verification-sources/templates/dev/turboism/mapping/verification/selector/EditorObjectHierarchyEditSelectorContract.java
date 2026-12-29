@@ -14,9 +14,13 @@ import java.util.Set;
  */
 public final class EditorObjectHierarchyEditSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.object-hierarchy.edit";
+    /** Capability identifier constant {@code RENAME_CAPABILITY_ID}. */
     public static final String RENAME_CAPABILITY_ID = "cubism.editor-model.object-hierarchy.rename";
+    /** Capability identifier constant {@code ART_MESH_CREATE_CAPABILITY_ID}. */
     public static final String ART_MESH_CREATE_CAPABILITY_ID = "cubism.editor-model.object-hierarchy.art-mesh.create";
     /** Exact 5.3.02 editor selector, distinct from Inspector selection synchronization. */
     public static final Set<String> ART_MESH_SELECT_5302_ALIASES = Set.of(
@@ -147,6 +151,7 @@ public final class EditorObjectHierarchyEditSelectorContract {
             "cubism.editor-model.part-source.parent",
             "cubism.editor-model.parameter-controllable-source.target-deformer-source");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES =
             unionAll(COMMON_ALIASES, CREATE_ALIASES, DELETE_ALIASES, REPARENT_ALIASES, READ_BACK_ALIASES);
 

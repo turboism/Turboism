@@ -93,13 +93,13 @@ final class VirtualBoneInspectorView {
                 .findFirst()
                 .orElse(SkinningMethod.DQS);
         final List<PanelView.Option> skinningOptions = List.of(
-                PanelView.option(SkinningMethod.DQS.name(), "DQS (Dual Quaternion)"),
-                PanelView.option(SkinningMethod.LBS.name(), "LBS (Linear Blend)"));
+                PanelView.option(SkinningMethod.DQS.name(), i18n.text("inspector.skinning.dqs")),
+                PanelView.option(SkinningMethod.LBS.name(), i18n.text("inspector.skinning.lbs")));
         final String parentLabel = bone.parentBoneId()
                 .flatMap(rig::findBone)
                 .map(BoneDefinition::name)
                 .or(() -> bone.parentNativeDeformerGuid())
-                .orElse("Root");
+                .orElseGet(() -> i18n.text("inspector.parent.root"));
         final String childrenSummary =
                 String.valueOf(bone.childNativeObjectGuids().size());
         final String backingDeformerLabel = bone.backingDeformerId().orElse("-");
@@ -159,17 +159,18 @@ final class VirtualBoneInspectorView {
         for (final IkConstraintDefinition ik : rig.ikConstraints()) {
             if (ik.parentBoneId().equals(bone.boneId())
                     || ik.childBoneId().filter(bone.boneId()::equals).isPresent()) {
-                items.add(PanelView.text("IK: " + ik.name() + " (mix=" + format(ik.mix()) + ")", false));
+                items.add(PanelView.text(
+                        i18n.format("inspector.constraint.ik_item", ik.name(), format(ik.mix())), false));
             }
         }
         for (final TransformConstraintDefinition tc : rig.transformConstraints()) {
             if (tc.constrainedBoneIds().contains(bone.boneId())
                     || tc.targetBoneId().equals(bone.boneId())) {
-                items.add(PanelView.text("Transform: " + tc.name(), false));
+                items.add(PanelView.text(i18n.format("inspector.constraint.transform_item", tc.name()), false));
             }
         }
         if (items.isEmpty()) {
-            items.add(PanelView.text("None", true));
+            items.add(PanelView.text(i18n.text("inspector.constraints.none"), true));
         }
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.constraints"), true, items.toArray(PanelView[]::new));

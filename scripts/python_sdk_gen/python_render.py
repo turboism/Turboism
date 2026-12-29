@@ -236,6 +236,7 @@ _NON_GENERIC_CLASS_HINTS: dict[str, str] = {
     "java/lang/Object": "Any",
     "java/lang/Enum": "SdkEnum",
     "java/util/OptionalInt": "int | None",
+    "java/util/OptionalLong": "int | None",
     "java/util/OptionalDouble": "float | None",
     "java/nio/file/Path": "str",
     "java/net/URI": "str",
