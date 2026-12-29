@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
-import dev.turboism.bootstrap.contributor.DocumentArchiveHookContributor;
-import dev.turboism.bootstrap.installer.VerifiedDocumentArchiveHookInstaller;
+import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
+import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;

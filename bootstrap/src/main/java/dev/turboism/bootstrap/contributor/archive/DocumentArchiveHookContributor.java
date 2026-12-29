@@ -1,9 +1,9 @@
-package dev.turboism.bootstrap.contributor;
+package dev.turboism.bootstrap.contributor.archive;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
-import dev.turboism.bootstrap.installer.VerifiedDocumentArchiveHookInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedDocumentArchiveHookInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.nio.file.Path;

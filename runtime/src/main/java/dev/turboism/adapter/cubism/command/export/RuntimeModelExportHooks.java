@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.command;
+package dev.turboism.adapter.cubism.command.export;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -23,7 +23,12 @@ public final class RuntimeModelExportHooks {
         ACTIVE.set(hook);
     }
 
-    static Hook active() {
+    /**
+     * Returns the currently active runtime model export hook, or {@code null} if none is set.
+     *
+     * @return active export hook, or {@code null}
+     */
+    public static Hook active() {
         return ACTIVE.get();
     }
 

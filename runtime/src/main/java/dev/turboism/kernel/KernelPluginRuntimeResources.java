@@ -264,8 +264,8 @@ record KernelPluginRuntimeResources(
                         archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
                     }
                 });
-        dev.turboism.adapter.cubism.command.RuntimeModelExportHooks.set(
-                new dev.turboism.adapter.cubism.command.RuntimeModelExportHooks.Hook() {
+        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(
+                new dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook() {
                     @Override
                     public java.nio.file.Path resolveTargetSavePath(final java.nio.file.Path requestedPath) {
                         return archiveService.resolveTargetSavePath(requestedPath);
