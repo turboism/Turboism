@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
@@ -16,9 +18,14 @@ import java.util.Optional;
  */
 final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
+
     private static final String AUTO_FACE_CLASS = "cubism.editor-history.semantic.auto-face-slider.class";
     private static final String AUTO_FACE_BEFORE = "cubism.editor-history.semantic.auto-face-slider.before";
     private static final String AUTO_FACE_AFTER = "cubism.editor-history.semantic.auto-face-slider.after";
+    private static final String AUTO_FACE_OBJ = "cubism.editor-history.semantic.auto-face-slider.obj";
+    private static final String AUTO_FACE_SLIDER = "cubism.editor-history.semantic.auto-face-slider.slider";
+    private static final String AUTO_FACE_SLIDER_VALUE = "cubism.editor-history.semantic.auto-face-slider.slider-value";
 
     private static final String AUTO_YURE_MANAGER_CLASS = "cubism.editor-history.semantic.auto-yure-manager.class";
     private static final String AUTO_YURE_MANAGER_DEFORMER =
@@ -71,13 +78,19 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method";
     private static final String ORIGINAL_SHAPE_BACKUP_AVAILABLE =
             "cubism.editor-history.semantic.deformer-original-shape.backup-available";
+    private static final String PARAMETER_CONTROLLABLE_SOURCE_EXTENSIONS =
+            "cubism.editor-model.parameter-controllable-source.extensions";
+    private static final String ORIGINAL_SHAPE_EXTENSION_CLASS =
+            "cubism.editor-history.semantic.deformer-original-shape.extension-class";
+    private static final String ORIGINAL_SHAPE_EXTENSION_ORIGINAL_SHAPE =
+            "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
                 AUTO_FACE_CLASS,
                 EditorHistorySemanticSelectorContract.AUTO_FACE_SLIDER_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeAutoFace(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeAutoFace(entry, context.boundedLabel(label), context, depth));
         registrar.register(
                 AUTO_YURE_MANAGER_CLASS,
                 EditorHistorySemanticSelectorContract.AUTO_YURE_MANAGER_REQUIRED_ALIASES,
@@ -92,7 +105,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
                 ORIGINAL_SHAPE_CLASS,
                 EditorHistorySemanticSelectorContract.DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeOriginalShape(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeOriginalShape(entry, context.boundedLabel(label), context, depth));
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
@@ -112,7 +125,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final String boundedLabel = context.boundedLabel(label);
         if (isAutoFace(resolver, entry)) {
-            return decodeAutoFace(resolver, entry, boundedLabel);
+            return decodeAutoFace(entry, boundedLabel, context, depth);
         }
         if (isAutoYureManager(resolver, entry)) {
             return decodeAutoYureManager(resolver, entry, boundedLabel);
@@ -120,19 +133,29 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (isAutoYureStatus(resolver, entry)) {
             return decodeAutoYureStatus(resolver, entry, boundedLabel);
         }
-        return decodeOriginalShape(resolver, entry, boundedLabel);
+        return decodeOriginalShape(entry, boundedLabel, context, depth);
     }
 
     private static NativeHistoryDecodeResult decodeAutoFace(
-            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+            final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
+        final VerifiedMemberResolver resolver = context.resolver();
         return HistoryDecoderCallSites.withHandles(resolver, handles -> {
             final Object rawBefore = handles.autoFaceSliderBefore().invoke(entry);
             final Object rawAfter = handles.autoFaceSliderAfter().invoke(entry);
             final Optional<String> before =
                     rawBefore instanceof Integer value ? Optional.of(Integer.toString(value)) : Optional.empty();
-            final Optional<String> after =
-                    rawAfter instanceof Integer value ? Optional.of(Integer.toString(value)) : Optional.empty();
+            final Optional<String> after;
+            if (rawAfter instanceof Integer value) {
+                after = Optional.of(Integer.toString(value));
+            } else if (depth == 0 && context.mayReadLiveTarget(entry)) {
+                after = readLiveAutoFaceSliderValue(resolver, handles, entry);
+            } else {
+                after = Optional.empty();
+            }
             final HistoryTarget target = new HistoryTarget("AUTO_FACE_DEFORMER", Optional.empty(), Optional.empty());
+            if (after.isEmpty()) {
+                return postStateUnavailable(label, target);
+            }
             return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                     label,
                     HistoryOrigin.hostUnattributed(),
@@ -197,7 +220,8 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static NativeHistoryDecodeResult decodeOriginalShape(
-            final VerifiedMemberResolver resolver, final Object entry, final String label) {
+            final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
+        final VerifiedMemberResolver resolver = context.resolver();
         final Object rawDeformerSource = safeInvoke(resolver, ORIGINAL_SHAPE_DEFORMER, entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawDeformerSource);
         final HistoryTarget target =
@@ -205,8 +229,22 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
         final Object rawBefore = safeReadField(resolver, ORIGINAL_SHAPE_UNDO_BACKUP, entry);
         final Object rawAfter = safeReadField(resolver, ORIGINAL_SHAPE_REDO_BACKUP, entry);
+        final Object postState;
+        if (rawAfter != null) {
+            postState = rawAfter;
+        } else if (depth == 0 && context.mayReadLiveTarget(entry)) {
+            postState = readLiveOriginalShape(resolver, rawDeformerSource);
+        } else {
+            postState = null;
+        }
+        if (postState == null) {
+            return postStateUnavailable(label, target);
+        }
         final Optional<String> before = summarizeOriginalShapeBackup(resolver, rawBefore);
-        final Optional<String> after = summarizeOriginalShapeBackup(resolver, rawAfter);
+        final Optional<String> after = summarizeOriginalShapeBackup(resolver, postState);
+        if (after.isEmpty()) {
+            return postStateUnavailable(label, target);
+        }
 
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 label,
@@ -216,6 +254,68 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
                 before,
                 after,
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
+    }
+
+    private static Optional<String> readLiveAutoFaceSliderValue(
+            final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles, final Object entry) {
+        if (!resolver.hasAlias(AUTO_FACE_OBJ)
+                || !resolver.hasAlias(AUTO_FACE_SLIDER)
+                || !resolver.hasAlias(AUTO_FACE_SLIDER_VALUE)) {
+            return Optional.empty();
+        }
+        try {
+            final Object obj = handles.autoFaceSliderObj().invoke(entry);
+            if (obj == null) {
+                return Optional.empty();
+            }
+            final Object slider = handles.autoFaceSliderControl().invoke(obj);
+            if (slider == null) {
+                return Optional.empty();
+            }
+            final Object rawValue = handles.autoFaceSliderValue().invoke(slider);
+            return rawValue instanceof Integer value ? Optional.of(Integer.toString(value)) : Optional.empty();
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private static Object readLiveOriginalShape(final VerifiedMemberResolver resolver, final Object rawDeformerSource) {
+        if (rawDeformerSource == null
+                || !resolver.hasAlias(PARAMETER_CONTROLLABLE_SOURCE_EXTENSIONS)
+                || !resolver.hasAlias(ORIGINAL_SHAPE_EXTENSION_CLASS)
+                || !resolver.hasAlias(ORIGINAL_SHAPE_EXTENSION_ORIGINAL_SHAPE)) {
+            return null;
+        }
+        try {
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                final Object rawExtensions =
+                        handles.parameterControllableSourceExtensions().invoke(rawDeformerSource);
+                if (!(rawExtensions instanceof List<?> extensions)) {
+                    return null;
+                }
+                final var extClass = handles.deformerOriginalShapeExtensionClass();
+                for (final Object ext : extensions) {
+                    if (ext != null && extClass.isInstance(ext)) {
+                        return handles.deformerOriginalShapeExtensionOriginalShape()
+                                .invoke(ext);
+                    }
+                }
+                return null;
+            });
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static NativeHistoryDecodeResult postStateUnavailable(final String label, final HistoryTarget target) {
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(),
+                Optional.empty(),
+                Optional.of(POST_STATE_UNAVAILABLE)));
     }
 
     private static Optional<String> summarizeAutoYureConfig(
