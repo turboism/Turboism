@@ -166,10 +166,10 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("part.setName");
-        facade.runSemantic(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_PART_NAME,
                 id().value(),
-                delegate::name,
                 () -> facade.partLifecycle().setName(this, name, delegate::setName));
     }
 
@@ -285,7 +285,8 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     public void setParent(final dev.turboism.sdk.cubism.model.Part parent, final int index) {
         facade.requireModelWrite("part.setParent");
         final dev.turboism.sdk.cubism.model.Part unwrapped = PermissionCheckedUnwrappers.unwrapPart(owner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));

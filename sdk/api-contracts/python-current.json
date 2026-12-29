@@ -24472,6 +24472,378 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AnimationParameterGroupLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "group_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationParameterGroupLifecycleEvent.Operation"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationParameterGroupLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "AnimationParameterGroupLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterGroupLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "AnimationParameterGroupLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterGroupLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "AnimationParameterGroupLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_id"
+                  }
+                ],
+                "return_annotation": "AnimationParameterGroupLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationParameterGroupLifecycleEvent.Operation"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationParameterGroupLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationParameterGroupLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "AnimationParameterGroupLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "AnimationParameterGroupLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterGroupLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CREATE_FRAME_STEP_ATTRIBUTE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "CREATE_FRAME_STEP_ATTRIBUTE"
+              ]
+            },
+            "DELETE_FRAME_STEP_ATTRIBUTE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "DELETE_FRAME_STEP_ATTRIBUTE"
+              ]
+            },
+            "SET_EXPANDED": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "SET_EXPANDED"
+              ]
+            },
+            "SET_FRAME_STEP_ATTRIBUTE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "SET_FRAME_STEP_ATTRIBUTE"
+              ]
+            },
+            "SET_FREEZE_MODE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "SET_FREEZE_MODE"
+              ]
+            },
+            "SET_SHY_MODE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "SET_SHY_MODE"
+              ]
+            },
+            "SET_VISUAL_FRAME_STEP_ATTRIBUTE": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "SET_VISUAL_FRAME_STEP_ATTRIBUTE"
+              ]
+            },
+            "UNDO_REDO_STATE_CHANGED": {
+              "annotation": "AnimationParameterGroupLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$Operation",
+                "UNDO_REDO_STATE_CHANGED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AnimationResourceLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -37132,6 +37504,7 @@
       },
       "exports": [
         "AnimationParameterBookmarkLifecycleEvent",
+        "AnimationParameterGroupLifecycleEvent",
         "AnimationResourceLifecycleEvent",
         "AuthoringTransactionLifecycleEvent",
         "CancellableEvent",
@@ -56920,6 +57293,147 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationParameterGroup": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "delete_frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "expanded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationAttribute | None"
+              }
+            ],
+            "freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "get_or_create_frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationAttribute"
+              }
+            ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "is_expanded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_expanded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expanded"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationAttribute",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame_step_attribute"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_shy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shy_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "shy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "AnimationResourceEntry": {
           "bases": [
             "SdkRecord"
@@ -58889,6 +59403,14 @@
                 "return_annotation": "ParameterControllers | None"
               }
             ],
+            "parameter_groups": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationParameterGroup]"
+              }
+            ],
             "remove_child": [
               {
                 "is_async": false,
@@ -59232,6 +59754,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_visual_frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationAttribute",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "attribute"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_work_area_referenced": [
               {
                 "is_async": false,
@@ -59301,6 +59838,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bool"
+              }
+            ],
+            "visual_frame_step_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationAttribute | None"
               }
             ]
           }
@@ -84372,6 +84917,7 @@
         "AnimationKeyframeBatchResult",
         "AnimationLipSyncEffect",
         "AnimationParamCtrlGroupsEffect",
+        "AnimationParameterGroup",
         "AnimationResourceEntry",
         "AnimationResourceGroup",
         "AnimationResourceKind",

@@ -751,6 +751,113 @@ final class PythonPluginZipInstallerTest {
         assertEquals("PLUGIN_ZIP_UNREADABLE", symlinkRejected.code());
     }
 
+    @Test
+    void rejectsDisallowedArchiveAndNativeExtensionsAcrossInspectPrepareAndInstall() throws Exception {
+        final String manifest = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.ext-guard",
+                  "name": "Extension Guard Plugin",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py"
+                }
+                """;
+        final List<String> disallowedEntries = List.of(
+                "demo-py/main.pyc",
+                "demo-py/__pycache__/MOD.PYC",
+                "demo-py/pkg/helper.pyo",
+                "demo-py/vendor/sub/PKG.PYO",
+                "demo-py/dist/dep-1.0.whl",
+                "demo-py/vendor/DEP.WHL",
+                "demo-py/vendor/legacy.egg",
+                "demo-py/vendor/nested/LEGACY.EGG");
+        final List<String> nativeEntries = List.of(
+                "demo-py/libfoo.so",
+                "demo-py/vendor/native/LIBFOO.SO",
+                "demo-py/vendor/native/libfoo.so.1.2",
+                "demo-py/ext/mod.pyd",
+                "demo-py/ext/MOD.PYD",
+                "demo-py/bin/helper.dll",
+                "demo-py/bin/nested/HELPER.DLL",
+                "demo-py/lib/libbar.dylib",
+                "demo-py/lib/nested/LIBBAR.DYLIB");
+
+        final Path stagingDir = tempDir.resolve("ext-staging");
+        final Path pluginsDir = tempDir.resolve("ext-plugins");
+        final Path sysTmp = Path.of(System.getProperty("java.io.tmpdir"));
+        final Set<String> stagingDirsBefore = listPyStagingDirs(sysTmp);
+
+        int idx = 0;
+        for (final String badEntry : disallowedEntries) {
+            final Path zipFile = tempDir.resolve("disallowed-" + (idx++) + ".zip");
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFile), StandardCharsets.UTF_8)) {
+                writeEntry(zos, "demo-py/plugin.json", manifest);
+                writeEntry(zos, "demo-py/main.py", "def enable(): pass\n");
+                writeEntry(zos, badEntry, "binary-or-bytecode");
+            }
+            assertRejectedAcrossAllLifecycleEntrypoints(
+                    zipFile, stagingDir, pluginsDir, "ARCHIVE_DISALLOWED_EXTENSION", badEntry);
+        }
+
+        for (final String badEntry : nativeEntries) {
+            final Path zipFile = tempDir.resolve("native-" + (idx++) + ".zip");
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFile), StandardCharsets.UTF_8)) {
+                writeEntry(zos, "demo-py/plugin.json", manifest);
+                writeEntry(zos, "demo-py/main.py", "def enable(): pass\n");
+                writeEntry(zos, badEntry, "native-binary");
+            }
+            assertRejectedAcrossAllLifecycleEntrypoints(
+                    zipFile, stagingDir, pluginsDir, "ARCHIVE_NATIVE_BINARY_DISALLOWED", badEntry);
+        }
+
+        // Directory entries ending with a suffix must not trigger the file extension check.
+        final Path dirSuffixZip = tempDir.resolve("dir-suffix.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(dirSuffixZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "demo-py/plugin.json", manifest);
+            writeEntry(zos, "demo-py/main.py", "def enable(): pass\n");
+            zos.putNextEntry(new ZipEntry("demo-py/notes.dll/"));
+            zos.closeEntry();
+            writeEntry(zos, "demo-py/notes.dll/readme.txt", "plain text");
+        }
+        assertTrue(PythonPluginZipInstaller.inspectZip(dirSuffixZip).valid());
+        assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
+    }
+
+    private void assertRejectedAcrossAllLifecycleEntrypoints(
+            final Path zipFile,
+            final Path stagingDir,
+            final Path pluginsDir,
+            final String expectedArchiveCode,
+            final String entryLabel)
+            throws Exception {
+        final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(zipFile);
+        assertFalse(inspected.valid(), "inspectZip should reject " + entryLabel);
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", inspected.code());
+        assertTrue(inspected.message().contains(expectedArchiveCode), inspected.message());
+        assertFalse(inspected.message().contains(tempDir.toString()), inspected.message());
+
+        final PythonPluginZipInstaller.PreparationResult prepared =
+                PythonPluginZipInstaller.prepareZip(zipFile, stagingDir, tempDir);
+        assertFalse(prepared.accepted(), "prepareZip should reject " + entryLabel);
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", prepared.code());
+        assertTrue(prepared.message().contains(expectedArchiveCode), prepared.message());
+        assertFalse(prepared.message().contains(tempDir.toString()), prepared.message());
+        if (Files.isDirectory(stagingDir)) {
+            try (var entries = Files.list(stagingDir)) {
+                assertEquals(List.of(), entries.toList(), "prepareZip must not leave temporary files on disk");
+            }
+        }
+
+        final PythonPluginZipInstaller.InstallResult installed =
+                PythonPluginZipInstaller.installZip(zipFile, pluginsDir);
+        assertFalse(installed.accepted(), "installZip should reject " + entryLabel);
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", installed.code());
+        assertTrue(installed.message().contains(expectedArchiveCode), installed.message());
+        assertFalse(installed.message().contains(tempDir.toString()), installed.message());
+        assertFalse(Files.exists(pluginsDir), "installZip must not create plugin directories on rejection");
+    }
+
     private static Set<String> listPyStagingDirs(final Path dir) throws Exception {
         try (var stream = Files.list(dir)) {
             return stream.map(p -> p.getFileName().toString())

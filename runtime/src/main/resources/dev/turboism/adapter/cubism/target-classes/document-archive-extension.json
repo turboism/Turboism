@@ -8,10 +8,15 @@
       "archiveReaderGetFileByFilePathMethod": "getFileByFilePath",
       "archiveReaderPathToFileInfoMapField": "pathToFileInfoMap",
       "archiveWriterAddFileEntryMethod": "addFileEntry",
+      "archiveWriterOwner": "@serialize.archiver.ArchiveWriter",
+      "archiveWriterVerifyAfterWriteMethod": "verifyAfterWrite",
+      "archiveWriterWriteMethod": "write",
+      "formatCheckAnimationMethod": "c",
+      "formatCheckModelMethod": "b",
       "formatCheckOwner": "@cubism.partPackageConstants",
       "formatCheckProjectMethod": "a",
-      "formatCheckModelMethod": "b",
-      "formatCheckAnimationMethod": "c"
+      "uuSerializeOwner": "@serialize.UUSerialize",
+      "uuSerializeToFileMethod": "serializeToFile"
     }
   }
 }

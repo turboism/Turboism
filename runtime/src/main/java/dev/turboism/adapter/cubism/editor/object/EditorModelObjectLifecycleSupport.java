@@ -38,7 +38,7 @@ public final class EditorModelObjectLifecycleSupport {
      * {@link ModelObjectReference} without triggering {@code current()} staleness lookups
      * before the target write method performs its own validation.
      */
-    public interface EditorLifecycleHandle {
+    public interface EditorLifecycleHandle extends dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         /**
          * Returns the immutable model-object reference for this handle.
          *
@@ -212,7 +212,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(requestedName, "requestedName");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread()) {
-            return action.get();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
         }
         final Optional<String> vetoReason = events.veto(
                 ModelObjectLifecycleEvent.Operation.CREATE,
@@ -224,45 +224,49 @@ public final class EditorModelObjectLifecycleSupport {
         if (vetoReason.isPresent()) {
             throw vetoed("Create model object", vetoReason.orElseThrow());
         }
-        events.before(
-                ModelObjectLifecycleEvent.Operation.CREATE,
-                kind,
-                Optional.empty(),
-                parent,
-                Optional.empty(),
-                requestedName);
-        boolean succeeded = false;
-        Optional<ModelObjectReference> createdRef = Optional.empty();
-        String summary = null;
-        try {
-            final T result = events.runWithinActiveScope(action);
-            if (result != null) {
-                createdRef = Optional.ofNullable(referenceExtractor.apply(result));
-                summary = nameExtractor.apply(result);
-            }
-            succeeded = true;
-            events.on(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    kind,
-                    createdRef,
-                    parent,
-                    Optional.empty(),
-                    nonBlankName(summary));
-            return result;
-        } catch (RuntimeException failure) {
-            succeeded = false;
-            summary = failure.getMessage();
-            throw failure;
-        } finally {
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    kind,
-                    createdRef,
-                    parent,
-                    Optional.empty(),
-                    succeeded,
-                    nonBlankName(summary));
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    events.before(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            kind,
+                            Optional.empty(),
+                            parent,
+                            Optional.empty(),
+                            requestedName);
+                    boolean succeeded = false;
+                    Optional<ModelObjectReference> createdRef = Optional.empty();
+                    String summary = null;
+                    try {
+                        final T result = events.runWithinActiveScope(action);
+                        if (result != null) {
+                            createdRef = Optional.ofNullable(referenceExtractor.apply(result));
+                            summary = nameExtractor.apply(result);
+                        }
+                        succeeded = true;
+                        events.on(
+                                ModelObjectLifecycleEvent.Operation.CREATE,
+                                kind,
+                                createdRef,
+                                parent,
+                                Optional.empty(),
+                                nonBlankName(summary));
+                        return result;
+                    } catch (RuntimeException failure) {
+                        succeeded = false;
+                        summary = failure.getMessage();
+                        throw failure;
+                    } finally {
+                        events.after(
+                                ModelObjectLifecycleEvent.Operation.CREATE,
+                                kind,
+                                createdRef,
+                                parent,
+                                Optional.empty(),
+                                succeeded,
+                                nonBlankName(summary));
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -291,7 +295,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(requestedNames, "requestedNames");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread() || requestedNames.isEmpty()) {
-            return action.get();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
         }
         final int count = requestedNames.size();
         for (int i = 0; i < count; i++) {
@@ -307,60 +311,70 @@ public final class EditorModelObjectLifecycleSupport {
                 throw vetoed("Create model object", vetoReason.orElseThrow());
             }
         }
-        for (int i = 0; i < count; i++) {
-            final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
-            events.before(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    kind,
-                    Optional.empty(),
-                    parent,
-                    Optional.empty(),
-                    requestedNames.get(i));
-        }
-        boolean succeeded = false;
-        final List<Optional<ModelObjectReference>> refs = new ArrayList<>(count);
-        final List<Optional<String>> summaries = new ArrayList<>(count);
-        String failureSummary = null;
-        try {
-            final List<T> created = events.runWithinActiveScope(action);
-            for (int i = 0; i < count; i++) {
-                final T item = created != null && i < created.size() ? created.get(i) : null;
-                refs.add(item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item)));
-                summaries.add(item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item)));
-            }
-            succeeded = true;
-            for (int i = 0; i < count; i++) {
-                final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
-                events.on(
-                        ModelObjectLifecycleEvent.Operation.CREATE,
-                        kind,
-                        refs.get(i),
-                        parent,
-                        Optional.empty(),
-                        summaries.get(i));
-            }
-            return created;
-        } catch (RuntimeException failure) {
-            succeeded = false;
-            failureSummary = failure.getMessage();
-            throw failure;
-        } finally {
-            for (int i = 0; i < count; i++) {
-                final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
-                final Optional<ModelObjectReference> ref =
-                        succeeded && i < refs.size() ? refs.get(i) : Optional.empty();
-                final Optional<String> summary =
-                        succeeded && i < summaries.size() ? summaries.get(i) : nonBlankName(failureSummary);
-                events.after(
-                        ModelObjectLifecycleEvent.Operation.CREATE,
-                        kind,
-                        ref,
-                        parent,
-                        Optional.empty(),
-                        succeeded,
-                        summary);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    for (int i = 0; i < count; i++) {
+                        final Optional<ModelObjectReference> parent =
+                                i < parents.size() ? parents.get(i) : Optional.empty();
+                        events.before(
+                                ModelObjectLifecycleEvent.Operation.CREATE,
+                                kind,
+                                Optional.empty(),
+                                parent,
+                                Optional.empty(),
+                                requestedNames.get(i));
+                    }
+                    boolean succeeded = false;
+                    final List<Optional<ModelObjectReference>> refs = new ArrayList<>(count);
+                    final List<Optional<String>> summaries = new ArrayList<>(count);
+                    String failureSummary = null;
+                    try {
+                        final List<T> created = events.runWithinActiveScope(action);
+                        for (int i = 0; i < count; i++) {
+                            final T item = created != null && i < created.size() ? created.get(i) : null;
+                            refs.add(
+                                    item == null
+                                            ? Optional.empty()
+                                            : Optional.ofNullable(referenceExtractor.apply(item)));
+                            summaries.add(item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item)));
+                        }
+                        succeeded = true;
+                        for (int i = 0; i < count; i++) {
+                            final Optional<ModelObjectReference> parent =
+                                    i < parents.size() ? parents.get(i) : Optional.empty();
+                            events.on(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    kind,
+                                    refs.get(i),
+                                    parent,
+                                    Optional.empty(),
+                                    summaries.get(i));
+                        }
+                        return created;
+                    } catch (RuntimeException failure) {
+                        succeeded = false;
+                        failureSummary = failure.getMessage();
+                        throw failure;
+                    } finally {
+                        for (int i = 0; i < count; i++) {
+                            final Optional<ModelObjectReference> parent =
+                                    i < parents.size() ? parents.get(i) : Optional.empty();
+                            final Optional<ModelObjectReference> ref =
+                                    succeeded && i < refs.size() ? refs.get(i) : Optional.empty();
+                            final Optional<String> summary =
+                                    succeeded && i < summaries.size() ? summaries.get(i) : nonBlankName(failureSummary);
+                            events.after(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    kind,
+                                    ref,
+                                    parent,
+                                    Optional.empty(),
+                                    succeeded,
+                                    summary);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -382,7 +396,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(createdExtractor, "createdExtractor");
         if (events == null || events.isActiveOnCurrentThread() || requests.isEmpty()) {
-            return action.get();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
         }
         for (final CreateRequest request : requests) {
             final Optional<String> vetoReason = events.veto(
@@ -396,66 +410,70 @@ public final class EditorModelObjectLifecycleSupport {
                 throw vetoed("Create model object", vetoReason.orElseThrow());
             }
         }
-        for (final CreateRequest request : requests) {
-            events.before(
-                    ModelObjectLifecycleEvent.Operation.CREATE,
-                    request.kind(),
-                    Optional.empty(),
-                    request.parent(),
-                    Optional.empty(),
-                    request.requestedName());
-        }
-        boolean succeeded = false;
-        List<CreatedObject> createdObjects = List.of();
-        String failureSummary = null;
-        try {
-            final T result = events.runWithinActiveScope(action);
-            if (result != null) {
-                final List<CreatedObject> extracted = createdExtractor.apply(result);
-                if (extracted != null) {
-                    createdObjects = List.copyOf(extracted);
-                }
-            }
-            succeeded = true;
-            for (final CreatedObject created : createdObjects) {
-                events.on(
-                        ModelObjectLifecycleEvent.Operation.CREATE,
-                        created.kind(),
-                        Optional.ofNullable(created.reference()),
-                        Optional.empty(),
-                        Optional.empty(),
-                        created.summary());
-            }
-            return result;
-        } catch (RuntimeException failure) {
-            succeeded = false;
-            failureSummary = failure.getMessage();
-            throw failure;
-        } finally {
-            if (succeeded && !createdObjects.isEmpty()) {
-                for (final CreatedObject created : createdObjects) {
-                    events.after(
-                            ModelObjectLifecycleEvent.Operation.CREATE,
-                            created.kind(),
-                            Optional.ofNullable(created.reference()),
-                            Optional.empty(),
-                            Optional.empty(),
-                            true,
-                            created.summary());
-                }
-            } else {
-                for (final CreateRequest request : requests) {
-                    events.after(
-                            ModelObjectLifecycleEvent.Operation.CREATE,
-                            request.kind(),
-                            Optional.empty(),
-                            request.parent(),
-                            Optional.empty(),
-                            succeeded,
-                            succeeded ? request.requestedName() : nonBlankName(failureSummary));
-                }
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    for (final CreateRequest request : requests) {
+                        events.before(
+                                ModelObjectLifecycleEvent.Operation.CREATE,
+                                request.kind(),
+                                Optional.empty(),
+                                request.parent(),
+                                Optional.empty(),
+                                request.requestedName());
+                    }
+                    boolean succeeded = false;
+                    List<CreatedObject> createdObjects = List.of();
+                    String failureSummary = null;
+                    try {
+                        final T result = events.runWithinActiveScope(action);
+                        if (result != null) {
+                            final List<CreatedObject> extracted = createdExtractor.apply(result);
+                            if (extracted != null) {
+                                createdObjects = List.copyOf(extracted);
+                            }
+                        }
+                        succeeded = true;
+                        for (final CreatedObject created : createdObjects) {
+                            events.on(
+                                    ModelObjectLifecycleEvent.Operation.CREATE,
+                                    created.kind(),
+                                    Optional.ofNullable(created.reference()),
+                                    Optional.empty(),
+                                    Optional.empty(),
+                                    created.summary());
+                        }
+                        return result;
+                    } catch (RuntimeException failure) {
+                        succeeded = false;
+                        failureSummary = failure.getMessage();
+                        throw failure;
+                    } finally {
+                        if (succeeded && !createdObjects.isEmpty()) {
+                            for (final CreatedObject created : createdObjects) {
+                                events.after(
+                                        ModelObjectLifecycleEvent.Operation.CREATE,
+                                        created.kind(),
+                                        Optional.ofNullable(created.reference()),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        true,
+                                        created.summary());
+                            }
+                        } else {
+                            for (final CreateRequest request : requests) {
+                                events.after(
+                                        ModelObjectLifecycleEvent.Operation.CREATE,
+                                        request.kind(),
+                                        Optional.empty(),
+                                        request.parent(),
+                                        Optional.empty(),
+                                        succeeded,
+                                        succeeded ? request.requestedName() : nonBlankName(failureSummary));
+                            }
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -477,7 +495,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread()) {
-            action.run();
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
             return;
         }
         final Optional<ModelObjectReference> targetOpt = Optional.of(target);
@@ -492,39 +510,41 @@ public final class EditorModelObjectLifecycleSupport {
         if (vetoReason.isPresent()) {
             throw vetoed("Rename model object", vetoReason.orElseThrow());
         }
-        events.before(
-                ModelObjectLifecycleEvent.Operation.RENAME,
-                kind,
-                targetOpt,
-                Optional.empty(),
-                Optional.empty(),
-                nameOpt);
-        boolean succeeded = false;
-        String summary = null;
-        try {
-            events.runWithinActiveScope(action);
-            succeeded = true;
-            summary = nameOpt.orElse(null);
-            events.on(
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            events.before(
                     ModelObjectLifecycleEvent.Operation.RENAME,
                     kind,
                     targetOpt,
                     Optional.empty(),
                     Optional.empty(),
-                    nonBlankName(summary));
-        } catch (RuntimeException failure) {
-            summary = failure.getMessage();
-            throw failure;
-        } finally {
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.RENAME,
-                    kind,
-                    targetOpt,
-                    Optional.empty(),
-                    Optional.empty(),
-                    succeeded,
-                    nonBlankName(summary));
-        }
+                    nameOpt);
+            boolean succeeded = false;
+            String summary = null;
+            try {
+                events.runWithinActiveScope(action);
+                succeeded = true;
+                summary = nameOpt.orElse(null);
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.RENAME,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        Optional.empty(),
+                        nonBlankName(summary));
+            } catch (RuntimeException failure) {
+                summary = failure.getMessage();
+                throw failure;
+            } finally {
+                events.after(
+                        ModelObjectLifecycleEvent.Operation.RENAME,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        Optional.empty(),
+                        succeeded,
+                        nonBlankName(summary));
+            }
+        });
     }
 
     /**
@@ -547,7 +567,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(parent, "parent");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread()) {
-            action.run();
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
             return;
         }
         final Optional<ModelObjectReference> targetOpt = Optional.of(target);
@@ -561,38 +581,40 @@ public final class EditorModelObjectLifecycleSupport {
         if (vetoReason.isPresent()) {
             throw vetoed("Reparent model object", vetoReason.orElseThrow());
         }
-        events.before(
-                ModelObjectLifecycleEvent.Operation.REPARENT,
-                kind,
-                targetOpt,
-                parent,
-                Optional.empty(),
-                Optional.empty());
-        boolean succeeded = false;
-        String summary = null;
-        try {
-            events.runWithinActiveScope(action);
-            succeeded = true;
-            events.on(
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            events.before(
                     ModelObjectLifecycleEvent.Operation.REPARENT,
                     kind,
                     targetOpt,
                     parent,
                     Optional.empty(),
                     Optional.empty());
-        } catch (RuntimeException failure) {
-            summary = failure.getMessage();
-            throw failure;
-        } finally {
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.REPARENT,
-                    kind,
-                    targetOpt,
-                    parent,
-                    Optional.empty(),
-                    succeeded,
-                    nonBlankName(summary));
-        }
+            boolean succeeded = false;
+            String summary = null;
+            try {
+                events.runWithinActiveScope(action);
+                succeeded = true;
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.REPARENT,
+                        kind,
+                        targetOpt,
+                        parent,
+                        Optional.empty(),
+                        Optional.empty());
+            } catch (RuntimeException failure) {
+                summary = failure.getMessage();
+                throw failure;
+            } finally {
+                events.after(
+                        ModelObjectLifecycleEvent.Operation.REPARENT,
+                        kind,
+                        targetOpt,
+                        parent,
+                        Optional.empty(),
+                        succeeded,
+                        nonBlankName(summary));
+            }
+        });
     }
 
     /**
@@ -612,7 +634,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread()) {
-            action.run();
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
             return;
         }
         final Optional<ModelObjectReference> targetOpt = Optional.of(target);
@@ -627,38 +649,40 @@ public final class EditorModelObjectLifecycleSupport {
         if (vetoReason.isPresent()) {
             throw vetoed("Delete model object", vetoReason.orElseThrow());
         }
-        events.before(
-                ModelObjectLifecycleEvent.Operation.DELETE,
-                kind,
-                targetOpt,
-                Optional.empty(),
-                policyOpt,
-                Optional.empty());
-        boolean succeeded = false;
-        String summary = null;
-        try {
-            events.runWithinActiveScope(action);
-            succeeded = true;
-            events.on(
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            events.before(
                     ModelObjectLifecycleEvent.Operation.DELETE,
                     kind,
                     targetOpt,
                     Optional.empty(),
                     policyOpt,
                     Optional.empty());
-        } catch (RuntimeException failure) {
-            summary = failure.getMessage();
-            throw failure;
-        } finally {
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.DELETE,
-                    kind,
-                    targetOpt,
-                    Optional.empty(),
-                    policyOpt,
-                    succeeded,
-                    nonBlankName(summary));
-        }
+            boolean succeeded = false;
+            String summary = null;
+            try {
+                events.runWithinActiveScope(action);
+                succeeded = true;
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.DELETE,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        policyOpt,
+                        Optional.empty());
+            } catch (RuntimeException failure) {
+                summary = failure.getMessage();
+                throw failure;
+            } finally {
+                events.after(
+                        ModelObjectLifecycleEvent.Operation.DELETE,
+                        kind,
+                        targetOpt,
+                        Optional.empty(),
+                        policyOpt,
+                        succeeded,
+                        nonBlankName(summary));
+            }
+        });
     }
 
     /**
@@ -680,7 +704,7 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(action, "action");
         if (events == null || events.isActiveOnCurrentThread()) {
-            return action.get();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
         }
         final Optional<ModelObjectReference> targetOpt = Optional.of(target);
         final Optional<ModelObjectDeletePolicy> policyOpt = Optional.of(ModelObjectDeletePolicy.REFLECT_TO_CHILDREN);
@@ -694,39 +718,43 @@ public final class EditorModelObjectLifecycleSupport {
         if (vetoReason.isPresent()) {
             throw vetoed("Delete model object", vetoReason.orElseThrow());
         }
-        events.before(
-                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
-                kind,
-                targetOpt,
-                Optional.empty(),
-                policyOpt,
-                Optional.empty());
-        boolean succeeded = false;
-        String summary = null;
-        try {
-            final T result = events.runWithinActiveScope(action);
-            succeeded = true;
-            events.on(
-                    ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
-                    kind,
-                    targetOpt,
-                    Optional.empty(),
-                    policyOpt,
-                    Optional.empty());
-            return result;
-        } catch (RuntimeException failure) {
-            summary = failure.getMessage();
-            throw failure;
-        } finally {
-            events.after(
-                    ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
-                    kind,
-                    targetOpt,
-                    Optional.empty(),
-                    policyOpt,
-                    succeeded,
-                    nonBlankName(summary));
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    events.before(
+                            ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                            kind,
+                            targetOpt,
+                            Optional.empty(),
+                            policyOpt,
+                            Optional.empty());
+                    boolean succeeded = false;
+                    String summary = null;
+                    try {
+                        final T result = events.runWithinActiveScope(action);
+                        succeeded = true;
+                        events.on(
+                                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                                kind,
+                                targetOpt,
+                                Optional.empty(),
+                                policyOpt,
+                                Optional.empty());
+                        return result;
+                    } catch (RuntimeException failure) {
+                        summary = failure.getMessage();
+                        throw failure;
+                    } finally {
+                        events.after(
+                                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                                kind,
+                                targetOpt,
+                                Optional.empty(),
+                                policyOpt,
+                                succeeded,
+                                nonBlankName(summary));
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -750,24 +778,28 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(succeededPredicate, "succeededPredicate");
         if (events == null || events.isActiveOnCurrentThread()) {
-            return action.get();
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(action, succeededPredicate);
         }
         final Optional<String> vetoReason = events.veto(operation, requestedCount);
         if (vetoReason.isPresent()) {
             throw new IllegalStateException("Mesh edit was vetoed: " + vetoReason.orElseThrow());
         }
-        events.before(operation, requestedCount);
-        boolean succeeded = false;
-        try {
-            final T result = events.runWithinActiveScope(action);
-            succeeded = succeededPredicate.test(result);
-            if (succeeded) {
-                events.on(operation, requestedCount, false);
-            }
-            return result;
-        } finally {
-            events.after(operation, requestedCount, succeeded, false);
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    events.before(operation, requestedCount);
+                    boolean succeeded = false;
+                    try {
+                        final T result = events.runWithinActiveScope(action);
+                        succeeded = succeededPredicate.test(result);
+                        if (succeeded) {
+                            events.on(operation, requestedCount, false);
+                        }
+                        return result;
+                    } finally {
+                        events.after(operation, requestedCount, succeeded, false);
+                    }
+                },
+                succeededPredicate);
     }
 
     private static ModelObjectOperationException vetoed(final String operation, final String reason) {

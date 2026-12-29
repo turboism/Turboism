@@ -69,7 +69,8 @@ final class SessionAliases implements Aliases {
     }
 }
 
-final class SessionAlias implements Alias {
+final class SessionAlias
+        implements Alias, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     final long generation;
     final Alias delegate;
@@ -78,6 +79,11 @@ final class SessionAlias implements Alias {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

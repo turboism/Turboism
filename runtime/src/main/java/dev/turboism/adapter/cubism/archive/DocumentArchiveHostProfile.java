@@ -28,10 +28,21 @@ public record DocumentArchiveHostProfile(
     private static final String FORMAT_CHECK_PROJECT_METHOD_KEY = "formatCheckProjectMethod";
     private static final String FORMAT_CHECK_MODEL_METHOD_KEY = "formatCheckModelMethod";
     private static final String FORMAT_CHECK_ANIMATION_METHOD_KEY = "formatCheckAnimationMethod";
-    private static final String UU_SERIALIZE_CLASS = "com/live2d/serialize/UUSerialize";
+    private static final String UU_SERIALIZE_OWNER_KEY = "uuSerializeOwner";
+    private static final String UU_SERIALIZE_TO_FILE_METHOD_KEY = "uuSerializeToFileMethod";
+    private static final String ARCHIVE_WRITER_OWNER_KEY = "archiveWriterOwner";
+    private static final String ARCHIVE_WRITER_WRITE_METHOD_KEY = "archiveWriterWriteMethod";
+    private static final String ARCHIVE_WRITER_VERIFY_AFTER_WRITE_METHOD_KEY = "archiveWriterVerifyAfterWriteMethod";
+    private static final String ARCHIVE_READER_GET_FILE_METHOD_KEY = "archiveReaderGetFileByFilePathMethod";
     private static final String ARCHIVE_READER_CLASS = "com/live2d/serialize/archiver/ArchiveReader";
-    private static final String ARCHIVE_WRITER_CLASS = "com/live2d/serialize/archiver/ArchiveWriter";
     private static final String FILE_CHECK_DESCRIPTOR = "(Ljava/io/File;Z)Z";
+    private static final String SERIALIZE_TO_FILE_DESCRIPTOR = "(Ljava/io/File;Ljava/lang/Object;Z"
+            + "Lcom/live2d/serialize/CompressOption;"
+            + "Lcom/live2d/graphics/CWritableImage;"
+            + "Ljava/util/HashMap;ZI)Z";
+    private static final String ARCHIVE_WRITER_WRITE_DESCRIPTOR = "(Ljava/io/File;)V";
+    private static final String ARCHIVE_WRITER_VERIFY_DESCRIPTOR = "(Ljava/io/File;)Z";
+    private static final String ARCHIVE_READER_GET_FILE_DESCRIPTOR = "(Ljava/lang/String;)[B";
 
     /**
      * Validates all profile selector fields.
@@ -72,9 +83,9 @@ public record DocumentArchiveHostProfile(
         }
         return Optional.of(new DocumentArchiveHostProfile(
                 version,
-                UU_SERIALIZE_CLASS,
+                TargetClassTable.value(TABLE, version, UU_SERIALIZE_OWNER_KEY),
                 ARCHIVE_READER_CLASS,
-                ARCHIVE_WRITER_CLASS,
+                TargetClassTable.value(TABLE, version, ARCHIVE_WRITER_OWNER_KEY),
                 TargetClassTable.value(TABLE, version, FORMAT_CHECK_OWNER_KEY)));
     }
 
@@ -86,6 +97,15 @@ public record DocumentArchiveHostProfile(
      */
     public static Optional<DocumentArchiveHostProfile> forArtifact(final HostArtifactDigest artifact) {
         return ReviewedHostArtifacts.cubismVersionOf(artifact).flatMap(DocumentArchiveHostProfile::forReviewedVersion);
+    }
+
+    /**
+     * Returns the internal names of all host classes transformed by the document archive hooks.
+     *
+     * @return immutable list of target internal class names
+     */
+    public List<String> targetClasses() {
+        return List.of(formatCheckOwner, uuSerializeClass);
     }
 
     /**
@@ -125,6 +145,51 @@ public record DocumentArchiveHostProfile(
     }
 
     /**
+     * Returns the externalized host method name for {@code UUSerialize.serializeToFile}.
+     *
+     * @return host method name
+     */
+    public String uuSerializeToFileMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, UU_SERIALIZE_TO_FILE_METHOD_KEY);
+    }
+
+    /**
+     * Returns the JVM descriptor for {@code UUSerialize.serializeToFile}.
+     *
+     * @return JVM method descriptor
+     */
+    public String uuSerializeToFileDescriptor() {
+        return SERIALIZE_TO_FILE_DESCRIPTOR;
+    }
+
+    /**
+     * Returns the externalized host method name for {@code ArchiveWriter.write}.
+     *
+     * @return host method name
+     */
+    public String archiveWriterWriteMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_WRITER_WRITE_METHOD_KEY);
+    }
+
+    /**
+     * Returns the JVM descriptor for {@code ArchiveWriter.write}.
+     *
+     * @return JVM method descriptor
+     */
+    public String archiveWriterWriteDescriptor() {
+        return ARCHIVE_WRITER_WRITE_DESCRIPTOR;
+    }
+
+    /**
+     * Returns the externalized host method name for {@code ArchiveWriter.verifyAfterWrite}.
+     *
+     * @return host method name
+     */
+    public String archiveWriterVerifyAfterWriteMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_WRITER_VERIFY_AFTER_WRITE_METHOD_KEY);
+    }
+
+    /**
      * Returns the exact required host methods verified against Cubism Editor JARs.
      *
      * @return list of required method signature specifications
@@ -138,7 +203,14 @@ public record DocumentArchiveHostProfile(
                 new ReviewedHostContract.MethodSignatureSpec(
                         formatCheckOwner, formatCheckAnimationMethod(), FILE_CHECK_DESCRIPTOR),
                 new ReviewedHostContract.MethodSignatureSpec(
-                        archiveReaderClass, "getFileByFilePath", "(Ljava/lang/String;)[B"),
-                new ReviewedHostContract.MethodSignatureSpec(archiveWriterClass, "write", "(Ljava/io/File;)V"));
+                        uuSerializeClass, uuSerializeToFileMethod(), SERIALIZE_TO_FILE_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        archiveReaderClass,
+                        TargetClassTable.value(TABLE, editorVersion, ARCHIVE_READER_GET_FILE_METHOD_KEY),
+                        ARCHIVE_READER_GET_FILE_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        archiveWriterClass, archiveWriterWriteMethod(), ARCHIVE_WRITER_WRITE_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        archiveWriterClass, archiveWriterVerifyAfterWriteMethod(), ARCHIVE_WRITER_VERIFY_DESCRIPTOR));
     }
 }

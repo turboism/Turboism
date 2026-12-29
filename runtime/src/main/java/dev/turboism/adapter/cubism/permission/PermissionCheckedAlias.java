@@ -54,11 +54,8 @@ final class PermissionCheckedAlias implements Alias {
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("alias.setName");
-        facade.runSemantic(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES,
-                delegate.id().value(),
-                delegate::name,
-                () -> delegate.setName(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
@@ -82,7 +79,8 @@ final class PermissionCheckedAlias implements Alias {
     public void setParent(final Part parent, final int index) {
         facade.requireModelWrite("alias.setParent");
         final Part unwrapped = PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));

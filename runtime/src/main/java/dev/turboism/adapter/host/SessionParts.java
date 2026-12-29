@@ -111,7 +111,7 @@ final class SessionParts implements Parts {
     }
 }
 
-final class SessionPart implements Part {
+final class SessionPart implements Part, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     final DynamicCubismModelAccess host;
     final long generation;
     final long modelGeneration;
@@ -129,6 +129,11 @@ final class SessionPart implements Part {
         this.modelGeneration = modelGeneration;
         this.modelId = Objects.requireNonNull(modelId, "modelId");
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

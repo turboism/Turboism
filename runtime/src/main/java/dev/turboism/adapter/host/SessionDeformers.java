@@ -113,7 +113,8 @@ final class SessionDeformers implements Deformers {
     }
 }
 
-abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
+abstract class AbstractSessionDeformer<T extends Deformer>
+        implements Deformer, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     final DynamicCubismModelAccess host;
     final long generation;
     final long modelGeneration;
@@ -131,6 +132,11 @@ abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
         this.modelGeneration = modelGeneration;
         this.modelId = modelId;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override
