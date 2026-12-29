@@ -72,26 +72,19 @@ jobs:
       - name: Audit GitHub Actions workflows
         run: python3 scripts/check-workflows.py
 
-      - name: Run fast development gate on pull requests
+      - name: Run development checks and affected tests on pull requests
         if: github.event_name == 'pull_request'
         env:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck --console=plain
-
-      - name: Run affected module tests, Python SDK tests, and root verification gates on pull requests
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          SELECTED="$(python3 scripts/select_affected_tests.py --base "$BASE_SHA")"
-          if [ -z "$SELECTED" ]; then
-            echo "No affected module test, Python SDK, or root verification gate tasks to run."
-            exit 0
+          SELECTED="$(python3 scripts/select_affected_tests.py --base "$TURBOISM_SDK_API_BASE_REF")"
+          TASKS=()
+          if [[ -n "$SELECTED" ]]; then
+            mapfile -t TASKS <<< "$SELECTED"
           fi
-          mapfile -t TASKS <<< "$SELECTED"
-          echo "Running affected module tests, Python SDK tests, and root verification gates (${#TASKS[@]}): ${TASKS[*]}"
-          xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain
+          echo "Additional PR tasks (${#TASKS[@]}): ${TASKS[*]}"
+          xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck "${TASKS[@]}" --console=plain
 
       - name: Install image optimizer for completed-commit verification
         if: github.event_name == 'push' || github.event_name == 'merge_group'

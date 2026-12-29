@@ -304,6 +304,7 @@ NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
 PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
 PUSH_SHA_CONCURRENCY_TOKEN = "github.event_name == 'push' && github.sha || github.ref"
 AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
+PR_TASK_ARRAY = "${TASKS[@]}"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "ci.yml",
     "commit-hygiene-sync.yml",
@@ -443,7 +444,10 @@ def gate_commands(
                 assert not any(
                     x.startswith(("-P", "-I", "--exclude-task=", "--tests")) for x in args
                 ), "filtered gate"
-                assert set(args) <= ALLOWED_GATE_ARGS, "unexpected gate argument"
+                allowed_args = ALLOWED_GATE_ARGS
+                if step_condition == PR_EVENT_CONDITION and PR_FAST_GATE in args:
+                    allowed_args = allowed_args | {PR_TASK_ARRAY}
+                assert set(args) <= allowed_args, "unexpected gate argument"
                 commands.append(args)
     return commands
 
@@ -564,9 +568,13 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     assert (
         len(pr_affected_steps) == 1 and "checkCompletedCommit" not in pr_affected_steps[0]["run"]
     ), "PR CI must run affected-module tests via scripts/select_affected_tests.py"
-    assert len(pr_steps) == 2, (
-        "PR CI must have exactly the fast devCheck and affected-module Gradle steps"
+    assert len(pr_steps) == 1 and pr_steps[0]["run"].count("./gradlew") == 1, (
+        "PR CI must run development checks and affected tasks in one Gradle invocation"
     )
+    assert any(
+        {PR_FAST_GATE, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK, PR_TASK_ARRAY} <= set(command)
+        for command in ci_commands
+    ), "PR CI must pass the selected tasks to the development gate"
     affected_step = pr_affected_steps[0]
     assert (
         "github.event.pull_request.base.sha" in str(affected_step.get("env", {}))
