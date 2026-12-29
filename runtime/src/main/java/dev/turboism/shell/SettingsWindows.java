@@ -11,13 +11,13 @@ import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsContributionSource;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
+import dev.turboism.shell.settings.SettingsBuiltinTabs;
+import dev.turboism.shell.settings.SettingsResetControls;
 import dev.turboism.shell.settings.SettingsSearchBar;
 import dev.turboism.shell.settings.SettingsSearchSupport;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
-import java.awt.Component;
-import java.awt.FlowLayout;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -29,18 +29,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
-import javax.swing.SpinnerNumberModel;
 
 /** Owns the framework settings dialog and keybindings window. */
 final class SettingsWindows {
@@ -54,28 +48,11 @@ final class SettingsWindows {
 
     private static final int SETTINGS_DIALOG_WIDTH = 780;
     private static final int SETTINGS_DIALOG_HEIGHT = 560;
-    private static final boolean DEFAULT_SAFE_MODE = false;
-    private static final String DEFAULT_LOG_LEVEL = "INFO";
-    private static final boolean DEFAULT_SKIP_STARTUP_UPDATE_CHECK = true;
-    private static final boolean DEFAULT_SKIP_STARTUP_SPLASH = true;
-    private static final boolean DEFAULT_SKIP_STARTUP_INFORMATION = true;
-    private static final boolean DEFAULT_SEPARATE_EXPORT_SAVE_DIRECTORY = false;
-    private static final boolean DEFAULT_USE_TEXT_ICON = false;
-    private static final int LOG_STORAGE_STEP_MIB = 10;
-    private static final int MAINTENANCE_FLOW_GAP = 12;
     private static final int RUNTIME_TAB_INDEX = 100;
     private static final int PERFORMANCE_TAB_INDEX = 200;
     private static final int STARTUP_TAB_INDEX = 300;
     private static final int MAINTENANCE_TAB_INDEX = 400;
     private static final int STARTUP_CHANNEL_ROW = 0;
-    private static final int ROW_LOG_LEVEL = 0;
-    private static final int ROW_MAX_LOG_STORAGE = 1;
-    private static final int ROW_LOCALE = 2;
-    private static final int ROW_SAFE_MODE = 3;
-    private static final int ROW_USE_TEXT_ICON = 4;
-    private static final int ROW_SEPARATE_EXPORT_DIR = 5;
-    private static final int ROW_WRITE_CONFIG_TO_PROJECT_FILE = 6;
-    private static final int ROW_USE_STANDALONE_FORMAT = 7;
 
     private static final String RUNTIME_TAB_ID = "runtime";
     private static final String PERFORMANCE_TAB_ID = "performance";
@@ -84,37 +61,23 @@ final class SettingsWindows {
     private static final String PERFORMANCE_SECTION_PREFIX = "performance.section.";
     private static final String LEGACY_SECTION_NOTE_ID =
             PERFORMANCE_SECTION_PREFIX + OptimizationCatalog.SECTION_LEGACY;
-    private static final String TOOLTIP_SUFFIX = ".tooltip";
-    private static final String SKIP_UPDATE_KEY = "settings.skip-update";
-    private static final String SKIP_SPLASH_KEY = "settings.skip-splash";
-    private static final String SKIP_INFORMATION_KEY = "settings.skip-information";
     private static final String WINDOW_SETTINGS_TITLE_KEY = "window.settings.title";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
     private static final String SETTINGS_SAVED_KEY = "settings.saved";
     private static final String SETTINGS_SAVED_IMMEDIATE_KEY = "settings.saved.immediate";
     private static final String SETTINGS_SAVE_FAILED_KEY = "settings.save-failed";
     private static final String SETTINGS_VALIDATION_FAILED_KEY = "plugin-settings.validation-failed";
-    private static final String SETTINGS_SAFE_MODE_KEY = "settings.safe-mode";
-    private static final String SETTINGS_LOG_LEVEL_KEY = "settings.log-level";
-    private static final String SETTINGS_MAX_LOG_STORAGE_KEY = "settings.max-log-storage-mib";
-    private static final String SETTINGS_LOCALE_KEY = "settings.locale";
     private static final String SETTINGS_LOCALE_AUTO_KEY = "settings.locale.auto";
-    private static final String SETTINGS_LOCALE_RESTART_KEY = "settings.locale.restart-required";
-    private static final String SETTINGS_SEPARATE_EXPORT_KEY = "settings.separate-export-save-directory";
     private static final String SETTINGS_USE_TEXT_ICON_KEY = "settings.use-text-icon";
-    private static final String SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY = "settings.write-config-to-project-file";
-    private static final String SETTINGS_USE_STANDALONE_FORMAT_KEY = "settings.use-standalone-format";
     private static final String SETTINGS_TAB_RUNTIME_KEY = "settings.tab.runtime";
     private static final String SETTINGS_TAB_PERFORMANCE_KEY = "settings.tab.performance";
     private static final String SETTINGS_TAB_STARTUP_KEY = "settings.tab.startup";
     private static final String SETTINGS_TAB_MAINTENANCE_KEY = "settings.tab.maintenance";
-    private static final String SETTINGS_CLEAN_EMPTY_DOCKS_KEY = "settings.clean-empty-docks";
     static final String OPEN_HOME_LABEL_KEY = "settings.open-home";
     static final String EXPORT_PROFILE_LABEL_KEY = ProfileTransferController.EXPORT_PROFILE_LABEL_KEY;
     static final String IMPORT_PROFILE_LABEL_KEY = ProfileTransferController.IMPORT_PROFILE_LABEL_KEY;
     private static final String PROFILE_TRANSFER_THREAD_NAME = "turboism-profile-transfer";
     private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
-    private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
     private static volatile MessageDisplayer testMessageDisplayer;
 
@@ -396,257 +359,79 @@ final class SettingsWindows {
     RenderedSettings createSettingsContent(final JDialog owner, final Runnable onDirtyStateChanged) {
         final Runnable notifyDirty = onDirtyStateChanged != null ? onDirtyStateChanged : () -> {};
         final RuntimeSettings value = settings.read();
-        final JCheckBox safeMode = new JCheckBox(text(SETTINGS_SAFE_MODE_KEY), value.safeMode());
-        final JComboBox<String> logLevel = new JComboBox<>(LOG_LEVEL_OPTIONS);
-        final JComboBox<String> locale = new JComboBox<>(RuntimeSettings.LOCALE_OPTIONS.toArray(String[]::new));
-        locale.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object item,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                final String label = item instanceof String code ? localeDisplayLabel(i18n, code) : "";
-                return super.getListCellRendererComponent(list, label, index, isSelected, cellHasFocus);
+        final SettingsResetControls.FormRowAdder rowAdder = (panel, row, label, input, trailingAction) -> {
+            if (trailingAction != null) {
+                ShellWindowHost.addFormRow(panel, row, label, input, trailingAction);
+            } else {
+                ShellWindowHost.addFormRow(panel, row, label, input);
             }
-        });
-        locale.setSelectedItem(value.locale());
-        logLevel.setSelectedItem(value.logLevel());
-        final JSpinner maxLogStorage = new JSpinner(new SpinnerNumberModel(
-                value.maxLogStorageMiB(),
-                RuntimeSettings.MIN_MAX_LOG_STORAGE_MIB,
-                RuntimeSettings.MAX_MAX_LOG_STORAGE_MIB,
-                LOG_STORAGE_STEP_MIB));
-        final JCheckBox skipUpdate = new JCheckBox(text(SKIP_UPDATE_KEY), value.skipStartupUpdateCheck());
-        final JCheckBox skipSplash = new JCheckBox(text(SKIP_SPLASH_KEY), value.skipStartupSplash());
-        final JCheckBox skipInformation = new JCheckBox(text(SKIP_INFORMATION_KEY), value.skipStartupInformation());
-        controlRenderer.setControlTooltip(SKIP_UPDATE_KEY + TOOLTIP_SUFFIX, skipUpdate);
-        controlRenderer.setControlTooltip(SKIP_SPLASH_KEY + TOOLTIP_SUFFIX, skipSplash);
-        controlRenderer.setControlTooltip(SKIP_INFORMATION_KEY + TOOLTIP_SUFFIX, skipInformation);
-        final JCheckBox separateExportSaveDirectory =
-                new JCheckBox(text(SETTINGS_SEPARATE_EXPORT_KEY), value.separateExportSaveDirectory());
-        final JCheckBox useTextIcon = createUseTextIconCheckBox(value);
-        final JCheckBox writeConfigToProjectFile =
-                new JCheckBox(text(SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY), value.writeConfigToProjectFile());
-        final JCheckBox useStandaloneFormat =
-                new JCheckBox(text(SETTINGS_USE_STANDALONE_FORMAT_KEY), value.useStandaloneFormat());
-
-        safeMode.addItemListener(ignored -> notifyDirty.run());
-        logLevel.addActionListener(ignored -> notifyDirty.run());
-        locale.addActionListener(ignored -> notifyDirty.run());
-        maxLogStorage.addChangeListener(ignored -> notifyDirty.run());
-        skipUpdate.addItemListener(ignored -> notifyDirty.run());
-        skipSplash.addItemListener(ignored -> notifyDirty.run());
-        skipInformation.addItemListener(ignored -> notifyDirty.run());
-        separateExportSaveDirectory.addItemListener(ignored -> notifyDirty.run());
-        useTextIcon.addItemListener(ignored -> notifyDirty.run());
-        writeConfigToProjectFile.addItemListener(ignored -> notifyDirty.run());
-        useStandaloneFormat.addItemListener(ignored -> notifyDirty.run());
-
-        final JLabel logLevelLabel = new JLabel(text(SETTINGS_LOG_LEVEL_KEY));
-        final JLabel maxLogStorageLabel = new JLabel(text(SETTINGS_MAX_LOG_STORAGE_KEY));
-        final JLabel localeLabel =
-                new JLabel(text(SETTINGS_LOCALE_KEY) + " (" + text(SETTINGS_LOCALE_RESTART_KEY) + ")");
-        controlRenderer.setControlTooltip(SETTINGS_LOG_LEVEL_KEY + TOOLTIP_SUFFIX, logLevelLabel, logLevel);
-        controlRenderer.setControlTooltip(
-                SETTINGS_MAX_LOG_STORAGE_KEY + TOOLTIP_SUFFIX, maxLogStorageLabel, maxLogStorage);
-        controlRenderer.setControlTooltip(SETTINGS_LOCALE_KEY + TOOLTIP_SUFFIX, localeLabel, locale);
-        controlRenderer.setControlTooltip(SETTINGS_SAFE_MODE_KEY + TOOLTIP_SUFFIX, safeMode);
-        controlRenderer.setControlTooltip(SETTINGS_USE_TEXT_ICON_KEY + TOOLTIP_SUFFIX, useTextIcon);
-        controlRenderer.setControlTooltip(SETTINGS_SEPARATE_EXPORT_KEY + TOOLTIP_SUFFIX, separateExportSaveDirectory);
-        controlRenderer.setControlTooltip(
-                SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY + TOOLTIP_SUFFIX, writeConfigToProjectFile);
-        controlRenderer.setControlTooltip(SETTINGS_USE_STANDALONE_FORMAT_KEY + TOOLTIP_SUFFIX, useStandaloneFormat);
+        };
+        final SettingsBuiltinTabs.BuiltinForms builtinForms = SettingsBuiltinTabs.buildRuntimeAndStartupForms(
+                i18n,
+                value,
+                createUseTextIconCheckBox(value),
+                code -> localeDisplayLabel(i18n, code),
+                ShellWindowHost::createFormPanel,
+                rowAdder,
+                controlRenderer::setControlTooltip,
+                notifyDirty);
 
         final Map<String, BuiltinTab> builtins = new LinkedHashMap<>();
-        final List<ResetHandle> runtimeResets = new ArrayList<>();
-        final List<SettingsSearchBar.PendingSearchEntry> runtimeSearch = new ArrayList<>();
-        final JPanel runtime = ShellWindowHost.createFormPanel();
-        addBuiltinComboRow(
-                runtime,
-                ROW_LOG_LEVEL,
-                SETTINGS_LOG_LEVEL_KEY,
-                logLevelLabel,
-                logLevel,
-                DEFAULT_LOG_LEVEL,
-                List.of(LOG_LEVEL_OPTIONS),
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinSpinnerRow(
-                runtime,
-                ROW_MAX_LOG_STORAGE,
-                SETTINGS_MAX_LOG_STORAGE_KEY,
-                maxLogStorageLabel,
-                maxLogStorage,
-                RuntimeSettings.DEFAULT_MAX_LOG_STORAGE_MIB,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        final List<String> localeOptionLabels = RuntimeSettings.LOCALE_OPTIONS.stream()
-                .map(code -> localeDisplayLabel(i18n, code))
-                .toList();
-        addBuiltinComboRow(
-                runtime,
-                ROW_LOCALE,
-                SETTINGS_LOCALE_KEY,
-                localeLabel,
-                locale,
-                RuntimeSettings.DEFAULT_LOCALE,
-                localeOptionLabels,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinCheckBoxRow(
-                runtime,
-                ROW_SAFE_MODE,
-                SETTINGS_SAFE_MODE_KEY,
-                safeMode,
-                DEFAULT_SAFE_MODE,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinCheckBoxRow(
-                runtime,
-                ROW_USE_TEXT_ICON,
-                SETTINGS_USE_TEXT_ICON_KEY,
-                useTextIcon,
-                DEFAULT_USE_TEXT_ICON,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinCheckBoxRow(
-                runtime,
-                ROW_SEPARATE_EXPORT_DIR,
-                SETTINGS_SEPARATE_EXPORT_KEY,
-                separateExportSaveDirectory,
-                DEFAULT_SEPARATE_EXPORT_SAVE_DIRECTORY,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinCheckBoxRow(
-                runtime,
-                ROW_WRITE_CONFIG_TO_PROJECT_FILE,
-                SETTINGS_WRITE_CONFIG_TO_PROJECT_FILE_KEY,
-                writeConfigToProjectFile,
-                RuntimeSettings.DEFAULT_WRITE_CONFIG_TO_PROJECT_FILE,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
-        addBuiltinCheckBoxRow(
-                runtime,
-                ROW_USE_STANDALONE_FORMAT,
-                SETTINGS_USE_STANDALONE_FORMAT_KEY,
-                useStandaloneFormat,
-                RuntimeSettings.DEFAULT_USE_STANDALONE_FORMAT,
-                notifyDirty,
-                runtimeResets,
-                runtimeSearch);
         builtins.put(
                 RUNTIME_TAB_ID,
                 new BuiltinTab(
-                        text(SETTINGS_TAB_RUNTIME_KEY), RUNTIME_TAB_INDEX, runtime, runtimeResets, runtimeSearch));
-
+                        text(SETTINGS_TAB_RUNTIME_KEY),
+                        RUNTIME_TAB_INDEX,
+                        builtinForms.runtimePanel(),
+                        builtinForms.runtimeResets(),
+                        builtinForms.runtimeSearch()));
         builtins.put(
                 PERFORMANCE_TAB_ID,
                 new BuiltinTab(
                         text(SETTINGS_TAB_PERFORMANCE_KEY), PERFORMANCE_TAB_INDEX, ShellWindowHost.createFormPanel()));
-
-        final List<ResetHandle> startupResets = new ArrayList<>();
-        final List<SettingsSearchBar.PendingSearchEntry> startupSearch = new ArrayList<>();
-        final JPanel startup = ShellWindowHost.createFormPanel();
-        int startupRow = STARTUP_CHANNEL_ROW + 1;
-        addBuiltinCheckBoxRow(
-                startup,
-                startupRow++,
-                SKIP_UPDATE_KEY,
-                skipUpdate,
-                DEFAULT_SKIP_STARTUP_UPDATE_CHECK,
-                notifyDirty,
-                startupResets,
-                startupSearch);
-        addBuiltinCheckBoxRow(
-                startup,
-                startupRow++,
-                SKIP_SPLASH_KEY,
-                skipSplash,
-                DEFAULT_SKIP_STARTUP_SPLASH,
-                notifyDirty,
-                startupResets,
-                startupSearch);
-        addBuiltinCheckBoxRow(
-                startup,
-                startupRow,
-                SKIP_INFORMATION_KEY,
-                skipInformation,
-                DEFAULT_SKIP_STARTUP_INFORMATION,
-                notifyDirty,
-                startupResets,
-                startupSearch);
         builtins.put(
                 STARTUP_TAB_ID,
                 new BuiltinTab(
-                        text(SETTINGS_TAB_STARTUP_KEY), STARTUP_TAB_INDEX, startup, startupResets, startupSearch));
+                        text(SETTINGS_TAB_STARTUP_KEY),
+                        STARTUP_TAB_INDEX,
+                        builtinForms.startupPanel(),
+                        builtinForms.startupResets(),
+                        builtinForms.startupSearch()));
 
-        final List<SettingsSearchBar.PendingSearchEntry> maintenanceSearch = new ArrayList<>();
-        final JPanel maintenance =
-                new JPanel(new FlowLayout(FlowLayout.LEFT, MAINTENANCE_FLOW_GAP, MAINTENANCE_FLOW_GAP));
-        final JButton clean = new JButton(text(SETTINGS_CLEAN_EMPTY_DOCKS_KEY));
-        controlRenderer.setControlTooltip(SETTINGS_CLEAN_EMPTY_DOCKS_KEY + TOOLTIP_SUFFIX, clean);
-        clean.addActionListener(ignored -> CoreDialogs.message(
-                owner, text(COMMON_TURBOISM_KEY), settings.cleanEmptyDocks().message()));
-        maintenance.add(clean);
-        maintenanceSearch.add(SettingsSearchBar.forButton(SETTINGS_CLEAN_EMPTY_DOCKS_KEY, clean));
-        final JButton guide = new JButton(text(NEW_USER_GUIDE_LABEL_KEY));
-        controlRenderer.setControlTooltip(NEW_USER_GUIDE_LABEL_KEY + TOOLTIP_SUFFIX, guide);
-        guide.addActionListener(ignored -> openGuide.run());
-        maintenance.add(guide);
-        maintenanceSearch.add(SettingsSearchBar.forButton(NEW_USER_GUIDE_LABEL_KEY, guide));
-        final JButton openHome = new JButton(text(OPEN_HOME_LABEL_KEY));
-        controlRenderer.setControlTooltip(OPEN_HOME_LABEL_KEY + TOOLTIP_SUFFIX, openHome);
-        openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
-                owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
-        maintenance.add(openHome);
-        maintenanceSearch.add(SettingsSearchBar.forButton(OPEN_HOME_LABEL_KEY, openHome));
-        final boolean transferBusy = profileTransfer.isTransferInProgress();
-        final JButton exportProfile = new JButton(text(EXPORT_PROFILE_LABEL_KEY));
-        exportProfile.setEnabled(!transferBusy);
-        controlRenderer.setControlTooltip(EXPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, exportProfile);
-        exportProfile.addActionListener(ignored -> profileTransfer.exportProfileInteractive(owner));
-        maintenance.add(exportProfile);
-        maintenanceSearch.add(SettingsSearchBar.forButton(EXPORT_PROFILE_LABEL_KEY, exportProfile));
-        final JButton importProfile = new JButton(text(IMPORT_PROFILE_LABEL_KEY));
-        importProfile.setEnabled(!transferBusy);
-        controlRenderer.setControlTooltip(IMPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, importProfile);
-        importProfile.addActionListener(ignored -> profileTransfer.importProfileInteractive(owner));
-        maintenance.add(importProfile);
-        maintenanceSearch.add(SettingsSearchBar.forButton(IMPORT_PROFILE_LABEL_KEY, importProfile));
-        this.exportProfileButton = exportProfile;
-        this.importProfileButton = importProfile;
+        final SettingsBuiltinTabs.MaintenancePanel maintenance = SettingsBuiltinTabs.buildMaintenancePanel(
+                i18n,
+                controlRenderer::setControlTooltip,
+                NEW_USER_GUIDE_LABEL_KEY,
+                OPEN_HOME_LABEL_KEY,
+                EXPORT_PROFILE_LABEL_KEY,
+                IMPORT_PROFILE_LABEL_KEY,
+                profileTransfer.isTransferInProgress(),
+                () -> CoreDialogs.message(
+                        owner,
+                        text(COMMON_TURBOISM_KEY),
+                        settings.cleanEmptyDocks().message()),
+                openGuide,
+                () -> CoreDialogs.openDirectory(
+                        owner,
+                        text(COMMON_TURBOISM_KEY),
+                        homeDirectory.orElse(null),
+                        text(SETTINGS_OPEN_HOME_FAILED_KEY)),
+                () -> profileTransfer.exportProfileInteractive(owner),
+                () -> profileTransfer.importProfileInteractive(owner));
+        this.exportProfileButton = maintenance.exportProfileButton();
+        this.importProfileButton = maintenance.importProfileButton();
         builtins.put(
                 MAINTENANCE_TAB_ID,
                 new BuiltinTab(
                         text(SETTINGS_TAB_MAINTENANCE_KEY),
                         MAINTENANCE_TAB_INDEX,
-                        maintenance,
+                        maintenance.panel(),
                         List.of(),
-                        maintenanceSearch));
+                        maintenance.searchEntries()));
 
         final RenderedSettings rendered = renderSettings(owner, builtins, notifyDirty);
         final RuntimeSettings[] lastSaved = {value};
-        final Supplier<RuntimeSettings> currentRuntime = () -> settingsFromControls(
-                safeMode.isSelected(),
-                (String) logLevel.getSelectedItem(),
-                ((Number) maxLogStorage.getValue()).intValue(),
-                skipUpdate.isSelected(),
-                skipSplash.isSelected(),
-                skipInformation.isSelected(),
-                separateExportSaveDirectory.isSelected(),
-                (String) locale.getSelectedItem(),
-                useTextIcon.isSelected(),
-                writeConfigToProjectFile.isSelected(),
-                useStandaloneFormat.isSelected());
+        final Supplier<RuntimeSettings> currentRuntime = builtinForms.currentRuntime();
         final BooleanSupplier isDirty = () ->
                 !currentRuntime.get().equals(lastSaved[0]) || rendered.isDirty().getAsBoolean();
         final Supplier<SaveOutcome> saveOutcome = () -> {
@@ -677,129 +462,6 @@ final class SettingsWindows {
                 rendered.resetActiveTab(),
                 rendered.activeTabTitle(),
                 rendered.searchEntries());
-    }
-
-    private void addBuiltinCheckBoxRow(
-            final JPanel panel,
-            final int row,
-            final String controlId,
-            final JCheckBox checkBox,
-            final boolean defaultValue,
-            final Runnable notifyDirty,
-            final List<ResetHandle> resets,
-            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
-        final BooleanSupplier isDefault = () -> checkBox.isSelected() == defaultValue;
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset =
-                () -> SettingsControlRenderer.syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (checkBox.isSelected() == defaultValue) {
-                syncReset.run();
-                return false;
-            }
-            checkBox.setSelected(defaultValue);
-            syncReset.run();
-            notifyDirty.run();
-            return true;
-        };
-        checkBox.addItemListener(ignored -> syncReset.run());
-        final JButton resetButton = controlRenderer.createInlineResetButton(controlId, isDefault, resetAction);
-        resetButtonRef[0] = resetButton;
-        controlRenderer.installResetContextMenu(isDefault, resetAction, checkBox);
-        final JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        trailing.setOpaque(false);
-        trailing.add(resetButton);
-        ShellWindowHost.addFormRow(panel, row, checkBox, trailing);
-        resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
-                null,
-                null,
-                controlId,
-                checkBox.getText(),
-                List.of(),
-                SettingsSearchBar.collectTooltips(checkBox),
-                List.of(checkBox)));
-    }
-
-    private void addBuiltinComboRow(
-            final JPanel panel,
-            final int row,
-            final String controlId,
-            final JLabel label,
-            final JComboBox<String> combo,
-            final String defaultValue,
-            final List<String> optionLabels,
-            final Runnable notifyDirty,
-            final List<ResetHandle> resets,
-            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
-        final BooleanSupplier isDefault = () -> Objects.equals(defaultValue, combo.getSelectedItem());
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset =
-                () -> SettingsControlRenderer.syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (Objects.equals(defaultValue, combo.getSelectedItem())) {
-                syncReset.run();
-                return false;
-            }
-            combo.setSelectedItem(defaultValue);
-            syncReset.run();
-            notifyDirty.run();
-            return true;
-        };
-        combo.addActionListener(ignored -> syncReset.run());
-        final JButton resetButton = controlRenderer.createInlineResetButton(controlId, isDefault, resetAction);
-        resetButtonRef[0] = resetButton;
-        controlRenderer.installResetContextMenu(isDefault, resetAction, label, combo);
-        ShellWindowHost.addFormRow(panel, row, label, combo, resetButton);
-        resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
-                null,
-                null,
-                controlId,
-                label.getText(),
-                optionLabels,
-                SettingsSearchBar.collectTooltips(label, combo),
-                List.of(label, combo)));
-    }
-
-    private void addBuiltinSpinnerRow(
-            final JPanel panel,
-            final int row,
-            final String controlId,
-            final JLabel label,
-            final JSpinner spinner,
-            final int defaultValue,
-            final Runnable notifyDirty,
-            final List<ResetHandle> resets,
-            final List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
-        final BooleanSupplier isDefault = () -> ((Number) spinner.getValue()).intValue() == defaultValue;
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset =
-                () -> SettingsControlRenderer.syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (((Number) spinner.getValue()).intValue() == defaultValue) {
-                syncReset.run();
-                return false;
-            }
-            spinner.setValue(defaultValue);
-            syncReset.run();
-            notifyDirty.run();
-            return true;
-        };
-        spinner.addChangeListener(ignored -> syncReset.run());
-        final JButton resetButton = controlRenderer.createInlineResetButton(controlId, isDefault, resetAction);
-        resetButtonRef[0] = resetButton;
-        controlRenderer.installResetContextMenu(isDefault, resetAction, label, spinner);
-        ShellWindowHost.addFormRow(panel, row, label, spinner, resetButton);
-        resets.add(new ResetHandle(true, isDefault, resetAction));
-        searchEntries.add(new SettingsSearchBar.PendingSearchEntry(
-                null,
-                null,
-                controlId,
-                label.getText(),
-                List.of(),
-                SettingsSearchBar.collectTooltips(label, spinner),
-                List.of(label, spinner)));
     }
 
     JCheckBox createUseTextIconCheckBox(final RuntimeSettings value) {
@@ -940,7 +602,7 @@ final class SettingsWindows {
                     final SettingsControlRenderer.ControlSaver save = controlRenderer.renderControlWithStatus(
                             owner, outer, STARTUP_CHANNEL_ROW, control, null, null, notifyDirty);
                     saves.add(new ContributedSaver(tab.id(), save, false));
-                    rendered.resets().add(ResetHandle.fromSaver(save));
+                    rendered.resets().add(resetHandleFromSaver(save));
                     final List<JComponent> added = SettingsSearchBar.captureAddedComponents(outer, beforeCount);
                     rendered.searchEntries()
                             .add(new SettingsSearchBar.PendingSearchEntry(
@@ -978,7 +640,7 @@ final class SettingsWindows {
                     } else {
                         saves.add(contributed);
                     }
-                    rendered.resets().add(ResetHandle.fromSaver(save));
+                    rendered.resets().add(resetHandleFromSaver(save));
                     final List<JComponent> added = SettingsSearchBar.captureAddedComponents(content, beforeCount);
                     final SettingsSearchBar.PendingSearchEntry searchItem = new SettingsSearchBar.PendingSearchEntry(
                             activeSection != null ? activeSection.title() : null,
@@ -1020,7 +682,7 @@ final class SettingsWindows {
                             final SettingsControlRenderer.ControlSaver save = controlRenderer.renderControlWithStatus(
                                     owner, startupTab.panel(), row, pluginUpdatesControl, null, null, notifyDirty);
                             saves.add(new ContributedSaver(STARTUP_TAB_ID, save, false));
-                            startupTab.resets().add(ResetHandle.fromSaver(save));
+                            startupTab.resets().add(resetHandleFromSaver(save));
                             final List<JComponent> added =
                                     SettingsSearchBar.captureAddedComponents(startupTab.panel(), beforeCount);
                             startupTab
@@ -1040,7 +702,7 @@ final class SettingsWindows {
         final JTabbedPane tabs = new JTabbedPane();
         tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         final Map<String, Integer> tabIndices = new LinkedHashMap<>();
-        final List<List<ResetHandle>> resetsByTabIndex = new ArrayList<>();
+        final List<List<SettingsResetControls.ResetHandle>> resetsByTabIndex = new ArrayList<>();
         final List<SettingsSearchBar.SearchEntry> allSearchEntries = new ArrayList<>();
         for (RenderedTab tab : renderedTabs) {
             ShellWindowHost.finishForm(tab.panel());
@@ -1097,33 +759,8 @@ final class SettingsWindows {
             }
             return false;
         };
-        final BooleanSupplier canResetActiveTab = () -> {
-            final int selected = tabs.getSelectedIndex();
-            if (selected < 0 || selected >= resetsByTabIndex.size()) {
-                return false;
-            }
-            for (ResetHandle handle : resetsByTabIndex.get(selected)) {
-                if (handle.hasDefault() && !handle.isDefault().getAsBoolean()) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        final Runnable resetActiveTab = () -> {
-            final int selected = tabs.getSelectedIndex();
-            if (selected < 0 || selected >= resetsByTabIndex.size()) {
-                return;
-            }
-            boolean anyReset = false;
-            for (ResetHandle handle : resetsByTabIndex.get(selected)) {
-                if (handle.hasDefault() && handle.resetAction().getAsBoolean()) {
-                    anyReset = true;
-                }
-            }
-            if (anyReset) {
-                tabs.repaint();
-            }
-        };
+        final BooleanSupplier canResetActiveTab = () -> SettingsResetControls.canResetActiveTab(tabs, resetsByTabIndex);
+        final Runnable resetActiveTab = () -> SettingsResetControls.resetActiveTab(tabs, resetsByTabIndex);
         final Supplier<String> activeTabTitle = () -> {
             final int selected = tabs.getSelectedIndex();
             return selected >= 0 && selected < tabs.getTabCount() ? tabs.getTitleAt(selected) : "";
@@ -1243,11 +880,16 @@ final class SettingsWindows {
         return i18n.text(key);
     }
 
+    private static SettingsResetControls.ResetHandle resetHandleFromSaver(
+            final SettingsControlRenderer.ControlSaver saver) {
+        return new SettingsResetControls.ResetHandle(saver.hasDefault(), saver::isDefault, saver::resetToDefault);
+    }
+
     record BuiltinTab(
             String title,
             int index,
             JPanel panel,
-            List<ResetHandle> resets,
+            List<SettingsResetControls.ResetHandle> resets,
             List<SettingsSearchBar.PendingSearchEntry> searchEntries) {
         BuiltinTab(final String title, final int index, final JPanel panel) {
             this(title, index, panel, List.of(), List.of());
@@ -1259,17 +901,11 @@ final class SettingsWindows {
             String title,
             int index,
             JPanel panel,
-            List<ResetHandle> resets,
+            List<SettingsResetControls.ResetHandle> resets,
             List<SettingsSearchBar.PendingSearchEntry> searchEntries) {}
 
     private record ContributedSaver(
             String tabId, SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
-
-    record ResetHandle(boolean hasDefault, BooleanSupplier isDefault, BooleanSupplier resetAction) {
-        static ResetHandle fromSaver(final SettingsControlRenderer.ControlSaver saver) {
-            return new ResetHandle(saver.hasDefault(), saver::isDefault, saver::resetToDefault);
-        }
-    }
 
     record RenderedSettings(
             JTabbedPane tabs,

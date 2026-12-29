@@ -3,81 +3,51 @@ package dev.turboism.shell;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.settings.SettingsAction;
-import dev.turboism.sdk.ui.settings.SettingsActionHandle;
-import dev.turboism.sdk.ui.settings.SettingsActionProgress;
 import dev.turboism.sdk.ui.settings.SettingsActionResult;
 import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsDecisionAction;
 import dev.turboism.sdk.ui.settings.SettingsLink;
-import dev.turboism.sdk.ui.window.TurboismProgressDialog;
+import dev.turboism.shell.settings.SettingsActionExecutor;
+import dev.turboism.shell.settings.SettingsInputControlRenderer;
+import dev.turboism.shell.settings.SettingsResetControls;
 import dev.turboism.ui.panel.CollapsibleSection;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
-import java.awt.Insets;
 import java.awt.Rectangle;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JMenuItem;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.JPopupMenu;
-import javax.swing.JTextField;
 import javax.swing.SwingConstants;
-import javax.swing.UIManager;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 
 /** Renders declarative settings controls, validation rejections, and long-running settings actions. */
 final class SettingsControlRenderer implements PluginSettingsWindow.ControlRenderer {
 
-    static final String RESET_BUTTON_SUFFIX = ".reset";
-    static final String RESET_CONTROL_LABEL_KEY = "settings.reset-control";
-    static final String RESET_CONTROL_TOOLTIP_KEY = "settings.reset-control.tooltip";
-    static final String RESET_CONTROL_MENU_KEY = "settings.reset-control.menu";
+    static final String RESET_BUTTON_SUFFIX = SettingsResetControls.RESET_BUTTON_SUFFIX;
+    static final String RESET_CONTROL_LABEL_KEY = SettingsResetControls.RESET_CONTROL_LABEL_KEY;
+    static final String RESET_CONTROL_TOOLTIP_KEY = SettingsResetControls.RESET_CONTROL_TOOLTIP_KEY;
+    static final String RESET_CONTROL_MENU_KEY = SettingsResetControls.RESET_CONTROL_MENU_KEY;
 
-    private static final String DISABLED_LABEL_FOREGROUND_KEY = "Label.disabledForeground";
-    private static final String CLEAR_BUTTON_SUFFIX = ".clear";
-    private static final String BUTTON_TYPE_PROPERTY = "JButton.buttonType";
-    private static final String BUTTON_TYPE_BORDERLESS = "borderless";
-    private static final int RESET_BUTTON_MARGIN_V = 1;
-    private static final int RESET_BUTTON_MARGIN_H = 6;
-    private static final String ACTION_RESULT_SUFFIX = ".result";
-    private static final String ACTION_RESULT_PANEL_SUFFIX = ".result-panel";
-    private static final int ACTION_RESULT_GAP = 6;
-    private static final int ACTION_RESULT_PADDING_V = 6;
-    private static final int ACTION_RESULT_PADDING_H = 10;
-    private static final int ACTION_RESULT_WRAP_WIDTH_PX = 340;
-    private static final String PLACEHOLDER_TEXT_PROPERTY = "JTextField.placeholderText";
     private static final String GRAALVM_PATH_PLACEHOLDER_KEY = "settings.cubism-jvm.graalvm-path-placeholder";
     private static final String AUTOMATIC_UPDATES_TOOLTIP_KEY = "settings.updates.automatic.tooltip";
     private static final String PLUGIN_UPDATES_TOOLTIP_KEY = "settings.plugins.automatic-updates.tooltip";
@@ -90,21 +60,12 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     private static final String TURBOISM_TITLE_KEY = "common.turboism";
     private static final String CANCEL_LABEL_KEY = "common.cancel";
     private static final String RETRY_LABEL_KEY = "common.retry";
-    private static final String ACTION_START_FAILED_KEY = "settings.action.start-failed";
-    private static final String ACTION_CANCELLING_KEY = "settings.action.cancelling";
-    private static final String ACTION_FAILED_KEY = "settings.action.failed";
     private static final String RECOMMENDATION_TOOLTIP_KEY = "settings.performance.recommendation.tooltip";
-    private static final String GRAALVM_CANCELLED_TITLE_KEY = "settings.cubism-jvm.graalvm-install-cancelled-title";
-    private static final String GRAALVM_UNSUPPORTED_MESSAGE_KEY = "settings.cubism-jvm.graalvm-install-unsupported";
     private static final int REFERENCE_LINK_VERTICAL_PADDING = 2;
     private static final int REFERENCE_LINK_HORIZONTAL_PADDING = 4;
     private static final int TOOLTIP_WRAP_THRESHOLD = 40;
     private static final int TOOLTIP_WIDTH_PX = 360;
     private static final int FILE_PATH_GAP = 6;
-    private static final float PROMINENT_NOTE_FONT_DELTA = 0.0f;
-    private static final float STANDARD_NOTE_FONT_DELTA = 2.0f;
-    private static final int PROGRESS_MAX = 1000;
-    private static final long PROGRESS_MAX_LONG = 1000L;
     private static final int FIRST_OPTION_INDEX = 0;
     private static final int SECOND_OPTION_INDEX = 1;
 
@@ -209,22 +170,51 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         void show(JDialog owner, SettingsChangeDecision decision);
     }
 
-    private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
     private final Supplier<JDialog> fallbackOwner;
-    private final Consumer<JDialog> onSettingsActionSucceeded;
-    private ActiveSettingsAction activeSettingsAction;
+    private final SettingsActionExecutor actionExecutor;
 
     SettingsControlRenderer(
             final ShellWindowHost windowHost,
             final PluginLocalization i18n,
             final Supplier<JDialog> fallbackOwner,
             final Consumer<JDialog> onSettingsActionSucceeded) {
-        this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
+        Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.fallbackOwner = Objects.requireNonNull(fallbackOwner, "fallbackOwner");
-        this.onSettingsActionSucceeded = Objects.requireNonNull(onSettingsActionSucceeded, "onSettingsActionSucceeded");
-        windowHost.onCloseEdt(this::cancelActiveSettingsAction);
+        Objects.requireNonNull(onSettingsActionSucceeded, "onSettingsActionSucceeded");
+        this.actionExecutor = new SettingsActionExecutor(i18n, new SettingsActionExecutor.Host() {
+            @Override
+            public boolean isWindowClosed() {
+                return windowHost.isClosed();
+            }
+
+            @Override
+            public void onEdt(final Runnable task) {
+                CoreDialogs.onEdt(task);
+            }
+
+            @Override
+            public void showMessage(final JDialog owner, final String title, final String message) {
+                CoreDialogs.message(owner, title, message);
+            }
+
+            @Override
+            public void showError(final JDialog owner, final String title, final String message) {
+                CoreDialogs.error(owner, title, message);
+            }
+
+            @Override
+            public boolean promptFailureRetry(final JDialog owner, final String title, final String message) {
+                return SettingsControlRenderer.this.promptFailureRetry(owner, title, message);
+            }
+
+            @Override
+            public void onActionSucceeded(final JDialog owner) {
+                onSettingsActionSucceeded.accept(owner);
+            }
+        });
+        windowHost.onCloseEdt(actionExecutor::cancelActive);
     }
 
     /** Registers a test observer to intercept settings reference link activations. */
@@ -332,19 +322,32 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             return renderToggleControl(owner, panel, row, toggle, toggleCoordinator, sectionToggles, notifyDirty);
         }
         if (control instanceof SettingsControl.Text text) {
-            return renderTextControl(owner, panel, row, text, notifyDirty);
+            return adaptRenderedControl(SettingsInputControlRenderer.renderTextControl(
+                    owner,
+                    panel,
+                    row,
+                    text,
+                    notifyDirty,
+                    i18n,
+                    inputControlHost(),
+                    CubismJvmSettingsContribution.PATH_CONTRIBUTION_ID,
+                    GRAALVM_PATH_PLACEHOLDER_KEY));
         }
         if (control instanceof SettingsControl.Password password) {
-            return renderPasswordControl(owner, panel, row, password, notifyDirty);
+            return adaptRenderedControl(SettingsInputControlRenderer.renderPasswordControl(
+                    owner, panel, row, password, notifyDirty, i18n, inputControlHost()));
         }
         if (control instanceof SettingsControl.FilePath path) {
-            return renderFilePathControl(panel, row, path, notifyDirty);
+            return adaptRenderedControl(SettingsInputControlRenderer.renderFilePathControl(
+                    panel, row, path, notifyDirty, i18n, inputControlHost()));
         }
         if (control instanceof SettingsControl.Action action) {
-            return renderActionControl(owner, panel, row, action);
+            return adaptRenderedControl(
+                    SettingsInputControlRenderer.renderActionControl(owner, panel, row, action, inputControlHost()));
         }
         if (control instanceof SettingsControl.Note note) {
-            return renderNoteControl(panel, row, note);
+            return adaptRenderedControl(
+                    SettingsInputControlRenderer.renderNoteControl(panel, row, note, inputControlHost()));
         }
         throw new IllegalArgumentException(
                 "unsupported settings control: " + control.getClass().getName());
@@ -394,66 +397,78 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 : raw;
     }
 
-    JButton createInlineResetButton(
-            final String controlId, final BooleanSupplier isDefault, final BooleanSupplier resetAction) {
-        final JButton button = new JButton(text(RESET_CONTROL_LABEL_KEY));
-        button.setName(controlId + RESET_BUTTON_SUFFIX);
-        button.setToolTipText(text(RESET_CONTROL_TOOLTIP_KEY));
-        button.setFocusable(false);
-        button.setMargin(
-                new Insets(RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H, RESET_BUTTON_MARGIN_V, RESET_BUTTON_MARGIN_H));
-        button.putClientProperty(BUTTON_TYPE_PROPERTY, BUTTON_TYPE_BORDERLESS);
-        button.addActionListener(ignored -> {
-            if (resetAction.getAsBoolean()) {
-                syncResetButtonVisibility(button, isDefault.getAsBoolean());
+    private SettingsInputControlRenderer.Host inputControlHost() {
+        return new SettingsInputControlRenderer.Host() {
+            @Override
+            public void addFormRow(
+                    final JPanel panel,
+                    final int row,
+                    final JComponent label,
+                    final Component input,
+                    final JComponent trailingAction) {
+                if (trailingAction != null) {
+                    ShellWindowHost.addFormRow(panel, row, label, input, trailingAction);
+                } else {
+                    ShellWindowHost.addFormRow(panel, row, label, input);
+                }
             }
-        });
-        button.setVisible(!isDefault.getAsBoolean());
-        return button;
+
+            @Override
+            public void showRejectedChange(final JDialog owner, final SettingsChangeDecision decision) {
+                SettingsControlRenderer.this.showRejectedChange(owner, decision);
+            }
+
+            @Override
+            public void runSettingsAction(
+                    final JDialog owner,
+                    final String label,
+                    final SettingsAction action,
+                    final Consumer<SettingsActionResult> inlineResultConsumer) {
+                SettingsControlRenderer.this.runSettingsAction(owner, label, action, inlineResultConsumer);
+            }
+
+            @Override
+            public Color actionResultBorderColor(final JComponent component, final boolean succeeded) {
+                final boolean dark = ShellThemeTokens.isDark(component);
+                return succeeded ? ShellThemeTokens.borderColor(dark) : ShellThemeTokens.destructiveBorder(dark);
+            }
+
+            @Override
+            public String escapeHtml(final String raw) {
+                return ShellHtml.escape(raw);
+            }
+
+            @Override
+            public void applyControlTooltip(final String controlId, final JComponent... components) {
+                SettingsControlRenderer.this.applyControlTooltip(controlId, components);
+            }
+
+            @Override
+            public boolean hasControlTooltip(final String controlId) {
+                return CubismJvmSettingsContribution.tooltipKey(controlId)
+                        .filter(i18n::contains)
+                        .isPresent();
+            }
+
+            @Override
+            public boolean isProminentNote(final String noteId) {
+                return PROMINENT_RESTART_NOTE_ID.equals(noteId) || PROMINENT_RECOMMENDATION_NOTE_ID.equals(noteId);
+            }
+        };
     }
 
-    void installResetContextMenu(
-            final BooleanSupplier isDefault, final BooleanSupplier resetAction, final JComponent... targets) {
-        final JPopupMenu menu = new JPopupMenu();
-        final JMenuItem resetItem = new JMenuItem(text(RESET_CONTROL_MENU_KEY));
-        resetItem.addActionListener(ignored -> {
-            if (resetAction.getAsBoolean()) {
-                resetItem.setEnabled(!isDefault.getAsBoolean());
-            }
-        });
-        menu.add(resetItem);
-        menu.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {
-                resetItem.setEnabled(!isDefault.getAsBoolean());
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {}
-
-            @Override
-            public void popupMenuCanceled(final PopupMenuEvent event) {}
-        });
-        for (JComponent target : targets) {
-            if (target != null) {
-                target.setComponentPopupMenu(menu);
-            }
-        }
-    }
-
-    static void syncResetButtonVisibility(final JButton button, final boolean atDefault) {
-        if (button == null) {
-            return;
-        }
-        final boolean shouldShow = !atDefault;
-        if (button.isVisible() != shouldShow) {
-            button.setVisible(shouldShow);
-            final Container parent = button.getParent();
-            if (parent != null) {
-                parent.revalidate();
-                parent.repaint();
-            }
-        }
+    private static ControlSaver adaptRenderedControl(final SettingsInputControlRenderer.RenderedControl rendered) {
+        return ControlSaver.withFocus(
+                () -> switch (rendered.saver().get()) {
+                    case REJECTED -> ControlSaveStatus.REJECTED;
+                    case UNCHANGED -> ControlSaveStatus.UNCHANGED;
+                    case SAVED -> ControlSaveStatus.SAVED;
+                },
+                rendered.focusTarget(),
+                rendered.isDirty(),
+                rendered.hasDefault(),
+                rendered.isDefault(),
+                rendered.resetAction());
     }
 
     private static boolean hasChoiceValue(final SettingsControl.Choice choice, final String value) {
@@ -490,7 +505,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final String defaultValue = declaredDefault.orElse(null);
         final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, accepted[0]);
         final JButton[] resetButtonRef = {null};
-        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final Runnable syncReset =
+                () -> SettingsResetControls.syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
         final BooleanSupplier resetAction = () -> {
             if (!hasDefault || Objects.equals(defaultValue, accepted[0])) {
                 syncReset.run();
@@ -557,9 +573,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final JLabel choiceLabel = new JLabel(choice.label());
         applyControlTooltip(choice.id(), choiceLabel, combo);
         if (hasDefault) {
-            final JButton resetButton = createInlineResetButton(choice.id(), isDefault, resetAction);
+            final JButton resetButton =
+                    SettingsResetControls.createInlineResetButton(i18n, choice.id(), isDefault, resetAction);
             resetButtonRef[0] = resetButton;
-            installResetContextMenu(isDefault, resetAction, choiceLabel, combo);
+            SettingsResetControls.installResetContextMenu(i18n, isDefault, resetAction, choiceLabel, combo);
             ShellWindowHost.addFormRow(panel, row, choiceLabel, combo, resetButton);
         } else {
             ShellWindowHost.addFormRow(panel, row, choiceLabel, combo);
@@ -590,322 +607,6 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 hasDefault,
                 isDefault,
                 resetAction);
-    }
-
-    private ControlSaver renderTextControl(
-            final JDialog owner,
-            final JPanel panel,
-            final int row,
-            final SettingsControl.Text text,
-            final Runnable notifyDirty) {
-        final String initial = Objects.toString(text.binding().read(), "");
-        final String[] lastSaved = {initial};
-        final JTextField field = new JTextField(initial, text.columns());
-        if (CubismJvmSettingsContribution.PATH_CONTRIBUTION_ID.equals(text.id())) {
-            final String placeholder = text(GRAALVM_PATH_PLACEHOLDER_KEY);
-            field.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, placeholder);
-            field.setToolTipText(placeholder);
-        }
-        final Optional<String> declaredDefault = text.binding().defaultValue().map(v -> Objects.toString(v, ""));
-        final boolean hasDefault = declaredDefault.isPresent();
-        final String defaultValue = declaredDefault.orElse(null);
-        final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, field.getText());
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (!hasDefault || Objects.equals(defaultValue, field.getText())) {
-                syncReset.run();
-                return false;
-            }
-            final SettingsChangeDecision decision = text.validator().validate(field.getText(), defaultValue);
-            if (!decision.accepted()) {
-                showRejectedChange(owner, decision);
-                return false;
-            }
-            field.setText(defaultValue);
-            return true;
-        };
-        attachDocumentDirtyListener(field.getDocument(), () -> {
-            syncReset.run();
-            notifyDirty.run();
-        });
-        final JLabel textLabel = new JLabel(text.label());
-        if (hasDefault) {
-            final JButton resetButton = createInlineResetButton(text.id(), isDefault, resetAction);
-            resetButtonRef[0] = resetButton;
-            installResetContextMenu(isDefault, resetAction, textLabel, field);
-            ShellWindowHost.addFormRow(panel, row, textLabel, field, resetButton);
-        } else {
-            ShellWindowHost.addFormRow(panel, row, textLabel, field);
-        }
-        return ControlSaver.withFocus(
-                () -> {
-                    final String proposed = field.getText();
-                    if (Objects.equals(lastSaved[0], proposed)) {
-                        return ControlSaveStatus.UNCHANGED;
-                    }
-                    final SettingsChangeDecision decision = text.validator().validate(lastSaved[0], proposed);
-                    if (!decision.accepted()) {
-                        showRejectedChange(owner, decision);
-                        return ControlSaveStatus.REJECTED;
-                    }
-                    text.binding().write(proposed);
-                    lastSaved[0] = proposed;
-                    return ControlSaveStatus.SAVED;
-                },
-                field,
-                () -> !Objects.equals(lastSaved[0], field.getText()),
-                hasDefault,
-                isDefault,
-                resetAction);
-    }
-
-    private ControlSaver renderPasswordControl(
-            final JDialog owner,
-            final JPanel panel,
-            final int row,
-            final SettingsControl.Password password,
-            final Runnable notifyDirty) {
-        final String initial = Objects.toString(password.binding().read(), "");
-        final String[] lastSaved = {initial};
-        final JPasswordField field = new JPasswordField(initial, password.columns());
-        field.setName(password.id());
-        final Optional<String> declaredDefault =
-                password.binding().defaultValue().map(v -> Objects.toString(v, ""));
-        final boolean hasDefault = declaredDefault.isPresent();
-        final String defaultValue = declaredDefault.orElse(null);
-        final BooleanSupplier isDefault = () -> {
-            if (!hasDefault) {
-                return true;
-            }
-            final char[] raw = field.getPassword();
-            try {
-                return !passwordDiffers(defaultValue, raw);
-            } finally {
-                Arrays.fill(raw, '\0');
-            }
-        };
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (!hasDefault) {
-                return false;
-            }
-            final char[] raw = field.getPassword();
-            final String current;
-            try {
-                current = new String(raw);
-            } finally {
-                Arrays.fill(raw, '\0');
-            }
-            if (Objects.equals(defaultValue, current)) {
-                syncReset.run();
-                return false;
-            }
-            final SettingsChangeDecision decision = password.validator().validate(current, defaultValue);
-            if (!decision.accepted()) {
-                showRejectedChange(owner, decision);
-                return false;
-            }
-            field.setText(defaultValue);
-            return true;
-        };
-        final JButton resetButton = hasDefault ? createInlineResetButton(password.id(), isDefault, resetAction) : null;
-        resetButtonRef[0] = resetButton;
-        final Component right;
-        if (password.clearLabel().isPresent()) {
-            final JButton clear = new JButton(password.clearLabel().orElseThrow());
-            clear.setName(password.id() + CLEAR_BUTTON_SUFFIX);
-            clear.setEnabled(!initial.isEmpty());
-            final Runnable syncClearEnabled = () -> {
-                clear.setEnabled(field.getDocument().getLength() > 0);
-                syncReset.run();
-                notifyDirty.run();
-            };
-            attachDocumentDirtyListener(field.getDocument(), syncClearEnabled);
-            clear.addActionListener(ignored -> {
-                field.setText("");
-                field.requestFocusInWindow();
-            });
-            final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
-            input.setOpaque(false);
-            input.add(field, BorderLayout.CENTER);
-            input.add(clear, BorderLayout.EAST);
-            right = input;
-        } else {
-            attachDocumentDirtyListener(field.getDocument(), () -> {
-                syncReset.run();
-                notifyDirty.run();
-            });
-            right = field;
-        }
-        final JLabel passwordLabel = new JLabel(password.label());
-        if (hasDefault) {
-            installResetContextMenu(isDefault, resetAction, passwordLabel, field);
-        }
-        ShellWindowHost.addFormRow(panel, row, passwordLabel, right, resetButton);
-        return ControlSaver.withFocus(
-                () -> {
-                    final char[] raw = field.getPassword();
-                    final String proposed;
-                    try {
-                        proposed = new String(raw);
-                    } finally {
-                        Arrays.fill(raw, '\0');
-                    }
-                    if (Objects.equals(lastSaved[0], proposed)) {
-                        return ControlSaveStatus.UNCHANGED;
-                    }
-                    final SettingsChangeDecision decision = password.validator().validate(lastSaved[0], proposed);
-                    if (!decision.accepted()) {
-                        showRejectedChange(owner, decision);
-                        return ControlSaveStatus.REJECTED;
-                    }
-                    password.binding().write(proposed);
-                    lastSaved[0] = proposed;
-                    return ControlSaveStatus.SAVED;
-                },
-                field,
-                () -> {
-                    final char[] raw = field.getPassword();
-                    try {
-                        return passwordDiffers(lastSaved[0], raw);
-                    } finally {
-                        Arrays.fill(raw, '\0');
-                    }
-                },
-                hasDefault,
-                isDefault,
-                resetAction);
-    }
-
-    private ControlSaver renderActionControl(
-            final JDialog owner, final JPanel panel, final int row, final SettingsControl.Action action) {
-        final JButton button = new JButton(action.label());
-        button.setName(action.id());
-        final JLabel resultLabel = new JLabel();
-        resultLabel.setName(action.id() + ACTION_RESULT_SUFFIX);
-        final JPanel resultPanel = new JPanel(new BorderLayout());
-        resultPanel.setName(action.id() + ACTION_RESULT_PANEL_SUFFIX);
-        resultPanel.setOpaque(false);
-        resultPanel.add(resultLabel, BorderLayout.CENTER);
-        resultPanel.setVisible(false);
-
-        final JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        buttonRow.setOpaque(false);
-        buttonRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        buttonRow.add(button);
-
-        final JPanel container = new JPanel();
-        container.setLayout(new BoxLayout(container, BoxLayout.Y_AXIS));
-        container.setOpaque(false);
-        container.add(buttonRow);
-        container.add(Box.createVerticalStrut(ACTION_RESULT_GAP));
-        resultPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        container.add(resultPanel);
-
-        button.addActionListener(ignored -> runSettingsAction(owner, action.label(), action.action(), result -> {
-            final boolean dark = ShellThemeTokens.isDark(resultPanel);
-            final Color borderColor =
-                    result.succeeded() ? ShellThemeTokens.borderColor(dark) : ShellThemeTokens.destructiveBorder(dark);
-            resultPanel.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(borderColor, 1),
-                    BorderFactory.createEmptyBorder(
-                            ACTION_RESULT_PADDING_V,
-                            ACTION_RESULT_PADDING_H,
-                            ACTION_RESULT_PADDING_V,
-                            ACTION_RESULT_PADDING_H)));
-            resultLabel.setText("<html><div style='width: "
-                    + ACTION_RESULT_WRAP_WIDTH_PX
-                    + "px;'>"
-                    + ShellHtml.escape(result.message()).replace("\n", "<br>")
-                    + "</div></html>");
-            resultPanel.setVisible(true);
-            panel.revalidate();
-            panel.repaint();
-        }));
-        ShellWindowHost.addFormRow(panel, row, new JLabel(), container);
-        return () -> ControlSaveStatus.UNCHANGED;
-    }
-
-    private ControlSaver renderFilePathControl(
-            final JPanel panel, final int row, final SettingsControl.FilePath path, final Runnable notifyDirty) {
-        final String initial = Objects.toString(path.binding().read(), "");
-        final String[] lastSaved = {initial};
-        final JTextField field = new JTextField(initial, path.columns());
-        final Optional<String> declaredDefault = path.binding().defaultValue().map(v -> Objects.toString(v, ""));
-        final boolean hasDefault = declaredDefault.isPresent();
-        final String defaultValue = declaredDefault.orElse(null);
-        final BooleanSupplier isDefault = () -> !hasDefault || Objects.equals(defaultValue, field.getText());
-        final JButton[] resetButtonRef = {null};
-        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
-        final BooleanSupplier resetAction = () -> {
-            if (!hasDefault || Objects.equals(defaultValue, field.getText())) {
-                syncReset.run();
-                return false;
-            }
-            field.setText(defaultValue);
-            return true;
-        };
-        attachDocumentDirtyListener(field.getDocument(), () -> {
-            syncReset.run();
-            notifyDirty.run();
-        });
-        final JButton browse = new JButton(path.browseLabel());
-        browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
-        final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
-        input.setOpaque(false);
-        input.add(field, BorderLayout.CENTER);
-        final JLabel pathLabel = new JLabel(path.label());
-        if (hasDefault) {
-            final JButton resetButton = createInlineResetButton(path.id(), isDefault, resetAction);
-            resetButtonRef[0] = resetButton;
-            installResetContextMenu(isDefault, resetAction, pathLabel, field);
-            final JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, FILE_PATH_GAP, 0));
-            trailing.setOpaque(false);
-            trailing.add(browse);
-            trailing.add(resetButton);
-            input.add(trailing, BorderLayout.EAST);
-        } else {
-            input.add(browse, BorderLayout.EAST);
-        }
-        ShellWindowHost.addFormRow(panel, row, pathLabel, input);
-        return ControlSaver.withFocus(
-                () -> {
-                    final String proposed = field.getText();
-                    if (Objects.equals(lastSaved[0], proposed)) {
-                        return ControlSaveStatus.UNCHANGED;
-                    }
-                    path.binding().write(proposed);
-                    lastSaved[0] = proposed;
-                    return ControlSaveStatus.SAVED;
-                },
-                field,
-                () -> !Objects.equals(lastSaved[0], field.getText()),
-                hasDefault,
-                isDefault,
-                resetAction);
-    }
-
-    private ControlSaver renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
-        final JLabel caption = new JLabel(note.label());
-        final boolean prominent =
-                PROMINENT_RESTART_NOTE_ID.equals(note.id()) || PROMINENT_RECOMMENDATION_NOTE_ID.equals(note.id());
-        final float noteSize =
-                caption.getFont().getSize2D() - (prominent ? PROMINENT_NOTE_FONT_DELTA : STANDARD_NOTE_FONT_DELTA);
-        caption.setFont(caption.getFont().deriveFont(noteSize));
-        final boolean hasTooltip = CubismJvmSettingsContribution.tooltipKey(note.id())
-                .filter(i18n::contains)
-                .isPresent();
-        if (hasTooltip) {
-            // Keep the label enabled so Swing delivers hover tooltips while rendering it muted.
-            caption.setForeground(UIManager.getColor(DISABLED_LABEL_FOREGROUND_KEY));
-        } else {
-            caption.setEnabled(false);
-        }
-        applyControlTooltip(note.id(), caption);
-        ShellWindowHost.addFormRow(panel, row, caption, new JLabel());
-        return () -> ControlSaveStatus.UNCHANGED;
     }
 
     private ControlSaver renderToggleControl(
@@ -992,7 +693,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             return current == Boolean.TRUE.equals(declaredDefault.orElse(Boolean.FALSE));
         };
         final JButton[] resetButtonRef = {null};
-        final Runnable syncReset = () -> syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
+        final Runnable syncReset =
+                () -> SettingsResetControls.syncResetButtonVisibility(resetButtonRef[0], isDefault.getAsBoolean());
         if (entry != null) {
             entry.setOnStateChanged(syncReset);
         }
@@ -1090,9 +792,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 .map(link -> createReferenceLinkButton(toggle.id(), link));
         final Component right;
         if (hasDefault) {
-            final JButton resetButton = createInlineResetButton(toggle.id(), isDefault, resetAction);
+            final JButton resetButton =
+                    SettingsResetControls.createInlineResetButton(i18n, toggle.id(), isDefault, resetAction);
             resetButtonRef[0] = resetButton;
-            installResetContextMenu(isDefault, resetAction, checkbox);
+            SettingsResetControls.installResetContextMenu(i18n, isDefault, resetAction, checkbox);
             final JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, FILE_PATH_GAP, 0));
             trailing.setOpaque(false);
             referenceButton.ifPresent(trailing::add);
@@ -1151,38 +854,6 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 resetAction);
     }
 
-    private static void attachDocumentDirtyListener(
-            final javax.swing.text.Document document, final Runnable notifyDirty) {
-        document.addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(final DocumentEvent e) {
-                notifyDirty.run();
-            }
-
-            @Override
-            public void removeUpdate(final DocumentEvent e) {
-                notifyDirty.run();
-            }
-
-            @Override
-            public void changedUpdate(final DocumentEvent e) {
-                notifyDirty.run();
-            }
-        });
-    }
-
-    private static boolean passwordDiffers(final String saved, final char[] raw) {
-        if (saved.length() != raw.length) {
-            return true;
-        }
-        for (int i = 0; i < raw.length; i++) {
-            if (saved.charAt(i) != raw[i]) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void showRejectedChange(final JDialog owner, final SettingsChangeDecision decision) {
         final RejectedChangeDisplayer displayer = testRejectedChangeDisplayer;
         if (displayer != null) {
@@ -1218,7 +889,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     }
 
     void runSettingsAction(final JDialog owner, final SettingsDecisionAction action) {
-        runSettingsAction(owner, action.label(), action.action(), null);
+        actionExecutor.run(owner, action.label(), action.action(), null);
     }
 
     private void runSettingsAction(
@@ -1226,126 +897,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             final String label,
             final SettingsAction action,
             final Consumer<SettingsActionResult> inlineResultConsumer) {
-        final ActiveSettingsAction existing = activeSettingsAction;
-        if (windowHost.isClosed() || (existing != null && !existing.finished().get())) {
-            return;
-        }
-        final SettingsActionHandle handle;
-        try {
-            handle = action.start();
-        } catch (RuntimeException failure) {
-            if (inlineResultConsumer != null) {
-                inlineResultConsumer.accept(SettingsActionResult.failed(label, text(ACTION_START_FAILED_KEY)));
-            } else if (promptFailureRetry(owner, text(TURBOISM_TITLE_KEY), text(ACTION_START_FAILED_KEY))) {
-                runSettingsAction(owner, label, action, null);
-            }
-            return;
-        }
-        if (windowHost.isClosed()) {
-            handle.cancel();
-            return;
-        }
-        final SettingsActionProgress initial = handle.progress();
-        final TurboismProgressDialog progressDialog = new TurboismProgressDialog(label, initial.message());
-        final AtomicBoolean finished = new AtomicBoolean(false);
-        final AtomicBoolean cancelRequested = new AtomicBoolean(false);
-        final Registration progressRegistration = handle.onProgress(progress -> CoreDialogs.onEdt(() -> {
-            if (finished.get() || cancelRequested.get()) {
-                return;
-            }
-            applyProgress(progressDialog, progress);
-        }));
-        applyProgress(progressDialog, handle.progress());
-        activeSettingsAction = new ActiveSettingsAction(handle, progressDialog, progressRegistration, finished);
-        handle.completion()
-                .whenComplete((result, failure) -> CoreDialogs.onEdt(() -> finishSettingsAction(
-                        owner,
-                        label,
-                        action,
-                        result,
-                        failure,
-                        finished,
-                        cancelRequested,
-                        progressRegistration,
-                        progressDialog,
-                        inlineResultConsumer)));
-        if (!finished.get()) {
-            progressDialog.show(text(CANCEL_LABEL_KEY), () -> {
-                if (handle.cancel()) {
-                    cancelRequested.set(true);
-                    progressDialog.setMessage(text(ACTION_CANCELLING_KEY));
-                    progressDialog.setIndeterminate();
-                }
-            });
-        }
-    }
-
-    private static void applyProgress(final TurboismProgressDialog progressDialog, final SettingsActionProgress value) {
-        if (value == null) {
-            return;
-        }
-        progressDialog.setMessage(value.message());
-        if (value.total() <= 0L) {
-            progressDialog.setIndeterminate();
-        } else {
-            final int scaled =
-                    (int) Math.min(PROGRESS_MAX_LONG, (value.completed() * PROGRESS_MAX_LONG) / value.total());
-            progressDialog.setProgress(scaled, PROGRESS_MAX);
-        }
-    }
-
-    private void finishSettingsAction(
-            final JDialog owner,
-            final String label,
-            final SettingsAction action,
-            final SettingsActionResult result,
-            final Throwable failure,
-            final AtomicBoolean finished,
-            final AtomicBoolean cancelRequested,
-            final Registration progressRegistration,
-            final TurboismProgressDialog progressDialog,
-            final Consumer<SettingsActionResult> inlineResultConsumer) {
-        if (!finished.compareAndSet(false, true)) {
-            return;
-        }
-        progressRegistration.close();
-        progressDialog.close();
-        if (activeSettingsAction != null && activeSettingsAction.dialog() == progressDialog) {
-            activeSettingsAction = null;
-        }
-        if (windowHost.isClosed()) {
-            return;
-        }
-        if (failure != null || result == null) {
-            if (inlineResultConsumer != null) {
-                inlineResultConsumer.accept(SettingsActionResult.failed(label, text(ACTION_FAILED_KEY)));
-            } else if (promptFailureRetry(owner, text(TURBOISM_TITLE_KEY), text(ACTION_FAILED_KEY))) {
-                runSettingsAction(owner, label, action, null);
-            }
-            return;
-        }
-        if (inlineResultConsumer != null) {
-            inlineResultConsumer.accept(result);
-            if (result.succeeded()) {
-                onSettingsActionSucceeded.accept(owner);
-            }
-            return;
-        }
-        if (result.succeeded()) {
-            CoreDialogs.message(owner, result.title(), result.message());
-            onSettingsActionSucceeded.accept(owner);
-            return;
-        }
-        final boolean nonRetryable = cancelRequested.get()
-                || result.title().equals(text(GRAALVM_CANCELLED_TITLE_KEY))
-                || result.message().equals(text(GRAALVM_UNSUPPORTED_MESSAGE_KEY));
-        if (nonRetryable) {
-            CoreDialogs.error(owner, result.title(), result.message());
-            return;
-        }
-        if (promptFailureRetry(owner, result.title(), result.message())) {
-            runSettingsAction(owner, label, action, null);
-        }
+        actionExecutor.run(owner, label, action, inlineResultConsumer);
     }
 
     private boolean promptFailureRetry(final JDialog owner, final String title, final String message) {
@@ -1356,17 +908,6 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             return prompter.promptRetry(owner, title, message, retryLabel, cancelLabel);
         }
         return CoreDialogs.retryPrompt(owner, title, message, retryLabel, cancelLabel);
-    }
-
-    private void cancelActiveSettingsAction() {
-        final ActiveSettingsAction active = activeSettingsAction;
-        activeSettingsAction = null;
-        if (active != null) {
-            active.finished().set(true);
-            active.progressRegistration().close();
-            active.handle().cancel();
-            active.dialog().close();
-        }
     }
 
     private JButton createReferenceLinkButton(final String toggleId, final SettingsLink link) {
@@ -1433,10 +974,4 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     private String text(final String key) {
         return i18n.text(key);
     }
-
-    private record ActiveSettingsAction(
-            SettingsActionHandle handle,
-            TurboismProgressDialog dialog,
-            Registration progressRegistration,
-            AtomicBoolean finished) {}
 }
