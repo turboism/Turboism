@@ -19,7 +19,6 @@ import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
-import dev.turboism.sdk.cubism.command.EditorFadeSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
@@ -37,7 +36,6 @@ import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
-import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.command.EditorShowViewerRequest;
@@ -580,70 +578,8 @@ final class McpParameterizedCommandRegistry {
                     List.of("stepMode", "stepValue"),
                     McpMeshDrawOrderCommandSupport.changeAllMeshDrawOrderSchema(),
                     McpMeshDrawOrderCommandSupport::parseChangeAllMeshDrawOrder),
-            new Contract(
-                    "fade_setting",
-                    EditorParameterizedCommand.FADE_SETTING,
-                    EditorFadeSettingRequest.class,
-                    List.of("fadeInMillis", "fadeOutMillis", "scope"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("fade_setting")),
-                                    entry(
-                                            "fadeInMillis",
-                                            integerSchema(
-                                                    "Fade-in duration in ms (-1 to inherit/clear).", -1, 600_000)),
-                                    entry(
-                                            "fadeOutMillis",
-                                            integerSchema(
-                                                    "Fade-out duration in ms (-1 to inherit/clear).", -1, 600_000)),
-                                    entry(
-                                            "scope",
-                                            immutableMap(
-                                                    entry("type", "string"),
-                                                    entry(
-                                                            "description",
-                                                            "Optional fade target scope (defaults to SCENE)."),
-                                                    entry(
-                                                            "enum",
-                                                            List.of(
-                                                                    EditorFadeSettingRequest.FadeScope.SCENE.name(),
-                                                                    EditorFadeSettingRequest.FadeScope
-                                                                            .SELECTED_PARAMETERS
-                                                                            .name(),
-                                                                    EditorFadeSettingRequest.FadeScope
-                                                                            .ALL_TRACK_PARAMETERS
-                                                                            .name()))))),
-                            List.of("kind", "fadeInMillis", "fadeOutMillis")),
-                    arguments -> new EditorFadeSettingRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeInMillis"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeOutMillis"),
-                            optionalFadeScope(arguments, "scope"))),
-            new Contract(
-                    "reflect_fade",
-                    EditorParameterizedCommand.REFLECT_FADE,
-                    EditorReflectFadeRequest.class,
-                    List.of("applyFadeIn", "applyFadeOut", "sourceModelTrackName", "targetSceneNames"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("reflect_fade")),
-                                    entry("applyFadeIn", booleanSchema()),
-                                    entry("applyFadeOut", booleanSchema()),
-                                    entry(
-                                            "sourceModelTrackName",
-                                            stringSchema(
-                                                    "Optional source Live2D model track name (defaults to single selected model track).",
-                                                    1,
-                                                    MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry(
-                                            "targetSceneNames",
-                                            stringArraySchema(
-                                                    "Optional target scene names (empty/omitted reflects to all other scenes)."))),
-                            List.of("kind", "applyFadeIn", "applyFadeOut")),
-                    arguments -> new EditorReflectFadeRequest(
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeIn"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeOut"),
-                            optionalTrimmedString(arguments, "sourceModelTrackName"),
-                            optionalStringList(arguments, "targetSceneNames"))),
+            McpFadeCommandContracts.fadeSettingContract(),
+            McpFadeCommandContracts.reflectFadeContract(),
             new Contract(
                     "lipsync",
                     EditorParameterizedCommand.LIPSYNC,
@@ -1141,33 +1077,6 @@ final class McpParameterizedCommandRegistry {
                 parameterIds, invertHorizontal, invertVertical, skipSetupCulling, reflectRotDeformerPosition);
     }
 
-    private static EditorFadeSettingRequest.FadeScope optionalFadeScope(
-            final Map<String, Object> arguments, final String key) {
-        final Object value = arguments.get(key);
-        if (value == null) {
-            return EditorFadeSettingRequest.FadeScope.SCENE;
-        }
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be a non-blank string");
-        }
-        try {
-            return EditorFadeSettingRequest.FadeScope.valueOf(text.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new McpHistoryCommandDomain.InputException("unsupported " + key + ": " + text);
-        }
-    }
-
-    private static Optional<String> optionalTrimmedString(final Map<String, Object> arguments, final String key) {
-        final Object value = arguments.get(key);
-        if (value == null) {
-            return Optional.empty();
-        }
-        if (!(value instanceof String text) || text.isBlank() || text.length() > MAX_ARGUMENT_STRING_LENGTH) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be a non-blank string");
-        }
-        return Optional.of(text.trim());
-    }
-
     private static Optional<Boolean> optionalBoolean(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
@@ -1233,7 +1142,7 @@ final class McpParameterizedCommandRegistry {
         return immutableMap(entry("type", "boolean"));
     }
 
-    private static List<String> optionalStringList(final Map<String, Object> arguments, final String key) {
+    static List<String> optionalStringList(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return List.of();
@@ -1251,7 +1160,7 @@ final class McpParameterizedCommandRegistry {
         return List.copyOf(result);
     }
 
-    private static Map<String, Object> stringArraySchema(final String description) {
+    static Map<String, Object> stringArraySchema(final String description) {
         return immutableMap(
                 entry("type", "array"),
                 entry("description", description),
