@@ -12,7 +12,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 bin="$tmp/bin"
 mkdir -p "$bin"
 for command_name in ssh scp curl nohup; do
-  cat > "$bin/$command_name" <<'SH'
+  cat >"$bin/$command_name" <<'SH'
 #!/usr/bin/env bash
 touch "${BACKUP_INTERACTIVE_SENTINEL:?}"
 exit 99

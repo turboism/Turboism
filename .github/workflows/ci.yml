@@ -53,9 +53,9 @@ jobs:
 
       - name: Ensure isolated display and shell lint tools
         run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v shellcheck >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
             sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends xvfb shellcheck
+            sudo apt-get install --yes --no-install-recommends xvfb shellcheck shfmt
           fi
 
       - name: Install pinned lint and architecture tools

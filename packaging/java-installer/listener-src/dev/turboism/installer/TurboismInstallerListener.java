@@ -51,6 +51,11 @@ public final class TurboismInstallerListener extends AbstractInstallerListener {
 
     private final InstallData installData;
 
+    /**
+     * Creates an installer listener bound to the active IzPack session state.
+     *
+     * @param installData IzPack installation data container
+     */
     public TurboismInstallerListener(InstallData installData) {
         this.installData = installData;
     }

@@ -76,6 +76,11 @@ public class FakePluginContext implements PluginContext {
     private final RecordingUiHost uiHost;
     private final RecordingContextMenuRegistry contextMenu;
 
+    /**
+     * Constructs a fake plugin context from the supplied builder configuration.
+     *
+     * @param builder builder supplying optional test doubles and overrides
+     */
     protected FakePluginContext(final Builder builder) {
         this.descriptor =
                 builder.descriptor != null ? builder.descriptor : FakePluginDescriptor.testDescriptor("test-plugin");
@@ -124,23 +129,44 @@ public class FakePluginContext implements PluginContext {
         serviceBuilder.supply((Class<T>) type, (Supplier<T>) supplier);
     }
 
+    /** Creates a fake plugin context with default recording and unavailable test doubles. */
     public FakePluginContext() {
         this(builder());
     }
 
+    /**
+     * Starts a fluent builder for configuring a {@link FakePluginContext}.
+     *
+     * @return new context builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Creates a default {@link FakePluginContext} instance.
+     *
+     * @return new default fake plugin context
+     */
     public static FakePluginContext create() {
         return new FakePluginContext();
     }
 
+    /**
+     * Returns a pass-through localization bound to {@link Locale#ROOT}.
+     *
+     * @return pass-through plugin localization
+     */
     public static PluginLocalization passThroughLocalization() {
         return passThroughLocalization(Locale.ROOT);
     }
 
-    /** Returns a localization that echoes every key, resolves every key and reports {@code locale}. */
+    /**
+     * Returns a localization that echoes every key, resolves every key and reports {@code locale}.
+     *
+     * @param locale locale reported by the localization
+     * @return pass-through plugin localization
+     */
     public static PluginLocalization passThroughLocalization(final Locale locale) {
         Objects.requireNonNull(locale, "locale");
         return new PassThroughLocalization(locale);
@@ -296,42 +322,92 @@ public class FakePluginContext implements PluginContext {
         return disposableScope;
     }
 
+    /**
+     * Returns the configured {@link RecordingUiHost}, or {@code null} when unset.
+     *
+     * @return recording UI host test double, or {@code null}
+     */
     public RecordingUiHost uiHost() {
         return uiHost;
     }
 
+    /**
+     * Returns the configured {@link RecordingContextMenuRegistry}, or {@code null} when unset.
+     *
+     * @return recording context menu registry, or {@code null}
+     */
     public RecordingContextMenuRegistry contextMenu() {
         return contextMenu;
     }
 
+    /**
+     * Returns the underlying {@link RecordingActionRegistry} if one is installed.
+     *
+     * @return recording action registry, or {@code null} if a custom implementation was supplied
+     */
     public RecordingActionRegistry actionRegistry() {
         return actions instanceof RecordingActionRegistry recording ? recording : null;
     }
 
+    /**
+     * Returns the underlying {@link InMemoryPluginStorage} if one is installed.
+     *
+     * @return in-memory plugin storage, or {@code null} if a custom implementation was supplied
+     */
     public InMemoryPluginStorage storageFake() {
         return storage instanceof InMemoryPluginStorage inMemory ? inMemory : null;
     }
 
+    /**
+     * Returns the underlying {@link InMemoryConfigRegistry} if one is installed.
+     *
+     * @return in-memory config registry, or {@code null} if a custom implementation was supplied
+     */
     public InMemoryConfigRegistry configRegistry() {
         return config instanceof InMemoryConfigRegistry inMemory ? inMemory : null;
     }
 
+    /**
+     * Returns the underlying {@link RecordingEventBus} if one is installed.
+     *
+     * @return recording event bus, or {@code null} if a custom implementation was supplied
+     */
     public RecordingEventBus eventBusFake() {
         return eventBus instanceof RecordingEventBus recording ? recording : null;
     }
 
+    /**
+     * Returns the underlying {@link RecordingPluginLogger} if one is installed.
+     *
+     * @return recording plugin logger, or {@code null} if a custom implementation was supplied
+     */
     public RecordingPluginLogger loggerFake() {
         return logger instanceof RecordingPluginLogger recording ? recording : null;
     }
 
+    /**
+     * Looks up an optional service from this context's service directory.
+     *
+     * @param <T> requested service type
+     * @param serviceType service interface or class token
+     * @return optional matching service instance
+     */
     public <T> Optional<T> findService(final Class<T> serviceType) {
         return services.find(serviceType);
     }
 
+    /**
+     * Resolves a required service from this context's service directory.
+     *
+     * @param <T> requested service type
+     * @param serviceType service interface or class token
+     * @return matching service instance
+     */
     public <T> T requireService(final Class<T> serviceType) {
         return services.require(serviceType);
     }
 
+    /** Fluent builder for constructing a {@link FakePluginContext}. */
     public static class Builder {
         private PluginDescriptor descriptor;
         private PluginLogger logger;
@@ -359,128 +435,281 @@ public class FakePluginContext implements PluginContext {
         private RecordingContextMenuRegistry contextMenu;
         private final Map<Class<?>, Supplier<?>> customServices = new LinkedHashMap<>();
 
+        /** Creates an empty builder with default test double fallbacks. */
         protected Builder() {}
 
+        /**
+         * Sets the plugin descriptor.
+         *
+         * @param descriptor plugin descriptor to expose
+         * @return this builder
+         */
         public Builder descriptor(final PluginDescriptor descriptor) {
             this.descriptor = descriptor;
             return this;
         }
 
+        /**
+         * Sets the plugin logger.
+         *
+         * @param logger plugin logger to expose
+         * @return this builder
+         */
         public Builder logger(final PluginLogger logger) {
             this.logger = logger;
             return this;
         }
 
+        /**
+         * Sets the plugin paths.
+         *
+         * @param paths plugin paths to expose
+         * @return this builder
+         */
         public Builder paths(final PluginPaths paths) {
             this.paths = paths;
             return this;
         }
 
+        /**
+         * Sets the plugin localization.
+         *
+         * @param localization localization service to expose
+         * @return this builder
+         */
         public Builder localization(final PluginLocalization localization) {
             this.localization = localization;
             return this;
         }
 
+        /**
+         * Sets the plugin task scheduler.
+         *
+         * @param tasks task scheduler to expose
+         * @return this builder
+         */
         public Builder tasks(final PluginTaskScheduler tasks) {
             this.tasks = tasks;
             return this;
         }
 
+        /**
+         * Sets the asynchronous host read service.
+         *
+         * @param hostReads host read service to expose
+         * @return this builder
+         */
         public Builder hostReads(final AsyncHostReadService hostReads) {
             this.hostReads = hostReads;
             return this;
         }
 
+        /**
+         * Sets the plugin storage implementation.
+         *
+         * @param storage plugin storage to expose
+         * @return this builder
+         */
         public Builder storage(final PluginStorage storage) {
             this.storage = storage;
             return this;
         }
 
+        /**
+         * Sets the script service.
+         *
+         * @param scripts script service to expose
+         * @return this builder
+         */
         public Builder scripts(final ScriptService scripts) {
             this.scripts = scripts;
             return this;
         }
 
+        /**
+         * Sets the user file access service.
+         *
+         * @param userFiles user file access service to expose
+         * @return this builder
+         */
         public Builder userFiles(final UserFileAccessService userFiles) {
             this.userFiles = userFiles;
             return this;
         }
 
+        /**
+         * Sets the Cubism facade.
+         *
+         * @param cubism Cubism facade to expose
+         * @return this builder
+         */
         public Builder cubism(final CubismFacade cubism) {
             this.cubism = cubism;
             return this;
         }
 
+        /**
+         * Sets the selection query service.
+         *
+         * @param selectionQuery selection query service to expose
+         * @return this builder
+         */
         public Builder selectionQuery(final SelectionQueryService selectionQuery) {
             this.selectionQuery = selectionQuery;
             return this;
         }
 
+        /**
+         * Sets the model hierarchy query service.
+         *
+         * @param modelHierarchyQuery model hierarchy query service to expose
+         * @return this builder
+         */
         public Builder modelHierarchyQuery(final ModelHierarchyQueryService modelHierarchyQuery) {
             this.modelHierarchyQuery = modelHierarchyQuery;
             return this;
         }
 
+        /**
+         * Sets the Cubism read capability service.
+         *
+         * @param cubismRead Cubism read capability service to expose
+         * @return this builder
+         */
         public Builder cubismRead(final CubismReadCapabilityService cubismRead) {
             this.cubismRead = cubismRead;
             return this;
         }
 
+        /**
+         * Sets the model object service.
+         *
+         * @param modelObjects model object service to expose
+         * @return this builder
+         */
         public Builder modelObjects(final ModelObjectService modelObjects) {
             this.modelObjects = modelObjects;
             return this;
         }
 
+        /**
+         * Sets the granted plugin permissions.
+         *
+         * @param permissions list of granted permissions
+         * @return this builder
+         */
         public Builder permissions(final List<PluginPermission> permissions) {
             this.permissions = permissions;
             return this;
         }
 
+        /**
+         * Sets the event bus.
+         *
+         * @param eventBus event bus to expose
+         * @return this builder
+         */
         public Builder eventBus(final EventBus eventBus) {
             this.eventBus = eventBus;
             return this;
         }
 
+        /**
+         * Sets the action registry.
+         *
+         * @param actions action registry to expose
+         * @return this builder
+         */
         public Builder actions(final ActionRegistry actions) {
             this.actions = actions;
             return this;
         }
 
+        /**
+         * Sets the menu registry.
+         *
+         * @param menus menu registry to expose
+         * @return this builder
+         */
         public Builder menus(final MenuRegistry menus) {
             this.menus = menus;
             return this;
         }
 
+        /**
+         * Sets the plugin config registry.
+         *
+         * @param config config registry to expose
+         * @return this builder
+         */
         public Builder config(final PluginConfigRegistry config) {
             this.config = config;
             return this;
         }
 
+        /**
+         * Sets the UI scheduler.
+         *
+         * @param uiScheduler UI scheduler to expose
+         * @return this builder
+         */
         public Builder uiScheduler(final UiScheduler uiScheduler) {
             this.uiScheduler = uiScheduler;
             return this;
         }
 
+        /**
+         * Sets the diagnostic report.
+         *
+         * @param diagnostics diagnostic report to expose
+         * @return this builder
+         */
         public Builder diagnostics(final DiagnosticReport diagnostics) {
             this.diagnostics = diagnostics;
             return this;
         }
 
+        /**
+         * Sets the disposable scope.
+         *
+         * @param disposableScope disposable scope to expose
+         * @return this builder
+         */
         public Builder disposableScope(final DisposableScope disposableScope) {
             this.disposableScope = disposableScope;
             return this;
         }
 
+        /**
+         * Sets the recording UI host capability service.
+         *
+         * @param uiHost recording UI host to install
+         * @return this builder
+         */
         public Builder uiHost(final RecordingUiHost uiHost) {
             this.uiHost = uiHost;
             return this;
         }
 
+        /**
+         * Sets the recording context menu registry.
+         *
+         * @param contextMenu recording context menu registry to install
+         * @return this builder
+         */
         public Builder contextMenu(final RecordingContextMenuRegistry contextMenu) {
             this.contextMenu = contextMenu;
             return this;
         }
 
+        /**
+         * Registers or removes a custom service instance in the service directory.
+         *
+         * @param <T> service type
+         * @param serviceType service interface or class token
+         * @param instance service instance to install, or {@code null} to remove
+         * @return this builder
+         */
         public <T> Builder service(final Class<T> serviceType, final T instance) {
             Objects.requireNonNull(serviceType, "serviceType");
             if (instance == null) {
@@ -491,6 +720,14 @@ public class FakePluginContext implements PluginContext {
             return this;
         }
 
+        /**
+         * Registers a lazy custom service supplier in the service directory.
+         *
+         * @param <T> service type
+         * @param serviceType service interface or class token
+         * @param supplier supplier providing the service instance
+         * @return this builder
+         */
         public <T> Builder supplyService(final Class<T> serviceType, final Supplier<? extends T> supplier) {
             Objects.requireNonNull(serviceType, "serviceType");
             Objects.requireNonNull(supplier, "supplier");
@@ -498,6 +735,11 @@ public class FakePluginContext implements PluginContext {
             return this;
         }
 
+        /**
+         * Builds the configured {@link FakePluginContext}.
+         *
+         * @return configured fake plugin context
+         */
         public FakePluginContext build() {
             return new FakePluginContext(this);
         }

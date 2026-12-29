@@ -24,8 +24,8 @@ fail() {
 [[ "$(basename -- "$fixture")" == "$fixture_name" ]] || fail "fixture basename mismatch: $fixture"
 [[ -f "$fixture" ]] || fail "fixture is missing: $fixture"
 fixture="$(realpath -e -- "$fixture")"
-[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] \
-  || fail "fixed Circle100 fixture hash mismatch: $fixture"
+[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] ||
+  fail "fixed Circle100 fixture hash mismatch: $fixture"
 
 bash -n "$wrapper"
 bash -n "$probe_builder"
@@ -154,7 +154,7 @@ require("publishTaskFailureAfterResult" not in text, "post-PASS overwrite fallba
 print("DRIVER_MODAL_DISPATCH_CONTRACT PASS async-before-click=true result-after-exit-action=true")
 PY
 
-if ! PYTHONOPTIMIZE=1 PYTHONPATH="$root/scripts/preview" python3 - <<'PY'
+if ! PYTHONOPTIMIZE=1 PYTHONPATH="$root/scripts/preview" python3 - <<'PY'; then
 import tempfile
 from pathlib import Path
 
@@ -179,7 +179,6 @@ with tempfile.TemporaryDirectory(prefix="atlas-image-optimized-negative-") as te
     else:
         raise SystemExit("invalid PreparedStore request was accepted")
 PY
-then
   fail "PYTHONOPTIMIZE=1 negative control unexpectedly accepted invalid request"
 fi
 
@@ -189,7 +188,7 @@ test_id="atlas-test-$BASHPID"
 preview_root="$root/build/preview/$test_id"
 trap 'rm -f "$build_log"; rm -rf -- "$tmp" "$preview_root"' EXIT
 
-TURBOISM_HOST_VALIDATION_FIXTURE_5303="$fixture" bash "$probe_builder" > "$build_log"
+TURBOISM_HOST_VALIDATION_FIXTURE_5303="$fixture" bash "$probe_builder" >"$build_log"
 grep -q 'ATLAS_IMAGE_PROBE_SELFCHECK PASS checks=29 hostExecuted=false' "$build_log"
 grep -q 'ATLAS_IMAGE_LIFECYCLE_SELFCHECK PASS checks=39 hostExecuted=false' "$build_log"
 grep -q 'ATLAS_IMAGE_CONFIGURATION_SELFCHECK PASS' "$build_log"
@@ -207,22 +206,22 @@ sha256sum -c "$evidence/artifact.sha256" >/dev/null
 
 # The scheduler manifest is deliberately blocked and therefore cannot prepare or submit a host job.
 if python3 "$root/scripts/preview/host_validation.py" --manifest "$manifest" \
-    plan atlas-image-observe:5303 > "$tmp/blocked-plan.log" 2>&1; then
+  plan atlas-image-observe:5303 >"$tmp/blocked-plan.log" 2>&1; then
   fail "blocked 020 manifest unexpectedly planned as runnable"
 fi
 grep -q 'blocked:' "$tmp/blocked-plan.log"
 grep -q '"runnable": false' "$manifest"
 
 mkdir -p "$preview_root/atlas-image-observe/bundle.test" "$tmp/golden" "$tmp/host" "$tmp/bin"
-printf 'production-agent-test\n' > "$preview_root/turboism-agent.jar"
+printf 'production-agent-test\n' >"$preview_root/turboism-agent.jar"
 cp -- "$observer" "$preview_root/atlas-image-observe/bundle.test/atlas-image-load-probe.jar"
 cp -- "$driver" "$preview_root/atlas-image-observe/bundle.test/atlas-image-scene-driver.jar"
-cat > "$tmp/bin/shorin-proton-wrapper" <<'EOF'
+cat >"$tmp/bin/shorin-proton-wrapper" <<'EOF'
 #!/usr/bin/env bash
 printf 'unexpected proton wrapper execution\n' >> "${ATLAS_IMAGE_TEST_HOOK_LOG:?}"
 exit 99
 EOF
-cat > "$tmp/proton-runner" <<'EOF'
+cat >"$tmp/proton-runner" <<'EOF'
 #!/usr/bin/env bash
 printf 'unexpected proton runner execution\n' >> "${ATLAS_IMAGE_TEST_HOOK_LOG:?}"
 exit 99
@@ -235,19 +234,19 @@ agent_sha256="$(sha256sum "$agent" | cut -d' ' -f1)"
 observer_sha256="$(sha256sum "$bundle/atlas-image-load-probe.jar" | cut -d' ' -f1)"
 driver_sha256="$(sha256sum "$bundle/atlas-image-scene-driver.jar" | cut -d' ' -f1)"
 TURBOISM_HOST_VALIDATION_FIXTURE_5303="$fixture" TURBOISM_WORKTREE_ID="$test_id" \
-  bash "$probe_builder" --publish --production-agent "$agent" > "$tmp/publish.log"
+  bash "$probe_builder" --publish --production-agent "$agent" >"$tmp/publish.log"
 published_manifest="$preview_root/atlas-image-observe/bundle.manifest"
 test -f "$published_manifest"
 grep -q '^runnable=false$' "$published_manifest"
 ! grep -q 'latest' "$published_manifest"
 if TURBOISM_HOST_VALIDATION_FIXTURE_5303="$fixture" TURBOISM_WORKTREE_ID="$test_id" \
-    bash "$probe_builder" --publish --production-agent "$agent" \
-    > "$tmp/publish-second.log" 2>&1; then
+  bash "$probe_builder" --publish --production-agent "$agent" \
+  >"$tmp/publish-second.log" 2>&1; then
   fail "publish overwrote an existing manifest"
 fi
 
 manifest_for_wrapper="$tmp/bundle.manifest"
-cat > "$manifest_for_wrapper" <<EOF
+cat >"$manifest_for_wrapper" <<EOF
 schemaVersion=1
 scene=atlas-image-observe:5303
 worktreeId=$test_id
@@ -280,7 +279,7 @@ run_wrapper() {
   env "${runner_env[@]}" "$wrapper" 5303 offline --bundle-manifest "$manifest_for_wrapper" "$@"
 }
 
-run_wrapper --dry-run > "$tmp/dry-run.log"
+run_wrapper --dry-run >"$tmp/dry-run.log"
 expected_task_id=atlas-image-observe-5303-test-001
 expected_fixture_path="$tmp/host/atlas-image-observe/5303-offline/$expected_task_id/$expected_task_id-$fixture_name"
 grep -q '^name=atlas-image-observe$' "$tmp/dry-run.log"
@@ -303,9 +302,9 @@ grep -q '^clientScript=$' "$tmp/dry-run.log"
 # The manifest parser is an exact allow-list, not only a required-key check.
 unknown_manifest="$tmp/unknown.manifest"
 cp -- "$manifest_for_wrapper" "$unknown_manifest"
-printf 'unknownKey=must-fail\n' >> "$unknown_manifest"
+printf 'unknownKey=must-fail\n' >>"$unknown_manifest"
 if env "${runner_env[@]}" "$wrapper" 5303 offline --bundle-manifest "$unknown_manifest" --dry-run \
-    > "$tmp/unknown.log" 2>&1; then
+  >"$tmp/unknown.log" 2>&1; then
   fail "wrapper accepted an unknown manifest key"
 fi
 grep -q 'unknown manifest key: unknownKey' "$tmp/unknown.log"
@@ -313,13 +312,13 @@ grep -q 'unknown manifest key: unknownKey' "$tmp/unknown.log"
 # An ancestor symlink that resolves outside the worktree preview root is rejected after realpath.
 outside_agent="$tmp/outside-agent"
 mkdir -p "$outside_agent"
-printf 'escaped-agent\n' > "$outside_agent/turboism-agent.jar"
+printf 'escaped-agent\n' >"$outside_agent/turboism-agent.jar"
 ln -s "$outside_agent" "$preview_root/atlas-image-observe/escape"
 escape_manifest="$tmp/escape.manifest"
 sed "s|^agent=.*|agent=$preview_root/atlas-image-observe/escape/turboism-agent.jar|" \
-  "$manifest_for_wrapper" > "$escape_manifest"
+  "$manifest_for_wrapper" >"$escape_manifest"
 if env "${runner_env[@]}" "$wrapper" 5303 offline --bundle-manifest "$escape_manifest" --dry-run \
-    > "$tmp/escape.log" 2>&1; then
+  >"$tmp/escape.log" 2>&1; then
   fail "wrapper accepted a production agent escaping after realpath"
 fi
 grep -q 'escapes preview root after realpath' "$tmp/escape.log"

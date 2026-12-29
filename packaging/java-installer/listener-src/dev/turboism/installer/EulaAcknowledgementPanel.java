@@ -25,6 +25,15 @@ public final class EulaAcknowledgementPanel extends IzPanel implements ActionLis
     private static final long serialVersionUID = 1L;
     private final JCheckBox[] acknowledgements = new JCheckBox[EulaAcknowledgements.KEYS.length];
 
+    /**
+     * Creates the GUI EULA acknowledgement panel.
+     *
+     * @param panel IzPack panel metadata
+     * @param parent owning installer frame
+     * @param installData shared GUI installation state
+     * @param resources installer resource bundle provider
+     * @param log installer diagnostic log sink
+     */
     public EulaAcknowledgementPanel(
             Panel panel, InstallerFrame parent, GUIInstallData installData, Resources resources, Log log) {
         super(panel, parent, installData, new BorderLayout(8, 8), resources);

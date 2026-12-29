@@ -8,10 +8,10 @@ cp "$repo_root/validation/status-bar-host-probe/build.sh" "$work/validation/stat
 # The probe build scripts delegate the repeated SDK/compile/package steps to the shared
 # helper; the catalog preflight must still run before that helper touches the SDK.
 cp "$repo_root/validation/shared/probe-build.sh" "$work/validation/shared/probe-build.sh"
-printf '#!/bin/sh\nprintf "test\\n"\n' > "$work/scripts/dev/worktree-id.sh"
+printf '#!/bin/sh\nprintf "test\\n"\n' >"$work/scripts/dev/worktree-id.sh"
 chmod +x "$work/scripts/dev/worktree-id.sh"
-: > "$work/build/worktree/test/sdk/libs/sdk-test.jar"
-if bash "$work/validation/status-bar-host-probe/build.sh" > "$work/output" 2>&1; then
+: >"$work/build/worktree/test/sdk/libs/sdk-test.jar"
+if bash "$work/validation/status-bar-host-probe/build.sh" >"$work/output" 2>&1; then
   echo 'FAIL: missing declared catalog accepted' >&2
   exit 1
 fi

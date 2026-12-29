@@ -31,7 +31,7 @@ fi
 
 turboism_require_task_version backup-webdav "$version" || exit 2
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
@@ -63,7 +63,7 @@ plugin_jar="${plugin_jars[0]}"
 
 # The seeded endpoint must be free before submission; the probe binds the same
 # 127.0.0.1 port inside the session so the production plugin reaches it.
-if ! python3 - "$webdav_port" <<'PY'
+if ! python3 - "$webdav_port" <<'PY'; then
 import socket
 import sys
 # SO_REUSEADDR mirrors the JDK ServerSocket bind the probe performs; a stale
@@ -77,7 +77,6 @@ except OSError:
 finally:
     sock.close()
 PY
-then
   echo "error: 127.0.0.1:$webdav_port is already bound; choose another webdav_port" >&2
   exit 1
 fi

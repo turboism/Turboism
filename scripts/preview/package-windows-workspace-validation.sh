@@ -62,7 +62,10 @@ for required in \
   "$record_overlay_53" \
   "$record_project_52" \
   "$record_project_53"; do
-  [ -f "$required" ] || { printf 'error: required input not found: %s\n' "$required" >&2; exit 1; }
+  [ -f "$required" ] || {
+    printf 'error: required input not found: %s\n' "$required" >&2
+    exit 1
+  }
 done
 if ! ls "$test_classes"/dev/turboism/tests/plugin/WindowsWorkspaceValidationProbe\$*.class >/dev/null 2>&1; then
   printf 'error: validation probe nested classes are missing; run :testing:integration-tests:testClasses first\n' >&2
@@ -116,21 +119,21 @@ trap 'rm -rf "${probe_tmp:-}" "${agent_tmp:-}" "${freshness_tmp:-}"' EXIT
 mkdir -p "$probe_tmp/$probe_class_dir_rel" "$probe_tmp/META-INF/turboism/i18n"
 find "$test_classes/$probe_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'WindowsWorkspaceValidationProbe.class' \
-     -o -name 'WindowsWorkspaceValidationProbe$*.class' \
-     -o -name 'WindowsProbeHarness.class' \
-     -o -name 'WindowsProbeHarness$*.class' \) \
+  -o -name 'WindowsWorkspaceValidationProbe$*.class' \
+  -o -name 'WindowsProbeHarness.class' \
+  -o -name 'WindowsProbeHarness$*.class' \) \
   -exec cp {} "$probe_tmp/$probe_class_dir_rel/" \;
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 # PluginJarContract requires the declared i18n base-name catalog to exist in the jar,
 # even for a probe that localizes nothing; ship an empty default catalog.
 printf '# Workspace validation probe: no localized messages.\n' \
-  > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   mapfile -t probe_classes < <(
     find "$probe_class_dir_rel" -maxdepth 1 -type f \
       \( -name 'WindowsWorkspaceValidationProbe.class' \
-         -o -name 'WindowsWorkspaceValidationProbe$*.class' \) \
+      -o -name 'WindowsWorkspaceValidationProbe$*.class' \) \
       -printf '%p\n' | LC_ALL=C sort
   )
   jar --create --file "$bundle_root/plugins/workspace-validation-probe.jar" \
@@ -138,8 +141,8 @@ printf '# Workspace validation probe: no localized messages.\n' \
     META-INF/turboism/plugin.json \
     META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/workspace-validation-probe.jar" \
-  | grep -Eq 'WindowsWorkspaceValidationProbeTest|\.java$'; then
+if jar tf "$bundle_root/plugins/workspace-validation-probe.jar" |
+  grep -Eq 'WindowsWorkspaceValidationProbeTest|\.java$'; then
   printf 'error: validation probe package contains test/source artifacts\n' >&2
   exit 1
 fi
@@ -148,13 +151,13 @@ agent_tmp="$(mktemp -d "$repo_root/build/.workspace-agent.XXXXXX")"
 mkdir -p "$agent_tmp/$agent_class_dir_rel"
 find "$test_classes/$agent_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'WorkspaceValidationAgent.class' \
-     -o -name 'WorkspaceValidationAgent$*.class' \
-     -o -name 'WorkspaceValidationUi.class' \
-     -o -name 'WorkspaceValidationUi$*.class' \) \
+  -o -name 'WorkspaceValidationAgent$*.class' \
+  -o -name 'WorkspaceValidationUi.class' \
+  -o -name 'WorkspaceValidationUi$*.class' \) \
   -exec cp {} "$agent_tmp/$agent_class_dir_rel/" \;
 (
   cd "$agent_tmp"
-  cat > manifest.txt <<'EOF'
+  cat >manifest.txt <<'EOF'
 Manifest-Version: 1.0
 Premain-Class: dev.turboism.tests.validation.WorkspaceValidationAgent
 Class-Path: turboism-agent.jar
@@ -196,7 +199,7 @@ fi
     cubism-5.3.02-workspace-control.json \
     launch-workspace-validation.bat.template \
     submit-workspace-command.ps1 \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows workspace validation bundle: %s\n' "$bundle_root"

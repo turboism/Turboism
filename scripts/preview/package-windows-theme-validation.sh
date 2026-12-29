@@ -19,7 +19,10 @@ for file in \
   "$preview_root/turboism-agent.jar" \
   "$preview_root/plugins/ui-theme.jar" \
   "$repo_root/scripts/preview/launch-cubism-turboism.ps1"; do
-  [ -f "$file" ] || { printf 'error: required theme validation artifact missing: %s\n' "$file" >&2; exit 1; }
+  [ -f "$file" ] || {
+    printf 'error: required theme validation artifact missing: %s\n' "$file" >&2
+    exit 1
+  }
 done
 
 preview_bundle_safe_remove_tree "$bundle_root" "$repo_root/build"
@@ -28,7 +31,7 @@ cp "$preview_root/turboism-agent.jar" "$bundle_root/"
 cp "$preview_root/plugins/ui-theme.jar" "$bundle_root/plugins/"
 cp "$repo_root/scripts/preview/launch-cubism-turboism.ps1" "$bundle_root/"
 
-cat > "$bundle_root/README.md" <<'EOF'
+cat >"$bundle_root/README.md" <<'EOF'
 # Turboism theme validation bundle
 
 Launch only through a task-scoped cloned Proton prefix and the exact official CubismEditor5.bat.
@@ -38,7 +41,7 @@ EOF
 
 (
   cd "$bundle_root"
-  sha256sum turboism-agent.jar plugins/ui-theme.jar launch-cubism-turboism.ps1 README.md > SHA256SUMS.txt
+  sha256sum turboism-agent.jar plugins/ui-theme.jar launch-cubism-turboism.ps1 README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows theme validation bundle: %s\n' "$bundle_root"

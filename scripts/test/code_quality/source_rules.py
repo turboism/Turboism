@@ -34,7 +34,6 @@ from code_quality.common import (
     EDT_DISPATCH_EXEMPT,
     EDT_DISPATCH_SCAN_ROOT,
     EDT_DISPATCH_TOKEN,
-    GRANDFATHERED_ASSETS,
     JAVA_TYPE_DECLARATION,
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
@@ -179,8 +178,6 @@ def check_assets(root: Path) -> list[str]:
     failures = []
     for asset in sorted(base.rglob("*.json")):
         relative = asset.relative_to(root).as_posix()
-        if relative in GRANDFATHERED_ASSETS:
-            continue
         parts = asset.stem.lower().split("-")
         if any(token in part for part in parts for token in RETIRED_ASSET_TOKENS):
             failures.append(f"retired governance token in asset name: {relative}")

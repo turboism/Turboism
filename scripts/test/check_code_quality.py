@@ -27,12 +27,12 @@ from code_quality.common import (  # noqa: E402, F401
     EDT_DISPATCH_EXEMPT,
     EDT_DISPATCH_SCAN_ROOT,
     EDT_DISPATCH_TOKEN,
-    GRANDFATHERED_ASSETS,
     JAVA_TYPE_DECLARATION,
-    JAVADOC_BACKLOG_MAXIMUM,
     JAVADOC_KIND_TO_RULE,
     JAVADOC_MODULES,
     JAVADOC_SCAN_ROOTS,
+    JAVADOC_SCAN_RULES,
+    KDOC_SCAN_ROOTS,
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
     RETIRED_ASSET_TOKENS,
@@ -120,13 +120,8 @@ from code_quality.javadoc import (  # noqa: E402, F401
     check_javadoc_packages,
     check_javadoc_tags,
 )
-from code_quality.ratchet import (  # noqa: E402, F401
-    _parse_runtime_subdomain_dict,
-    _ratchet,
-    _replace_runtime_subdomain_dict,
-    _tighten_ratchet,
-    main,
-)
+from code_quality.kdoc import check_kdoc  # noqa: E402, F401
+from code_quality.ratchet import main  # noqa: E402, F401
 from code_quality.source_rules import (  # noqa: E402, F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
@@ -182,158 +177,13 @@ from turboism_dev.java_source import (  # noqa: E402, F401
     strip_java_comments as _strip_java_comments,
 )
 
-# Ratchet ceiling tables live directly in this entry-point module so
-# `--tighten-ratchet` can update them in place.
-JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 0,
-    "ui": 0,
-    "core": 0,
-    "exportsettings": 0,
-    "pluginmanagement": 0,
-    "update": 0,
-    "config": 0,
-    "mapping": 0,
-    "kernel": 0,
-    "runtime": 0,
-    "script": 0,
-    "other": 0,
-}
-JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 0,
-    "ui": 0,
-    "core": 0,
-    "exportsettings": 0,
-    "pluginmanagement": 0,
-    "update": 0,
-    "config": 0,
-    "mapping": 0,
-    "kernel": 0,
-    "runtime": 0,
-    "script": 0,
-    "other": 0,
-}
-JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
-    "adapter": 0,
-    "ui": 0,
-    "core": 0,
-    "exportsettings": 0,
-    "pluginmanagement": 0,
-    "update": 0,
-    "config": 0,
-    "mapping": 0,
-    "kernel": 0,
-    "runtime": 0,
-    "script": 0,
-    "other": 0,
-}
-
-
-JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
-    "sdk": 0,
-    "core": 0,
-    "bootstrap": 0,
-    "runtime": sum(JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 0,
-    "scripts": 0,
-    "buildSrc": 0,
-}
-JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
-    "sdk": 0,
-    "core": 0,
-    "bootstrap": 0,
-    "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 0,
-    "scripts": 0,
-    "buildSrc": 0,
-}
-JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
-    "sdk": 0,
-    "core": 0,
-    "bootstrap": 0,
-    "runtime": sum(JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 0,
-    "scripts": 0,
-    "buildSrc": 0,
-}
-JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
-    "sdk": 0,
-    "core": 0,
-    "bootstrap": 0,
-    "runtime": 0,
-    "plugins": 0,
-    "scripts": 0,
-    "buildSrc": 0,
-}
-
-JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = sum(JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE.values())
-JAVADOC_MEMBER_BACKLOG_MAXIMUM = sum(JAVADOC_MEMBER_BACKLOG_BY_MODULE.values())
-JAVADOC_TAG_BACKLOG_MAXIMUM = sum(JAVADOC_TAG_BACKLOG_BY_MODULE.values())
-JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = sum(JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE.values())
-
-JAVADOC_SCAN_RULES = (
-    "javadoc",
-    "javadoc-constructors",
-    "javadoc-members",
-    "javadoc-tags",
-    "javadoc-packages",
-)
-
-RATCHET_CONSTANTS = {
-    "javadoc": "JAVADOC_BACKLOG_MAXIMUM",
-    "javadoc-constructors": "JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM",
-    "javadoc-members": "JAVADOC_MEMBER_BACKLOG_MAXIMUM",
-    "javadoc-tags": "JAVADOC_TAG_BACKLOG_MAXIMUM",
-    "javadoc-packages": "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM",
-}
-
-RATCHET_MODULE_MAPS: dict[str, tuple[str, dict[str, int]]] = {
-    "javadoc-constructors": (
-        "JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE",
-        JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE,
-    ),
-    "javadoc-members": (
-        "JAVADOC_MEMBER_BACKLOG_BY_MODULE",
-        JAVADOC_MEMBER_BACKLOG_BY_MODULE,
-    ),
-    "javadoc-tags": (
-        "JAVADOC_TAG_BACKLOG_BY_MODULE",
-        JAVADOC_TAG_BACKLOG_BY_MODULE,
-    ),
-    "javadoc-packages": (
-        "JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE",
-        JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE,
-    ),
-}
-
-RATCHET_RUNTIME_SUBDOMAIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
-    "javadoc-constructors": (
-        "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN",
-        JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN,
-    ),
-    "javadoc-members": (
-        "JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN",
-        JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN,
-    ),
-    "javadoc-tags": (
-        "JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN",
-        JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN,
-    ),
-}
-
-RATCHET_PLUGIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
-    "javadoc-constructors": ("constructors", {}),
-    "javadoc-members": ("members", {}),
-    "javadoc-tags": ("tags", {}),
-    "javadoc-packages": ("packages", {}),
-}
-
-
 CHECKS = {
     "javadoc": check_javadoc,
     "javadoc-constructors": check_javadoc_constructors,
     "javadoc-members": check_javadoc_members,
     "javadoc-tags": check_javadoc_tags,
     "javadoc-packages": check_javadoc_packages,
+    "kdoc": check_kdoc,
     "naming": check_naming,
     "assets": check_assets,
     "edt-dispatch": check_edt_dispatch,

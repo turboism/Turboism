@@ -17,7 +17,7 @@ id=$(cd "${REPO_ROOT}" && TURBOISM_WORKTREE_ID=env-id bash scripts/dev/worktree-
 WORKDIR="$(mktemp -d)"
 mkdir -p "${WORKDIR}/scripts/dev"
 cp "${REPO_ROOT}/scripts/dev/worktree-id.sh" "${REPO_ROOT}/scripts/dev/worktree-id-lib.sh" "${WORKDIR}/scripts/dev/"
-echo "file-id" > "${WORKDIR}/.turboism-worktree-id"
+echo "file-id" >"${WORKDIR}/.turboism-worktree-id"
 id=$(cd "${WORKDIR}" && env -u TURBOISM_WORKTREE_ID bash scripts/dev/worktree-id.sh)
 [ "${id}" = "file-id" ] || fail "file should win when env is absent"
 rm -rf "${WORKDIR}"
@@ -60,8 +60,8 @@ err=$(cd "${REPO_ROOT}" && TURBOISM_WORKTREE_ID="test" bash scripts/dev/worktree
 
 # Test 10: --resolve reports the invalid verdict on stderr without failing
 err=$(cd "${REPO_ROOT}" && TURBOISM_WORKTREE_ID=1invalid bash scripts/dev/worktree-id.sh --resolve 2>&1 >/dev/null)
-[ "${err}" = "Invalid worktree ID: 1invalid (must match [a-z][a-z0-9-]{2,63})" ] \
-  || fail "--resolve should report the invalid verdict on stderr, got: ${err}"
+[ "${err}" = "Invalid worktree ID: 1invalid (must match [a-z][a-z0-9-]{2,63})" ] ||
+  fail "--resolve should report the invalid verdict on stderr, got: ${err}"
 
 # Test 11: --resolve reports an empty verdict for a valid id
 err=$(cd "${REPO_ROOT}" && TURBOISM_WORKTREE_ID=valid-id bash scripts/dev/worktree-id.sh --resolve 2>&1 >/dev/null)

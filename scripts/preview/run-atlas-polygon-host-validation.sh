@@ -32,11 +32,23 @@ fixture_override=""
 expected_plan_sha=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --phase) phase="$2"; shift 2 ;;
-    --fixture) fixture_override="$2"; shift 2 ;;
-    --expected-plan-sha) expected_plan_sha="$2"; shift 2 ;;
-    --) shift; break ;;
-    *) break ;;
+  --phase)
+    phase="$2"
+    shift 2
+    ;;
+  --fixture)
+    fixture_override="$2"
+    shift 2
+    ;;
+  --expected-plan-sha)
+    expected_plan_sha="$2"
+    shift 2
+    ;;
+  --)
+    shift
+    break
+    ;;
+  *) break ;;
   esac
 done
 
@@ -47,9 +59,18 @@ dalsoo_jar="$(ls "$repo_root"/build/worktree/"$worktree_id"/atlas-dalsoo-polygon
 probe_jar="$repo_root/build/atlas-polygon-validation-exerciser.jar"
 runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 
-[ -f "$preview_root/turboism-agent.jar" ] || { echo 'error: build previewBundle first' >&2; exit 2; }
-[ -n "$dalsoo_jar" ] && [ -f "$dalsoo_jar" ] || { echo 'error: build :plugins:atlas-dalsoo-polygon:jar first' >&2; exit 2; }
-[ -f "$probe_jar" ] || { echo 'error: run validation/atlas-polygon-host-probe/build.sh first' >&2; exit 2; }
+[ -f "$preview_root/turboism-agent.jar" ] || {
+  echo 'error: build previewBundle first' >&2
+  exit 2
+}
+[ -n "$dalsoo_jar" ] && [ -f "$dalsoo_jar" ] || {
+  echo 'error: build :plugins:atlas-dalsoo-polygon:jar first' >&2
+  exit 2
+}
+[ -f "$probe_jar" ] || {
+  echo 'error: run validation/atlas-polygon-host-probe/build.sh first' >&2
+  exit 2
+}
 
 jvm_options=(
   '-Dturboism.validation.exitOnComplete=true'
@@ -59,10 +80,16 @@ jvm_options=(
 )
 fixture_args=()
 if [ "$phase" = "b" ]; then
-  [ -n "$fixture_override" ] && [ -f "$fixture_override" ] \
-    || { echo 'error: --phase b requires --fixture <phase-A-saved.cmo3>' >&2; exit 2; }
-  [ -n "$expected_plan_sha" ] \
-    || { echo 'error: --phase b requires --expected-plan-sha <sha256>' >&2; exit 2; }
+  [ -n "$fixture_override" ] && [ -f "$fixture_override" ] ||
+    {
+      echo 'error: --phase b requires --fixture <phase-A-saved.cmo3>' >&2
+      exit 2
+    }
+  [ -n "$expected_plan_sha" ] ||
+    {
+      echo 'error: --phase b requires --expected-plan-sha <sha256>' >&2
+      exit 2
+    }
   fixture_args=(--fixture-local "$fixture_override" --fixture-name "atlas-polygon-saved.cmo3")
   jvm_options+=("-Dturboism.validation.atlasPolygon.expectedPlanSha=$expected_plan_sha")
 else

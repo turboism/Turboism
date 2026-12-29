@@ -34,36 +34,36 @@ BOOTSTRAP_RECEIPT_DIR="${TURBOISM_BOOTSTRAP_RECEIPT_DIR:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --skip-nsis)
-      SKIP_NSIS=1
-      shift
-      ;;
-    --skip-gradle)
-      # Protected signing job only: reuse the uploaded staging and dist and run no Gradle.
-      SKIP_GRADLE=1
-      shift
-      ;;
-    --with-inventory)
-      WITH_INVENTORY=1
-      shift
-      ;;
-    --bootstrap-receipt-dir)
-      BOOTSTRAP_RECEIPT_DIR="${2:-}"
-      shift 2
-      ;;
-    -*)
-      echo "error: unknown option: $1" >&2
+  --skip-nsis)
+    SKIP_NSIS=1
+    shift
+    ;;
+  --skip-gradle)
+    # Protected signing job only: reuse the uploaded staging and dist and run no Gradle.
+    SKIP_GRADLE=1
+    shift
+    ;;
+  --with-inventory)
+    WITH_INVENTORY=1
+    shift
+    ;;
+  --bootstrap-receipt-dir)
+    BOOTSTRAP_RECEIPT_DIR="${2:-}"
+    shift 2
+    ;;
+  -*)
+    echo "error: unknown option: $1" >&2
+    exit 2
+    ;;
+  *)
+    if [[ -z "$VER" ]]; then
+      VER="$1"
+    else
+      echo "error: unexpected argument: $1" >&2
       exit 2
-      ;;
-    *)
-      if [[ -z "$VER" ]]; then
-        VER="$1"
-      else
-        echo "error: unexpected argument: $1" >&2
-        exit 2
-      fi
-      shift
-      ;;
+    fi
+    shift
+    ;;
   esac
 done
 
@@ -924,10 +924,10 @@ fi
 # The sidecar records the bare file name only, so a download verifies with `sha256sum -c *.sha256` in the asset directory.
 (
   cd "$dist"
-  sha256sum "turboism-$VER.zip" > "turboism-$VER.zip.sha256"
-  sha256sum "turboism-sdk-$VER.jar" > "turboism-sdk-$VER.jar.sha256"
-  sha256sum "turboism-event-processor-$VER.jar" > "turboism-event-processor-$VER.jar.sha256"
-  sha256sum "$python_wheel_name" > "${python_wheel_name}.sha256"
+  sha256sum "turboism-$VER.zip" >"turboism-$VER.zip.sha256"
+  sha256sum "turboism-sdk-$VER.jar" >"turboism-sdk-$VER.jar.sha256"
+  sha256sum "turboism-event-processor-$VER.jar" >"turboism-event-processor-$VER.jar.sha256"
+  sha256sum "$python_wheel_name" >"${python_wheel_name}.sha256"
 )
 
 # ---------- 5. NSIS installer ----------
@@ -943,7 +943,10 @@ else
   # the EULA, and the source file, the BOM-free version the Java installer and ZIP use, keeps its bytes.
   mkdir -p "$generated/eula"
   for lang in en zh-Hans ja ko; do
-    { printf '\xef\xbb\xbf'; cat "$repo_root/packaging/eula/EULA.$lang.txt"; } > "$generated/eula/EULA.$lang.txt"
+    {
+      printf '\xef\xbb\xbf'
+      cat "$repo_root/packaging/eula/EULA.$lang.txt"
+    } >"$generated/eula/EULA.$lang.txt"
   done
   # VIProductVersion needs a numeric x.y.z.w, so a version that cannot be derived from VER skips the version resource
   ver_numeric=""
@@ -978,7 +981,7 @@ else
   makensis "${nsis_args[@]}" "$generated/installer.nsi"
   (
     cd "$dist"
-    sha256sum "TurboismInstaller-$VER.exe" > "TurboismInstaller-$VER.exe.sha256"
+    sha256sum "TurboismInstaller-$VER.exe" >"TurboismInstaller-$VER.exe.sha256"
   )
 fi
 

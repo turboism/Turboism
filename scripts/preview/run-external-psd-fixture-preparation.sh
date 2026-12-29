@@ -19,33 +19,36 @@ label_set=0
 runner_args=()
 while (($# > 0)); do
   case "$1" in
-    --profile)
-      [ "$#" -ge 2 ] || { echo 'official PSD preparation: --profile requires normal or legacy' >&2; exit 2; }
-      profile="$2"
-      shift 2
-      ;;
-    --profile=*)
-      profile="${1#--profile=}"
+  --profile)
+    [ "$#" -ge 2 ] || {
+      echo 'official PSD preparation: --profile requires normal or legacy' >&2
+      exit 2
+    }
+    profile="$2"
+    shift 2
+    ;;
+  --profile=*)
+    profile="${1#--profile=}"
+    shift
+    ;;
+  --*)
+    runner_args+=("$1")
+    shift
+    ;;
+  *)
+    if [ "$version_set" -eq 0 ] && [[ "$1" =~ ^[0-9]{4}$ ]]; then
+      version="$1"
+      version_set=1
       shift
-      ;;
-    --*)
+    elif [ "$label_set" -eq 0 ]; then
+      run_label="$1"
+      label_set=1
+      shift
+    else
       runner_args+=("$1")
       shift
-      ;;
-    *)
-      if [ "$version_set" -eq 0 ] && [[ "$1" =~ ^[0-9]{4}$ ]]; then
-        version="$1"
-        version_set=1
-        shift
-      elif [ "$label_set" -eq 0 ]; then
-        run_label="$1"
-        label_set=1
-        shift
-      else
-        runner_args+=("$1")
-        shift
-      fi
-      ;;
+    fi
+    ;;
   esac
 done
 
@@ -53,13 +56,13 @@ turboism_require_task_version external-psd-fixture-preparation "$version" || exi
 host_semver="$(turboism_dotted_version "$version")" || exit 2
 
 case "$profile" in
-  normal) saved_copy_basename=prepared-control.cmo3 ;;
-  legacy) saved_copy_basename=prepared-control-legacy.cmo3 ;;
-  f1) saved_copy_basename=prepared-f1.cmo3 ;;
-  *)
-    echo "official PSD preparation: unknown profile: $profile" >&2
-    exit 2
-    ;;
+normal) saved_copy_basename=prepared-control.cmo3 ;;
+legacy) saved_copy_basename=prepared-control-legacy.cmo3 ;;
+f1) saved_copy_basename=prepared-f1.cmo3 ;;
+*)
+  echo "official PSD preparation: unknown profile: $profile" >&2
+  exit 2
+  ;;
 esac
 
 id="$(bash "$root/scripts/dev/worktree-id.sh")"

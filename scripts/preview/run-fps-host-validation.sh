@@ -17,7 +17,7 @@ version="$1"
 shift
 turboism_require_task_version fps "$version" || exit 2
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 run_label="r1"
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   run_label="$1"
@@ -45,14 +45,17 @@ fi
 # resolves after QUEUE_RUN_ID is selected, so prepared and executed tasks agree.
 fixture_suffix='fps.cmo3'
 driver="$repo_root/scripts/preview/fps-resize-driver.sh"
-[ -r "$driver" ] || { echo "error: FPS resize hook is missing at $driver" >&2; exit 1; }
+[ -r "$driver" ] || {
+  echo "error: FPS resize hook is missing at $driver" >&2
+  exit 1
+}
 extra_jvm_options=()
 case "$run_label" in
-  *-jfr)
-    # R11 diagnosis leg: execution samples across the resize-driven render
-    # window to split renderScene cost into CPU evaluation vs GL submit.
-    extra_jvm_options+=(--jvm-option '-XX:StartFlightRecording=duration=240s,filename={HOME}\logs\fps-observe.jfr')
-    ;;
+*-jfr)
+  # R11 diagnosis leg: execution samples across the resize-driven render
+  # window to split renderScene cost into CPU evaluation vs GL submit.
+  extra_jvm_options+=(--jvm-option '-XX:StartFlightRecording=duration=240s,filename={HOME}\logs\fps-observe.jfr')
+  ;;
 esac
 exec bash "$runner" \
   --name fps \

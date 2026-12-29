@@ -36,43 +36,109 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class RecordingUiHost implements UiHostCapabilityService {
 
+    /**
+     * Captured invocation of {@link #openColorPicker(String, String, String, ColorPickerResultListener)}.
+     *
+     * @param id color picker request identifier
+     * @param title dialog title
+     * @param initialColorHex initial color hex string, or {@code null}
+     */
     public record ColorPickerCall(String id, String title, String initialColorHex) {
+        /**
+         * Validates required color picker call arguments.
+         *
+         * @param id color picker request identifier
+         * @param title dialog title
+         * @param initialColorHex initial color hex string, or {@code null}
+         */
         public ColorPickerCall {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(title, "title");
         }
 
+        /**
+         * Returns the initial color hex value supplied to the color picker.
+         *
+         * @return initial color hex string, or {@code null}
+         */
         public String initial() {
             return initialColorHex;
         }
     }
 
+    /** Recorded status notifications. */
     public final List<StatusNotification> notifications = new CopyOnWriteArrayList<>();
+
+    /** Recorded dialog and confirmation requests. */
     public final List<DialogRequest> dialogs = new CopyOnWriteArrayList<>();
+
+    /** Active embedded panel contributions. */
     public final List<EmbeddedPanelContribution> embeddedPanels = new CopyOnWriteArrayList<>();
+
+    /** Alias for {@link #embeddedPanels}. */
     public final List<EmbeddedPanelContribution> panels = embeddedPanels;
+
+    /** Active collapsible section contributions. */
     public final List<CollapsibleSectionContribution> collapsibleSections = new CopyOnWriteArrayList<>();
+
+    /** Alias for {@link #collapsibleSections}. */
     public final List<CollapsibleSectionContribution> sections = collapsibleSections;
+
+    /** Recorded color picker invocations. */
     public final List<ColorPickerCall> colorPickers = new CopyOnWriteArrayList<>();
+
+    /** Recorded color picker result listeners in invocation order. */
     public final List<ColorPickerResultListener> colorPickerListeners = new CopyOnWriteArrayList<>();
+
+    /** Active overlay contributions. */
     public final List<OverlayContribution> overlays = new CopyOnWriteArrayList<>();
+
+    /** Active bounding box overlay button contributions. */
     public final List<BoundingBoxOverlayButton> boundingBoxButtons = new CopyOnWriteArrayList<>();
+
+    /** Active context menu contributions. */
     public final List<ContextMenuRegistry.ContextMenuContribution> contextMenuContributions =
             new CopyOnWriteArrayList<>();
+
+    /** Active main toolbar contributions. */
     public final List<MainToolbarRegistry.MainToolbarContribution> mainToolbarContributions =
             new CopyOnWriteArrayList<>();
+
+    /** Active palette toolbar contributions. */
     public final List<PaletteToolbarRegistry.PaletteToolbarContribution> paletteToolbarContributions =
             new CopyOnWriteArrayList<>();
+
+    /** Active vertical toolbar contributions. */
     public final List<VerticalToolbarContribution> verticalToolbarContributions = new CopyOnWriteArrayList<>();
+
+    /** Active horizontal toolbar contributions. */
     public final List<HorizontalToolbarContribution> horizontalToolbarContributions = new CopyOnWriteArrayList<>();
+
+    /** Recorded embedded panel activation requests. */
     public final List<EmbeddedPanelId> activatedPanels = new CopyOnWriteArrayList<>();
+
+    /** Recorded floating embedded panel activation requests. */
     public final List<EmbeddedPanelId> floatingActivatedPanels = new CopyOnWriteArrayList<>();
+
+    /** Recorded directory open requests. */
     public final List<StoragePath> openedDirectories = new CopyOnWriteArrayList<>();
+
+    /** Recorded file chooser requests. */
     public final List<FileChooserRequest> fileRequests = new CopyOnWriteArrayList<>();
+
+    /** Recorded embedded panel registrations. */
     public final List<Registration> registrations = new CopyOnWriteArrayList<>();
 
+    /**
+     * Configured response returned by {@link #requestFile(FileChooserRequest)} and
+     * {@link #choose(ChoiceDialogRequest)}.
+     */
     public volatile Optional<String> chosenFile = Optional.empty();
+
+    /** Configured boolean response returned by {@link #confirmDialog(DialogRequest)}. */
     public volatile boolean confirmResult = true;
+
+    /** Optional exception thrown by {@link #confirmDialog(DialogRequest)} when non-null. */
     public volatile RuntimeException confirmFailure;
     private volatile DialogRequest lastConfirmRequest;
     private volatile FileChooserRequest lastFileChooserRequest;
@@ -85,161 +151,359 @@ public class RecordingUiHost implements UiHostCapabilityService {
     private volatile UiHostColorMode colorMode = UiHostColorMode.LIGHT;
     private volatile Locale locale = Locale.getDefault();
 
+    /** Creates a recording UI host with empty file selection and affirmative confirmations. */
     public RecordingUiHost() {}
 
+    /**
+     * Creates a recording UI host with a preconfigured chosen file result.
+     *
+     * @param chosenFile file path returned by file and choice dialogs
+     */
     public RecordingUiHost(final Optional<String> chosenFile) {
         this(chosenFile, true);
     }
 
+    /**
+     * Creates a recording UI host with preconfigured file selection and confirmation results.
+     *
+     * @param chosenFile file path returned by file and choice dialogs
+     * @param confirmResult result returned by confirmation dialogs
+     */
     public RecordingUiHost(final Optional<String> chosenFile, final boolean confirmResult) {
         this.chosenFile = Objects.requireNonNull(chosenFile, "chosenFile");
         this.confirmResult = confirmResult;
     }
 
+    /**
+     * Returns an immutable snapshot of recorded status notifications.
+     *
+     * @return recorded status notifications
+     */
     public List<StatusNotification> notifications() {
         return List.copyOf(notifications);
     }
 
+    /**
+     * Returns the most recently recorded status notification, if any.
+     *
+     * @return optional last status notification
+     */
     public Optional<StatusNotification> lastNotification() {
         return notifications.isEmpty() ? Optional.empty() : Optional.of(notifications.get(notifications.size() - 1));
     }
 
+    /**
+     * Returns an immutable snapshot of recorded dialog requests.
+     *
+     * @return recorded dialog requests
+     */
     public List<DialogRequest> dialogs() {
         return List.copyOf(dialogs);
     }
 
+    /**
+     * Returns the most recent confirmation dialog request.
+     *
+     * @return last confirmation dialog request, or {@code null}
+     */
     public DialogRequest lastConfirmRequest() {
         return lastConfirmRequest;
     }
 
+    /**
+     * Configures the boolean result returned by {@link #confirmDialog(DialogRequest)}.
+     *
+     * @param confirmResult confirmation result to return
+     */
     public void setConfirmResult(final boolean confirmResult) {
         this.confirmResult = confirmResult;
     }
 
+    /**
+     * Configures a runtime exception to throw from {@link #confirmDialog(DialogRequest)}.
+     *
+     * @param confirmFailure exception to throw, or {@code null} to clear
+     */
     public void setConfirmFailure(final RuntimeException confirmFailure) {
         this.confirmFailure = confirmFailure;
     }
 
+    /**
+     * Configures the chosen file path returned by file and choice dialogs.
+     *
+     * @param chosenFile chosen file path, or {@code null} for empty
+     */
     public void setChosenFile(final String chosenFile) {
         this.chosenFile = Optional.ofNullable(chosenFile);
     }
 
+    /**
+     * Configures the optional chosen file path returned by file and choice dialogs.
+     *
+     * @param chosenFile optional chosen file path
+     */
     public void setChosenFile(final Optional<String> chosenFile) {
         this.chosenFile = Objects.requireNonNull(chosenFile, "chosenFile");
     }
 
+    /**
+     * Returns the configured chosen file result.
+     *
+     * @return optional chosen file path
+     */
     public Optional<String> chosenFile() {
         return chosenFile;
     }
 
+    /**
+     * Returns an immutable snapshot of recorded file chooser requests.
+     *
+     * @return recorded file chooser requests
+     */
     public List<FileChooserRequest> fileRequests() {
         return List.copyOf(fileRequests);
     }
 
+    /**
+     * Returns an immutable snapshot of recorded embedded panel registrations.
+     *
+     * @return recorded registrations
+     */
     public List<Registration> registrations() {
         return List.copyOf(registrations);
     }
 
+    /**
+     * Returns the most recent file chooser request.
+     *
+     * @return last file chooser request, or {@code null}
+     */
     public FileChooserRequest lastFileChooserRequest() {
         return lastFileChooserRequest;
     }
 
+    /**
+     * Returns the most recent choice dialog request.
+     *
+     * @return last choice dialog request, or {@code null}
+     */
     public ChoiceDialogRequest lastChoiceRequest() {
         return lastChoiceRequest;
     }
 
+    /**
+     * Returns the most recent choice dialog result listener.
+     *
+     * @return last choice dialog listener, or {@code null}
+     */
     public ChoiceDialogResultListener lastChoiceListener() {
         return lastChoiceListener;
     }
 
+    /**
+     * Returns the most recent form dialog request.
+     *
+     * @return last form dialog request, or {@code null}
+     */
     public FormDialogRequest lastFormRequest() {
         return lastFormRequest;
     }
 
+    /**
+     * Returns the most recent form dialog result listener.
+     *
+     * @return last form dialog listener, or {@code null}
+     */
     public FormDialogResultListener lastFormListener() {
         return lastFormListener;
     }
 
+    /**
+     * Returns an immutable snapshot of recorded color picker calls.
+     *
+     * @return recorded color picker calls
+     */
     public List<ColorPickerCall> colorPickers() {
         return List.copyOf(colorPickers);
     }
 
+    /**
+     * Completes a recorded color picker listener with an accepted hex color.
+     *
+     * @param index zero-based index of the recorded color picker call
+     * @param hex accepted color hex string
+     */
     public void acceptColorPicker(final int index, final String hex) {
         colorPickerListeners.get(index).onResult(true, hex);
     }
 
+    /**
+     * Completes a recorded color picker listener as cancelled.
+     *
+     * @param index zero-based index of the recorded color picker call
+     */
     public void cancelColorPicker(final int index) {
         colorPickerListeners.get(index).onResult(false, null);
     }
 
+    /**
+     * Returns an immutable snapshot of active embedded panel contributions.
+     *
+     * @return active embedded panels
+     */
     public List<EmbeddedPanelContribution> embeddedPanels() {
         return List.copyOf(embeddedPanels);
     }
 
+    /**
+     * Alias for {@link #embeddedPanels()}.
+     *
+     * @return active embedded panels
+     */
     public List<EmbeddedPanelContribution> panels() {
         return embeddedPanels();
     }
 
+    /**
+     * Returns an immutable snapshot of active collapsible section contributions.
+     *
+     * @return active collapsible sections
+     */
     public List<CollapsibleSectionContribution> collapsibleSections() {
         return List.copyOf(collapsibleSections);
     }
 
+    /**
+     * Alias for {@link #collapsibleSections()}.
+     *
+     * @return active collapsible sections
+     */
     public List<CollapsibleSectionContribution> sections() {
         return collapsibleSections();
     }
 
+    /**
+     * Returns an immutable snapshot of active vertical toolbar contributions.
+     *
+     * @return active vertical toolbars
+     */
     public List<VerticalToolbarContribution> verticalToolbars() {
         return List.copyOf(verticalToolbarContributions);
     }
 
+    /**
+     * Returns an immutable snapshot of active horizontal toolbar contributions.
+     *
+     * @return active horizontal toolbars
+     */
     public List<HorizontalToolbarContribution> horizontalToolbars() {
         return List.copyOf(horizontalToolbarContributions);
     }
 
+    /**
+     * Returns an immutable snapshot of activated embedded panel identifiers.
+     *
+     * @return activated panel identifiers
+     */
     public List<EmbeddedPanelId> activatedPanels() {
         return List.copyOf(activatedPanels);
     }
 
+    /**
+     * Returns the raw string identifiers of panels activated in floating mode.
+     *
+     * @return floating panel activation identifier strings
+     */
     public List<String> floatingActivations() {
         return floatingActivatedPanels.stream().map(EmbeddedPanelId::value).toList();
     }
 
+    /**
+     * Returns an immutable snapshot of opened directory storage paths.
+     *
+     * @return opened directories
+     */
     public List<StoragePath> openedDirectories() {
         return List.copyOf(openedDirectories);
     }
 
+    /**
+     * Returns an immutable snapshot of active overlay contributions.
+     *
+     * @return active overlays
+     */
     public List<OverlayContribution> overlays() {
         return List.copyOf(overlays);
     }
 
+    /**
+     * Returns an immutable snapshot of active bounding box overlay button contributions.
+     *
+     * @return active bounding box buttons
+     */
     public List<BoundingBoxOverlayButton> boundingBoxButtons() {
         return List.copyOf(boundingBoxButtons);
     }
 
+    /**
+     * Returns an immutable snapshot of active context menu contributions.
+     *
+     * @return active context menu contributions
+     */
     public List<ContextMenuRegistry.ContextMenuContribution> contextMenuContributions() {
         return List.copyOf(contextMenuContributions);
     }
 
+    /**
+     * Returns an immutable snapshot of active main toolbar contributions.
+     *
+     * @return active main toolbar contributions
+     */
     public List<MainToolbarRegistry.MainToolbarContribution> mainToolbarContributions() {
         return List.copyOf(mainToolbarContributions);
     }
 
+    /**
+     * Returns an immutable snapshot of active palette toolbar contributions.
+     *
+     * @return active palette toolbar contributions
+     */
     public List<PaletteToolbarRegistry.PaletteToolbarContribution> paletteToolbarContributions() {
         return List.copyOf(paletteToolbarContributions);
     }
 
+    /**
+     * Overrides the context source snapshot reported by {@link #contextSource()}.
+     *
+     * @param contextSource context source snapshot, or {@code null} to revert to default
+     */
     public void setContextSource(final ContextSourceSnapshot contextSource) {
         this.contextSource = contextSource;
     }
 
+    /**
+     * Overrides the viewport snapshot reported by {@link #viewport()}.
+     *
+     * @param viewport viewport snapshot, or {@code null} to revert to default
+     */
     public void setViewport(final ViewportSnapshot viewport) {
         this.viewport = viewport;
     }
 
+    /**
+     * Overrides the color mode reported by {@link #currentColorMode()}.
+     *
+     * @param colorMode host color mode
+     */
     public void setColorMode(final UiHostColorMode colorMode) {
         this.colorMode = Objects.requireNonNull(colorMode, "colorMode");
     }
 
+    /**
+     * Overrides the locale reported by {@link #hostLocale()}.
+     *
+     * @param locale host locale
+     */
     public void setHostLocale(final Locale locale) {
         this.locale = Objects.requireNonNull(locale, "locale");
     }
