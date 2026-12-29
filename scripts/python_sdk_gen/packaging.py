@@ -237,6 +237,8 @@ def _validate_python_ast_rules_document(data: object, source_path: Path) -> None
         "dynamicModules",
         "dynamicBuiltins",
         "reflectionBuiltins",
+        "namespaceReflectionBuiltins",
+        "allowedPep263Encodings",
         "sensitiveDunderAttrs",
         "extraSensitiveBuiltins",
         "osWriteAttrs",
