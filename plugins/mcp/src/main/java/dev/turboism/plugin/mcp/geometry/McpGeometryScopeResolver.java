@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
@@ -96,37 +95,6 @@ public final class McpGeometryScopeResolver {
                     touchedParams.add(paramId);
                 }
                 collectAxes(op.get("axes"), touchedParams);
-            }
-        }
-        return new McpPreCommitGeometryGate.Scope(artMeshes, deformers, glues, explicitCoords, touchedParams, false);
-    }
-
-    /**
-     * Extracts incremental scope from prepared {@link McpKeyformWritePlan.Plan} entries.
-     *
-     * @param plans prepared keyform write plans
-     * @return extracted scope
-     */
-    public static McpPreCommitGeometryGate.Scope fromWritePlans(final List<McpKeyformWritePlan.Plan> plans) {
-        final Set<String> artMeshes = new LinkedHashSet<>();
-        final Set<String> deformers = new LinkedHashSet<>();
-        final Set<String> glues = new LinkedHashSet<>();
-        final List<Map<String, Float>> explicitCoords = new ArrayList<>();
-        final Set<String> touchedParams = new LinkedHashSet<>();
-        if (plans != null) {
-            for (McpKeyformWritePlan.Plan plan : plans) {
-                if (plan instanceof McpKeyformWritePlan.Mesh mesh) {
-                    artMeshes.add(mesh.before().artMeshId().value());
-                    collectMeshPlanCoords(mesh, explicitCoords, touchedParams);
-                } else if (plan instanceof McpKeyformWritePlan.Warp warp) {
-                    deformers.add(warp.before().deformerId().value());
-                    collectWarpPlanCoords(warp, explicitCoords, touchedParams);
-                } else if (plan instanceof McpKeyformWritePlan.Rotation rot) {
-                    deformers.add(rot.before().deformerId().value());
-                    collectRotationPlanCoords(rot, explicitCoords, touchedParams);
-                } else if (plan instanceof McpKeyformWritePlan.Glue glue) {
-                    glues.add(glue.before().glueId().value());
-                }
             }
         }
         return new McpPreCommitGeometryGate.Scope(artMeshes, deformers, glues, explicitCoords, touchedParams, false);
@@ -746,83 +714,6 @@ public final class McpGeometryScopeResolver {
                 if (key != null) {
                     touchedParams.add(key);
                 }
-            }
-        }
-    }
-
-    private static void collectMeshPlanCoords(
-            final McpKeyformWritePlan.Mesh plan, final List<Map<String, Float>> out, final Set<String> touchedParams) {
-        final Map<String, ArtMeshAuthoringSnapshot.Cell> cellByForm = new HashMap<>();
-        for (ArtMeshAuthoringSnapshot.Cell cell : plan.before().cells()) {
-            cellByForm.put(cell.formGuid(), cell);
-        }
-        final Set<String> editedGuids = new LinkedHashSet<>();
-        plan.edits().forEach(e -> editedGuids.add(e.formGuid()));
-        plan.values().forEach(v -> editedGuids.add(v.formGuid()));
-        for (String formGuid : editedGuids) {
-            final ArtMeshAuthoringSnapshot.Cell cell = cellByForm.get(formGuid);
-            if (cell == null) {
-                continue;
-            }
-            final Map<String, Float> coord = new LinkedHashMap<>();
-            for (ArtMeshAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                coord.put(c.parameterGuid(), c.value());
-                touchedParams.add(c.parameterGuid());
-            }
-            if (!coord.isEmpty()) {
-                out.add(Collections.unmodifiableMap(coord));
-            }
-        }
-    }
-
-    private static void collectWarpPlanCoords(
-            final McpKeyformWritePlan.Warp plan, final List<Map<String, Float>> out, final Set<String> touchedParams) {
-        final Map<String, WarpAuthoringSnapshot.Cell> cellByForm = new HashMap<>();
-        for (WarpAuthoringSnapshot.Cell cell : plan.before().cells()) {
-            cellByForm.put(cell.formGuid(), cell);
-        }
-        final Set<String> editedGuids = new LinkedHashSet<>();
-        plan.edits().forEach(e -> editedGuids.add(e.formGuid()));
-        plan.values().forEach(v -> editedGuids.add(v.formGuid()));
-        for (String formGuid : editedGuids) {
-            final WarpAuthoringSnapshot.Cell cell = cellByForm.get(formGuid);
-            if (cell == null) {
-                continue;
-            }
-            final Map<String, Float> coord = new LinkedHashMap<>();
-            for (WarpAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                coord.put(c.parameterGuid(), c.value());
-                touchedParams.add(c.parameterGuid());
-            }
-            if (!coord.isEmpty()) {
-                out.add(Collections.unmodifiableMap(coord));
-            }
-        }
-    }
-
-    private static void collectRotationPlanCoords(
-            final McpKeyformWritePlan.Rotation plan,
-            final List<Map<String, Float>> out,
-            final Set<String> touchedParams) {
-        final Map<String, RotationAuthoringSnapshot.Cell> cellByForm = new HashMap<>();
-        for (RotationAuthoringSnapshot.Cell cell : plan.before().cells()) {
-            cellByForm.put(cell.formGuid(), cell);
-        }
-        final Set<String> editedGuids = new LinkedHashSet<>();
-        plan.edits().forEach(e -> editedGuids.add(e.formGuid()));
-        plan.values().forEach(v -> editedGuids.add(v.formGuid()));
-        for (String formGuid : editedGuids) {
-            final RotationAuthoringSnapshot.Cell cell = cellByForm.get(formGuid);
-            if (cell == null) {
-                continue;
-            }
-            final Map<String, Float> coord = new LinkedHashMap<>();
-            for (RotationAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                coord.put(c.parameterGuid(), c.value());
-                touchedParams.add(c.parameterGuid());
-            }
-            if (!coord.isEmpty()) {
-                out.add(Collections.unmodifiableMap(coord));
             }
         }
     }

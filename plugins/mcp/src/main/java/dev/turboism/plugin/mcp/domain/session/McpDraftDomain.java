@@ -8,9 +8,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
-import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -540,18 +538,8 @@ public final class McpDraftDomain {
                     staleMessageInsideDryRun[0] = safeMessage(failure);
                     throw failure;
                 }
-                final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
-                        McpPreCommitGeometryGate.captureBaseline(cubism);
-                final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
-                        baseline.isPresent() ? new ArrayList<>(combinedPlans.size()) : null;
-                final List<Map<String, Object>> stepResults = McpTransactionDomain.runDryRunSteps(
-                        tools, combinedPlans, executed, imageContents, recordedInvocations, baseline.isPresent());
-                if (baseline.isPresent()) {
-                    final McpPreCommitGeometryGate.Scope scope =
-                            McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
-                    safetyReportRef.set(geometryGate.evaluate(baseline.get(), cubism, scope, policy));
-                }
-                return stepResults;
+                return McpDraftGeometrySupport.runDryRunStepsWithGeometryGate(
+                        cubism, tools, combinedPlans, executed, imageContents, geometryGate, policy, safetyReportRef);
             });
         } finally {
             drafts.endPreview(draftId);
@@ -819,26 +807,15 @@ public final class McpDraftDomain {
                         staleMessageInsideTransaction[0] = safeMessage(failure);
                         throw failure;
                     }
-                    final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
-                            McpPreCommitGeometryGate.captureBaseline(cubism);
-                    final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
-                            baseline.isPresent() ? new ArrayList<>(draft.steps().size()) : null;
-                    final List<Map<String, Object>> stepResults = McpTransactionDomain.runSteps(
-                            tools, draft.steps(), executed, recordedInvocations, baseline.isPresent());
-                    if (baseline.isPresent()) {
-                        final McpPreCommitGeometryGate.Scope scope =
-                                McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
-                        final McpPreCommitGeometryGate.SafetyReport report =
-                                geometryGate.evaluate(baseline.get(), cubism, scope, policy);
-                        safetyReportRef.set(report);
-                        try {
-                            McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
-                        } catch (McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
-                            geometryRejectedRef.set(rejected);
-                            throw rejected;
-                        }
-                    }
-                    return stepResults;
+                    return McpDraftGeometrySupport.runPublishStepsWithGeometryGate(
+                            cubism,
+                            tools,
+                            draft.steps(),
+                            executed,
+                            geometryGate,
+                            policy,
+                            safetyReportRef,
+                            geometryRejectedRef);
                 });
             } finally {
                 drafts.endPublish(draftId);
@@ -883,12 +860,9 @@ public final class McpDraftDomain {
                 result.receipt()
                         .ifPresent(receipt -> output.put("receipt", McpTransactionDomain.receiptPayload(receipt)));
                 if (safetyReportRef.get() != null) {
-                    final McpPreCommitGeometryGate.SafetyReport report = safetyReportRef.get();
                     output.put(
                             "safetyReport",
-                            policy == McpPreCommitGeometryGate.Policy.WARN_ONLY && !report.safe()
-                                    ? report.toMap()
-                                    : report.toSummaryMap());
+                            McpDraftGeometrySupport.safetyReportForSuccess(safetyReportRef.get(), policy));
                 }
                 return envelope(Collections.unmodifiableMap(output));
             }
@@ -1311,26 +1285,16 @@ public final class McpDraftDomain {
             final String diagnosticId,
             final List<Map<String, Object>> stagedResults,
             final List<Map<String, Object>> readResults) {
-        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
-        payload.put("ok", false);
-        payload.put("code", code);
-        payload.put("message", message);
-        payload.put("previewMode", PREVIEW_MODE_EVALUATED_DRY_RUN);
-        payload.put("outcome", outcome);
-        if (draft != null) {
-            payload.put("draftId", draft.draftId());
-            payload.put("draftSequence", draft.draftSequence());
-            payload.put("baseState", draft.baseState().toMap());
-        }
-        payload.put("stagedSteps", List.copyOf(stagedResults));
-        payload.put("readSteps", List.copyOf(readResults));
-        if (receipt != null) {
-            payload.put("receipt", McpTransactionDomain.receiptPayload(receipt));
-        }
-        if (diagnosticId != null && !diagnosticId.isBlank()) {
-            payload.put("diagnosticId", diagnosticId);
-        }
-        return Collections.unmodifiableMap(payload);
+        return McpDraftGeometrySupport.dryRunError(
+                PREVIEW_MODE_EVALUATED_DRY_RUN,
+                code,
+                message,
+                draft,
+                outcome,
+                receipt,
+                diagnosticId,
+                stagedResults,
+                readResults);
     }
 
     private static Map<String, Object> envelopeWithImages(
@@ -1356,7 +1320,7 @@ public final class McpDraftDomain {
             final List<Map<String, Object>> steps,
             final AuthoringTransactionReceipt receipt,
             final String diagnosticId) {
-        return publishError(outcome, code, message, draft, steps, receipt, diagnosticId, null);
+        return McpDraftGeometrySupport.publishError(outcome, code, message, draft, steps, receipt, diagnosticId, null);
     }
 
     private static Map<String, Object> publishError(
@@ -1368,27 +1332,8 @@ public final class McpDraftDomain {
             final AuthoringTransactionReceipt receipt,
             final String diagnosticId,
             final Map<String, Object> safetyReport) {
-        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
-        payload.put("ok", false);
-        payload.put("outcome", outcome);
-        payload.put("code", code);
-        payload.put("message", message);
-        if (draft != null) {
-            payload.put("draftId", draft.draftId());
-            payload.put("draftSequence", draft.draftSequence());
-            payload.put("baseState", draft.baseState().toMap());
-        }
-        payload.put("steps", List.copyOf(steps));
-        if (receipt != null) {
-            payload.put("receipt", McpTransactionDomain.receiptPayload(receipt));
-        }
-        if (diagnosticId != null && !diagnosticId.isBlank()) {
-            payload.put("diagnosticId", diagnosticId);
-        }
-        if (safetyReport != null) {
-            payload.put("safetyReport", safetyReport);
-        }
-        return Collections.unmodifiableMap(payload);
+        return McpDraftGeometrySupport.publishError(
+                outcome, code, message, draft, steps, receipt, diagnosticId, safetyReport);
     }
 
     private static Map<String, Object> stringKeyedMap(final Map<String, Object> source) {
@@ -1899,47 +1844,11 @@ public final class McpDraftDomain {
     }
 
     private static Map<String, Object> publishOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("ok", immutableMap(entry("type", "boolean"))),
-                                entry("outcome", immutableMap(entry("type", "string"))),
-                                entry("code", immutableMap(entry("type", "string"))),
-                                entry("message", immutableMap(entry("type", "string"))),
-                                entry("draftId", immutableMap(entry("type", "string"))),
-                                entry("draftSequence", immutableMap(entry("type", "integer"))),
-                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
-                                entry("baseState", McpExpectedState.schema()),
-                                entry("postState", McpExpectedState.schema()),
-                                entry(
-                                        "steps",
-                                        immutableMap(
-                                                entry("type", "array"),
-                                                entry("items", McpTransactionDomain.executedStepOutputSchema()))),
-                                entry("receipt", McpTransactionDomain.receiptOutputSchema()),
-                                entry("safetyReport", McpPreCommitGeometryGate.safetyReportSchema()),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("ok", "outcome", "steps")),
-                entry("additionalProperties", false));
+        return McpDraftGeometrySupport.publishOutputSchema();
     }
 
     private static Map<String, Object> cancelOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("ok", immutableMap(entry("type", "boolean"))),
-                                entry("draftId", immutableMap(entry("type", "string"))),
-                                entry("draftSequence", immutableMap(entry("type", "integer"))),
-                                entry("cancelled", immutableMap(entry("type", "boolean"))),
-                                entry("discardedSteps", immutableMap(entry("type", "integer"))),
-                                entry("code", immutableMap(entry("type", "string"))),
-                                entry("message", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", false));
+        return McpDraftGeometrySupport.cancelOutputSchema();
     }
 
     private record ProjectedParameter(

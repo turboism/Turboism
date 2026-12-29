@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -546,7 +545,7 @@ public final class McpPreCommitGeometryGate {
      * @return immutable baseline snapshot
      */
     public static McpSoftwarePoseEvaluator.ModelPoseSnapshot captureBaseline(final CubismModel model) {
-        return McpSoftwarePoseEvaluator.captureGeometrySnapshot(model);
+        return McpGeometrySnapshotCapture.captureGeometrySnapshot(model);
     }
 
     /**
@@ -569,7 +568,7 @@ public final class McpPreCommitGeometryGate {
             if (model == null) {
                 return Optional.empty();
             }
-            return Optional.of(McpSoftwarePoseEvaluator.captureGeometrySnapshot(model));
+            return Optional.of(McpGeometrySnapshotCapture.captureGeometrySnapshot(model));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
@@ -590,7 +589,7 @@ public final class McpPreCommitGeometryGate {
             final Scope scope,
             final Policy policy) {
         final McpSoftwarePoseEvaluator.ModelPoseSnapshot candidate =
-                McpSoftwarePoseEvaluator.captureGeometrySnapshot(candidateModel);
+                McpGeometrySnapshotCapture.captureGeometrySnapshot(candidateModel);
         return evaluate(baseline, candidate, scope, policy);
     }
 
@@ -669,7 +668,8 @@ public final class McpPreCommitGeometryGate {
         final McpSoftwarePoseEvaluator.CompiledGeometrySnapshot compiledCand =
                 McpSoftwarePoseEvaluator.compileGeometry(candidate, targetSet);
 
-        final Map<String, float[]> restPositionsById = buildRestPositions(baseline, compiledBase, targetSet);
+        final Map<String, float[]> restPositionsById =
+                McpGeometryGateSupport.buildRestPositions(baseline, compiledBase, targetSet);
         final List<Map<String, Float>> coordinates =
                 resolved.coordinates().isEmpty() ? List.of(Map.of()) : resolved.coordinates();
 
@@ -687,9 +687,9 @@ public final class McpPreCommitGeometryGate {
 
         for (Map<String, Float> pose : coordinates) {
             final Map<String, McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> baseMeshes =
-                    indexById(McpSoftwarePoseEvaluator.evaluateGeometry(compiledBase, pose));
+                    McpGeometryGateSupport.indexById(McpSoftwarePoseEvaluator.evaluateGeometry(compiledBase, pose));
             final Map<String, McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> candMeshes =
-                    indexById(McpSoftwarePoseEvaluator.evaluateGeometry(compiledCand, pose));
+                    McpGeometryGateSupport.indexById(McpSoftwarePoseEvaluator.evaluateGeometry(compiledCand, pose));
 
             for (String targetId : resolved.targetArtMeshIds()) {
                 final McpSoftwarePoseEvaluator.EvaluatedGeometryMesh candMesh = candMeshes.get(targetId);
@@ -697,19 +697,22 @@ public final class McpPreCommitGeometryGate {
                     continue;
                 }
                 final McpSoftwarePoseEvaluator.EvaluatedGeometryMesh baseMesh = baseMeshes.get(targetId);
-                final float[] restPos = resolveRestPositions(targetId, restPositionsById, baseMesh, candMesh);
-                final MeshDefectState baseState = baseMesh == null
-                        ? MeshDefectState.CLEAN
-                        : analyzeMesh(baseMesh.positions(), restPos, baseMesh.indices());
-                final MeshDefectState candState = analyzeMesh(candMesh.positions(), restPos, candMesh.indices());
+                final float[] restPos =
+                        McpGeometryGateSupport.resolveRestPositions(targetId, restPositionsById, baseMesh, candMesh);
+                final McpGeometryGateSupport.MeshDefectState baseState = baseMesh == null
+                        ? McpGeometryGateSupport.MeshDefectState.CLEAN
+                        : McpGeometryGateSupport.analyzeMesh(
+                                thresholds, baseMesh.positions(), restPos, baseMesh.indices());
+                final McpGeometryGateSupport.MeshDefectState candState = McpGeometryGateSupport.analyzeMesh(
+                        thresholds, candMesh.positions(), restPos, candMesh.indices());
 
-                preexistingNonFinite += baseState.nonFiniteCount;
-                preexistingInvalidTopology += baseState.invalidTopologyCount;
-                preexistingFlip += baseState.flippedTriangles.cardinality();
-                preexistingDegenerate += baseState.degenerateTriangles.cardinality();
-                preexistingCollapse += baseState.collapseTriangles.cardinality();
+                preexistingNonFinite += baseState.nonFiniteCount();
+                preexistingInvalidTopology += baseState.invalidTopologyCount();
+                preexistingFlip += baseState.flippedTriangles().cardinality();
+                preexistingDegenerate += baseState.degenerateTriangles().cardinality();
+                preexistingCollapse += baseState.collapseTriangles().cardinality();
 
-                final int deltaNonFinite = Math.max(0, candState.nonFiniteCount - baseState.nonFiniteCount);
+                final int deltaNonFinite = Math.max(0, candState.nonFiniteCount() - baseState.nonFiniteCount());
                 if (deltaNonFinite > 0) {
                     newNonFinite += deltaNonFinite;
                     addViolationIfRoom(
@@ -721,13 +724,14 @@ public final class McpPreCommitGeometryGate {
                                     pose,
                                     List.of(),
                                     deltaNonFinite,
-                                    baseState.nonFiniteCount,
-                                    candState.nonFiniteCount,
+                                    baseState.nonFiniteCount(),
+                                    candState.nonFiniteCount(),
                                     "ArtMesh '" + targetId + "' introduced " + deltaNonFinite
                                             + " non-finite vertex coordinate(s)."));
                 }
 
-                final int deltaTopology = Math.max(0, candState.invalidTopologyCount - baseState.invalidTopologyCount);
+                final int deltaTopology =
+                        Math.max(0, candState.invalidTopologyCount() - baseState.invalidTopologyCount());
                 if (deltaTopology > 0) {
                     newInvalidTopology += deltaTopology;
                     addViolationIfRoom(
@@ -737,15 +741,17 @@ public final class McpPreCommitGeometryGate {
                                     targetId,
                                     candMesh.name(),
                                     pose,
-                                    boundedIndices(candState.invalidTopologyTriangles, maxTrianglesPerViolation),
+                                    McpGeometryGateSupport.boundedIndices(
+                                            candState.invalidTopologyTriangles(), maxTrianglesPerViolation),
                                     deltaTopology,
-                                    baseState.invalidTopologyCount,
-                                    candState.invalidTopologyCount,
+                                    baseState.invalidTopologyCount(),
+                                    candState.invalidTopologyCount(),
                                     "ArtMesh '" + targetId + "' introduced " + deltaTopology
                                             + " invalid topology defect(s)."));
                 }
 
-                final BitSet newlyFlipped = difference(candState.flippedTriangles, baseState.flippedTriangles);
+                final BitSet newlyFlipped =
+                        McpGeometryGateSupport.difference(candState.flippedTriangles(), baseState.flippedTriangles());
                 final int deltaFlip = newlyFlipped.cardinality();
                 if (deltaFlip > 0) {
                     newFlip += deltaFlip;
@@ -756,15 +762,16 @@ public final class McpPreCommitGeometryGate {
                                     targetId,
                                     candMesh.name(),
                                     pose,
-                                    boundedIndices(newlyFlipped, maxTrianglesPerViolation),
+                                    McpGeometryGateSupport.boundedIndices(newlyFlipped, maxTrianglesPerViolation),
                                     deltaFlip,
-                                    baseState.flippedTriangles.cardinality(),
-                                    candState.flippedTriangles.cardinality(),
+                                    baseState.flippedTriangles().cardinality(),
+                                    candState.flippedTriangles().cardinality(),
                                     "ArtMesh '" + targetId + "' introduced " + deltaFlip
                                             + " newly flipped triangle(s)."));
                 }
 
-                final BitSet newlyDegenerate = difference(candState.degenerateTriangles, baseState.degenerateTriangles);
+                final BitSet newlyDegenerate = McpGeometryGateSupport.difference(
+                        candState.degenerateTriangles(), baseState.degenerateTriangles());
                 final int deltaDegenerate = newlyDegenerate.cardinality();
                 if (deltaDegenerate > 0) {
                     newDegenerate += deltaDegenerate;
@@ -775,15 +782,16 @@ public final class McpPreCommitGeometryGate {
                                     targetId,
                                     candMesh.name(),
                                     pose,
-                                    boundedIndices(newlyDegenerate, maxTrianglesPerViolation),
+                                    McpGeometryGateSupport.boundedIndices(newlyDegenerate, maxTrianglesPerViolation),
                                     deltaDegenerate,
-                                    baseState.degenerateTriangles.cardinality(),
-                                    candState.degenerateTriangles.cardinality(),
+                                    baseState.degenerateTriangles().cardinality(),
+                                    candState.degenerateTriangles().cardinality(),
                                     "ArtMesh '" + targetId + "' introduced " + deltaDegenerate
                                             + " newly zero-area degenerate triangle(s)."));
                 }
 
-                final BitSet newlyCollapsed = difference(candState.collapseTriangles, baseState.collapseTriangles);
+                final BitSet newlyCollapsed =
+                        McpGeometryGateSupport.difference(candState.collapseTriangles(), baseState.collapseTriangles());
                 final int deltaCollapse = newlyCollapsed.cardinality();
                 if (deltaCollapse > 0) {
                     newCollapse += deltaCollapse;
@@ -794,10 +802,10 @@ public final class McpPreCommitGeometryGate {
                                     targetId,
                                     candMesh.name(),
                                     pose,
-                                    boundedIndices(newlyCollapsed, maxTrianglesPerViolation),
+                                    McpGeometryGateSupport.boundedIndices(newlyCollapsed, maxTrianglesPerViolation),
                                     deltaCollapse,
-                                    baseState.collapseTriangles.cardinality(),
-                                    candState.collapseTriangles.cardinality(),
+                                    baseState.collapseTriangles().cardinality(),
+                                    candState.collapseTriangles().cardinality(),
                                     "ArtMesh '" + targetId + "' introduced " + deltaCollapse
                                             + " newly area-collapsed triangle(s)."));
                 }
@@ -909,13 +917,7 @@ public final class McpPreCommitGeometryGate {
      * @return immutable JSON Schema map
      */
     public static Map<String, Object> policyInputSchema() {
-        return Map.of(
-                "type",
-                "string",
-                "enum",
-                List.of("enforce", "warn_only"),
-                "description",
-                "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).");
+        return McpGeometryGateSupport.policyInputSchema();
     }
 
     private static List<Map<String, Object>> coordinateList(final Map<String, Float> coordinates) {
@@ -938,300 +940,7 @@ public final class McpPreCommitGeometryGate {
      * @return immutable JSON Schema map
      */
     public static Map<String, Object> safetyReportSchema() {
-        final Map<String, Object> coordEntryProps = new LinkedHashMap<>();
-        coordEntryProps.put("parameterId", Map.of("type", "string"));
-        coordEntryProps.put("value", Map.of("type", "number"));
-        final Map<String, Object> coordEntrySchema = new LinkedHashMap<>();
-        coordEntrySchema.put("type", "object");
-        coordEntrySchema.put("properties", Collections.unmodifiableMap(coordEntryProps));
-        coordEntrySchema.put("required", List.of("parameterId", "value"));
-        coordEntrySchema.put("additionalProperties", false);
-        final Map<String, Object> coordPoseSchema =
-                Map.of("type", "array", "items", Collections.unmodifiableMap(coordEntrySchema));
-
-        final Map<String, Object> violationProps = new LinkedHashMap<>();
-        violationProps.put(
-                "reason",
-                Map.of(
-                        "type",
-                        "string",
-                        "enum",
-                        List.of(
-                                Reason.GEOMETRY_NON_FINITE.name(),
-                                Reason.GEOMETRY_INVALID_TOPOLOGY.name(),
-                                Reason.GEOMETRY_NEW_FLIP.name(),
-                                Reason.GEOMETRY_NEW_DEGENERATE.name(),
-                                Reason.GEOMETRY_NEW_COLLAPSE.name())));
-        violationProps.put("targetId", Map.of("type", "string"));
-        violationProps.put("targetName", Map.of("type", "string"));
-        violationProps.put("coordinates", coordPoseSchema);
-        violationProps.put("triangleIndices", Map.of("type", "array", "items", Map.of("type", "integer")));
-        violationProps.put("count", Map.of("type", "integer", "minimum", 0));
-        violationProps.put("baselineCount", Map.of("type", "integer", "minimum", 0));
-        violationProps.put("candidateCount", Map.of("type", "integer", "minimum", 0));
-        violationProps.put("message", Map.of("type", "string"));
-
-        final Map<String, Object> violationSchema = new LinkedHashMap<>();
-        violationSchema.put("type", "object");
-        violationSchema.put("properties", Collections.unmodifiableMap(violationProps));
-        violationSchema.put(
-                "required",
-                List.of(
-                        "reason",
-                        "targetId",
-                        "targetName",
-                        "coordinates",
-                        "triangleIndices",
-                        "count",
-                        "baselineCount",
-                        "candidateCount",
-                        "message"));
-        violationSchema.put("additionalProperties", false);
-
-        final Map<String, Object> warningDetailProps = new LinkedHashMap<>();
-        warningDetailProps.put("checkedTargets", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("totalTargets", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("checkedCoordinates", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("totalCoordinates", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("preexistingNonFiniteCount", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("preexistingInvalidTopologyCount", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("preexistingFlipCount", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("preexistingDegenerateCount", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("preexistingCollapseCount", Map.of("type", "integer", "minimum", 0));
-        warningDetailProps.put("violationCount", Map.of("type", "integer", "minimum", 0));
-        final Map<String, Object> warningDetailsSchema = new LinkedHashMap<>();
-        warningDetailsSchema.put("type", "object");
-        warningDetailsSchema.put("properties", Collections.unmodifiableMap(warningDetailProps));
-        warningDetailsSchema.put("additionalProperties", false);
-
-        final Map<String, Object> warningProps = new LinkedHashMap<>();
-        warningProps.put("code", Map.of("type", "string"));
-        warningProps.put("message", Map.of("type", "string"));
-        warningProps.put("details", Collections.unmodifiableMap(warningDetailsSchema));
-        final Map<String, Object> warningSchema = new LinkedHashMap<>();
-        warningSchema.put("type", "object");
-        warningSchema.put("properties", Collections.unmodifiableMap(warningProps));
-        warningSchema.put("required", List.of("code", "message"));
-        warningSchema.put("additionalProperties", false);
-
-        final Map<String, Object> coverageProps = new LinkedHashMap<>();
-        coverageProps.put("mode", Map.of("type", "string", "enum", List.of("scoped", "full")));
-        coverageProps.put("checkedTargets", Map.of("type", "integer", "minimum", 0));
-        coverageProps.put("totalTargets", Map.of("type", "integer", "minimum", 0));
-        coverageProps.put("checkedCoordinates", Map.of("type", "integer", "minimum", 0));
-        coverageProps.put("totalCoordinates", Map.of("type", "integer", "minimum", 0));
-        coverageProps.put("sampled", Map.of("type", "boolean"));
-        final Map<String, Object> coverageSchema = new LinkedHashMap<>();
-        coverageSchema.put("type", "object");
-        coverageSchema.put("properties", Collections.unmodifiableMap(coverageProps));
-        coverageSchema.put(
-                "required",
-                List.of("mode", "checkedTargets", "totalTargets", "checkedCoordinates", "totalCoordinates", "sampled"));
-        coverageSchema.put("additionalProperties", false);
-
-        final Map<String, Object> props = new LinkedHashMap<>();
-        props.put("safe", Map.of("type", "boolean"));
-        props.put("policy", Map.of("type", "string", "enum", List.of("enforce", "warn_only")));
-        props.put("affectedTargets", Map.of("type", "array", "items", Map.of("type", "string")));
-        props.put("affectedCoordinates", Map.of("type", "array", "items", coordPoseSchema));
-        props.put("newNonFiniteCount", Map.of("type", "integer", "minimum", 0));
-        props.put("newInvalidTopologyCount", Map.of("type", "integer", "minimum", 0));
-        props.put("newFlipCount", Map.of("type", "integer", "minimum", 0));
-        props.put("newDegenerateCount", Map.of("type", "integer", "minimum", 0));
-        props.put("newCollapseCount", Map.of("type", "integer", "minimum", 0));
-        props.put("preexistingNonFiniteCount", Map.of("type", "integer", "minimum", 0));
-        props.put("preexistingInvalidTopologyCount", Map.of("type", "integer", "minimum", 0));
-        props.put("preexistingFlipCount", Map.of("type", "integer", "minimum", 0));
-        props.put("preexistingDegenerateCount", Map.of("type", "integer", "minimum", 0));
-        props.put("preexistingCollapseCount", Map.of("type", "integer", "minimum", 0));
-        props.put("violations", Map.of("type", "array", "items", Collections.unmodifiableMap(violationSchema)));
-        props.put("warnings", Map.of("type", "array", "items", Collections.unmodifiableMap(warningSchema)));
-        props.put("coverage", Collections.unmodifiableMap(coverageSchema));
-
-        final Map<String, Object> root = new LinkedHashMap<>();
-        root.put("type", "object");
-        root.put("properties", Collections.unmodifiableMap(props));
-        root.put(
-                "required",
-                List.of(
-                        "safe",
-                        "policy",
-                        "affectedTargets",
-                        "affectedCoordinates",
-                        "newNonFiniteCount",
-                        "newInvalidTopologyCount",
-                        "newFlipCount",
-                        "newDegenerateCount",
-                        "newCollapseCount",
-                        "preexistingNonFiniteCount",
-                        "preexistingInvalidTopologyCount",
-                        "preexistingFlipCount",
-                        "preexistingDegenerateCount",
-                        "preexistingCollapseCount",
-                        "violations",
-                        "warnings",
-                        "coverage"));
-        root.put("additionalProperties", false);
-        return Collections.unmodifiableMap(root);
-    }
-
-    // ---- Internal mesh defect analysis --------------------------------------
-
-    private record MeshDefectState(
-            int nonFiniteCount,
-            int invalidTopologyCount,
-            BitSet invalidTopologyTriangles,
-            BitSet flippedTriangles,
-            BitSet degenerateTriangles,
-            BitSet collapseTriangles) {
-        static final MeshDefectState CLEAN =
-                new MeshDefectState(0, 0, new BitSet(), new BitSet(), new BitSet(), new BitSet());
-    }
-
-    private MeshDefectState analyzeMesh(final float[] evalPos, final float[] restPos, final int[] indices) {
-        int nonFiniteCount = 0;
-        if (evalPos != null) {
-            for (float v : evalPos) {
-                if (!Float.isFinite(v)) {
-                    nonFiniteCount++;
-                }
-            }
-        }
-
-        int invalidTopologyCount = 0;
-        final BitSet invalidTopoTris = new BitSet();
-        if (evalPos == null || evalPos.length < 6 || (evalPos.length % 2) != 0) {
-            invalidTopologyCount++;
-        }
-        if (indices == null || indices.length < 3 || (indices.length % 3) != 0) {
-            invalidTopologyCount++;
-        }
-
-        final int vertexCount = evalPos == null ? 0 : evalPos.length / 2;
-        if (indices != null) {
-            for (int t = 0, triIndex = 0; t + 2 < indices.length; t += 3, triIndex++) {
-                final int i0 = indices[t];
-                final int i1 = indices[t + 1];
-                final int i2 = indices[t + 2];
-                if (i0 < 0
-                        || i1 < 0
-                        || i2 < 0
-                        || i0 >= vertexCount
-                        || i1 >= vertexCount
-                        || i2 >= vertexCount
-                        || i0 == i1
-                        || i1 == i2
-                        || i2 == i0) {
-                    invalidTopologyCount++;
-                    invalidTopoTris.set(triIndex);
-                }
-            }
-        }
-
-        final BitSet flipped = new BitSet();
-        final BitSet degenerate = new BitSet();
-        final BitSet collapsed = new BitSet();
-
-        if (evalPos != null
-                && restPos != null
-                && indices != null
-                && restPos.length == evalPos.length
-                && evalPos.length >= 6
-                && indices.length >= 3) {
-            McpEvaluatedMeshQuality.evaluateMesh(
-                    "",
-                    "",
-                    evalPos,
-                    restPos,
-                    indices,
-                    thresholds,
-                    0,
-                    (triIndex, i0, i1, i2, inverted, isDegenerate, strain, stretch, minAngle, aspect) -> {
-                        if (inverted) {
-                            flipped.set(triIndex);
-                        } else if (isDegenerate) {
-                            final double evalArea = Math.abs(McpEvaluatedMeshQuality.signedDoubleArea(
-                                    evalPos[i0 * 2],
-                                    evalPos[i0 * 2 + 1],
-                                    evalPos[i1 * 2],
-                                    evalPos[i1 * 2 + 1],
-                                    evalPos[i2 * 2],
-                                    evalPos[i2 * 2 + 1]));
-                            if (evalArea <= McpEvaluatedMeshQuality.MIN_AREA_EPSILON) {
-                                degenerate.set(triIndex);
-                            } else {
-                                collapsed.set(triIndex);
-                            }
-                        }
-                    });
-        }
-
-        return new MeshDefectState(
-                nonFiniteCount, invalidTopologyCount, invalidTopoTris, flipped, degenerate, collapsed);
-    }
-
-    private static Map<String, float[]> buildRestPositions(
-            final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline,
-            final McpSoftwarePoseEvaluator.CompiledGeometrySnapshot compiledBase,
-            final Set<String> targetSet) {
-        final Map<String, Float> defaultParams =
-                new HashMap<>(baseline.parametersById().size());
-        for (McpSoftwarePoseEvaluator.ParameterSpec spec :
-                baseline.parametersById().values()) {
-            defaultParams.put(spec.id(), spec.defaultValue());
-        }
-        final Map<String, float[]> rest = new HashMap<>(targetSet.size());
-        for (McpSoftwarePoseEvaluator.EvaluatedGeometryMesh mesh :
-                McpSoftwarePoseEvaluator.evaluateGeometry(compiledBase, defaultParams)) {
-            if (targetSet.contains(mesh.id()) && mesh.positions() != null && mesh.positions().length >= 6) {
-                rest.put(mesh.id(), mesh.positions());
-            }
-        }
-        return rest;
-    }
-
-    private static float[] resolveRestPositions(
-            final String targetId,
-            final Map<String, float[]> restPositionsById,
-            final McpSoftwarePoseEvaluator.EvaluatedGeometryMesh baseMesh,
-            final McpSoftwarePoseEvaluator.EvaluatedGeometryMesh candMesh) {
-        final float[] rest = restPositionsById.get(targetId);
-        if (rest != null && candMesh.positions() != null && rest.length == candMesh.positions().length) {
-            return rest;
-        }
-        if (baseMesh != null
-                && baseMesh.positions() != null
-                && candMesh.positions() != null
-                && baseMesh.positions().length == candMesh.positions().length) {
-            return baseMesh.positions();
-        }
-        return candMesh.positions();
-    }
-
-    private static Map<String, McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> indexById(
-            final List<McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> meshes) {
-        final Map<String, McpSoftwarePoseEvaluator.EvaluatedGeometryMesh> map = new HashMap<>(meshes.size());
-        for (McpSoftwarePoseEvaluator.EvaluatedGeometryMesh m : meshes) {
-            map.put(m.id(), m);
-        }
-        return map;
-    }
-
-    private static BitSet difference(final BitSet candidate, final BitSet baseline) {
-        final BitSet delta = (BitSet) candidate.clone();
-        delta.andNot(baseline);
-        return delta;
-    }
-
-    private static List<Integer> boundedIndices(final BitSet bits, final int limit) {
-        if (bits.isEmpty()) {
-            return List.of();
-        }
-        final List<Integer> out = new ArrayList<>(Math.min(limit, bits.cardinality()));
-        for (int idx = bits.nextSetBit(0); idx >= 0 && out.size() < limit; idx = bits.nextSetBit(idx + 1)) {
-            out.add(idx);
-        }
-        return List.copyOf(out);
+        return McpGeometryGateSupport.safetyReportSchema();
     }
 
     private void addViolationIfRoom(final List<Violation> violations, final Violation violation) {

@@ -11,7 +11,6 @@ import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
-import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDigests;
@@ -361,14 +360,7 @@ public final class McpKeyformWriteDomain {
             final List<McpKeyformWritePlan.Plan> plans,
             final McpPreCommitGeometryGate gate,
             final McpPreCommitGeometryGate.Policy policy) {
-        final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline = McpPreCommitGeometryGate.captureBaseline(model);
-        for (final McpKeyformWritePlan.Plan plan : plans) {
-            apply(model, plan);
-        }
-        final McpPreCommitGeometryGate.Scope scope = McpGeometryScopeResolver.fromWritePlans(plans);
-        final McpPreCommitGeometryGate.SafetyReport report = gate.evaluate(baseline, model, scope, policy);
-        McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
-        return report;
+        return McpKeyformGeometryGateSupport.applyWithGeometryGate(model, plans, gate, policy);
     }
 
     static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {
@@ -538,23 +530,10 @@ public final class McpKeyformWriteDomain {
 
     private Map<String, Object> manage(final Map<String, Object> args) {
         try {
-            if (!(args.get("operations") instanceof List<?> rawOps)
-                    || rawOps.isEmpty()
-                    || rawOps.size() > MAX_MANAGE_OPERATIONS) {
-                throw new IllegalArgumentException("operations must contain 1.." + MAX_MANAGE_OPERATIONS + " items");
-            }
+            final List<Map<String, Object>> ops =
+                    McpKeyformGeometryGateSupport.parseManageOperations(args, MAX_MANAGE_OPERATIONS);
             final McpPreCommitGeometryGate.Policy policy =
                     McpPreCommitGeometryGate.Policy.parse(args.get("geometrySafety"));
-            final List<Map<String, Object>> ops = new ArrayList<>(rawOps.size());
-            for (final Object item : rawOps) {
-                if (!(item instanceof Map<?, ?> raw)) {
-                    throw new IllegalArgumentException("Each operation must be an object");
-                }
-                // Validated MCP keyform operation JSON objects always have String keys.
-                @SuppressWarnings("unchecked")
-                final var op = (Map<String, Object>) raw;
-                ops.add(op);
-            }
             final var current = context.get();
             final CubismModel model = current.model();
             final var transactions = cubism.authoringTransactions();
@@ -586,31 +565,8 @@ public final class McpKeyformWriteDomain {
                                         end++;
                                     }
                                     final List<Map<String, Object>> run = ops.subList(index, end);
-                                    switch (action) {
-                                        case "adjust_warp" ->
-                                            McpKeyformAdjustBatchExecutor.executeWarpAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_mesh" ->
-                                            McpKeyformAdjustBatchExecutor.executeMeshAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_art_path" ->
-                                            McpKeyformAdjustBatchExecutor.executeArtPathAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_rotation" ->
-                                            McpKeyformAdjustBatchExecutor.executeRotationAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_glue" ->
-                                            McpKeyformAdjustBatchExecutor.executeGlueAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_part" ->
-                                            McpKeyformAdjustBatchExecutor.executePartAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        case "adjust_alias" ->
-                                            McpKeyformAdjustBatchExecutor.executeAliasAdjustBatch(
-                                                    model, objectKind, objectId, run);
-                                        default ->
-                                            throw new IllegalArgumentException("Unsupported manage action: " + action);
-                                    }
+                                    McpKeyformGeometryGateSupport.executeBatchRun(
+                                            model, action, objectKind, objectId, run);
                                     applied[0] += run.size();
                                     index = end;
                                 } else {
@@ -620,12 +576,8 @@ public final class McpKeyformWriteDomain {
                                 }
                             }
                             if (runLocalGate && baseline != null) {
-                                final McpPreCommitGeometryGate.Scope scope =
-                                        McpGeometryScopeResolver.fromManageOperations(ops);
-                                final McpPreCommitGeometryGate.SafetyReport report =
-                                        geometryGate.evaluate(baseline, model, scope, policy);
-                                safetyReportRef[0] = report;
-                                McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
+                                safetyReportRef[0] = McpKeyformGeometryGateSupport.evaluateManageGate(
+                                        geometryGate, baseline, model, ops, policy);
                             }
                             return Boolean.TRUE;
                         } catch (RuntimeException failure) {
@@ -635,12 +587,7 @@ public final class McpKeyformWriteDomain {
                     });
             if (!tx.successful()) {
                 if (innerFailure[0] instanceof McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
-                    final Map<String, Object> err = new LinkedHashMap<>();
-                    err.put("ok", false);
-                    err.put("error", McpPreCommitGeometryGate.ERROR_CODE);
-                    err.put("message", rejected.getMessage());
-                    err.put("safetyReport", rejected.report().toMap());
-                    return envelope(Collections.unmodifiableMap(err));
+                    return envelope(McpKeyformGeometryGateSupport.rejectedPayload(rejected));
                 }
                 final String code = innerFailure[0] != null
                         ? classify(innerFailure[0])
@@ -650,18 +597,7 @@ public final class McpKeyformWriteDomain {
                         : "Keyform manage transaction failed: " + tx.outcome().name();
                 return envelope(Map.of("ok", false, "error", code, "message", message));
             }
-            final Map<String, Object> okOut = new LinkedHashMap<>();
-            okOut.put("ok", true);
-            okOut.put("appliedCount", applied[0]);
-            if (safetyReportRef[0] != null) {
-                final McpPreCommitGeometryGate.SafetyReport report = safetyReportRef[0];
-                okOut.put(
-                        "safetyReport",
-                        policy == McpPreCommitGeometryGate.Policy.WARN_ONLY && !report.safe()
-                                ? report.toMap()
-                                : report.toSummaryMap());
-            }
-            return envelope(Collections.unmodifiableMap(okOut));
+            return envelope(McpKeyformGeometryGateSupport.successPayload(applied[0], safetyReportRef[0], policy));
         } catch (RuntimeException failure) {
             final String message =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
