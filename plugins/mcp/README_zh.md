@@ -138,6 +138,19 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 - `turboism.catalog.search`：跨操作与内置指南小节的多词加权检索并返回排序摘要。
 - `turboism.catalog.get_guide_section`：列出内置指南、返回目录或按小节标题与可选 `startLine`/`endLine` 范围读取正文。
 
+### 单次与批量命令行调用（`McpCallCli`）
+
+插件启动时还会在同一状态目录（与 `TurboismMcpBridge.java` 和 `help-catalog.json` 同级）自动发布跨平台薄壳启动脚本（`turboism-mcp-call` 与 `turboism-mcp-call.cmd`）。终端 Coding Agent 与自动化脚本无需配置 MCP Host 即可直接单次或批量调用 MCP 工具，并在发包前通过本地 `McpJsonSchema` 完成参数校验，同时默认将 PNG/JPEG/WebP `ImageContent` 解码落盘至 `--out-dir`：
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+支持 `--instance <id|pid>`、`--project <name|id|path>`、`--endpoint <url>`、`--state-dir <dir>`、`--body-json <json>`、`--stdin`、`--batch-stdin`、`--out-dir <dir>`、`--inline-images`、`--list-instances` 以及 Schema 驱动的 `--<param> <value>` 参数。退出码语义：`0` 成功、`1` 工具/业务错误、`2` 用法或 Schema 校验错误、`3` 连接或鉴权错误。
+
 ## 公开 MCP 目录
 
 ### 工具

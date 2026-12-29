@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 final class McpStateFiles {
 
     private static final Set<PosixFilePermission> FILE_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
+    private static final Set<PosixFilePermission> FILE_OWNER_EXECUTABLE = PosixFilePermissions.fromString("rwx------");
     private static final Set<PosixFilePermission> DIRECTORY_OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
     private static final String ADMINISTRATORS_NAME = "ADMINISTRATORS";
     private static final String ADMINISTRATORS_SUFFIX = "\\ADMINISTRATORS";
@@ -51,17 +52,37 @@ final class McpStateFiles {
     static void publish(
             final Path target, final String temporaryPrefix, final byte[] content, final Consumer<String> warning)
             throws IOException {
+        publishInternal(target, temporaryPrefix, content, false, warning);
+    }
+
+    /**
+     * Atomically publishes an owner-only executable script at {@code target} ({@code rwx------} on
+     * POSIX filesystems, owner-only with {@code EXECUTE} on ACL filesystems).
+     */
+    static void publishExecutable(
+            final Path target, final String temporaryPrefix, final byte[] content, final Consumer<String> warning)
+            throws IOException {
+        publishInternal(target, temporaryPrefix, content, true, warning);
+    }
+
+    private static void publishInternal(
+            final Path target,
+            final String temporaryPrefix,
+            final byte[] content,
+            final boolean executable,
+            final Consumer<String> warning)
+            throws IOException {
         final Path directory = Objects.requireNonNull(target.getParent(), "publication directory");
         requirePrivateDirectory(directory, warning);
         rejectUnsafeTarget(target);
         PluginAtomicFiles.publish(
                 target,
                 content,
-                dir -> createSecuredTemporary(dir, temporaryPrefix, warning),
+                dir -> createSecuredTemporary(dir, temporaryPrefix, executable, warning),
                 new PluginAtomicFiles.PublishHook() {
                     @Override
                     public void beforePublish(final Path staged, final Path destination) throws IOException {
-                        enforceOwnerOnly(staged, false, warning);
+                        enforceOwnerOnly(staged, false, executable, warning);
                     }
 
                     @Override
@@ -70,7 +91,7 @@ final class McpStateFiles {
                                 || Files.isSymbolicLink(destination)) {
                             throw new IOException("MCP state file publication was redirected");
                         }
-                        enforceOwnerOnly(destination, false, warning);
+                        enforceOwnerOnly(destination, false, executable, warning);
                     }
                 });
     }
@@ -96,14 +117,15 @@ final class McpStateFiles {
     }
 
     private static Path createSecuredTemporary(
-            final Path directory, final String prefix, final Consumer<String> warning) throws IOException {
+            final Path directory, final String prefix, final boolean executable, final Consumer<String> warning)
+            throws IOException {
+        final Set<PosixFilePermission> mode = executable ? FILE_OWNER_EXECUTABLE : FILE_OWNER_ONLY;
         try {
-            return Files.createTempFile(
-                    directory, prefix, ".tmp", PosixFilePermissions.asFileAttribute(FILE_OWNER_ONLY));
+            return Files.createTempFile(directory, prefix, ".tmp", PosixFilePermissions.asFileAttribute(mode));
         } catch (UnsupportedOperationException noPosix) {
             final Path temporary = Files.createTempFile(directory, prefix, ".tmp");
             try {
-                enforceOwnerOnly(temporary, false, warning);
+                enforceOwnerOnly(temporary, false, executable, warning);
                 return temporary;
             } catch (IOException | RuntimeException failure) {
                 Files.deleteIfExists(temporary);
@@ -150,22 +172,25 @@ final class McpStateFiles {
                 || !Files.isDirectory(absolute, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("MCP state directory is unsafe");
         }
-        enforceOwnerOnly(absolute, true, warning);
+        enforceOwnerOnly(absolute, true, false, warning);
     }
 
-    private static void enforceOwnerOnly(final Path path, final boolean directory, final Consumer<String> warning)
+    private static void enforceOwnerOnly(
+            final Path path, final boolean directory, final boolean executable, final Consumer<String> warning)
             throws IOException {
         final PosixFileAttributeView posix =
                 Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (posix != null) {
-            posix.setPermissions(directory ? DIRECTORY_OWNER_ONLY : FILE_OWNER_ONLY);
+            final Set<PosixFilePermission> mode =
+                    directory ? DIRECTORY_OWNER_ONLY : (executable ? FILE_OWNER_EXECUTABLE : FILE_OWNER_ONLY);
+            posix.setPermissions(mode);
             return;
         }
         final AclFileAttributeView acl =
                 Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (acl != null) {
             final List<AclEntry> entries = ownerOnlyPrincipals(path, acl.getOwner()).stream()
-                    .map(principal -> ownerOnlyEntry(principal, directory))
+                    .map(principal -> ownerOnlyEntry(principal, directory, executable))
                     .toList();
             acl.setAcl(entries);
             return;
@@ -226,7 +251,8 @@ final class McpStateFiles {
         return List.of(owner);
     }
 
-    private static AclEntry ownerOnlyEntry(final UserPrincipal owner, final boolean directory) {
+    private static AclEntry ownerOnlyEntry(
+            final UserPrincipal owner, final boolean directory, final boolean executable) {
         final Set<AclEntryPermission> permissions = EnumSet.noneOf(AclEntryPermission.class);
         permissions.add(AclEntryPermission.READ_DATA);
         permissions.add(AclEntryPermission.WRITE_DATA);
@@ -238,8 +264,10 @@ final class McpStateFiles {
         permissions.add(AclEntryPermission.READ_ACL);
         permissions.add(AclEntryPermission.WRITE_ACL);
         permissions.add(AclEntryPermission.SYNCHRONIZE);
-        if (directory) {
+        if (directory || executable) {
             permissions.add(AclEntryPermission.EXECUTE);
+        }
+        if (directory) {
             permissions.add(AclEntryPermission.DELETE_CHILD);
         }
         return AclEntry.newBuilder()
