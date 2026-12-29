@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
+import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdExportResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
@@ -35,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -304,9 +306,13 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 pruneSessionJobsLocked(sessionId);
             }
 
-            final CompletionStage<PsdReplaceResult> stage = execution.ui(() -> {
+            final ReplaceDispatch dispatch = execution.ui(() -> {
                 final ModelTextures textures = verifiedTexturesOnUi(rawExpectedState, rawImageId);
-                return textures.replaceRawImagePsd(new RawImageId(rawImageId), editFile, revision);
+                final Optional<TextureRelationsSnapshot> beforeRelations =
+                        McpPsdRoundTripDiagnostics.safeRelations(textures);
+                final CompletionStage<PsdReplaceResult> stage =
+                        textures.replaceRawImagePsd(new RawImageId(rawImageId), editFile, revision);
+                return new ReplaceDispatch(stage, beforeRelations);
             });
 
             final String jobId = UUID.randomUUID().toString();
@@ -317,7 +323,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 jobs.put(jobId, job);
             }
 
-            stage.whenComplete((result, error) -> completeReplace(job, result, error));
+            dispatch.stage()
+                    .whenComplete((result, error) -> completeReplace(job, dispatch.beforeRelations(), result, error));
 
             return successEnvelope(job.snapshotForReplaceStart());
         } catch (PsdDomainException rejected) {
@@ -429,7 +436,11 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 job.sessionId, "textures.psd.export", job.jobId, terminalStatus, terminalStatus, false));
     }
 
-    private void completeReplace(final JobRecord job, final PsdReplaceResult result, final Throwable error) {
+    private void completeReplace(
+            final JobRecord job,
+            final Optional<TextureRelationsSnapshot> beforeRelations,
+            final PsdReplaceResult result,
+            final Throwable error) {
         if (error != null || result == null) {
             synchronized (lock) {
                 job.status = "FAILED";
@@ -442,6 +453,9 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
         final PsdReplaceResult.Status status = result.status();
         final String terminalStatus = status.name();
         final boolean ok = status == PsdReplaceResult.Status.APPLIED;
+        final McpPsdRoundTripDiagnostics.AppliedDiagnostics diagnostics = ok
+                ? McpPsdRoundTripDiagnostics.computeApplied(execution, cubism, beforeRelations, result, job.rawImageId)
+                : McpPsdRoundTripDiagnostics.AppliedDiagnostics.EMPTY;
         synchronized (lock) {
             job.status = terminalStatus;
             job.beforeRawImageId = result.before() != null ? result.before().value() : job.rawImageId;
@@ -452,6 +466,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         ? handle.findRevisionId(result.consumedRevision().orElseThrow())
                         : job.revisionId;
             }
+            job.layerDiff = diagnostics.layerDiff();
+            job.meshCoverageSummary = diagnostics.meshCoverageSummary();
             job.diagnostic = sanitizeDiagnostic(result.diagnostic());
             job.completed.complete(null);
         }
@@ -644,6 +660,9 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
 
     // ---- records ------------------------------------------------------------
 
+    private record ReplaceDispatch(
+            CompletionStage<PsdReplaceResult> stage, Optional<TextureRelationsSnapshot> beforeRelations) {}
+
     private record RevisionEntry(String revisionId, int sequence, PsdFileRevision revision) {}
 
     private static final class HandleRecord {
@@ -715,6 +734,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
         String beforeRawImageId;
         String afterRawImageId;
         String consumedRevisionId;
+        Map<String, Object> layerDiff;
+        Map<String, Object> meshCoverageSummary;
         String diagnostic = "";
 
         JobRecord(final String jobId, final String sessionId, final String jobType, final String rawImageId) {
@@ -752,6 +773,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 if (beforeRawImageId != null) out.put("beforeRawImageId", beforeRawImageId);
                 if (afterRawImageId != null) out.put("afterRawImageId", afterRawImageId);
                 if (consumedRevisionId != null) out.put("consumedRevisionId", consumedRevisionId);
+                if (layerDiff != null) out.put("layerDiff", layerDiff);
+                if (meshCoverageSummary != null) out.put("meshCoverageSummary", meshCoverageSummary);
                 if (diagnostic != null && !diagnostic.isBlank()) out.put("diagnostic", diagnostic);
                 return out;
             }
@@ -779,6 +802,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 if (beforeRawImageId != null) out.put("beforeRawImageId", beforeRawImageId);
                 if (afterRawImageId != null) out.put("afterRawImageId", afterRawImageId);
                 if (consumedRevisionId != null) out.put("consumedRevisionId", consumedRevisionId);
+                if (layerDiff != null) out.put("layerDiff", layerDiff);
+                if (meshCoverageSummary != null) out.put("meshCoverageSummary", meshCoverageSummary);
                 if (diagnostic != null && !diagnostic.isBlank()) out.put("diagnostic", diagnostic);
                 return out;
             }
@@ -828,23 +853,6 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
         return linked(entry("type", "string"), entry("minLength", 1), entry("maxLength", MAX_ID_LENGTH));
     }
 
-    private static Map<String, Object> failureOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", constant(false)),
-                        entry("code", linked(entry("type", "string"), entry("minLength", 1))),
-                        entry("message", linked(entry("type", "string"), entry("minLength", 1)))),
-                List.of("ok", "code", "message"));
-    }
-
-    private static Map<String, Object> revisionSummarySchema() {
-        return object(
-                linked(
-                        entry("revisionId", idSchema()),
-                        entry("sequence", linked(entry("type", "integer"), entry("minimum", 1)))),
-                List.of("revisionId", "sequence"));
-    }
-
     private static Map<String, Object> exportDefinition() {
         final Map<String, Object> ok = object(
                 linked(
@@ -878,7 +886,7 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         "outputSchema",
                         linked(
                                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(ok, failureOutputSchema())))),
+                                entry("oneOf", List.of(ok, McpPsdRoundTripDiagnostics.failureOutputSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -910,10 +918,12 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("handleId", idSchema()),
                         entry("revisionId", idSchema()),
                         entry("latestRevisionId", idSchema()),
-                        entry("revisions", array(revisionSummarySchema())),
+                        entry("revisions", array(McpPsdRoundTripDiagnostics.revisionSummarySchema(idSchema()))),
                         entry("beforeRawImageId", idSchema()),
                         entry("afterRawImageId", idSchema()),
                         entry("consumedRevisionId", idSchema()),
+                        entry("layerDiff", McpPsdRoundTripDiagnostics.layerDiffSchema(idSchema())),
+                        entry("meshCoverageSummary", McpPsdRoundTripDiagnostics.meshCoverageSummarySchema(idSchema())),
                         entry("diagnostic", linked(entry("type", "string")))),
                 List.of("ok", "operation", "kind", "jobId", "jobType", "rawImageId", "status"));
         final Map<String, Object> handleOk = object(
@@ -925,7 +935,7 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("rawImageId", idSchema()),
                         entry("active", linked(entry("type", "boolean"))),
                         entry("latestRevisionId", idSchema()),
-                        entry("revisions", array(revisionSummarySchema()))),
+                        entry("revisions", array(McpPsdRoundTripDiagnostics.revisionSummarySchema(idSchema())))),
                 List.of(
                         "ok",
                         "operation",
@@ -954,7 +964,9 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         "outputSchema",
                         linked(
                                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(jobOk, handleOk, failureOutputSchema())))),
+                                entry(
+                                        "oneOf",
+                                        List.of(jobOk, handleOk, McpPsdRoundTripDiagnostics.failureOutputSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -985,6 +997,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("beforeRawImageId", idSchema()),
                         entry("afterRawImageId", idSchema()),
                         entry("consumedRevisionId", idSchema()),
+                        entry("layerDiff", McpPsdRoundTripDiagnostics.layerDiffSchema(idSchema())),
+                        entry("meshCoverageSummary", McpPsdRoundTripDiagnostics.meshCoverageSummarySchema(idSchema())),
                         entry("diagnostic", linked(entry("type", "string")))),
                 List.of("ok", "operation", "jobId", "rawImageId", "handleId", "revisionId", "status"));
         return linked(
@@ -1007,7 +1021,7 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         "outputSchema",
                         linked(
                                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(ok, failureOutputSchema())))),
+                                entry("oneOf", List.of(ok, McpPsdRoundTripDiagnostics.failureOutputSchema())))),
                 entry(
                         "annotations",
                         linked(
@@ -1017,31 +1031,6 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
     }
 
     private static Map<String, Object> releaseDefinition() {
-        final Map<String, Object> ok = object(
-                linked(
-                        entry("ok", constant(true)),
-                        entry("operation", constant("release")),
-                        entry("handleId", idSchema()),
-                        entry("released", constant(true))),
-                List.of("ok", "operation", "handleId", "released"));
-        return linked(
-                entry("name", RELEASE),
-                entry("title", "Release PSD edit handle"),
-                entry(
-                        "description",
-                        "Revokes a session-owned PSD edit handle and invokes PsdEditFile#stop() to release native "
-                                + "watchers and backing resources."),
-                entry("inputSchema", object(linked(entry("handleId", idSchema())), List.of("handleId"))),
-                entry(
-                        "outputSchema",
-                        linked(
-                                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(ok, failureOutputSchema())))),
-                entry(
-                        "annotations",
-                        linked(
-                                entry("readOnlyHint", false),
-                                entry("destructiveHint", false),
-                                entry("idempotentHint", false))));
+        return McpPsdRoundTripDiagnostics.releaseDefinition(RELEASE, idSchema());
     }
 }

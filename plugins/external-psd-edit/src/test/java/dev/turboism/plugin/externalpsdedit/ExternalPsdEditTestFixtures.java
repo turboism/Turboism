@@ -531,6 +531,7 @@ final class ExternalPsdEditTestFixtures {
         RuntimeException activeFailure;
         RuntimeException texturesFailure;
         RuntimeException identityFailure;
+        dev.turboism.sdk.cubism.model.Drawables drawablesOverride;
 
         RecordingModelTextures textures() {
             return textures;
@@ -599,6 +600,9 @@ final class ExternalPsdEditTestFixtures {
 
                 @Override
                 public dev.turboism.sdk.cubism.model.Drawables drawables() {
+                    if (drawablesOverride != null) {
+                        return drawablesOverride;
+                    }
                     throw unsupported();
                 }
 

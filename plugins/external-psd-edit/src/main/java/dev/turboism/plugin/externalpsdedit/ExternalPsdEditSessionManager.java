@@ -80,7 +80,7 @@ import javax.swing.WindowConstants;
  */
 final class ExternalPsdEditSessionManager {
 
-    private final PluginContext context;
+    final PluginContext context;
     private final PluginLocalization localization;
     private final Map<SessionKey, Session> sessions = new LinkedHashMap<>();
     private final AtomicLong taskSequence = new AtomicLong();
@@ -1203,10 +1203,8 @@ final class ExternalPsdEditSessionManager {
                 session.inFlightTask = new RevisionTask(pending);
             }
         }
-        notifyStatus(
-                "external-psd-edit.status.applied",
-                "INFO",
-                format("external-psd-edit.status.applied", target.rawImageId().value()));
+        ExternalPsdCoverageDiagnostics.notifyAppliedAndReport(
+                this, target, session.key.modelImageIds(), requestedRaw, result);
         if (pending != null) {
             synchronized (session) {
                 if (!session.isInFlight(pending)) {
@@ -1625,7 +1623,7 @@ final class ExternalPsdEditSessionManager {
         }
     }
 
-    private void notifyStatus(final String id, final String severity, final String message) {
+    void notifyStatus(final String id, final String severity, final String message) {
         try {
             context.services()
                     .find(UiHostCapabilityService.class)
@@ -1640,7 +1638,7 @@ final class ExternalPsdEditSessionManager {
         return localization.text(key);
     }
 
-    private String format(final String key, final Object... arguments) {
+    String format(final String key, final Object... arguments) {
         return localization.format(key, arguments);
     }
 
@@ -1714,7 +1712,7 @@ final class ExternalPsdEditSessionManager {
         }
     }
 
-    private record ResolvedTarget(CubismModel model, TextureSourcesSnapshot relations, RawImageId rawImageId) {}
+    record ResolvedTarget(CubismModel model, TextureSourcesSnapshot relations, RawImageId rawImageId) {}
 
     private record TargetResolution(Optional<ResolvedTarget> target, String reason) {
         private TargetResolution {

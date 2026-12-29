@@ -476,6 +476,7 @@ public class McpImageBindingDomainTest {
                 McpGeometryQualityTest.UNIT,
                 McpGeometryQualityTest.UNIT);
         public Optional<ArtMeshTextureInput> input = Optional.empty();
+        public Optional<TexturePixels> pixels = Optional.empty();
         public List<ModelImageEntry> addedImages = List.of();
         public List<RawTexture> rawCatalog = List.of();
         public List<ModelImageEntry> catalog = List.of(image("image-a", 2), image("image-b", 2));
@@ -483,7 +484,10 @@ public class McpImageBindingDomainTest {
         public final Drawable drawable = proxy(Drawable.class, (name, args) -> {
             checkHost();
             return switch (name) {
+                case "id" -> new ArtMeshId("mesh");
                 case "authoringSnapshot" -> mesh;
+                case "geometry" -> mesh.sourceGeometry();
+                case "texturePixels" -> pixels;
                 case "parentPartId" -> Optional.ofNullable(part).map(PartId::new);
                 case "parentDeformerId" -> Optional.ofNullable(parent).map(DeformerId::new);
                 case "locked" -> locked;
@@ -497,7 +501,7 @@ public class McpImageBindingDomainTest {
                 case "modelImageGroups" ->
                     addedImages.isEmpty() ? List.of(group(catalog)) : List.of(group(catalog), group(addedImages));
                 case "rawImages" -> rawCatalog;
-                case "registerImageAndBind" -> {
+                case "registerImageAndBind", "registerImageAndRebind" -> {
                     writes++;
                     var content = (AuthorizedImageContent) args[0];
                     content.claim();
@@ -550,7 +554,7 @@ public class McpImageBindingDomainTest {
                             new ModelImageId(wrongHandle ? "image-b" : "registered"),
                             Optional.of(new ArtMeshId(wrongMesh ? "wrong" : "mesh")));
                 }
-                case "textureInput" -> {
+                case "textureInput", "observeArtMeshTextureInput" -> {
                     onObserve.run();
                     yield input;
                 }

@@ -33,7 +33,6 @@
       "optimization/geometry/MatrixScratchBridge.java": 2041,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,
       "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
-      "optimization/modelopen/DirectTextureUploadBridge.java": 2094,
       "optimization/triangulation/TriangulationSpatialIndex.java": 2013,
       "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
       "physics/PhysicsEditorCoordinator.java": 2065,
@@ -230,7 +229,7 @@
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1137,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1144,
         "cubism/editor/texture/EditorTextureCallSites.java": 1792,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1724,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1680,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1041,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1374,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1097,
@@ -471,7 +470,7 @@
     ":plugins:external-psd-edit": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": 1844
+        "dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": 1842
       }
     },
     ":plugins:frame-animation-import": 1000,
@@ -512,7 +511,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 1539,
         "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1228,
-        "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1047,
+        "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,
         "dev/turboism/plugin/mcp/domain/validation/McpGeometryValidationDomain.java": 1608,
