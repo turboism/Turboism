@@ -6562,6 +6562,46 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#planSelectionRetime(Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeRequest;)Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimePlan;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#retimeSelection(Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeRequest;)Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#planBezierKeyPaste(Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteRequest;)Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPastePlan;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#pasteKeysWithCurves(Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteRequest;)Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#applyTemplate(Ldev/turboism/sdk/cubism/model/AnimationTemplate;Ljava/lang/String;IZ)Ldev/turboism/sdk/cubism/model/AnimationTemplateApplyResult;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
