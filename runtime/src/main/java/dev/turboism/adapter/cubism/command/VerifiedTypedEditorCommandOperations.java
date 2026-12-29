@@ -341,6 +341,33 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String MODELING_EDIT_MODE_BASE_BEGIN_EDIT =
                 "cubism.editor-command.modeling.edit-mode.base.begin-edit";
         static final String MODELING_EDIT_MODE_BASE_END_EDIT = "cubism.editor-command.modeling.edit-mode.base.end-edit";
+        static final String MODELING_DRAWABLE_FORM_CLASS = "cubism.editor-command.modeling.drawable-form.class";
+        static final String MODELING_GVECTOR2_GET_X = "cubism.editor-command.modeling.gvector2.get-x";
+        static final String MODELING_GVECTOR2_GET_Y = "cubism.editor-command.modeling.gvector2.get-y";
+        static final String MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
+                "cubism.editor-command.modeling.view-context.form-animation-view";
+        static final String MODELING_MODEL_GET_OBJECT = "cubism.editor-command.modeling.model.get-object";
+        static final String MODELING_CONTROLLABLE_CURRENT_KEYFORM =
+                "cubism.editor-command.modeling.controllable.current-keyform";
+        static final String MODELING_WARP_DEFORMER_FORM_CLASS =
+                "cubism.editor-command.modeling.warp-deformer-form.class";
+        static final String MODELING_DRAWABLE_FORM_BOUNDS_RECT =
+                "cubism.editor-command.modeling.drawable-form.bounds-rect";
+        static final String MODELING_GRECTF_CTOR = "cubism.editor-command.modeling.grectf.ctor";
+        static final String MODELING_GRECTF_GET_CENTER = "cubism.editor-command.modeling.grectf.get-center";
+        static final String MODELING_CAFFINE_CTOR = "cubism.editor-command.modeling.caffine.ctor";
+        static final String MODELING_CAFFINE_TRANSLATE = "cubism.editor-command.modeling.caffine.translate";
+        static final String MODELING_CAFFINE_SCALE = "cubism.editor-command.modeling.caffine.scale";
+        static final String MODELING_AFFINE_TRANSFORM_CTOR = "cubism.editor-command.modeling.affine-transform.ctor";
+        static final String MODELING_ACFORM_TRANSFORM_DEFAULT =
+                "cubism.editor-command.modeling.acform.transform-default";
+        static final String MODELING_COPYABLE_COPY_DEFAULT = "cubism.editor-command.modeling.copyable.copy-default";
+        static final String MODELING_ROTATION_DEFORMER_FORM_CLASS =
+                "cubism.editor-command.modeling.rotation-deformer-form.class";
+        static final String MODELING_ROTATION_DEFORMER_FORM_GET_SCALE =
+                "cubism.editor-command.modeling.rotation-deformer-form.get-scale";
+        static final String MODELING_ROTATION_DEFORMER_FORM_SET_SCALE =
+                "cubism.editor-command.modeling.rotation-deformer-form.set-scale";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";

@@ -17642,6 +17642,12 @@
             "slots": false
           },
           "fields": {
+            "current_keyform_only": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
             "scale_x": {
               "annotation": "float",
               "has_default": true,

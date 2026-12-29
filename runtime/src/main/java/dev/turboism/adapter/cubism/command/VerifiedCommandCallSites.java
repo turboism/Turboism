@@ -78,6 +78,17 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedMethodCallSite modelingSelectedObjects;
     private final VerifiedMethodCallSite modelingSelector;
     private final VerifiedMethodCallSite modelingUpdateManager;
+    private final VerifiedMethodCallSite modelingModelGetObject;
+    private final VerifiedMethodCallSite modelingControllableCurrentKeyform;
+    private final VerifiedMethodCallSite modelingControllableHandlerCreateUndoKeyformEdit;
+    private final VerifiedMethodCallSite modelingDrawableFormBoundsRect;
+    private final VerifiedMethodCallSite modelingGrectfGetCenter;
+    private final VerifiedMethodCallSite modelingGvector2GetX;
+    private final VerifiedMethodCallSite modelingGvector2GetY;
+    private final VerifiedMethodCallSite modelingCaffineTranslate;
+    private final VerifiedMethodCallSite modelingCaffineScale;
+    private final VerifiedMethodCallSite modelingRotationDeformerFormGetScale;
+    private final VerifiedMethodCallSite modelingRotationDeformerFormSetScale;
     private final VerifiedMethodCallSite paramCtrlDisplayGetSetting;
     private final VerifiedMethodCallSite paramCtrlDisplayGetTool;
     private final VerifiedMethodCallSite paramCtrlDisplayIsShowMarkerName;
@@ -131,6 +142,8 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedMethodCallSite fileMediaProgressMonitorDefaultStatic;
     private final VerifiedMethodCallSite gridRepaintDefaultStatic;
     private final VerifiedMethodCallSite modelingUpdateInspectorStatic;
+    private final VerifiedMethodCallSite modelingAcformTransformDefaultStatic;
+    private final VerifiedMethodCallSite modelingCopyableCopyDefaultStatic;
     private final VerifiedMethodCallSite resizeScaleModelStatic;
     private final VerifiedMethodCallSite appControllerInstanceStatic2;
     private final VerifiedMethodCallSite protectedExportAppControllerInstanceStatic;
@@ -153,6 +166,9 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedConstructorCallSite newFileResourceLinkedSoundCreate;
     private final VerifiedConstructorCallSite newGridColorCreate;
     private final VerifiedConstructorCallSite newModelingMeshGeneratorCtor;
+    private final VerifiedConstructorCallSite newModelingGrectfCtor;
+    private final VerifiedConstructorCallSite newModelingCaffineCtor;
+    private final VerifiedConstructorCallSite newModelingAffineTransformCtor;
     private final VerifiedFieldHandle animationLipsyncSyncTrackGuidField;
     private final VerifiedFieldHandle animationAttrOptionKeyFadeInMsecStaticField;
     private final VerifiedFieldHandle animationAttrOptionKeyFadeOutMsecStaticField;
@@ -226,6 +242,10 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedClassCheck modelingMeshGeneratorClass;
     private final VerifiedClassCheck modelingParameterControllableSourceClass;
     private final VerifiedClassCheck modelingRotationDeformerSourceClass;
+    private final VerifiedClassCheck modelingViewContextFormAnimationViewClass;
+    private final VerifiedClassCheck modelingWarpDeformerFormClass;
+    private final VerifiedClassCheck modelingDrawableFormClass;
+    private final VerifiedClassCheck modelingRotationDeformerFormClass;
     private final VerifiedClassCheck extendedInterpolationClass;
 
     private VerifiedCommandCallSites(final VerifiedCallSiteBundle bundle, final String appInstanceAlias) {
@@ -324,6 +344,22 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         this.modelingSelectedObjects = bundle.bindOptional("cubism.editor-command.modeling.selected-objects");
         this.modelingSelector = bundle.bindOptional("cubism.editor-command.modeling.selector");
         this.modelingUpdateManager = bundle.bindOptional("cubism.editor-command.modeling.update-manager");
+        this.modelingModelGetObject = bundle.bindOptional("cubism.editor-command.modeling.model.get-object");
+        this.modelingControllableCurrentKeyform =
+                bundle.bindOptional("cubism.editor-command.modeling.controllable.current-keyform");
+        this.modelingControllableHandlerCreateUndoKeyformEdit =
+                bundle.bindOptional("cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit");
+        this.modelingDrawableFormBoundsRect =
+                bundle.bindOptional("cubism.editor-command.modeling.drawable-form.bounds-rect");
+        this.modelingGrectfGetCenter = bundle.bindOptional("cubism.editor-command.modeling.grectf.get-center");
+        this.modelingGvector2GetX = bundle.bindOptional("cubism.editor-command.modeling.gvector2.get-x");
+        this.modelingGvector2GetY = bundle.bindOptional("cubism.editor-command.modeling.gvector2.get-y");
+        this.modelingCaffineTranslate = bundle.bindOptional("cubism.editor-command.modeling.caffine.translate");
+        this.modelingCaffineScale = bundle.bindOptional("cubism.editor-command.modeling.caffine.scale");
+        this.modelingRotationDeformerFormGetScale =
+                bundle.bindOptional("cubism.editor-command.modeling.rotation-deformer-form.get-scale");
+        this.modelingRotationDeformerFormSetScale =
+                bundle.bindOptional("cubism.editor-command.modeling.rotation-deformer-form.set-scale");
         this.paramCtrlDisplayGetSetting = bundle.bindOptional("cubism.editor-command.param-ctrl-display.get-setting");
         this.paramCtrlDisplayGetTool = bundle.bindOptional("cubism.editor-command.param-ctrl-display.get-tool");
         this.paramCtrlDisplayIsShowMarkerName =
@@ -395,6 +431,10 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         this.gridRepaintDefaultStatic = bundle.bindStaticOptional("cubism.editor-command.grid.repaint-default");
         this.modelingUpdateInspectorStatic =
                 bundle.bindStaticOptional("cubism.editor-command.modeling.update-inspector");
+        this.modelingAcformTransformDefaultStatic =
+                bundle.bindStaticOptional("cubism.editor-command.modeling.acform.transform-default");
+        this.modelingCopyableCopyDefaultStatic =
+                bundle.bindStaticOptional("cubism.editor-command.modeling.copyable.copy-default");
         this.resizeScaleModelStatic = bundle.bindStaticOptional("cubism.editor-command.resize.scale-model");
         this.appControllerInstanceStatic2 = bundle.bindStaticOptional("cubism.editor-model.app-controller.instance");
         this.protectedExportAppControllerInstanceStatic =
@@ -431,6 +471,10 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         this.newGridColorCreate = bundle.bindConstructorOptional("cubism.editor-command.grid.color-create");
         this.newModelingMeshGeneratorCtor =
                 bundle.bindConstructorOptional("cubism.editor-command.modeling.mesh-generator.ctor");
+        this.newModelingGrectfCtor = bundle.bindConstructorOptional("cubism.editor-command.modeling.grectf.ctor");
+        this.newModelingCaffineCtor = bundle.bindConstructorOptional("cubism.editor-command.modeling.caffine.ctor");
+        this.newModelingAffineTransformCtor =
+                bundle.bindConstructorOptional("cubism.editor-command.modeling.affine-transform.ctor");
         this.animationLipsyncSyncTrackGuidField =
                 bundle.bindFieldOptional("cubism.editor-command.animation.lipsync.sync-track-guid");
         this.animationAttrOptionKeyFadeInMsecStaticField =
@@ -555,6 +599,13 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 bundle.bindClassOptional("cubism.editor-command.modeling.parameter-controllable-source.class");
         this.modelingRotationDeformerSourceClass =
                 bundle.bindClassOptional("cubism.editor-command.modeling.rotation-deformer-source.class");
+        this.modelingViewContextFormAnimationViewClass =
+                bundle.bindClassOptional("cubism.editor-command.modeling.view-context.form-animation-view");
+        this.modelingWarpDeformerFormClass =
+                bundle.bindClassOptional("cubism.editor-command.modeling.warp-deformer-form.class");
+        this.modelingDrawableFormClass = bundle.bindClassOptional("cubism.editor-command.modeling.drawable-form.class");
+        this.modelingRotationDeformerFormClass =
+                bundle.bindClassOptional("cubism.editor-command.modeling.rotation-deformer-form.class");
         this.extendedInterpolationClass = bundle.bindClassOptional("cubism.editor-model.extended-interpolation.class");
         registerMethod("cubism.editor-command.file.resource-manager.ref-list", fileResourceManagerRefList);
         registerMethod("cubism.editor-command.file.resource-manager.root-group", fileResourceManagerRootGroup);
@@ -707,6 +758,26 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 "cubism.editor-command.file.media.progress-monitor.default", fileMediaProgressMonitorDefaultStatic);
         registerMethod("cubism.editor-command.grid.repaint-default", gridRepaintDefaultStatic);
         registerMethod("cubism.editor-command.modeling.update-inspector", modelingUpdateInspectorStatic);
+        registerMethod("cubism.editor-command.modeling.model.get-object", modelingModelGetObject);
+        registerMethod(
+                "cubism.editor-command.modeling.controllable.current-keyform", modelingControllableCurrentKeyform);
+        registerMethod(
+                "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
+                modelingControllableHandlerCreateUndoKeyformEdit);
+        registerMethod("cubism.editor-command.modeling.drawable-form.bounds-rect", modelingDrawableFormBoundsRect);
+        registerMethod("cubism.editor-command.modeling.grectf.get-center", modelingGrectfGetCenter);
+        registerMethod("cubism.editor-command.modeling.gvector2.get-x", modelingGvector2GetX);
+        registerMethod("cubism.editor-command.modeling.gvector2.get-y", modelingGvector2GetY);
+        registerMethod("cubism.editor-command.modeling.caffine.translate", modelingCaffineTranslate);
+        registerMethod("cubism.editor-command.modeling.caffine.scale", modelingCaffineScale);
+        registerMethod(
+                "cubism.editor-command.modeling.rotation-deformer-form.get-scale",
+                modelingRotationDeformerFormGetScale);
+        registerMethod(
+                "cubism.editor-command.modeling.rotation-deformer-form.set-scale",
+                modelingRotationDeformerFormSetScale);
+        registerMethod("cubism.editor-command.modeling.acform.transform-default", modelingAcformTransformDefaultStatic);
+        registerMethod("cubism.editor-command.modeling.copyable.copy-default", modelingCopyableCopyDefaultStatic);
         registerMethod("cubism.editor-command.resize.scale-model", resizeScaleModelStatic);
         registerMethod("cubism.editor-model.app-controller.instance", appControllerInstanceStatic2);
         registerMethod("cubism.protected-export.app-controller.instance", protectedExportAppControllerInstanceStatic);
@@ -831,6 +902,12 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 modelingParameterControllableSourceClass);
         registerClass(
                 "cubism.editor-command.modeling.rotation-deformer-source.class", modelingRotationDeformerSourceClass);
+        registerClass(
+                "cubism.editor-command.modeling.view-context.form-animation-view",
+                modelingViewContextFormAnimationViewClass);
+        registerClass("cubism.editor-command.modeling.warp-deformer-form.class", modelingWarpDeformerFormClass);
+        registerClass("cubism.editor-command.modeling.drawable-form.class", modelingDrawableFormClass);
+        registerClass("cubism.editor-command.modeling.rotation-deformer-form.class", modelingRotationDeformerFormClass);
         registerClass("cubism.editor-model.extended-interpolation.class", extendedInterpolationClass);
     }
 
@@ -1787,6 +1864,96 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     VerifiedClassCheck modelingRotationDeformerSourceClass() {
         return require(
                 modelingRotationDeformerSourceClass, "cubism.editor-command.modeling.rotation-deformer-source.class");
+    }
+
+    VerifiedClassCheck modelingViewContextFormAnimationViewClass() {
+        return require(
+                modelingViewContextFormAnimationViewClass,
+                "cubism.editor-command.modeling.view-context.form-animation-view");
+    }
+
+    VerifiedClassCheck modelingWarpDeformerFormClass() {
+        return require(modelingWarpDeformerFormClass, "cubism.editor-command.modeling.warp-deformer-form.class");
+    }
+
+    VerifiedClassCheck modelingDrawableFormClass() {
+        return require(modelingDrawableFormClass, "cubism.editor-command.modeling.drawable-form.class");
+    }
+
+    VerifiedClassCheck modelingRotationDeformerFormClass() {
+        return require(
+                modelingRotationDeformerFormClass, "cubism.editor-command.modeling.rotation-deformer-form.class");
+    }
+
+    VerifiedMethodCallSite modelingModelGetObject() {
+        return require(modelingModelGetObject, "cubism.editor-command.modeling.model.get-object");
+    }
+
+    VerifiedMethodCallSite modelingControllableCurrentKeyform() {
+        return require(
+                modelingControllableCurrentKeyform, "cubism.editor-command.modeling.controllable.current-keyform");
+    }
+
+    VerifiedMethodCallSite modelingControllableHandlerCreateUndoKeyformEdit() {
+        return require(
+                modelingControllableHandlerCreateUndoKeyformEdit,
+                "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit");
+    }
+
+    VerifiedMethodCallSite modelingDrawableFormBoundsRect() {
+        return require(modelingDrawableFormBoundsRect, "cubism.editor-command.modeling.drawable-form.bounds-rect");
+    }
+
+    VerifiedMethodCallSite modelingGrectfGetCenter() {
+        return require(modelingGrectfGetCenter, "cubism.editor-command.modeling.grectf.get-center");
+    }
+
+    VerifiedMethodCallSite modelingGvector2GetX() {
+        return require(modelingGvector2GetX, "cubism.editor-command.modeling.gvector2.get-x");
+    }
+
+    VerifiedMethodCallSite modelingGvector2GetY() {
+        return require(modelingGvector2GetY, "cubism.editor-command.modeling.gvector2.get-y");
+    }
+
+    VerifiedMethodCallSite modelingCaffineTranslate() {
+        return require(modelingCaffineTranslate, "cubism.editor-command.modeling.caffine.translate");
+    }
+
+    VerifiedMethodCallSite modelingCaffineScale() {
+        return require(modelingCaffineScale, "cubism.editor-command.modeling.caffine.scale");
+    }
+
+    VerifiedMethodCallSite modelingRotationDeformerFormGetScale() {
+        return require(
+                modelingRotationDeformerFormGetScale,
+                "cubism.editor-command.modeling.rotation-deformer-form.get-scale");
+    }
+
+    VerifiedMethodCallSite modelingRotationDeformerFormSetScale() {
+        return require(
+                modelingRotationDeformerFormSetScale,
+                "cubism.editor-command.modeling.rotation-deformer-form.set-scale");
+    }
+
+    VerifiedMethodCallSite modelingAcformTransformDefaultStatic() {
+        return require(modelingAcformTransformDefaultStatic, "cubism.editor-command.modeling.acform.transform-default");
+    }
+
+    VerifiedMethodCallSite modelingCopyableCopyDefaultStatic() {
+        return require(modelingCopyableCopyDefaultStatic, "cubism.editor-command.modeling.copyable.copy-default");
+    }
+
+    VerifiedConstructorCallSite newModelingGrectfCtor() {
+        return require(newModelingGrectfCtor, "cubism.editor-command.modeling.grectf.ctor");
+    }
+
+    VerifiedConstructorCallSite newModelingCaffineCtor() {
+        return require(newModelingCaffineCtor, "cubism.editor-command.modeling.caffine.ctor");
+    }
+
+    VerifiedConstructorCallSite newModelingAffineTransformCtor() {
+        return require(newModelingAffineTransformCtor, "cubism.editor-command.modeling.affine-transform.ctor");
     }
 
     VerifiedClassCheck extendedInterpolationClass() {
