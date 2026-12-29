@@ -265,7 +265,8 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
         }
     }
 
-    private final class EditorParameterGroup implements ParameterGroup {
+    private final class EditorParameterGroup
+            implements ParameterGroup, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         private final String identity;
         private final Object source;
         private final Object model;

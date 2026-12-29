@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.java_source import (
+    strip_java_comments_and_strings as _strip_java_comments_and_literals,
+)
 from turboism_dev.plugin_sources import iter_plugin_main_java_files
 
 AST_GREP_CONFIG = "tooling/ast-grep/sgconfig.yml"
@@ -455,59 +458,6 @@ def check_timer_allowlist_consistency(
                 f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}"
             )
     return errors
-
-
-def _strip_java_comments_and_literals(source: str) -> str:
-    """Return Java source with comments and string/char literals replaced by spaces."""
-    out: list[str] = []
-    index = 0
-    length = len(source)
-    while index < length:
-        ch = source[index]
-        if source.startswith("//", index):
-            end = source.find("\n", index)
-            if end == -1:
-                break
-            out.append("\n")
-            index = end + 1
-        elif source.startswith("/*", index):
-            end = source.find("*/", index + 2)
-            if end == -1:
-                break
-            out.append(" ")
-            index = end + 2
-        elif source.startswith('"""', index):
-            index += 3
-            out.append(" ")
-            while index < length:
-                if source[index] == "\\" and index + 1 < length:
-                    index += 2
-                elif source.startswith('"""', index):
-                    index += 3
-                    break
-                else:
-                    index += 1
-        elif ch in ('"', "'"):
-            quote = ch
-            index += 1
-            out.append(" ")
-            while index < length:
-                c = source[index]
-                if c == "\\" and index + 1 < length:
-                    index += 2
-                elif c == quote:
-                    index += 1
-                    break
-                elif c == "\n":
-                    out.append("\n")
-                    index += 1
-                    break
-                else:
-                    index += 1
-        else:
-            out.append(ch)
-            index += 1
-    return "".join(out)
 
 
 def _load_string_alias_dispatch_ratchet(root: Path) -> tuple[dict[str, int], list[str]]:

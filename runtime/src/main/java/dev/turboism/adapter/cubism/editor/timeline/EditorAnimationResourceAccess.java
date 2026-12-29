@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
@@ -87,48 +88,63 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     targetNameOpt,
                     "Turboism: Rename Animation Resource");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Rename Animation Resource",
-                        () -> {
-                            core.handles().animation().resourceDataRename().invoke(targetData, previousName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles().animation().resourceDataRename().invoke(targetData, newName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles().animation().resourceDataRename().invoke(targetData, newName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> newName.equals(effectiveResourceName(targetData)));
-                final AnimationResourceEntry result = findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Rename Animation Resource",
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceDataRename()
+                                                .invoke(targetData, previousName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceDataRename()
+                                                .invoke(targetData, newName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceDataRename()
+                                                .invoke(targetData, newName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> newName.equals(effectiveResourceName(targetData)));
+                            final AnimationResourceEntry result =
+                                    findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -211,64 +227,77 @@ final class EditorAnimationResourceAccess {
                     targetGroupOpt,
                     targetNameOpt,
                     "Turboism: Create Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, Optional.empty(), targetGroupOpt, targetNameOpt);
-            }
-            boolean succeeded = false;
-            Optional<String> createdGuidOpt = Optional.empty();
-            try {
-                final Object newGroup =
-                        core.handles().animation().newResourceGroupCreate().construct(name);
-                final List<?> existingChildren = groupChildren(parentGroup);
-                final int insertIndex = index < 0 || index > existingChildren.size() ? existingChildren.size() : index;
-                final Object hostSceneDoc = core.anySceneDocument(fileContent);
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Create Animation Resource Group",
-                        () -> {
-                            core.handles()
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, Optional.empty(), targetGroupOpt, targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        Optional<String> createdGuidOpt = Optional.empty();
+                        try {
+                            final Object newGroup = core.handles()
                                     .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(parentGroup, newGroup);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            final int safeIdx = Math.min(
-                                    insertIndex, groupChildren(parentGroup).size());
-                            core.handles().animation().resourceGroupAddEntry().invoke(parentGroup, newGroup, safeIdx);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupAddEntry()
-                                    .invoke(parentGroup, newGroup, insertIndex);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> groupChildren(parentGroup).contains(newGroup));
-                final String newGuid = entryGuid(newGroup);
-                createdGuidOpt = AnimationResourceLifecycleEvents.nonBlankOptional(newGuid);
-                final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), newGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, createdGuidOpt, targetGroupOpt, targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, createdGuidOpt, targetGroupOpt, targetNameOpt, succeeded);
-                }
-            }
+                                    .newResourceGroupCreate()
+                                    .construct(name);
+                            final List<?> existingChildren = groupChildren(parentGroup);
+                            final int insertIndex =
+                                    index < 0 || index > existingChildren.size() ? existingChildren.size() : index;
+                            final Object hostSceneDoc = core.anySceneDocument(fileContent);
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Create Animation Resource Group",
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupRemoveEntry()
+                                                .invoke(parentGroup, newGroup);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        final int safeIdx = Math.min(
+                                                insertIndex,
+                                                groupChildren(parentGroup).size());
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupAddEntry()
+                                                .invoke(parentGroup, newGroup, safeIdx);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupAddEntry()
+                                                .invoke(parentGroup, newGroup, insertIndex);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> groupChildren(parentGroup).contains(newGroup));
+                            final String newGuid = entryGuid(newGroup);
+                            createdGuidOpt = AnimationResourceLifecycleEvents.nonBlankOptional(newGuid);
+                            final AnimationResourceGroup result =
+                                    findProjectedGroup(readTreeOnHostThread(animation), newGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, createdGuidOpt, targetGroupOpt, targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, createdGuidOpt, targetGroupOpt, targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -299,48 +328,63 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     targetNameOpt,
                     "Turboism: Rename Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Rename Animation Resource Group",
-                        () -> {
-                            core.handles().animation().resourceGroupSetName().invoke(targetGroup, previousName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles().animation().resourceGroupSetName().invoke(targetGroup, newName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles().animation().resourceGroupSetName().invoke(targetGroup, newName);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> newName.equals(groupName(targetGroup)));
-                final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), groupGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Rename Animation Resource Group",
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupSetName()
+                                                .invoke(targetGroup, previousName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupSetName()
+                                                .invoke(targetGroup, newName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .animation()
+                                                .resourceGroupSetName()
+                                                .invoke(targetGroup, newName);
+                                        core.handles()
+                                                .animation()
+                                                .resourceManagerUpdateMap()
+                                                .invoke(resourceManager);
+                                    },
+                                    () -> newName.equals(groupName(targetGroup)));
+                            final AnimationResourceGroup result =
+                                    findProjectedGroup(readTreeOnHostThread(animation), groupGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -403,64 +447,77 @@ final class EditorAnimationResourceAccess {
                     targetGroupOpt,
                     Optional.empty(),
                     "Turboism: Move Animation Resource Entry");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Move Animation Resource Entry",
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(targetParent, entry);
-                            final int restoreIdx =
-                                    Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.handles().animation().resourceGroupAddEntry().invoke(oldParent, entry, restoreIdx);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(oldParent, entry);
-                            final int applyIdx = Math.min(
-                                    effectiveIndex, groupChildren(targetParent).size());
-                            core.handles().animation().resourceGroupAddEntry().invoke(targetParent, entry, applyIdx);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(oldParent, entry);
-                            final int applyIdx = Math.min(
-                                    effectiveIndex, groupChildren(targetParent).size());
-                            core.handles().animation().resourceGroupAddEntry().invoke(targetParent, entry, applyIdx);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> groupChildren(targetParent).contains(entry));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
+                    lifecycleEvents.before(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, targetGroupOpt, Optional.empty(), succeeded);
+                boolean succeeded = false;
+                try {
+                    core.writeWithLambdaUndo(
+                            hostSceneDoc,
+                            resourceManager,
+                            "Turboism: Move Animation Resource Entry",
+                            () -> {
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupRemoveEntry()
+                                        .invoke(targetParent, entry);
+                                final int restoreIdx = Math.min(
+                                        oldIndex, groupChildren(oldParent).size());
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupAddEntry()
+                                        .invoke(oldParent, entry, restoreIdx);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupRemoveEntry()
+                                        .invoke(oldParent, entry);
+                                final int applyIdx = Math.min(
+                                        effectiveIndex,
+                                        groupChildren(targetParent).size());
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupAddEntry()
+                                        .invoke(targetParent, entry, applyIdx);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupRemoveEntry()
+                                        .invoke(oldParent, entry);
+                                final int applyIdx = Math.min(
+                                        effectiveIndex,
+                                        groupChildren(targetParent).size());
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupAddEntry()
+                                        .invoke(targetParent, entry, applyIdx);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> groupChildren(targetParent).contains(entry));
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, entryGuidOpt, targetGroupOpt, Optional.empty(), succeeded);
+                    }
                 }
-            }
+            });
             return null;
         });
     }
@@ -502,57 +559,59 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     Optional.empty(),
                     "Turboism: Remove Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Remove Animation Resource Group",
-                        () -> {
-                            final int restoreIdx =
-                                    Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupAddEntry()
-                                    .invoke(oldParent, targetGroup, restoreIdx);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(oldParent, targetGroup);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .animation()
-                                    .resourceGroupRemoveEntry()
-                                    .invoke(oldParent, targetGroup);
-                            core.handles()
-                                    .animation()
-                                    .resourceManagerUpdateMap()
-                                    .invoke(resourceManager);
-                        },
-                        () -> !groupChildren(oldParent).contains(targetGroup));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), Optional.empty());
+                    lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), Optional.empty(), succeeded);
+                boolean succeeded = false;
+                try {
+                    core.writeWithLambdaUndo(
+                            hostSceneDoc,
+                            resourceManager,
+                            "Turboism: Remove Animation Resource Group",
+                            () -> {
+                                final int restoreIdx = Math.min(
+                                        oldIndex, groupChildren(oldParent).size());
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupAddEntry()
+                                        .invoke(oldParent, targetGroup, restoreIdx);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupRemoveEntry()
+                                        .invoke(oldParent, targetGroup);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .animation()
+                                        .resourceGroupRemoveEntry()
+                                        .invoke(oldParent, targetGroup);
+                                core.handles()
+                                        .animation()
+                                        .resourceManagerUpdateMap()
+                                        .invoke(resourceManager);
+                            },
+                            () -> !groupChildren(oldParent).contains(targetGroup));
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), Optional.empty());
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), Optional.empty(), succeeded);
+                    }
                 }
-            }
+            });
             return null;
         });
     }

@@ -109,8 +109,11 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("artMesh.setName");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setName(name));
     }
 
     @Override
@@ -209,7 +212,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
         facade.requireModelWrite("artMesh.setParentPart");
         final dev.turboism.sdk.cubism.model.Part unwrapped =
                 PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
@@ -220,7 +224,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
         facade.requireModelWrite("artMesh.setParentDeformer");
         final dev.turboism.sdk.cubism.model.Deformer unwrapped =
                 PermissionCheckedUnwrappers.unwrapDeformer(wrapperOwner, parent);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
@@ -585,7 +590,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public boolean autoGenerateMesh(final String preset) {
         facade.requireModelWrite("artMesh.autoGenerateMesh");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
                 delegate.id().value(),
                 () -> delegate.autoGenerateMesh(preset),
@@ -596,7 +602,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
         facade.requireModelWrite("artMesh.autoGenerateMesh");
         final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions checked = Objects.requireNonNull(options, "options");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
                 delegate.id().value(),
                 () -> delegate.autoGenerateMesh(checked),
@@ -665,7 +672,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
         facade.requireModelWrite("artMesh.resizeWithScale");
         final dev.turboism.sdk.cubism.model.Point2 checkedAnchor = Objects.requireNonNull(anchor, "anchor");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
                 delegate.id().value(),
                 () -> delegate.resizeWithScale(scaleX, scaleY, checkedAnchor));
@@ -674,7 +682,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public boolean fitMeshContour() {
         facade.requireModelWrite("artMesh.fitMeshContour");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
                 delegate.id().value(),
                 delegate::fitMeshContour,
@@ -684,7 +693,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public boolean autoConnectMesh() {
         facade.requireModelWrite("artMesh.autoConnectMesh");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
                 delegate.id().value(),
                 delegate::autoConnectMesh,
@@ -694,7 +704,8 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     @Override
     public boolean resetMesh() {
         facade.requireModelWrite("artMesh.resetMesh");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
                 delegate.id().value(),
                 delegate::resetMesh,

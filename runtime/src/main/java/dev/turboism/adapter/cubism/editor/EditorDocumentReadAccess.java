@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
 import dev.turboism.adapter.cubism.editor.timeline.EditorTimelineCallSites;
@@ -144,6 +145,10 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
         this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationParameterGroupLifecycleEvents(final AnimationParameterGroupLifecycleEvents events) {
+        this.animationParameterGroupLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -606,6 +611,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         authoringCoordinator,
                         physicsAuthoringRuntime,
                         animationResourceLifecycleEvents,
+                        animationParameterGroupLifecycleEvents,
                         this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
@@ -634,7 +640,12 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
             final List<AnimationScene> projectedScenes =
                     timelineAccess == null ? null : timelineAccess.scenes(scenes, content);
-            documents.add(new AnimationDocument() {
+            documents.add(new VetoGuardedAnimationDocument() {
+                @Override
+                public boolean isVetoGuarded() {
+                    return timelineAccess != null;
+                }
+
                 @Override
                 public String animationName() {
                     return animationName;
@@ -667,7 +678,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationScene createScene(final String name) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.createScene(name);
+                        return VetoGuardedAnimationDocument.super.createScene(name);
                     }
                     return timelineAccess.createScene(content, animation, name);
                 }
@@ -675,7 +686,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.duplicateScene(sceneGuid, newName);
+                        return VetoGuardedAnimationDocument.super.duplicateScene(sceneGuid, newName);
                     }
                     return timelineAccess.duplicateScene(content, animation, sceneGuid, newName);
                 }
@@ -683,7 +694,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void reorderScene(final String sceneGuid, final int targetIndex) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.reorderScene(sceneGuid, targetIndex);
+                        VetoGuardedAnimationDocument.super.reorderScene(sceneGuid, targetIndex);
                         return;
                     }
                     timelineAccess.reorderScene(content, animation, sceneGuid, targetIndex);
@@ -692,7 +703,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void deleteScene(final String sceneGuid) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.deleteScene(sceneGuid);
+                        VetoGuardedAnimationDocument.super.deleteScene(sceneGuid);
                         return;
                     }
                     timelineAccess.deleteScene(content, animation, sceneGuid);
@@ -701,7 +712,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationResourceTree resources() {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.resources();
+                        return VetoGuardedAnimationDocument.super.resources();
                     }
                     return timelineAccess.resources(animation);
                 }
@@ -709,7 +720,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationResourceEntry renameResource(final String resourceGuid, final String newName) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.renameResource(resourceGuid, newName);
+                        return VetoGuardedAnimationDocument.super.renameResource(resourceGuid, newName);
                     }
                     return timelineAccess.renameResource(content, animation, resourceGuid, newName);
                 }
@@ -717,7 +728,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationResourceEntry relinkResource(final String resourceGuid, final UserFileHandle file) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.relinkResource(resourceGuid, file);
+                        return VetoGuardedAnimationDocument.super.relinkResource(resourceGuid, file);
                     }
                     return timelineAccess.relinkResource(content, animation, resourceGuid, file);
                 }
@@ -726,7 +737,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 public AnimationResourceGroup createResourceGroup(
                         final String parentGroupGuid, final String name, final int index) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.createResourceGroup(parentGroupGuid, name, index);
+                        return VetoGuardedAnimationDocument.super.createResourceGroup(parentGroupGuid, name, index);
                     }
                     return timelineAccess.createResourceGroup(content, animation, parentGroupGuid, name, index);
                 }
@@ -734,7 +745,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationResourceGroup renameResourceGroup(final String groupGuid, final String newName) {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.renameResourceGroup(groupGuid, newName);
+                        return VetoGuardedAnimationDocument.super.renameResourceGroup(groupGuid, newName);
                     }
                     return timelineAccess.renameResourceGroup(content, animation, groupGuid, newName);
                 }
@@ -742,7 +753,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void moveResourceEntry(final String entryGuid, final String targetGroupGuid, final int index) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.moveResourceEntry(entryGuid, targetGroupGuid, index);
+                        VetoGuardedAnimationDocument.super.moveResourceEntry(entryGuid, targetGroupGuid, index);
                         return;
                     }
                     timelineAccess.moveResourceEntry(content, animation, entryGuid, targetGroupGuid, index);
@@ -751,7 +762,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void removeResourceGroup(final String groupGuid) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.removeResourceGroup(groupGuid);
+                        VetoGuardedAnimationDocument.super.removeResourceGroup(groupGuid);
                         return;
                     }
                     timelineAccess.removeResourceGroup(content, animation, groupGuid);
@@ -760,7 +771,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public AnimationTargetVersion targetVersion() {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.targetVersion();
+                        return VetoGuardedAnimationDocument.super.targetVersion();
                     }
                     return timelineAccess.targetVersion(animation);
                 }
@@ -768,7 +779,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void setTargetVersion(final AnimationTargetVersion targetVersion) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.setTargetVersion(targetVersion);
+                        VetoGuardedAnimationDocument.super.setTargetVersion(targetVersion);
                         return;
                     }
                     timelineAccess.setTargetVersion(content, animation, targetVersion);
@@ -777,7 +788,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public boolean smoothCurveLegacyMode() {
                     if (timelineAccess == null) {
-                        return AnimationDocument.super.smoothCurveLegacyMode();
+                        return VetoGuardedAnimationDocument.super.smoothCurveLegacyMode();
                     }
                     return timelineAccess.smoothCurveLegacyMode(animation);
                 }
@@ -785,7 +796,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 @Override
                 public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
                     if (timelineAccess == null) {
-                        AnimationDocument.super.setSmoothCurveLegacyMode(smoothCurveLegacyMode);
+                        VetoGuardedAnimationDocument.super.setSmoothCurveLegacyMode(smoothCurveLegacyMode);
                         return;
                     }
                     timelineAccess.setSmoothCurveLegacyMode(content, animation, smoothCurveLegacyMode);
@@ -817,4 +828,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 document,
                 physicsSettingsLifecycleEvents);
     }
+
+    private interface VetoGuardedAnimationDocument
+            extends AnimationDocument, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {}
 }

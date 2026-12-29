@@ -181,55 +181,57 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final TextureAtlasLifecycleEvent.Operation operation =
                     TextureAtlasLifecycleEvent.Operation.SET_TEXTURE_INPUT_MODE;
             vetoOrThrow(lifecycleEvents, operation, "Set Texture Input Mode");
-            final TextureAtlasLifecycleEvents events = lifecycleEvents;
-            if (events != null) {
-                events.before(operation, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
-                final Object uuUndo = callSites.uuUndoInstance().readStatic();
-                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
-                        .subject("texture:mode:" + mode.name())
-                        .refusalLabel("Set Texture Input Mode")
-                        .admit((edit, transactionLabel) -> {
-                            final Object undoable = callSites
-                                    .uuUndoLocalSimpleCreate()
-                                    .invoke(
-                                            uuUndo,
-                                            transactionLabel,
-                                            Boolean.FALSE,
-                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                                applyTextureInputMode(manager, mode);
-                                                return null;
-                                            }),
-                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                                restoreTextureInputMode(manager, previousMode);
-                                                return null;
-                                            }),
-                                            null);
-                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
-                            if (!Boolean.TRUE.equals(accepted)) {
-                                throw new IllegalStateException("Cubism rejected the texture mode Undo entry.");
-                            }
-                            attachSimpleRefreshListener(undoable, source, app);
-                        })
-                        .mutate(() -> applyTextureInputMode(manager, mode))
-                        .verifyApplied(() -> readTextureInputMode(manager) == mode)
-                        .refresh(EnumSet.of(
-                                EditorRefreshRequirement.MODEL_INSTANCES,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY))
-                        .build());
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                final TextureAtlasLifecycleEvents events = lifecycleEvents;
                 if (events != null) {
-                    events.on(operation);
+                    events.before(operation, Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (events != null) {
-                    events.after(operation, succeeded, Optional.empty());
+                boolean succeeded = false;
+                try {
+                    final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                    final Object uuUndo = callSites.uuUndoInstance().readStatic();
+                    authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
+                            .subject("texture:mode:" + mode.name())
+                            .refusalLabel("Set Texture Input Mode")
+                            .admit((edit, transactionLabel) -> {
+                                final Object undoable = callSites
+                                        .uuUndoLocalSimpleCreate()
+                                        .invoke(
+                                                uuUndo,
+                                                transactionLabel,
+                                                Boolean.FALSE,
+                                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                    applyTextureInputMode(manager, mode);
+                                                    return null;
+                                                }),
+                                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                    restoreTextureInputMode(manager, previousMode);
+                                                    return null;
+                                                }),
+                                                null);
+                                final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
+                                if (!Boolean.TRUE.equals(accepted)) {
+                                    throw new IllegalStateException("Cubism rejected the texture mode Undo entry.");
+                                }
+                                attachSimpleRefreshListener(undoable, source, app);
+                            })
+                            .mutate(() -> applyTextureInputMode(manager, mode))
+                            .verifyApplied(() -> readTextureInputMode(manager) == mode)
+                            .refresh(EnumSet.of(
+                                    EditorRefreshRequirement.MODEL_INSTANCES,
+                                    EditorRefreshRequirement.CANVAS,
+                                    EditorRefreshRequirement.MARK_DIRTY))
+                            .build());
+                    if (events != null) {
+                        events.on(operation);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(operation, succeeded, Optional.empty());
+                    }
                 }
-            }
+            });
             return null;
         });
     }
@@ -261,62 +263,64 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final TextureAtlasLifecycleEvent.Operation operation =
                     TextureAtlasLifecycleEvent.Operation.SET_PREVIEW_REDUCTION_RATIO;
             vetoOrThrow(lifecycleEvents, operation, "Set Preview Reduction Ratio");
-            final TextureAtlasLifecycleEvents events = lifecycleEvents;
-            if (events != null) {
-                events.before(operation, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                final Object app = callSites.appControllerInstanceStatic().invokeStatic();
-                final Object uuUndo = callSites.uuUndoInstance().readStatic();
-                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
-                        .subject("texture:preview-ratio:" + ratio)
-                        .refusalLabel("Set Preview Reduction Ratio")
-                        .admit((edit, transactionLabel) -> {
-                            final Object undoable = callSites
-                                    .uuUndoLocalSimpleCreate()
-                                    .invoke(
-                                            uuUndo,
-                                            transactionLabel,
-                                            Boolean.FALSE,
-                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                                callSites
-                                                        .textureManagerSetPreviewReductionRatio()
-                                                        .invoke(manager, ratio);
-                                                return null;
-                                            }),
-                                            resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                                callSites
-                                                        .textureManagerSetPreviewReductionRatio()
-                                                        .invoke(manager, previousRatio);
-                                                return null;
-                                            }),
-                                            null);
-                            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
-                            if (!Boolean.TRUE.equals(accepted)) {
-                                throw new IllegalStateException(
-                                        "Cubism rejected the preview reduction ratio Undo entry.");
-                            }
-                            attachSimpleRefreshListener(undoable, source, app);
-                        })
-                        .mutate(() -> callSites
-                                .textureManagerSetPreviewReductionRatio()
-                                .invoke(manager, ratio))
-                        .verifyApplied(() -> readPreviewReductionRatio(manager) == ratio)
-                        .refresh(EnumSet.of(
-                                EditorRefreshRequirement.MODEL_INSTANCES,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY))
-                        .build());
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                final TextureAtlasLifecycleEvents events = lifecycleEvents;
                 if (events != null) {
-                    events.on(operation);
+                    events.before(operation, Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (events != null) {
-                    events.after(operation, succeeded, Optional.empty());
+                boolean succeeded = false;
+                try {
+                    final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                    final Object uuUndo = callSites.uuUndoInstance().readStatic();
+                    authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
+                            .subject("texture:preview-ratio:" + ratio)
+                            .refusalLabel("Set Preview Reduction Ratio")
+                            .admit((edit, transactionLabel) -> {
+                                final Object undoable = callSites
+                                        .uuUndoLocalSimpleCreate()
+                                        .invoke(
+                                                uuUndo,
+                                                transactionLabel,
+                                                Boolean.FALSE,
+                                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                                    callSites
+                                                            .textureManagerSetPreviewReductionRatio()
+                                                            .invoke(manager, ratio);
+                                                    return null;
+                                                }),
+                                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                                    callSites
+                                                            .textureManagerSetPreviewReductionRatio()
+                                                            .invoke(manager, previousRatio);
+                                                    return null;
+                                                }),
+                                                null);
+                                final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
+                                if (!Boolean.TRUE.equals(accepted)) {
+                                    throw new IllegalStateException(
+                                            "Cubism rejected the preview reduction ratio Undo entry.");
+                                }
+                                attachSimpleRefreshListener(undoable, source, app);
+                            })
+                            .mutate(() -> callSites
+                                    .textureManagerSetPreviewReductionRatio()
+                                    .invoke(manager, ratio))
+                            .verifyApplied(() -> readPreviewReductionRatio(manager) == ratio)
+                            .refresh(EnumSet.of(
+                                    EditorRefreshRequirement.MODEL_INSTANCES,
+                                    EditorRefreshRequirement.CANVAS,
+                                    EditorRefreshRequirement.MARK_DIRTY))
+                            .build());
+                    if (events != null) {
+                        events.on(operation);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (events != null) {
+                        events.after(operation, succeeded, Optional.empty());
+                    }
                 }
-            }
+            });
             return null;
         });
     }
@@ -388,63 +392,74 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final TextureAtlasLifecycleEvent.Operation operation =
                     TextureAtlasLifecycleEvent.Operation.GENERATE_RAW_IMAGES_FROM_ATLAS;
             vetoOrThrow(lifecycleEvents, operation, "Generate Raw Images From Texture Atlas");
-            final TextureAtlasLifecycleEvents events = lifecycleEvents;
-            if (events != null) {
-                events.before(operation, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                final Set<String> beforeRawIds = snapshotRawImageIds(manager);
-                final Set<Object> beforeGroups = snapshotModelImageGroups(manager);
-
-                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS)
-                        .subject("texture:generate-raw-images-from-atlas")
-                        .refusalLabel("Generate Raw Images From Texture Atlas")
-                        .admit((edit, transactionLabel) -> {
-                            callSites
-                                    .textureHandlerGenerateRawImagesFromAtlas()
-                                    .invoke(handler(callSites, source), app, document, resolvedMeshSources, edit);
-                            attachFullRefreshListener(resolver, callSites, edit, source, app);
-                        })
-                        .mutate(() -> {})
-                        .verifyApplied(() -> !collectCreatedRawImageIds(manager, beforeRawIds)
-                                .isEmpty())
-                        .refresh(EnumSet.of(
-                                EditorRefreshRequirement.MODEL_INSTANCES,
-                                EditorRefreshRequirement.PART_PALETTE,
-                                EditorRefreshRequirement.PROJECT_PALETTE,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY))
-                        .build());
-
-                final List<RawImageId> createdRawImageIds = collectCreatedRawImageIds(manager, beforeRawIds);
-
-                String createdGroupName = "";
-                for (Object group : list(callSites, MODEL_IMAGE_GROUPS, manager, "model image group")) {
-                    if (!callSites.modelImageGroupClass().isInstance(group)) {
-                        continue;
-                    }
-                    if (!beforeGroups.contains(group)) {
-                        final Object rawName =
-                                callSites.modelImageGroupGroupName().invoke(group);
-                        if (rawName instanceof String value) {
-                            createdGroupName = value;
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+                        if (events != null) {
+                            events.before(operation, Optional.empty());
                         }
-                        break;
-                    }
-                }
+                        boolean succeeded = false;
+                        try {
+                            final Set<String> beforeRawIds = snapshotRawImageIds(manager);
+                            final Set<Object> beforeGroups = snapshotModelImageGroups(manager);
 
-                if (events != null) {
-                    events.on(operation);
-                }
-                succeeded = true;
-                return new ModelTextures.RawImagesFromAtlasResult(
-                        List.copyOf(createdRawImageIds), createdGroupName, List.copyOf(affectedArtMeshIds));
-            } finally {
-                if (events != null) {
-                    events.after(operation, succeeded, Optional.empty());
-                }
-            }
+                            authoringWriter.apply(EditorAuthoringWrite.of(
+                                            OPERATION_ID, UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS)
+                                    .subject("texture:generate-raw-images-from-atlas")
+                                    .refusalLabel("Generate Raw Images From Texture Atlas")
+                                    .admit((edit, transactionLabel) -> {
+                                        callSites
+                                                .textureHandlerGenerateRawImagesFromAtlas()
+                                                .invoke(
+                                                        handler(callSites, source),
+                                                        app,
+                                                        document,
+                                                        resolvedMeshSources,
+                                                        edit);
+                                        attachFullRefreshListener(resolver, callSites, edit, source, app);
+                                    })
+                                    .mutate(() -> {})
+                                    .verifyApplied(() -> !collectCreatedRawImageIds(manager, beforeRawIds)
+                                            .isEmpty())
+                                    .refresh(EnumSet.of(
+                                            EditorRefreshRequirement.MODEL_INSTANCES,
+                                            EditorRefreshRequirement.PART_PALETTE,
+                                            EditorRefreshRequirement.PROJECT_PALETTE,
+                                            EditorRefreshRequirement.CANVAS,
+                                            EditorRefreshRequirement.MARK_DIRTY))
+                                    .build());
+
+                            final List<RawImageId> createdRawImageIds =
+                                    collectCreatedRawImageIds(manager, beforeRawIds);
+
+                            String createdGroupName = "";
+                            for (Object group : list(callSites, MODEL_IMAGE_GROUPS, manager, "model image group")) {
+                                if (!callSites.modelImageGroupClass().isInstance(group)) {
+                                    continue;
+                                }
+                                if (!beforeGroups.contains(group)) {
+                                    final Object rawName =
+                                            callSites.modelImageGroupGroupName().invoke(group);
+                                    if (rawName instanceof String value) {
+                                        createdGroupName = value;
+                                    }
+                                    break;
+                                }
+                            }
+
+                            if (events != null) {
+                                events.on(operation);
+                            }
+                            succeeded = true;
+                            return new ModelTextures.RawImagesFromAtlasResult(
+                                    List.copyOf(createdRawImageIds), createdGroupName, List.copyOf(affectedArtMeshIds));
+                        } finally {
+                            if (events != null) {
+                                events.after(operation, succeeded, Optional.empty());
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 

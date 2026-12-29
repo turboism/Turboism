@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
@@ -179,67 +180,55 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER;
         final List<ParameterId> affectedIds = List.of(definition.id());
-        vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, folderId, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final Object hostId =
-                    callSites.newParameterIdCreate().construct(definition.id().value());
-            final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                    ? callSites.parameterSourceTypeMorphTarget().readStatic()
-                    : callSites.parameterSourceTypeNormal().readStatic();
-            final String description = metadata.description().orElse("");
-            final Object hostSource = callSites
-                    .newParameterSourceCreate()
-                    .construct(
-                            hostId,
-                            definition.name(),
-                            Float.valueOf(definition.minimumValue()),
-                            Float.valueOf(definition.maximumValue()),
-                            Float.valueOf(definition.defaultValue()),
-                            description,
-                            null,
-                            type);
-            callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
-            if (metadata.decimalPlaces().isPresent()) {
-                callSites
-                        .parameterSourceSetDecimalPlaces()
-                        .invoke(
-                                hostSource,
-                                Integer.valueOf(metadata.decimalPlaces().getAsInt()));
-            }
-            final int index = groupChildCount(parentGroup);
-            final java.util.function.Supplier<Object> add = () -> callSites
-                    .parameterGroupHandlerAddParameterChild()
-                    .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index));
-            if (authoringCoordinator.ambientScopeActive()) {
-                // On/After(true) below reflect this individual contribution joining the ambient
-                // transaction; if the outer transaction later rolls back, subscribers observe that
-                // via AuthoringTransactionLifecycleEvent.After.
-                writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
-            } else {
-                write(
-                        identity,
-                        source,
-                        model,
-                        "Turboism: Create Parameter",
-                        add,
-                        () -> groupChildren(parentGroup).contains(hostSource));
-            }
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, folderId, Optional.empty());
-            }
-            succeeded = true;
-            return definition.id();
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
-            }
-        }
+        return runVetoedLifecycle(
+                operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameter", () -> {
+                    final Object hostId = callSites
+                            .newParameterIdCreate()
+                            .construct(definition.id().value());
+                    final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                            ? callSites.parameterSourceTypeMorphTarget().readStatic()
+                            : callSites.parameterSourceTypeNormal().readStatic();
+                    final String description = metadata.description().orElse("");
+                    final Object hostSource = callSites
+                            .newParameterSourceCreate()
+                            .construct(
+                                    hostId,
+                                    definition.name(),
+                                    Float.valueOf(definition.minimumValue()),
+                                    Float.valueOf(definition.maximumValue()),
+                                    Float.valueOf(definition.defaultValue()),
+                                    description,
+                                    null,
+                                    type);
+                    callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
+                    if (metadata.decimalPlaces().isPresent()) {
+                        callSites
+                                .parameterSourceSetDecimalPlaces()
+                                .invoke(
+                                        hostSource,
+                                        Integer.valueOf(metadata.decimalPlaces().getAsInt()));
+                    }
+                    final int index = groupChildCount(parentGroup);
+                    final Supplier<Object> add = () -> callSites
+                            .parameterGroupHandlerAddParameterChild()
+                            .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index));
+                    if (authoringCoordinator.ambientScopeActive()) {
+                        // On/After(true) below reflect this individual contribution joining the ambient
+                        // transaction; if the outer transaction later rolls back, subscribers observe that
+                        // via AuthoringTransactionLifecycleEvent.After.
+                        writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
+                    } else {
+                        write(
+                                identity,
+                                source,
+                                model,
+                                "Turboism: Create Parameter",
+                                add,
+                                () -> groupChildren(parentGroup).contains(hostSource));
+                    }
+                    modelGuard.requireCurrent(identity, model);
+                    return definition.id();
+                });
     }
 
     /**
@@ -300,69 +289,56 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 folderId.map(id -> requireGroup(source, model, id)).orElseGet(() -> rootGroup(source));
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETERS_BATCH;
-        vetoOrThrow(operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameters");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, folderId, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final List<Object> hostSources = new ArrayList<>(definitions.size());
-            final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
-            final int firstIndex = groupChildCount(parentGroup);
-            for (ParameterDefinition definition : definitions) {
-                final Object hostId = callSites
-                        .newParameterIdCreate()
-                        .construct(definition.id().value());
-                final Object type = definition.type() == ParameterType.BLEND_SHAPE
-                        ? callSites.parameterSourceTypeMorphTarget().readStatic()
-                        : callSites.parameterSourceTypeNormal().readStatic();
-                final Object hostSource = callSites
-                        .newParameterSourceCreate()
-                        .construct(
-                                hostId,
-                                definition.name(),
-                                Float.valueOf(definition.minimumValue()),
-                                Float.valueOf(definition.maximumValue()),
-                                Float.valueOf(definition.defaultValue()),
-                                "",
-                                null,
-                                type);
-                callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
-                final int index = firstIndex + hostSources.size();
-                hostSources.add(hostSource);
-                undoSuppliers.add(() -> callSites
-                        .parameterGroupHandlerAddParameterChild()
-                        .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)));
-            }
-            if (authoringCoordinator.ambientScopeActive()) {
-                for (int i = 0; i < hostSources.size(); i++) {
-                    writeCreatedParameter(
-                            identity,
-                            source,
-                            model,
-                            parentGroup,
-                            hostSources.get(i),
-                            definitions.get(i).id(),
-                            undoSuppliers.get(i));
-                }
-            } else {
-                writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
-                    final List<?> children = groupChildren(parentGroup);
-                    return hostSources.stream().allMatch(children::contains);
+        return runVetoedLifecycle(
+                operation, identity, affectedIds, folderId, Optional.empty(), "Turboism: Create Parameters", () -> {
+                    final List<Object> hostSources = new ArrayList<>(definitions.size());
+                    final List<Supplier<Object>> undoSuppliers = new ArrayList<>(definitions.size());
+                    final int firstIndex = groupChildCount(parentGroup);
+                    for (ParameterDefinition definition : definitions) {
+                        final Object hostId = callSites
+                                .newParameterIdCreate()
+                                .construct(definition.id().value());
+                        final Object type = definition.type() == ParameterType.BLEND_SHAPE
+                                ? callSites.parameterSourceTypeMorphTarget().readStatic()
+                                : callSites.parameterSourceTypeNormal().readStatic();
+                        final Object hostSource = callSites
+                                .newParameterSourceCreate()
+                                .construct(
+                                        hostId,
+                                        definition.name(),
+                                        Float.valueOf(definition.minimumValue()),
+                                        Float.valueOf(definition.maximumValue()),
+                                        Float.valueOf(definition.defaultValue()),
+                                        "",
+                                        null,
+                                        type);
+                        callSites.parameterSourceSetRepeat().invoke(hostSource, Boolean.valueOf(definition.repeat()));
+                        final int index = firstIndex + hostSources.size();
+                        hostSources.add(hostSource);
+                        undoSuppliers.add(() -> callSites
+                                .parameterGroupHandlerAddParameterChild()
+                                .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)));
+                    }
+                    if (authoringCoordinator.ambientScopeActive()) {
+                        for (int i = 0; i < hostSources.size(); i++) {
+                            writeCreatedParameter(
+                                    identity,
+                                    source,
+                                    model,
+                                    parentGroup,
+                                    hostSources.get(i),
+                                    definitions.get(i).id(),
+                                    undoSuppliers.get(i));
+                        }
+                    } else {
+                        writeBatch(identity, source, model, "Turboism: Create Parameters", undoSuppliers, () -> {
+                            final List<?> children = groupChildren(parentGroup);
+                            return hostSources.stream().allMatch(children::contains);
+                        });
+                    }
+                    modelGuard.requireCurrent(identity, model);
+                    return affectedIds;
                 });
-            }
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, folderId, Optional.empty());
-            }
-            succeeded = true;
-            return affectedIds;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, folderId, Optional.empty(), succeeded);
-            }
-        }
     }
 
     /**
@@ -406,28 +382,20 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final List<ParameterId> affectedIds = List.copyOf(ids);
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETERS_BATCH;
-        vetoOrThrow(
-                operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameters");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
-                final Set<ParameterId> remaining = existingSourceIds(model);
-                return ids.stream().noneMatch(remaining::contains);
-            });
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-            }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
-            }
-        }
+        runVetoedVoidLifecycle(
+                operation,
+                identity,
+                affectedIds,
+                Optional.empty(),
+                Optional.empty(),
+                "Turboism: Delete Parameters",
+                () -> {
+                    writeBatch(identity, source, model, "Turboism: Delete Parameters", undoSuppliers, () -> {
+                        final Set<ParameterId> remaining = existingSourceIds(model);
+                        return ids.stream().noneMatch(remaining::contains);
+                    });
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**
@@ -459,62 +427,73 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final List<ParameterId> sourceIds = List.of(id);
         vetoOrThrow(
                 operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        List<ParameterId> settledIds = sourceIds;
-        try {
-            final Object hostId = callSites
-                    .modelHandlerCreateFreeIdDefaultStatic()
-                    .invokeStatic(
-                            modelHandler(source),
-                            callSites.parameterSourceId().invoke(current),
-                            null,
-                            Integer.valueOf(2),
-                            null);
-            final Object type = hostType(current);
-            final Object hostSource = callSites
-                    .newParameterSourceCreate()
-                    .construct(
-                            hostId,
-                            text(callSites.parameterSourceName().invoke(current)),
-                            number(callSites.parameterSourceMinimum().invoke(current)),
-                            number(callSites.parameterSourceMaximum().invoke(current)),
-                            number(callSites.parameterSourceDefault().invoke(current)),
-                            "",
-                            null,
-                            type);
-            final Object repeat = callSites.parameterSourceRepeat().invoke(current);
-            if (!(repeat instanceof Boolean value)) {
-                throw new IllegalStateException("Editor parameter repeat state is unavailable.");
-            }
-            callSites.parameterSourceSetRepeat().invoke(hostSource, value);
-            final int index = childIndex(parentGroup, current) + 1;
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Duplicate Parameter",
-                    () -> callSites
-                            .parameterGroupHandlerAddParameterChild()
-                            .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)),
-                    () -> groupChildren(parentGroup).contains(hostSource));
-            modelGuard.requireCurrent(identity, model);
-            final ParameterId copiedId =
-                    new ParameterId(text(callSites.idValue().invoke(hostId)));
-            settledIds = List.of(id, copiedId);
-            if (events != null) {
-                events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
-            }
-            succeeded = true;
-            return copiedId;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, settledIds, Optional.empty(), Optional.empty(), succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    List<ParameterId> settledIds = sourceIds;
+                    try {
+                        final Object hostId = callSites
+                                .modelHandlerCreateFreeIdDefaultStatic()
+                                .invokeStatic(
+                                        modelHandler(source),
+                                        callSites.parameterSourceId().invoke(current),
+                                        null,
+                                        Integer.valueOf(2),
+                                        null);
+                        final Object type = hostType(current);
+                        final Object hostSource = callSites
+                                .newParameterSourceCreate()
+                                .construct(
+                                        hostId,
+                                        text(callSites.parameterSourceName().invoke(current)),
+                                        number(callSites
+                                                .parameterSourceMinimum()
+                                                .invoke(current)),
+                                        number(callSites
+                                                .parameterSourceMaximum()
+                                                .invoke(current)),
+                                        number(callSites
+                                                .parameterSourceDefault()
+                                                .invoke(current)),
+                                        "",
+                                        null,
+                                        type);
+                        final Object repeat = callSites.parameterSourceRepeat().invoke(current);
+                        if (!(repeat instanceof Boolean value)) {
+                            throw new IllegalStateException("Editor parameter repeat state is unavailable.");
+                        }
+                        callSites.parameterSourceSetRepeat().invoke(hostSource, value);
+                        final int index = childIndex(parentGroup, current) + 1;
+                        write(
+                                identity,
+                                source,
+                                model,
+                                "Turboism: Duplicate Parameter",
+                                () -> callSites
+                                        .parameterGroupHandlerAddParameterChild()
+                                        .invoke(groupHandler(parentGroup), hostSource, Integer.valueOf(index)),
+                                () -> groupChildren(parentGroup).contains(hostSource));
+                        modelGuard.requireCurrent(identity, model);
+                        final ParameterId copiedId =
+                                new ParameterId(text(callSites.idValue().invoke(hostId)));
+                        settledIds = List.of(id, copiedId);
+                        if (events != null) {
+                            events.on(operation, identity, settledIds, Optional.empty(), Optional.empty());
+                        }
+                        succeeded = true;
+                        return copiedId;
+                    } finally {
+                        if (events != null) {
+                            events.after(
+                                    operation, identity, settledIds, Optional.empty(), Optional.empty(), succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -543,32 +522,25 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETER;
         final List<ParameterId> affectedIds = List.of(id);
-        vetoOrThrow(operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Delete Parameter",
-                    () -> callSites
-                            .modelHandlerRemoveParameter()
-                            .invoke(modelHandler(source), guid, parameterSet, Boolean.TRUE),
-                    () -> !existingSourceIds(model).contains(id));
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, Optional.empty(), Optional.empty());
-            }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, Optional.empty(), Optional.empty(), succeeded);
-            }
-        }
+        runVetoedVoidLifecycle(
+                operation,
+                identity,
+                affectedIds,
+                Optional.empty(),
+                Optional.empty(),
+                "Turboism: Delete Parameter",
+                () -> {
+                    write(
+                            identity,
+                            source,
+                            model,
+                            "Turboism: Delete Parameter",
+                            () -> callSites
+                                    .modelHandlerRemoveParameter()
+                                    .invoke(modelHandler(source), guid, parameterSet, Boolean.TRUE),
+                            () -> !existingSourceIds(model).contains(id));
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**
@@ -598,51 +570,57 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final Optional<String> groupNameOpt = Optional.of(name);
         vetoOrThrow(
                 operation, identity, List.of(), Optional.empty(), groupNameOpt, "Turboism: Create Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), Optional.empty(), groupNameOpt);
-        }
-        boolean succeeded = false;
-        Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
-        try {
-            final Object hostGroupId = callSites
-                    .modelHandlerCreateFreeIdDefaultStatic()
-                    .invokeStatic(
-                            modelHandler(source),
-                            callSites.newParameterGroupIdCreate().construct(name),
-                            null,
-                            Integer.valueOf(2),
-                            null);
-            // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
-            // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
-            // with CParameterGroupGuid.<init>()V no-arg constructor).
-            final Object guid = callSites.newParameterGroupGuidCreate().construct();
-            final Object hostGroup = callSites.newParameterGroupCreate().construct(name, guid, hostGroupId);
-            callSites.parameterGroupSetFolderOpened().invoke(hostGroup, Boolean.FALSE);
-            final int index = groupChildCount(root);
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Create Parameter Folder",
-                    () -> callSites
-                            .parameterGroupHandlerAddGroupChild()
-                            .invoke(groupHandler(root), hostGroup, Integer.valueOf(index)),
-                    () -> groupChildren(root).contains(hostGroup));
-            modelGuard.requireCurrent(identity, model);
-            final ParameterGroupId createdGroupId =
-                    new ParameterGroupId(text(callSites.idValue().invoke(hostGroupId)));
-            createdGroupIdOpt = Optional.of(createdGroupId);
-            if (events != null) {
-                events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
-            }
-            succeeded = true;
-            return createdGroupId;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt, succeeded);
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, identity, List.of(), Optional.empty(), groupNameOpt);
+                    }
+                    boolean succeeded = false;
+                    Optional<ParameterGroupId> createdGroupIdOpt = Optional.empty();
+                    try {
+                        final Object hostGroupId = callSites
+                                .modelHandlerCreateFreeIdDefaultStatic()
+                                .invokeStatic(
+                                        modelHandler(source),
+                                        callSites.newParameterGroupIdCreate().construct(name),
+                                        null,
+                                        Integer.valueOf(2),
+                                        null);
+                        // CParameterGroup's constructor Intrinsics.checkNotNullParameter rejects a null guid
+                        // (verified host evidence: CParameterGroup(String, CParameterGroupGuid, CParameterGroupId)
+                        // with CParameterGroupGuid.<init>()V no-arg constructor).
+                        final Object guid =
+                                callSites.newParameterGroupGuidCreate().construct();
+                        final Object hostGroup =
+                                callSites.newParameterGroupCreate().construct(name, guid, hostGroupId);
+                        callSites.parameterGroupSetFolderOpened().invoke(hostGroup, Boolean.FALSE);
+                        final int index = groupChildCount(root);
+                        write(
+                                identity,
+                                source,
+                                model,
+                                "Turboism: Create Parameter Folder",
+                                () -> callSites
+                                        .parameterGroupHandlerAddGroupChild()
+                                        .invoke(groupHandler(root), hostGroup, Integer.valueOf(index)),
+                                () -> groupChildren(root).contains(hostGroup));
+                        modelGuard.requireCurrent(identity, model);
+                        final ParameterGroupId createdGroupId =
+                                new ParameterGroupId(text(callSites.idValue().invoke(hostGroupId)));
+                        createdGroupIdOpt = Optional.of(createdGroupId);
+                        if (events != null) {
+                            events.on(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt);
+                        }
+                        succeeded = true;
+                        return createdGroupId;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, identity, List.of(), createdGroupIdOpt, groupNameOpt, succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     /**
@@ -674,32 +652,25 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.REMOVE_GROUP;
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
-        vetoOrThrow(operation, identity, List.of(), groupIdOpt, Optional.empty(), "Turboism: Delete Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), groupIdOpt, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Delete Parameter Folder",
-                    () -> callSites
-                            .parameterGroupHandlerRemoveDescendant()
-                            .invoke(groupHandler(parent), group, parameterSet, Boolean.TRUE, Boolean.TRUE),
-                    () -> !groupChildren(parent).contains(group));
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, List.of(), groupIdOpt, Optional.empty());
-            }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), groupIdOpt, Optional.empty(), succeeded);
-            }
-        }
+        runVetoedVoidLifecycle(
+                operation,
+                identity,
+                List.of(),
+                groupIdOpt,
+                Optional.empty(),
+                "Turboism: Delete Parameter Folder",
+                () -> {
+                    write(
+                            identity,
+                            source,
+                            model,
+                            "Turboism: Delete Parameter Folder",
+                            () -> callSites
+                                    .parameterGroupHandlerRemoveDescendant()
+                                    .invoke(groupHandler(parent), group, parameterSet, Boolean.TRUE, Boolean.TRUE),
+                            () -> !groupChildren(parent).contains(group));
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**
@@ -741,36 +712,23 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.RENAME_GROUP;
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
         final Optional<String> groupNameOpt = Optional.of(name);
-        vetoOrThrow(operation, identity, List.of(), groupIdOpt, groupNameOpt, "Turboism: Rename Parameter Folder");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, List.of(), groupIdOpt, groupNameOpt);
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Rename Parameter Folder",
-                    () -> {
-                        final Object undo = callSites
-                                .newSimpleUndoCreate()
-                                .construct("Turboism: Rename Parameter Folder", group, null);
-                        callSites.parameterGroupSetName().invoke(group, name);
-                        return undo;
-                    },
-                    () -> name.equals(callSites.parameterGroupName().invoke(group)));
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, List.of(), groupIdOpt, groupNameOpt);
-            }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, List.of(), groupIdOpt, groupNameOpt, succeeded);
-            }
-        }
+        runVetoedVoidLifecycle(
+                operation, identity, List.of(), groupIdOpt, groupNameOpt, "Turboism: Rename Parameter Folder", () -> {
+                    write(
+                            identity,
+                            source,
+                            model,
+                            "Turboism: Rename Parameter Folder",
+                            () -> {
+                                final Object undo = callSites
+                                        .newSimpleUndoCreate()
+                                        .construct("Turboism: Rename Parameter Folder", group, null);
+                                callSites.parameterGroupSetName().invoke(group, name);
+                                return undo;
+                            },
+                            () -> name.equals(callSites.parameterGroupName().invoke(group)));
+                    modelGuard.requireCurrent(identity, model);
+                });
     }
 
     /**
@@ -897,32 +855,65 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER;
         final List<ParameterId> affectedIds = List.of(parameterId);
         final Optional<ParameterGroupId> groupIdOpt = Optional.of(targetGroupId);
-        vetoOrThrow(operation, identity, affectedIds, groupIdOpt, Optional.empty(), "Turboism: Move Parameter");
-        final ParameterStructureLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, identity, affectedIds, groupIdOpt, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            write(
-                    identity,
-                    source,
-                    model,
-                    "Turboism: Move Parameter",
-                    () -> callSites
-                            .modelHandlerMoveParameter()
-                            .invoke(modelHandler(source), targetGroup, current, Integer.valueOf(index)),
-                    () -> groupChildren(targetGroup).indexOf(current) == index);
-            modelGuard.requireCurrent(identity, model);
-            if (events != null) {
-                events.on(operation, identity, affectedIds, groupIdOpt, Optional.empty());
-            }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, identity, affectedIds, groupIdOpt, Optional.empty(), succeeded);
-            }
-        }
+        runVetoedVoidLifecycle(
+                operation, identity, affectedIds, groupIdOpt, Optional.empty(), "Turboism: Move Parameter", () -> {
+                    write(
+                            identity,
+                            source,
+                            model,
+                            "Turboism: Move Parameter",
+                            () -> callSites
+                                    .modelHandlerMoveParameter()
+                                    .invoke(modelHandler(source), targetGroup, current, Integer.valueOf(index)),
+                            () -> groupChildren(targetGroup).indexOf(current) == index);
+                    modelGuard.requireCurrent(identity, model);
+                });
+    }
+
+    private void runVetoedVoidLifecycle(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String label,
+            final Runnable action) {
+        runVetoedLifecycle(operation, modelIdentity, parameterIds, groupId, groupName, label, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private <T> T runVetoedLifecycle(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String label,
+            final Supplier<T> action) {
+        vetoOrThrow(operation, modelIdentity, parameterIds, groupId, groupName, label);
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, modelIdentity, parameterIds, groupId, groupName);
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final T result = action.get();
+                        if (events != null) {
+                            events.on(operation, modelIdentity, parameterIds, groupId, groupName);
+                        }
+                        succeeded = true;
+                        return result;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, modelIdentity, parameterIds, groupId, groupName, succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     private void vetoOrThrow(

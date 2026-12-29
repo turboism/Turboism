@@ -1077,7 +1077,7 @@ for assignment in "${linux_environment[@]}"; do
 done
 mesa_gl_thread_reason=resolved
 if [ "${uniform_seam_reviewed:-0}" = 0 ]; then
-  mesa_gl_thread_reason=version-uniform-seam-unreviewed
+  mesa_gl_thread_reason='version-uniform-seam-unreviewed'
 elif [ "$config_readable" = 0 ]; then
   mesa_gl_thread_reason=config-unreadable
 elif [ "$safe_mode" = 1 ]; then
@@ -1380,6 +1380,7 @@ remote_stop_process_tree() {
     return 1
   }
 
+  # shellcheck disable=SC2120 # Optional proc_root argument is passed by host-validation unit tests.
   scan_owned_processes() {
     local proc_root="${1:-/proc}"
     python3 - "$task_dir" "$prefix_dir/pfx" "$proc_root" <<'PY'
@@ -2059,7 +2060,8 @@ run_remote_hook() {
   if [ "$hook" = "$remote_pre_cleanup" ] && [ "$pre_cleanup_hook_done" = 1 ]; then
     return 0
   fi
-  local task_hook="$task_dir/$(basename "$hook")"
+  local task_hook
+  task_hook="$task_dir/$(basename "$hook")"
   (local_copy_to "$hook" "$task_hook") || return $?
   chmod 700 -- "$task_hook" || return $?
   local hook_arg expanded_hook_arg hook_log hook_home_win hook_fixture_win
@@ -2234,7 +2236,6 @@ source_before_sha256="$(sha256_file "$fixture_source")"
 if [ -n "$fixture_sha256" ] && [ "$source_before_sha256" != "$fixture_sha256" ]; then
   fail "fixture hash mismatch: expected $fixture_sha256 got $source_before_sha256"
 fi
-golden_jar_before=''
 golden_bat_before=''
 cloned_jar_before=''
 cloned_bat_before=''
@@ -2249,7 +2250,6 @@ if pgrep -af 'CubismEditor5|CECubismEditorApp|wineserver' 2>/dev/null \
   | grep -F -- "$golden_prefix" >/dev/null; then
   fail "golden Proton prefix is already in use: $golden_prefix"
 fi
-golden_jar_before="$identity_actual_sha256"
 golden_bat_before="$(sha256_file "$bat")"
 {
   printf 'schemaVersion=1\n'

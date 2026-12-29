@@ -132,8 +132,12 @@ public final class RuntimePsdReplaceService implements AutoCloseable {
             return completion.stage();
         }
 
+        final dev.turboism.core.event.DeferredSemanticLifecycleScope.Snapshot semanticSnapshot =
+                dev.turboism.core.event.DeferredSemanticLifecycleScope.capture();
         try {
-            executor.execute(() -> settle(completion, settled, execute(replaceHost, requested, handle, token, stage)));
+            executor.execute(() -> dev.turboism.core.event.DeferredSemanticLifecycleScope.runWithSnapshot(
+                    semanticSnapshot,
+                    () -> settle(completion, settled, execute(replaceHost, requested, handle, token, stage))));
         } catch (RejectedExecutionException queueRejected) {
             settle(completion, settled, rejected(requested, "QUEUE_REJECTED"));
         }

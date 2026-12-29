@@ -1,5 +1,6 @@
 package dev.turboism.plugin.modelimport3d;
 
+import dev.turboism.plugin.modelimport3d.reader.ModelInputNormalizer;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;

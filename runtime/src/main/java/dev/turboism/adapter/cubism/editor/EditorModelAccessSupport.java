@@ -24,6 +24,7 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -116,6 +117,8 @@ abstract class EditorModelAccessSupport {
     volatile dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
+    volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
+            new AnimationParameterGroupLifecycleEvents();
 
     EditorDocumentReadAccess documentReadAccess;
     EditorModelInstanceAccess modelInstanceAccess;
@@ -157,6 +160,28 @@ abstract class EditorModelAccessSupport {
     }
 
     /**
+     * Binds the session lifecycle event publisher for animation parameter group and native
+     * frame-step operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAnimationParameterGroupLifecycleEvents(final AnimationParameterGroupLifecycleEvents events) {
+        final AnimationParameterGroupLifecycleEvents nonNull = Objects.requireNonNull(events, "events");
+        this.animationParameterGroupLifecycleEvents = nonNull;
+        this.documentReadAccess.bindAnimationParameterGroupLifecycleEvents(nonNull);
+    }
+
+    /**
+     * Returns the session lifecycle event publisher for animation parameter group and native
+     * frame-step operations.
+     *
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
+     */
+    public AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents() {
+        return animationParameterGroupLifecycleEvents;
+    }
+
+    /**
      * Binds the session lifecycle event publisher for parameter and parameter-group structure
      * operations.
      *
@@ -166,7 +191,7 @@ abstract class EditorModelAccessSupport {
         this.parameterStructureAccess.bindLifecycleEvents(events);
     }
 
-    final class EditorModel implements CubismModel {
+    final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         final String identity;
         final String modelId;
         final Object source;

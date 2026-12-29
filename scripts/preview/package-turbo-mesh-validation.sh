@@ -9,7 +9,7 @@ bundle_root="${1:-$repo_root/build/manual-test/$worktree_id/turbo-mesh-validatio
 "$repo_root/gradlew" previewBundle >/dev/null
 "$repo_root/gradlew" :plugins:turbo-mesh:jar :testing:integration-tests:compileTestJava >/dev/null
 agent_jar="$repo_root/build/preview/$worktree_id/turboism-agent.jar"
-turbo_mesh_jars=("$repo_root"/build/worktree/"$worktree_id"/turbo-mesh/libs/turbo-mesh-*-$worktree_id.jar)
+turbo_mesh_jars=("$repo_root"/build/worktree/"$worktree_id"/turbo-mesh/libs/turbo-mesh-*-"$worktree_id".jar)
 [ "${#turbo_mesh_jars[@]}" -eq 1 ] && [ -f "${turbo_mesh_jars[0]}" ] || {
   printf 'error: expected exactly one turbo-mesh jar under build/worktree/%s/turbo-mesh/libs/\n' "$worktree_id" >&2
   exit 1

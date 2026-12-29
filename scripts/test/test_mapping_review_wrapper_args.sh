@@ -154,7 +154,7 @@ set -e
 [ "$no_gradle_no_args_status" -eq 2 ] || fail "wrapper no-args usage without Gradle must return status 2"
 
 real_gradle_case() {
-  local name="$1" expected="$2" kind="$3" args_path log status
+  local name="$1" expected_msg="$2" kind="$3" args_path log status
   args_path="$(mktemp "${TMPDIR:-/tmp}/turboism-mapping-review-gradle.XXXXXX")"
   log="$(mktemp "${TMPDIR:-/tmp}/turboism-mapping-review-gradle-log.XXXXXX")"
   create_args_fixture "$kind" "$args_path"
@@ -165,7 +165,7 @@ real_gradle_case() {
   status=$?
   set -e
   [ "$status" -ne 0 ] || { cat "$log" >&2; fail "real Gradle args-file mutation unexpectedly passed: $name"; }
-  grep -qiF -- "$expected" "$log" || { cat "$log" >&2; fail "wrong real Gradle args-file failure: $name"; }
+  grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong real Gradle args-file failure: $name"; }
   if grep -F -- "$args_path" "$log" >/dev/null; then
     cat "$log" >&2; fail "real Gradle args-file failure leaked its absolute path: $name"
   fi
@@ -213,7 +213,8 @@ PY
 }
 
 verify_args_fixture_cleanup() {
-  local name="$1" kind="$2" args_path="$3" target="${args_path}.target"
+  local name="$1" kind="$2" args_path="$3"
+  local target="${args_path}.target"
   case "$kind" in
     symlink)
       [ -L "$args_path" ] || fail "unowned symlink pathname was deleted"
@@ -398,13 +399,13 @@ val_expecteds=()
 val_paths=()
 
 register_validation_case() {
-  local name="$1" expected="$2" kind="$3" idx args_path
+  local name="$1" expected_msg="$2" kind="$3" idx args_path
   idx="${#val_names[@]}"
   args_path="$(mktemp "${TMPDIR:-/tmp}/turboism-mapping-review-val.XXXXXX")"
   create_args_fixture "$kind" "$args_path"
   val_names+=("$name")
   val_kinds+=("$kind")
-  val_expecteds+=("$expected")
+  val_expecteds+=("$expected_msg")
   val_paths+=("$args_path")
   printf '%s\t%s\n' "$idx" "$args_path" >> "$validation_manifest"
 }
@@ -430,7 +431,7 @@ race_paths=()
 race_hooks=()
 
 register_race_case() {
-  local name="$1" phase="$2" expected="$3" mutation="$4" expect_status="$5" idx args_path hook_dir
+  local name="$1" phase="$2" expected_msg="$3" mutation="$4" expect_status="$5" idx args_path hook_dir
   idx="${#race_names[@]}"
   args_path="$(mktemp "${TMPDIR:-/tmp}/turboism-mapping-review-race.XXXXXX")"
   hook_dir="$(mktemp -d "${TMPDIR:-/tmp}/turboism-mapping-review-hooks.XXXXXX")"
@@ -445,7 +446,7 @@ register_race_case() {
   esac
   race_names+=("$name")
   race_phases+=("$phase")
-  race_expecteds+=("$expected")
+  race_expecteds+=("$expected_msg")
   race_mutations+=("$mutation")
   race_expect_statuses+=("$expect_status")
   race_paths+=("$args_path")
@@ -504,12 +505,12 @@ wait "$root_pid" || { cat "$root_val_log" >&2; fail "root mappingReview check fa
 for idx in "${!val_names[@]}"; do
   name="${val_names[$idx]}"
   kind="${val_kinds[$idx]}"
-  expected="${val_expecteds[$idx]}"
+  expected_msg="${val_expecteds[$idx]}"
   args_path="${val_paths[$idx]}"
   status="$(< "$FIXTURE_STATE/results/val-$idx.status")"
   log="$FIXTURE_STATE/results/val-$idx.log"
   [ "$status" -ne 0 ] || { cat "$log" >&2; fail "args-file mutation unexpectedly passed: $name"; }
-  grep -qiF -- "$expected" "$log" || { cat "$log" >&2; fail "wrong args-file failure: $name"; }
+  grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong args-file failure: $name"; }
   if grep -F -- "$args_path" "$log" >/dev/null; then
     cat "$log" >&2; fail "args-file failure leaked its absolute path: $name"
   fi
@@ -518,7 +519,7 @@ done
 
 for idx in "${!race_names[@]}"; do
   name="${race_names[$idx]}"
-  expected="${race_expecteds[$idx]}"
+  expected_msg="${race_expecteds[$idx]}"
   mutation="${race_mutations[$idx]}"
   expect_status="${race_expect_statuses[$idx]}"
   args_path="${race_paths[$idx]}"
@@ -528,7 +529,7 @@ for idx in "${!race_names[@]}"; do
   log="$FIXTURE_STATE/results/race-$idx.log"
   if [ "$expect_status" = fail ]; then
     [ "$status" -ne 0 ] || fail "race mutation unexpectedly passed: $name"
-    grep -qiF -- "$expected" "$log" || { cat "$log" >&2; fail "wrong race failure: $name"; }
+    grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong race failure: $name"; }
   else
     [ "$status" -eq 0 ] || { cat "$log" >&2; fail "cleanup race unexpectedly failed: $name"; }
   fi

@@ -335,33 +335,45 @@ final class EditorTextureLibraryAccess {
         modelGuard.requireCurrent(identity, model);
         final TextureAtlasLifecycleEvent.Operation operation = TextureAtlasLifecycleEvent.Operation.ADD_TEXTURE_ATLAS;
         vetoOrThrow(lifecycleEvents, operation, "Add Texture Atlas");
-        final TextureAtlasLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            final Object atlas = callSites.newTextureAtlasCreate().construct(source, value, widthPixels, heightPixels);
-            final int index = list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
-                    .size();
-            envelope(
-                    "Turboism: Add Texture Atlas",
-                    source,
-                    edit -> callSites.textureHandlerAddTextureAtlas().invoke(handler(callSites, source), atlas, index),
-                    () -> list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
-                            .contains(atlas));
-            final Object guid = callSites.textureAtlasGuid_method().invoke(atlas);
-            final TextureAtlasId result = new TextureAtlasId(guidValue(callSites, guid, "texture atlas"));
-            if (events != null) {
-                events.on(operation);
-            }
-            succeeded = true;
-            return result;
-        } finally {
-            if (events != null) {
-                events.after(operation, succeeded, Optional.empty());
-            }
-        }
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final TextureAtlasLifecycleEvents events = lifecycleEvents;
+                    if (events != null) {
+                        events.before(operation, Optional.empty());
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final Object atlas =
+                                callSites.newTextureAtlasCreate().construct(source, value, widthPixels, heightPixels);
+                        final int index = list(
+                                        callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
+                                .size();
+                        envelope(
+                                "Turboism: Add Texture Atlas",
+                                source,
+                                edit -> callSites
+                                        .textureHandlerAddTextureAtlas()
+                                        .invoke(handler(callSites, source), atlas, index),
+                                () -> list(
+                                                callSites,
+                                                TEXTURE_ATLASES,
+                                                textureManager(callSites, source),
+                                                "texture atlas")
+                                        .contains(atlas));
+                        final Object guid = callSites.textureAtlasGuid_method().invoke(atlas);
+                        final TextureAtlasId result = new TextureAtlasId(guidValue(callSites, guid, "texture atlas"));
+                        if (events != null) {
+                            events.on(operation);
+                        }
+                        succeeded = true;
+                        return result;
+                    } finally {
+                        if (events != null) {
+                            events.after(operation, succeeded, Optional.empty());
+                        }
+                    }
+                },
+                ignored -> true);
     }
 
     void removeTextureAtlas(final String identity, final Object source, final Object model, final TextureAtlasId id) {
@@ -380,27 +392,29 @@ final class EditorTextureLibraryAccess {
         final TextureAtlasLifecycleEvent.Operation operation =
                 TextureAtlasLifecycleEvent.Operation.REMOVE_TEXTURE_ATLAS;
         vetoOrThrow(lifecycleEvents, operation, "Remove Texture Atlas");
-        final TextureAtlasLifecycleEvents events = lifecycleEvents;
-        if (events != null) {
-            events.before(operation, Optional.empty());
-        }
-        boolean succeeded = false;
-        try {
-            envelope(
-                    "Turboism: Remove Texture Atlas",
-                    source,
-                    edit -> callSites.textureHandlerRemoveTextureAtlas().invoke(handler(callSites, source), atlas),
-                    () -> !list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
-                            .contains(atlas));
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            final TextureAtlasLifecycleEvents events = lifecycleEvents;
             if (events != null) {
-                events.on(operation);
+                events.before(operation, Optional.empty());
             }
-            succeeded = true;
-        } finally {
-            if (events != null) {
-                events.after(operation, succeeded, Optional.empty());
+            boolean succeeded = false;
+            try {
+                envelope(
+                        "Turboism: Remove Texture Atlas",
+                        source,
+                        edit -> callSites.textureHandlerRemoveTextureAtlas().invoke(handler(callSites, source), atlas),
+                        () -> !list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
+                                .contains(atlas));
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
+                }
             }
-        }
+        });
     }
 
     void removeRawImage(final String identity, final Object source, final Object model, final RawImageId id) {

@@ -2,6 +2,10 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceImport;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.json.Json;
 import java.nio.*;
@@ -10,8 +14,8 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class PlanarImportTest {
-    private static SurfaceImport.Request request() {
-        return new SurfaceImport.Request(
+    private static SurfaceImportRequest request() {
+        return new SurfaceImportRequest(
                 "Plane",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),
@@ -95,7 +99,7 @@ class PlanarImportTest {
     @Test
     void actualTexturedPlanePreparesWithoutLosingSourceUvOrAspect() throws Exception {
         var bytes = ModelImportTestFixtures.readBytes("artifacts/plane-textured/plane.glb");
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Plane",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

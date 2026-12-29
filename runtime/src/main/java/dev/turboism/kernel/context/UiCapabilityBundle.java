@@ -175,7 +175,12 @@ record UiCapabilityBundle(
         final HostViewPanel hostViewPanel = hostAccess == null
                 ? HostViewPanel.unavailable()
                 : new PluginScopedHostViewPanel(
-                        hostAccess.hostViewPanels(), uiPermissionChecker, dependencies.disposableScope());
+                        hostAccess.hostViewPanels(),
+                        uiPermissionChecker,
+                        dependencies.disposableScope(),
+                        (actionId, event) -> hostAccess
+                                .editorUiActionRouter()
+                                .invoke(dependencies.descriptor().id(), actionId, event));
         // Declaring cubism.preview.capture is the admission condition: the capability row exists in
         // CapabilityAdmission, the permission is enforced per call by the service, and a plugin that
         // declares neither never resolves a preview surface.

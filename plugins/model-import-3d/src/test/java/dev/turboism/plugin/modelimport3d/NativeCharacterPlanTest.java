@@ -2,6 +2,9 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.NativeCharacterPlan;
 import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
 import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -25,8 +28,8 @@ public class NativeCharacterPlanTest {
         return Files.exists(path) ? path : null;
     }
 
-    private static SurfaceImport.Request defaultRequest() {
-        return new SurfaceImport.Request(
+    private static SurfaceImportRequest defaultRequest() {
+        return new SurfaceImportRequest(
                 "Surtr",
                 new ParameterId("ParamAngleY"),
                 new ParameterId("ParamAngleX"),
