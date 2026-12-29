@@ -1084,7 +1084,12 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
                 new VerifiedWave2ModelingCommandExecutor(
                         support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
-                new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
+                new VerifiedParameterSettingsCommandExecutor(
+                        support,
+                        extendedCommandResolver,
+                        modelingCommandResolver,
+                        editorModelResolver,
+                        activeModelSupplier),
                 validationAndToolsExecutor));
     }
 
