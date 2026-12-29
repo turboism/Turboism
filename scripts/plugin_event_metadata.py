@@ -228,7 +228,9 @@ def _array(value, where: str) -> list:
     return value
 
 
-def _object(value, where: str, keys: set[str], ignored: set[str] = frozenset()) -> dict:
+def _object(
+    value, where: str, keys: set[str], ignored: set[str] | frozenset[str] = frozenset()
+) -> dict:
     if not isinstance(value, dict):
         raise EventMetadataError(f"{where}: must be an object")
     unknown = sorted(set(value) - keys - ignored)
