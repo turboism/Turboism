@@ -2,8 +2,8 @@ package dev.turboism.shell.management;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
-import dev.turboism.shell.ShellHtml;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -195,12 +195,16 @@ public final class PluginTableSupport {
             return null;
         }
         if (summary.isEmpty()) {
-            return "<html><b>" + ShellHtml.escape(safeStatus) + "</b></html>";
+            return "<html><b>" + TurboismCardPageView.escapeHtml(safeStatus) + "</b></html>";
         }
         if (safeStatus.isEmpty()) {
-            return "<html>" + ShellHtml.escape(summary) + "</html>";
+            return "<html>" + TurboismCardPageView.escapeHtml(summary) + "</html>";
         }
-        return "<html><b>" + ShellHtml.escape(safeStatus) + "</b><br>" + ShellHtml.escape(summary) + "</html>";
+        return "<html><b>"
+                + TurboismCardPageView.escapeHtml(safeStatus)
+                + "</b><br>"
+                + TurboismCardPageView.escapeHtml(summary)
+                + "</html>";
     }
 
     /**

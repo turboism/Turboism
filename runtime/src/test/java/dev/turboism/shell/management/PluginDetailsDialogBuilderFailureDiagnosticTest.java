@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.shell.ShellHtml;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.Component;
 import java.awt.Container;
@@ -195,12 +195,12 @@ class PluginDetailsDialogBuilderFailureDiagnosticTest {
 
         @Override
         public String escapeHtml(final String value) {
-            return ShellHtml.escape(value);
+            return TurboismCardPageView.escapeHtml(value);
         }
 
         @Override
         public String renderReadme(final String markdown) {
-            return "<html><body>" + ShellHtml.escape(markdown) + "</body></html>";
+            return "<html><body>" + TurboismCardPageView.escapeHtml(markdown) + "</body></html>";
         }
 
         @Override
