@@ -497,7 +497,7 @@
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformWriteDomain.java": 1049,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
-        "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1476,
+        "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
         "dev/turboism/plugin/mcp/domain/mesh/McpDrawableDomain.java": 1013,
         "dev/turboism/plugin/mcp/domain/mesh/McpMeshEditDomain.java": 1500,
