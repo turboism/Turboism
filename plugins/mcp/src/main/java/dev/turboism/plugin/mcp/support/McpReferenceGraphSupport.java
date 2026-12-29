@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactCategory;
 import dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteImpactItem;
 import dev.turboism.sdk.cubism.model.relations.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.model.relations.ModelObjectDeleteStatus;
 import dev.turboism.sdk.cubism.model.relations.ModelReferenceDirection;
 import dev.turboism.sdk.cubism.model.relations.ModelReferenceEdge;
 import dev.turboism.sdk.cubism.model.relations.ModelReferenceNode;
@@ -43,7 +44,10 @@ public final class McpReferenceGraphSupport {
             "parameter",
             "physics_group");
     private static final List<String> POLICY_VALUES = List.of("reject_referenced", "cascade", "reflect_to_children");
-    private static final List<String> STATUS_VALUES = List.of("READY", "NEEDS_CONFIRMATION", "BLOCKED");
+    private static final List<String> STATUS_VALUES = List.of(
+            wireStatus(ModelObjectDeleteStatus.READY),
+            wireStatus(ModelObjectDeleteStatus.NEEDS_CONFIRMATION),
+            wireStatus(ModelObjectDeleteStatus.BLOCKED));
     private static final List<String> DIRECTION_VALUES = List.of("incoming", "outgoing", "both");
     private static final List<String> ROLE_VALUES = List.of(
             "hierarchy_parent",
@@ -271,7 +275,7 @@ public final class McpReferenceGraphSupport {
                                 entry("id", preview.target().id()))),
                 entry("targetName", preview.targetName()),
                 entry("policy", wirePolicy(preview.policy())),
-                entry("status", preview.status().name()),
+                entry("status", wireStatus(preview.status())),
                 entry("blockReasons", preview.blockReasons()),
                 entry("countsByCategory", counts),
                 entry("totalImpactCount", preview.totalImpactCount()),
@@ -568,6 +572,14 @@ public final class McpReferenceGraphSupport {
 
     private static String wirePolicy(final ModelObjectDeletePolicy policy) {
         return policy.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String wireStatus(final ModelObjectDeleteStatus status) {
+        return switch (status) {
+            case READY -> "READY";
+            case NEEDS_CONFIRMATION -> "NEEDS_CONFIRMATION";
+            case BLOCKED -> "BLOCKED";
+        };
     }
 
     private static String wireDirection(final ModelReferenceDirection direction) {
