@@ -34,19 +34,20 @@ public final class ProjectedAttributePropertiesSupport {
     }
 
     /**
-     * Writer executing an attribute mutation inside a single host undo transaction with post-write
-     * verification.
+     * Writer executing an attribute mutation on the host EDT inside a single host undo transaction
+     * with post-write verification.
      */
     @FunctionalInterface
     public interface AttributeWriter {
         /**
-         * Writes an attribute mutation and verifies the resulting host state.
+         * Dispatches an attribute mutation on the host EDT and verifies the resulting host state.
          *
+         * @param dispatchLabel host EDT dispatch diagnostic label
          * @param undoLabel undo step label
          * @param mutation mutation runnable executed on the host EDT
          * @param verifier post-write state verification predicate
          */
-        void write(String undoLabel, Runnable mutation, BooleanSupplier verifier);
+        void write(String dispatchLabel, String undoLabel, Runnable mutation, BooleanSupplier verifier);
     }
 
     /**
@@ -94,8 +95,12 @@ public final class ProjectedAttributePropertiesSupport {
             return unavailable.apply(message);
         }
 
-        void writeAttribute(final String undoLabel, final Runnable mutation, final BooleanSupplier verifier) {
-            writer.write(undoLabel, mutation, verifier);
+        void writeAttribute(
+                final String dispatchLabel,
+                final String undoLabel,
+                final Runnable mutation,
+                final BooleanSupplier verifier) {
+            writer.write(dispatchLabel, undoLabel, mutation, verifier);
         }
 
         TimelineAttributePropertiesCallSites callSites() {
@@ -138,16 +143,14 @@ public final class ProjectedAttributePropertiesSupport {
     public void setEditable(final boolean editable) {
         access.checkWriteAuthorization();
         final boolean targetFreezeMode = !editable;
-        EditorHostThread.dispatch("Cubism animation attribute editable write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Editable",
-                    () -> access.setFreezeModeCallSite().invoke(attribute, targetFreezeMode),
-                    () -> access.flag(
-                                    access.callSites().attrFreezeMode().invoke(attribute),
-                                    "Editor animation attribute freeze mode")
-                            == targetFreezeMode);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation attribute editable write",
+                "Turboism: Set Animation Attribute Editable",
+                () -> access.setFreezeModeCallSite().invoke(attribute, targetFreezeMode),
+                () -> access.flag(
+                                access.callSites().attrFreezeMode().invoke(attribute),
+                                "Editor animation attribute freeze mode")
+                        == targetFreezeMode);
     }
 
     /**
@@ -171,16 +174,14 @@ public final class ProjectedAttributePropertiesSupport {
      */
     public void setFreezeMode(final boolean freezeMode) {
         access.checkWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation attribute freezeMode write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Freeze Mode",
-                    () -> access.setFreezeModeCallSite().invoke(attribute, freezeMode),
-                    () -> access.flag(
-                                    access.callSites().attrFreezeMode().invoke(attribute),
-                                    "Editor animation attribute freeze mode")
-                            == freezeMode);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation attribute freezeMode write",
+                "Turboism: Set Animation Attribute Freeze Mode",
+                () -> access.setFreezeModeCallSite().invoke(attribute, freezeMode),
+                () -> access.flag(
+                                access.callSites().attrFreezeMode().invoke(attribute),
+                                "Editor animation attribute freeze mode")
+                        == freezeMode);
     }
 
     /**
@@ -204,16 +205,14 @@ public final class ProjectedAttributePropertiesSupport {
      */
     public void setShyMode(final boolean shyMode) {
         access.checkWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation attribute shyMode write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Shy Mode",
-                    () -> access.callSites().attrSetShyMode().invoke(attribute, shyMode),
-                    () -> access.flag(
-                                    access.callSites().attrShyMode().invoke(attribute),
-                                    "Editor animation attribute shy mode")
-                            == shyMode);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation attribute shyMode write",
+                "Turboism: Set Animation Attribute Shy Mode",
+                () -> access.callSites().attrSetShyMode().invoke(attribute, shyMode),
+                () -> access.flag(
+                                access.callSites().attrShyMode().invoke(attribute),
+                                "Editor animation attribute shy mode")
+                        == shyMode);
     }
 
     /**
@@ -237,14 +236,17 @@ public final class ProjectedAttributePropertiesSupport {
     public void setAdaptType(final AnimationAttribute.AdaptType adaptType) {
         Objects.requireNonNull(adaptType, "adaptType");
         access.checkWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation attribute adaptType write", () -> {
-            final Object target = access.callSites().adaptTypeHandle(adaptType).readStatic();
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Adapt Type",
-                    () -> access.callSites().attrSetAdaptType().invoke(attribute, target),
-                    () -> Objects.equals(access.callSites().attrAdaptType().invoke(attribute), target));
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation attribute adaptType write",
+                "Turboism: Set Animation Attribute Adapt Type",
+                () -> {
+                    final Object target =
+                            access.callSites().adaptTypeHandle(adaptType).readStatic();
+                    access.callSites().attrSetAdaptType().invoke(attribute, target);
+                },
+                () -> Objects.equals(
+                        access.callSites().attrAdaptType().invoke(attribute),
+                        access.callSites().adaptTypeHandle(adaptType).readStatic()));
     }
 
     /**
@@ -273,16 +275,14 @@ public final class ProjectedAttributePropertiesSupport {
             throw new IllegalArgumentException("repeat only applies to float attributes");
         }
         access.checkWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation float attribute repeat write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Repeat",
-                    () -> access.callSites().attrFSetRepeat().invoke(attribute, repeat),
-                    () -> access.flag(
-                                    access.callSites().attrFRepeat().invoke(attribute),
-                                    "Editor animation float attribute repeat")
-                            == repeat);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation float attribute repeat write",
+                "Turboism: Set Animation Attribute Repeat",
+                () -> access.callSites().attrFSetRepeat().invoke(attribute, repeat),
+                () -> access.flag(
+                                access.callSites().attrFRepeat().invoke(attribute),
+                                "Editor animation float attribute repeat")
+                        == repeat);
     }
 
     /**
@@ -339,31 +339,29 @@ public final class ProjectedAttributePropertiesSupport {
         access.checkWriteAuthorization();
         final double minValue = min;
         final double maxValue = max;
-        EditorHostThread.dispatch("Cubism animation float attribute repeatRange write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Repeat Range",
-                    () -> {
-                        access.callSites().attrFSetRepeatMin().invoke(attribute, minValue);
-                        access.callSites().attrFSetRepeatMax().invoke(attribute, maxValue);
-                    },
-                    () -> Double.compare(
-                                            readDouble(
-                                                    access.callSites()
-                                                            .attrFRepeatMin()
-                                                            .invoke(attribute),
-                                                    "Editor animation float attribute repeatMin"),
-                                            minValue)
-                                    == 0
-                            && Double.compare(
-                                            readDouble(
-                                                    access.callSites()
-                                                            .attrFRepeatMax()
-                                                            .invoke(attribute),
-                                                    "Editor animation float attribute repeatMax"),
-                                            maxValue)
-                                    == 0);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation float attribute repeatRange write",
+                "Turboism: Set Animation Attribute Repeat Range",
+                () -> {
+                    access.callSites().attrFSetRepeatMin().invoke(attribute, minValue);
+                    access.callSites().attrFSetRepeatMax().invoke(attribute, maxValue);
+                },
+                () -> Double.compare(
+                                        readDouble(
+                                                access.callSites()
+                                                        .attrFRepeatMin()
+                                                        .invoke(attribute),
+                                                "Editor animation float attribute repeatMin"),
+                                        minValue)
+                                == 0
+                        && Double.compare(
+                                        readDouble(
+                                                access.callSites()
+                                                        .attrFRepeatMax()
+                                                        .invoke(attribute),
+                                                "Editor animation float attribute repeatMax"),
+                                        maxValue)
+                                == 0);
     }
 
     /**
@@ -392,16 +390,14 @@ public final class ProjectedAttributePropertiesSupport {
             throw new IllegalArgumentException("readOnly only applies to float attributes");
         }
         access.checkWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation float attribute readOnly write", () -> {
-            access.writeAttribute(
-                    "Turboism: Set Animation Attribute Read-Only",
-                    () -> access.callSites().attrFSetReadOnly().invoke(attribute, readOnly),
-                    () -> access.flag(
-                                    access.fReadOnlyCallSite().invoke(attribute),
-                                    "Editor animation float attribute readOnly")
-                            == readOnly);
-            return null;
-        });
+        access.writeAttribute(
+                "Cubism animation float attribute readOnly write",
+                "Turboism: Set Animation Attribute Read-Only",
+                () -> access.callSites().attrFSetReadOnly().invoke(attribute, readOnly),
+                () -> access.flag(
+                                access.fReadOnlyCallSite().invoke(attribute),
+                                "Editor animation float attribute readOnly")
+                        == readOnly);
     }
 
     private AnimationAttribute.AdaptType decodeAdaptType(final Object raw) {

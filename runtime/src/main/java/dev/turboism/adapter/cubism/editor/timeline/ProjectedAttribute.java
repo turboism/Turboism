@@ -197,12 +197,16 @@ final class ProjectedAttribute implements AnimationAttribute {
                                 "cubism.editor-model.attr.class", attr, "Editor animation attribute is invalid."),
                         core::flag,
                         core::unavailable,
-                        (label, mutation, verifier) -> core.write(
-                                core.sceneDocument(fileContent, sceneSource),
-                                attribute,
-                                label,
-                                attributeMutation(mutation),
-                                verifier),
+                        (dispatchLabel, undoLabel, mutation, verifier) ->
+                                EditorHostThread.dispatch(dispatchLabel, () -> {
+                                    core.write(
+                                            core.sceneDocument(fileContent, sceneSource),
+                                            attribute,
+                                            undoLabel,
+                                            attributeMutation(mutation),
+                                            verifier);
+                                    return null;
+                                }),
                         () -> core.handles().attributeProperties(),
                         () -> core.handles().trackCurve().attrSetFreezeMode(),
                         () -> core.handles().trackCurve().attrFReadOnly()),
