@@ -2,15 +2,22 @@ package dev.turboism.shell.management;
 
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.panel.CollapsibleSection;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -19,6 +26,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.event.HyperlinkEvent;
 
 /**
@@ -113,13 +121,49 @@ public final class PluginDetailsDialogBuilder {
          * @param url target URL
          */
         void openExternal(String url);
+
+        /**
+         * Opens or focuses the runtime log window pre-filtered for the specified plugin ID.
+         *
+         * @param pluginId plugin identifier used as the log filter keyword
+         */
+        void openPluginLogs(String pluginId);
+
+        /**
+         * Copies plain text to the system clipboard.
+         *
+         * @param text text to place on the clipboard
+         */
+        default void copyToClipboard(final String text) {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+        }
     }
+
+    /** Component name for the inline failure diagnostic section panel. */
+    public static final String FAILURE_DIAGNOSTIC_PANEL_NAME = "plugins.details.failure-diagnostic";
+
+    /** Component name for the failure diagnostic detail text area. */
+    public static final String FAILURE_DIAGNOSTIC_DETAIL_NAME = "plugins.details.failure.detail";
+
+    /** Component name for the copy-error-details action button. */
+    public static final String FAILURE_DIAGNOSTIC_COPY_BUTTON_NAME = "plugins.details.failure.copy";
+
+    /** Component name for the copy-error-details feedback status label. */
+    public static final String FAILURE_DIAGNOSTIC_COPY_STATUS_NAME = "plugins.details.failure.copy-status";
+
+    /** Component name for the view-plugin-logs action button. */
+    public static final String FAILURE_DIAGNOSTIC_VIEW_LOGS_BUTTON_NAME = "plugins.details.failure.view-logs";
 
     private static final int DETAILS_DIALOG_WIDTH = 760;
     private static final int DETAILS_DIALOG_HEIGHT = 620;
     private static final int LAYOUT_GAP = 8;
     private static final int BUTTON_GAP = 6;
     private static final int VERSION_GROUP_SIZE = 5;
+    private static final int FAILURE_CARD_PADDING_V = 10;
+    private static final int FAILURE_CARD_PADDING_H = 12;
+    private static final int FAILURE_DETAIL_ROWS = 5;
+    private static final int FAILURE_DETAIL_FONT_SIZE = 12;
+    private static final int FAILURE_DETAIL_SCROLL_HEIGHT = 112;
     private static final String HTML_CONTENT_TYPE = "text/html";
     private static final String COMMON_CLOSE_KEY = "common.close";
     private static final String COMMON_NONE_KEY = "common.none";
@@ -143,6 +187,13 @@ public final class PluginDetailsDialogBuilder {
     private static final String PLUGINS_CATEGORY_PREFIX = "plugin.category.";
     private static final String MARKET_HOT_RELOAD_SUPPORTED_KEY = "market.hot-reload.supported";
     private static final String MARKET_HOT_RELOAD_RESTART_KEY = "market.hot-reload.restart-required";
+    private static final String PLUGINS_DETAILS_FAILURE_TITLE_KEY = "plugins.details.failure.title";
+    private static final String PLUGINS_DETAILS_FAILURE_CODE_KEY = "plugins.details.failure.code";
+    private static final String PLUGINS_DETAILS_FAILURE_COPY_KEY = "plugins.details.failure.copy";
+    private static final String PLUGINS_DETAILS_FAILURE_COPY_SUCCESS_KEY = "plugins.details.failure.copy.success";
+    private static final String PLUGINS_DETAILS_FAILURE_COPY_FAILED_KEY = "plugins.details.failure.copy.failed";
+    private static final String PLUGINS_DETAILS_FAILURE_VIEW_LOGS_KEY = "plugins.details.failure.view-logs";
+    private static final String PLUGINS_DETAILS_FAILURE_NO_DETAIL_KEY = "plugins.details.failure.no-detail";
 
     private final PluginLocalization i18n;
     private final HostOps host;
@@ -175,6 +226,9 @@ public final class PluginDetailsDialogBuilder {
 
         final JPanel metadata = host.createFormPanel();
         int row = 0;
+        if (plugin.failureDiagnostic().isPresent() || PluginTableSupport.isFailedState(plugin.effectiveState())) {
+            host.addFormSection(metadata, row++, buildFailureDiagnosticSection(plugin));
+        }
         row = detail(metadata, row, "plugins.details.name", plugin.name());
         row = detail(metadata, row, "plugins.details.version", plugin.version());
         row = detail(metadata, row, "plugins.details.description", plugin.description());
@@ -394,6 +448,132 @@ public final class PluginDetailsDialogBuilder {
         return i18n.contains(PLUGINS_DETAILS_EDT_WAIT_VALUE_KEY)
                 ? i18n.format(PLUGINS_DETAILS_EDT_WAIT_VALUE_KEY, waitText, callsText)
                 : waitText + " ms (" + callsText + ")";
+    }
+
+    private JPanel buildFailureDiagnosticSection(final CorePluginManagement.PluginInfo plugin) {
+        final Optional<CorePluginManagement.FailureDiagnostic> diagnostic = plugin.failureDiagnostic();
+        final String code =
+                diagnostic.map(CorePluginManagement.FailureDiagnostic::code).orElseGet(plugin::effectiveState);
+        final String localizedCategory = PluginTableSupport.localizeState(i18n, code);
+        final String detailText = diagnostic
+                .map(value -> value.detail().orElse(value.summary()))
+                .filter(text -> !text.isBlank())
+                .orElseGet(() -> textOrFallback(
+                        PLUGINS_DETAILS_FAILURE_NO_DETAIL_KEY,
+                        "No detailed error message was recorded. Check the plugin logs for more context."));
+
+        final boolean dark = TurboismThemeTokens.isDark();
+        final TurboismThemeTokens.BannerColors colors = TurboismThemeTokens.errorBanner(dark);
+
+        final JPanel section = new JPanel(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
+        section.setName(FAILURE_DIAGNOSTIC_PANEL_NAME);
+        section.setOpaque(true);
+        section.setBackground(colors.background());
+        section.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border(), 1),
+                BorderFactory.createEmptyBorder(
+                        FAILURE_CARD_PADDING_V,
+                        FAILURE_CARD_PADDING_H,
+                        FAILURE_CARD_PADDING_V,
+                        FAILURE_CARD_PADDING_H)));
+
+        final String title = textOrFallback(PLUGINS_DETAILS_FAILURE_TITLE_KEY, "Failure Diagnostics");
+        final String codeLabel = formatOrFallback(PLUGINS_DETAILS_FAILURE_CODE_KEY, "Code: {0}", code);
+        final JLabel header = new JLabel("<html><b>⚠ "
+                + host.escapeHtml(title)
+                + "</b> — "
+                + host.escapeHtml(localizedCategory)
+                + " ("
+                + host.escapeHtml(codeLabel)
+                + ")</html>");
+        header.setForeground(colors.foreground());
+
+        final JTextArea detailArea = new JTextArea(detailText, FAILURE_DETAIL_ROWS, 1);
+        detailArea.setName(FAILURE_DIAGNOSTIC_DETAIL_NAME);
+        detailArea.setEditable(false);
+        detailArea.setLineWrap(true);
+        detailArea.setWrapStyleWord(true);
+        detailArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, FAILURE_DETAIL_FONT_SIZE));
+        detailArea.setCaretPosition(0);
+        final JScrollPane detailScroll = new JScrollPane(detailArea);
+        detailScroll.setPreferredSize(new Dimension(0, FAILURE_DETAIL_SCROLL_HEIGHT));
+
+        final JLabel copyStatusLabel = new JLabel("");
+        copyStatusLabel.setName(FAILURE_DIAGNOSTIC_COPY_STATUS_NAME);
+
+        final JButton copyButton = new JButton(textOrFallback(PLUGINS_DETAILS_FAILURE_COPY_KEY, "Copy Error Details"));
+        copyButton.setName(FAILURE_DIAGNOSTIC_COPY_BUTTON_NAME);
+        copyButton.addActionListener(ignored -> {
+            final String payload = formatFailureClipboardText(plugin, code, detailText);
+            final boolean isDark = TurboismThemeTokens.isDark(copyStatusLabel);
+            try {
+                host.copyToClipboard(payload);
+                copyStatusLabel.setForeground(TurboismThemeTokens.successForeground(isDark));
+                copyStatusLabel.setText(
+                        textOrFallback(PLUGINS_DETAILS_FAILURE_COPY_SUCCESS_KEY, "Error details copied to clipboard."));
+            } catch (IllegalStateException | HeadlessException | SecurityException failure) {
+                copyStatusLabel.setForeground(TurboismThemeTokens.errorForeground(isDark));
+                copyStatusLabel.setText(
+                        textOrFallback(PLUGINS_DETAILS_FAILURE_COPY_FAILED_KEY, "Could not copy error details."));
+            }
+        });
+
+        final JButton viewLogsButton =
+                new JButton(textOrFallback(PLUGINS_DETAILS_FAILURE_VIEW_LOGS_KEY, "View Plugin Logs"));
+        viewLogsButton.setName(FAILURE_DIAGNOSTIC_VIEW_LOGS_BUTTON_NAME);
+        viewLogsButton.addActionListener(ignored -> host.openPluginLogs(plugin.id()));
+
+        final JPanel actionButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, BUTTON_GAP, 0));
+        actionButtons.setOpaque(false);
+        actionButtons.add(copyButton);
+        actionButtons.add(viewLogsButton);
+
+        final JPanel actionsBar = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
+        actionsBar.setOpaque(false);
+        actionsBar.add(actionButtons, BorderLayout.WEST);
+        actionsBar.add(copyStatusLabel, BorderLayout.CENTER);
+
+        section.add(header, BorderLayout.NORTH);
+        section.add(detailScroll, BorderLayout.CENTER);
+        section.add(actionsBar, BorderLayout.SOUTH);
+        return section;
+    }
+
+    /**
+     * Formats structured failure diagnostic text suitable for copying to the clipboard and sharing in bug reports.
+     *
+     * @param plugin failed plugin metadata
+     * @param code machine-readable failure code
+     * @param detail diagnostic detail text
+     * @return formatted multi-line diagnostic report
+     */
+    public static String formatFailureClipboardText(
+            final CorePluginManagement.PluginInfo plugin, final String code, final String detail) {
+        return "Plugin ID: "
+                + plugin.id()
+                + "\nVersion: "
+                + plugin.version()
+                + "\nFailure Code: "
+                + code
+                + "\nDetails:\n"
+                + detail;
+    }
+
+    private String textOrFallback(final String key, final String fallback) {
+        return i18n.contains(key) ? i18n.text(key) : fallback;
+    }
+
+    private String formatOrFallback(final String key, final String fallback, final Object... arguments) {
+        if (i18n.contains(key)) {
+            return i18n.format(key, arguments);
+        }
+        String result = fallback;
+        if (arguments != null) {
+            for (int index = 0; index < arguments.length; index++) {
+                result = result.replace("{" + index + "}", String.valueOf(arguments[index]));
+            }
+        }
+        return result;
     }
 
     private String text(final String key) {
