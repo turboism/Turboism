@@ -15,7 +15,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from cubism_core_api import InventoryError, load_inventory
 from turboism_dev.hashing import sha256_text
@@ -168,7 +168,7 @@ DEFAULT_RULES: list[dict[str, Any]] = [
 ]
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     raise InventoryError(message)
 
 

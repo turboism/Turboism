@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/check_script_ratchets.py."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_script_ratchets as ratchets
+
+
+def _write_config(
+    root: Path,
+    *,
+    default_max_file_lines: int = 20,
+    default_max_function_lines: int = 10,
+    legacy_file_limits: dict[str, int] | None = None,
+    legacy_function_limits: dict[str, int] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> Path:
+    cfg_path = root / "scripts" / "boundaries" / "script-ratchets.json"
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    payload: dict[str, Any] = {
+        "schemaVersion": 1,
+        "defaultMaxFileLines": default_max_file_lines,
+        "defaultMaxFunctionLines": default_max_function_lines,
+        "includedExtensions": [".py", ".sh"],
+        "excludedPathPrefixes": ["scripts/test/"],
+        "legacyFileLimits": legacy_file_limits or {},
+        "legacyFunctionLimits": legacy_function_limits or {},
+    }
+    if extra:
+        payload.update(extra)
+    cfg_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return cfg_path
+
+
+def _make_python_func(name: str, body_lines: int) -> str:
+    lines = [f"def {name}():"]
+    for idx in range(body_lines):
+        lines.append(f"    _v{idx} = {idx}")
+    return "\n".join(lines) + "\n"
+
+
+class CheckScriptRatchetsTest(unittest.TestCase):
+    def test_repo_ratchet_config_passes_on_live_repository(self) -> None:
+        config_path = REPO_ROOT / ratchets.DEFAULT_CONFIG_RELPATH
+        violations = ratchets.check_script_ratchets(REPO_ROOT, config_path)
+        self.assertEqual(violations, [])
+
+    def test_blocks_new_file_exceeding_default_file_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(root, default_max_file_lines=10, default_max_function_lines=10)
+            target = root / "scripts" / "new_tool.py"
+            target.write_text("\n".join(f"X_{i} = {i}" for i in range(11)) + "\n", encoding="utf-8")
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scripts/new_tool.py", violations[0])
+            self.assertIn("defaultMaxFileLines (10)", violations[0])
+
+    def test_blocks_new_function_exceeding_default_function_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(root, default_max_file_lines=50, default_max_function_lines=6)
+            target = root / "scripts" / "helper.py"
+            target.write_text(_make_python_func("too_long", 6), encoding="utf-8")
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scripts/helper.py::too_long", violations[0])
+            self.assertIn("defaultMaxFunctionLines (6)", violations[0])
+
+    def test_enforces_legacy_file_and_function_ceilings_and_blocks_growth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=10,
+                default_max_function_lines=5,
+                legacy_file_limits={"scripts/legacy.py": 12},
+                legacy_function_limits={"scripts/legacy.py::Worker.run": 7},
+            )
+            target = root / "scripts" / "legacy.py"
+            body = [
+                "class Worker:",
+                "    def run(self):",
+                "        a = 1",
+                "        b = 2",
+                "        c = 3",
+                "        d = 4",
+                "        e = 5",
+                "        return a + b + c + d + e",
+                "X = 1",
+                "Y = 2",
+                "Z = 3",
+                "W = 4",
+            ]
+            target.write_text("\n".join(body) + "\n", encoding="utf-8")
+            self.assertEqual(ratchets.check_script_ratchets(root, cfg), [])
+
+            # Growing the legacy file and method by 1 line must fail closed.
+            body.insert(7, "        f = 6")
+            target.write_text("\n".join(body) + "\n", encoding="utf-8")
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(any("legacy file ceiling (12)" in v for v in violations))
+            self.assertTrue(any("legacy function ceiling (7)" in v for v in violations))
+
+    def test_excludes_test_files_and_checks_shell_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(root, default_max_file_lines=5, default_max_function_lines=5)
+            test_dir_file = root / "scripts" / "test" / "huge_fixture.py"
+            test_dir_file.parent.mkdir(parents=True, exist_ok=True)
+            test_dir_file.write_text(_make_python_func("huge", 20), encoding="utf-8")
+
+            named_test_file = root / "scripts" / "sub" / "test_extra.py"
+            named_test_file.parent.mkdir(parents=True, exist_ok=True)
+            named_test_file.write_text(_make_python_func("huge", 20), encoding="utf-8")
+
+            shell_file = root / "scripts" / "deploy.sh"
+            shell_file.write_text(
+                "#!/usr/bin/env bash\n" + "\n".join(f"echo {i}" for i in range(6)) + "\n",
+                encoding="utf-8",
+            )
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scripts/deploy.sh", violations[0])
+
+    def test_flags_stale_legacy_entries_once_file_or_function_is_within_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=10,
+                default_max_function_lines=5,
+                legacy_file_limits={"scripts/shrunk.py": 15},
+                legacy_function_limits={"scripts/shrunk.py::small": 8},
+            )
+            target = root / "scripts" / "shrunk.py"
+            target.write_text(_make_python_func("small", 2), encoding="utf-8")
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(
+                any("remove stale entry from legacyFileLimits" in v for v in violations)
+            )
+            self.assertTrue(
+                any("remove stale entry from legacyFunctionLimits" in v for v in violations)
+            )
+
+    def test_fails_closed_on_missing_or_malformed_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing_cfg = root / "scripts" / "boundaries" / "missing.json"
+            self.assertEqual(ratchets.main(["--root", str(root), "--config", str(missing_cfg)]), 1)
+
+            bad_cfg = _write_config(root, extra={"schemaVersion": 999})
+            self.assertEqual(ratchets.main(["--root", str(root), "--config", str(bad_cfg)]), 1)
+
+            non_legacy_cfg = _write_config(
+                root,
+                default_max_file_lines=100,
+                legacy_file_limits={"scripts/a.py": 100},
+            )
+            self.assertEqual(
+                ratchets.main(["--root", str(root), "--config", str(non_legacy_cfg)]), 1
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,7 +26,9 @@ if TYPE_CHECKING:
 
 _SUBMODULES: tuple[str, ...] = (
     "_plugin_cli_contracts",
+    "_plugin_cli_manifest_fields",
     "_plugin_cli_manifest",
+    "_plugin_cli_ast_scan",
     "_plugin_cli_ast_audit",
     "_plugin_cli_validate",
     "_plugin_cli_package",
