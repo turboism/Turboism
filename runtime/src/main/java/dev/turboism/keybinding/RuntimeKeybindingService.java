@@ -89,6 +89,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      * re-scans until the host menu bar appears; cleared on the first non-empty scan.
      */
     private final AtomicBoolean catalogPending = new AtomicBoolean();
+
     private final KeybindingChangeListeners changeListeners = new KeybindingChangeListeners();
 
     private final java.awt.KeyEventDispatcher dispatcher = this::dispatchKeyEvent;
@@ -108,7 +109,33 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             final RuntimeEditorUiActionRouter actionRouter,
             final Function<String, String> pluginNames,
             final Consumer<String> diagnostic) {
-        this(storeFile, actionRouter, pluginNames, diagnostic, NativeShortcutCatalog::scan);
+        this(storeFile, actionRouter, pluginNames, diagnostic, () -> NativeShortcutCatalog.scan());
+    }
+
+    /**
+     * Creates a new {@code RuntimeKeybindingService} instance with a resolver that maps host
+     * native menu action commands to canonical {@code EditorCommand} identifiers.
+     *
+     * @param storeFile the store file
+     * @param actionRouter the action router
+     * @param pluginNames the plugin names
+     * @param diagnostic the diagnostic
+     * @param nativeCommandIdResolver maps a host native action command to an {@code EditorCommand}
+     *     id (or empty string when unmapped)
+     */
+    public RuntimeKeybindingService(
+            final Path storeFile,
+            final RuntimeEditorUiActionRouter actionRouter,
+            final Function<String, String> pluginNames,
+            final Consumer<String> diagnostic,
+            final Function<String, String> nativeCommandIdResolver) {
+        this(
+                storeFile,
+                actionRouter,
+                pluginNames,
+                diagnostic,
+                () -> NativeShortcutCatalog.scan(
+                        Objects.requireNonNull(nativeCommandIdResolver, "nativeCommandIdResolver")));
     }
 
     /** Visible for tests — injects the native catalog source. */

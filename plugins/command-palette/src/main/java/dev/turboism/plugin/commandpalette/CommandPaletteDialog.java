@@ -330,8 +330,7 @@ final class CommandPaletteDialog {
                 .getFont()
                 .deriveFont(Math.max(10f, footerSelectionLabel.getFont().getSize() - 2f)));
         footerHintsLabel = new JLabel(text(
-                "palette.footer.hints",
-                "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
+                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
         footerHintsLabel.setForeground(mutedFg);
         footerHintsLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         footerHintsLabel.setFont(footerSelectionLabel.getFont());
@@ -355,8 +354,7 @@ final class CommandPaletteDialog {
         layoutTimer.setRepeats(false);
 
         rowContextMenu = new JPopupMenu();
-        configureShortcutMenuItem =
-                new JMenuItem(text("palette.context.configure-shortcut", "Configure Shortcut..."));
+        configureShortcutMenuItem = new JMenuItem(text("palette.context.configure-shortcut", "Configure Shortcut..."));
         configureShortcutMenuItem.addActionListener(event -> configureShortcutSelection());
         rowContextMenu.add(configureShortcutMenuItem);
         rowContextMenu.addPopupMenuListener(new PopupMenuListener() {
@@ -612,8 +610,7 @@ final class CommandPaletteDialog {
         clearInputButton.setToolTipText(text("palette.action.clear-input.tooltip", "Clear search"));
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
         footerHintsLabel.setText(text(
-                "palette.footer.hints",
-                "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
+                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
         configureShortcutMenuItem.setText(text("palette.context.configure-shortcut", "Configure Shortcut..."));
     }
 

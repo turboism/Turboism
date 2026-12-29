@@ -209,6 +209,7 @@ palette.badge.parameter
 palette.badge.part
 palette.badge.rotation-deformer
 palette.badge.warp-deformer
+palette.context.configure-shortcut
 palette.empty.hint
 palette.empty.title
 palette.error.action-failed
@@ -228,7 +229,6 @@ palette.error.project-open-failed
 palette.error.project-service-unavailable
 palette.error.selection-service-unavailable
 palette.footer.hints
-palette.context.configure-shortcut
 palette.hint
 palette.section.all
 palette.section.pinned

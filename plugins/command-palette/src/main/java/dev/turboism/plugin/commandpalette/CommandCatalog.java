@@ -123,8 +123,7 @@ final class CommandCatalog {
                     .flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
         }
         if (entry.kind() == CommandMatcher.Kind.COMMAND) {
-            return snapshot.forCommand(entry.command())
-                    .flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
+            return snapshot.forCommand(entry.command()).flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
         }
         return Optional.empty();
     }
@@ -232,7 +231,8 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         for (final EditorCommand command : EditorCommand.values()) {
             if (available.contains(command)) {
-                final String shortcut = shortcuts.forCommand(command)
+                final String shortcut = shortcuts
+                        .forCommand(command)
                         .filter(info -> !info.disabled())
                         .flatMap(ActionCatalogService.ShortcutInfo::effectiveShortcut)
                         .orElse(null);

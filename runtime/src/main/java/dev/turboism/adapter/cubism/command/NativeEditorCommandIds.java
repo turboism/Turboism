@@ -251,8 +251,8 @@ public final class NativeEditorCommandIds {
             Map.entry(EditorCommand.UNDO, "CMD_UNDO"),
             Map.entry(EditorCommand.UPDATE_DEFORMER_ORIGINAL_SHAPE, "CMD_UPDATE_DEFORMER_ORIGINAL_SHAPE"));
 
-    private static final Map<String, EditorCommand> BY_NATIVE_ID = IDS.entrySet().stream()
-            .collect(Collectors.toUnmodifiableMap(Map.Entry::getValue, Map.Entry::getKey));
+    private static final Map<String, EditorCommand> BY_NATIVE_ID =
+            IDS.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getValue, Map.Entry::getKey));
 
     static String id(final EditorCommand command) {
         return IDS.get(java.util.Objects.requireNonNull(command, "command"));

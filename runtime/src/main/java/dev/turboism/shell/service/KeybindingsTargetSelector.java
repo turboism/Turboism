@@ -14,6 +14,26 @@ public final class KeybindingsTargetSelector {
 
     private KeybindingsTargetSelector() {}
 
+    /**
+     * Selects and scrolls to {@code targetRowId} when present in the Keybindings table, or falls
+     * back to filtering by {@code fallbackQuery} with an idle feedback hint when no exact row
+     * matches.
+     *
+     * @param targetRowId keybinding row identifier to select, or {@code null}/blank to fall back
+     * @param fallbackQuery query text used to filter the table if {@code targetRowId} is absent
+     * @param rowCount total number of rows in the underlying table model
+     * @param rowAt accessor returning the {@link KeybindingService.Row} at a given model index
+     * @param filterField optional filter text field to pre-populate
+     * @param table keybindings table to select and scroll
+     * @param applyFilter callback applying the current filter to {@code table}
+     * @param updateButtons callback updating action button enabled states after selection
+     * @param showFeedback whether to emit an idle status feedback message
+     * @param text localized message lookup function
+     * @param format localized parameterized message formatting function
+     * @param showIdleFeedback sink receiving the resulting idle status message
+     * @return {@code true} if {@code targetRowId} was found and targeted, {@code false} if fallback
+     *     filtering was applied
+     */
     public static boolean selectOrFallback(
             final String targetRowId,
             final String fallbackQuery,
@@ -71,9 +91,7 @@ public final class KeybindingsTargetSelector {
     }
 
     private static int findRowIndex(
-            final String targetRowId,
-            final int rowCount,
-            final IntFunction<KeybindingService.Row> rowAt) {
+            final String targetRowId, final int rowCount, final IntFunction<KeybindingService.Row> rowAt) {
         if (targetRowId == null || targetRowId.isBlank()) {
             return -1;
         }

@@ -175,10 +175,18 @@ class NativeShortcutCatalogTest {
         edit.add(undo);
         bar.add(edit);
 
-        final List<KeybindingTable.NativeRow> rows = NativeShortcutCatalog.collect(bar);
+        final List<KeybindingTable.NativeRow> rows = NativeShortcutCatalog.collect(
+                nativeId -> dev.turboism.adapter.cubism.command.NativeEditorCommandIds.commandForNativeId(nativeId)
+                        .map(dev.turboism.sdk.cubism.command.EditorCommand::id)
+                        .orElse(""),
+                bar);
         assertEquals(3, rows.size());
-        assertEquals(dev.turboism.sdk.cubism.command.EditorCommand.SAVE.id(), rows.get(0).editorCommandId());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorCommand.SAVE.id(),
+                rows.get(0).editorCommandId());
         assertEquals("", rows.get(1).editorCommandId());
-        assertEquals(dev.turboism.sdk.cubism.command.EditorCommand.UNDO.id(), rows.get(2).editorCommandId());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorCommand.UNDO.id(),
+                rows.get(2).editorCommandId());
     }
 }

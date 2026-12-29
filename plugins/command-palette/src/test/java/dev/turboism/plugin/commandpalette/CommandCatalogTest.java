@@ -204,10 +204,14 @@ class CommandCatalogTest {
                 java.util.Map.of(
                         ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.rebound"),
                         new ActionCatalogService.ShortcutInfo(
-                                Optional.of("Ctrl+Shift+R"), false, Optional.of("plugin:dev.turboism.plugin.other/other.rebound")),
+                                Optional.of("Ctrl+Shift+R"),
+                                false,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.rebound")),
                         ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.disabled"),
                         new ActionCatalogService.ShortcutInfo(
-                                Optional.empty(), true, Optional.of("plugin:dev.turboism.plugin.other/other.disabled"))),
+                                Optional.empty(),
+                                true,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.disabled"))),
                 java.util.Map.of(
                         EditorCommand.SAVE,
                         new ActionCatalogService.ShortcutInfo(
@@ -218,9 +222,12 @@ class CommandCatalogTest {
         final StubContext context = new StubContext(
                 Set.of(EditorCommand.SAVE, EditorCommand.UNDO, EditorCommand.REDO),
                 List.of(
-                        new ActionDescriptor("dev.turboism.plugin.other", "other.rebound", "Rebound", Optional.of("Ctrl+R")),
-                        new ActionDescriptor("dev.turboism.plugin.other", "other.disabled", "Disabled", Optional.of("Ctrl+D")),
-                        new ActionDescriptor("dev.turboism.plugin.other", "other.fallback", "Fallback", Optional.of("Ctrl+F"))),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.rebound", "Rebound", Optional.of("Ctrl+R")),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.disabled", "Disabled", Optional.of("Ctrl+D")),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.other", "other.fallback", "Fallback", Optional.of("Ctrl+F"))),
                 List.of(new RecentFileSummary(
                         new RecentFileId("1"), "Haru.cmo3", Optional.empty(), Optional.of("/workspace/Haru.cmo3"))),
                 false,

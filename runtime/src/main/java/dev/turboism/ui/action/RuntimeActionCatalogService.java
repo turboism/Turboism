@@ -118,15 +118,17 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
         final Map<String, ShortcutInfo> actionShortcuts = new LinkedHashMap<>();
         final Map<EditorCommand, ShortcutInfo> commandShortcuts = new EnumMap<>(EditorCommand.class);
         for (final KeybindingService.Row row : keybindingService.snapshot()) {
-            final Optional<String> effective = row.disabled() || row.effectiveStroke().isBlank()
-                    ? Optional.empty()
-                    : Optional.of(row.effectiveStroke());
+            final Optional<String> effective =
+                    row.disabled() || row.effectiveStroke().isBlank()
+                            ? Optional.empty()
+                            : Optional.of(row.effectiveStroke());
             final ShortcutInfo info = new ShortcutInfo(effective, row.disabled(), Optional.of(row.id()));
             if (row.scope() == KeybindingService.Scope.PLUGIN) {
                 if (!row.pluginId().isBlank() && !row.actionId().isBlank()) {
                     actionShortcuts.put(ShortcutSnapshot.actionKey(row.pluginId(), row.actionId()), info);
                 }
-            } else if (row.scope() == KeybindingService.Scope.NATIVE && !row.editorCommandId().isBlank()) {
+            } else if (row.scope() == KeybindingService.Scope.NATIVE
+                    && !row.editorCommandId().isBlank()) {
                 final EditorCommand command = COMMANDS_BY_ID.get(row.editorCommandId());
                 if (command != null) {
                     commandShortcuts.putIfAbsent(command, info);

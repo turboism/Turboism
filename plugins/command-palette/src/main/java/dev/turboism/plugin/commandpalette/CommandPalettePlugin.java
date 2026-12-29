@@ -140,7 +140,8 @@ public final class CommandPalettePlugin implements TurboismPlugin {
                 .find(ActionCatalogService.class)
                 .filter(ActionCatalogService::isAvailable)
                 .ifPresent(catalog -> {
-                    final Registration reg = catalog.subscribeShortcutChanges(() -> onShortcutsChanged(enableGeneration));
+                    final Registration reg =
+                            catalog.subscribeShortcutChanges(() -> onShortcutsChanged(enableGeneration));
                     final Registration previous = shortcutSubscription.getAndSet(reg);
                     if (previous != null) {
                         previous.close();

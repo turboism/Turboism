@@ -477,7 +477,10 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 home.resolve("state").resolve("runtime").resolve("keybindings.properties"),
                 hostAccess.editorUiActionRouter(),
                 this::pluginDisplayName,
-                message -> log.warn("keybindings", message));
+                message -> log.warn("keybindings", message),
+                nativeId -> dev.turboism.adapter.cubism.command.NativeEditorCommandIds.commandForNativeId(nativeId)
+                        .map(dev.turboism.sdk.cubism.command.EditorCommand::id)
+                        .orElse(""));
         this.contextFactory.bindKeybindings(
                 this.keybindingService,
                 (rowId, query) -> !closed.get() && coreShell != null && coreShell.showKeybindings(rowId, query));

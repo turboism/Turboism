@@ -539,7 +539,9 @@ class CommandPaletteDialogTest {
                 java.util.Map.of(
                         ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
                         new ActionCatalogService.ShortcutInfo(
-                                Optional.of("Ctrl+R"), false, Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                                Optional.of("Ctrl+R"),
+                                false,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
                 java.util.Map.of(
                         EditorCommand.SAVE,
                         new ActionCatalogService.ShortcutInfo(
@@ -559,7 +561,8 @@ class CommandPaletteDialogTest {
 
                 context.shortcutSnapshot.set(new ActionCatalogService.ShortcutSnapshot(
                         java.util.Map.of(
-                                ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
+                                ActionCatalogService.ShortcutSnapshot.actionKey(
+                                        "dev.turboism.plugin.other", "other.run"),
                                 new ActionCatalogService.ShortcutInfo(
                                         Optional.of("Ctrl+Alt+9"),
                                         false,
@@ -606,7 +609,9 @@ class CommandPaletteDialogTest {
                 java.util.Map.of(
                         ActionCatalogService.ShortcutSnapshot.actionKey("dev.turboism.plugin.other", "other.run"),
                         new ActionCatalogService.ShortcutInfo(
-                                Optional.of("Ctrl+R"), false, Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
+                                Optional.of("Ctrl+R"),
+                                false,
+                                Optional.of("plugin:dev.turboism.plugin.other/other.run"))),
                 java.util.Map.of(
                         EditorCommand.SAVE,
                         new ActionCatalogService.ShortcutInfo(
@@ -623,14 +628,16 @@ class CommandPaletteDialogTest {
 
                 // Project row: Alt+K is a no-op and palette remains open
                 palette.inputField().setText("Haru.cmo3");
-                assertEquals(CommandMatcher.Kind.PROJECT, palette.selectedEntry().kind());
+                assertEquals(
+                        CommandMatcher.Kind.PROJECT, palette.selectedEntry().kind());
                 assertFalse(palette.configureShortcutSelection());
                 assertTrue(palette.isShowing());
                 assertTrue(context.openedKeybindings.isEmpty());
 
                 // Command row: Alt+K action closes palette and opens Keybindings with exact native row id
                 palette.inputField().setText("save");
-                assertEquals(CommandMatcher.Kind.COMMAND, palette.selectedEntry().kind());
+                assertEquals(
+                        CommandMatcher.Kind.COMMAND, palette.selectedEntry().kind());
                 palette.inputField()
                         .getActionMap()
                         .get("configureShortcut")
@@ -646,9 +653,7 @@ class CommandPaletteDialogTest {
                 palette.configureShortcutMenuItemForTest().doClick();
                 assertFalse(palette.isShowing());
                 assertEquals(
-                        List.of(
-                                "native:menu/file-save|Save",
-                                "plugin:dev.turboism.plugin.other/other.run|Run Other"),
+                        List.of("native:menu/file-save|Save", "plugin:dev.turboism.plugin.other/other.run|Run Other"),
                         context.openedKeybindings);
             });
         } finally {
