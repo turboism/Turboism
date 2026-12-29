@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.11` |
+| バージョン | `0.68.12` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -117,6 +117,10 @@ Turboism 公式リリースパッケージに同梱されています。イン�
 | Enter を押しても実行されない | ホストログを確認してください。拒否または失敗時には結果ステータスが記録されます。 |
 
 ## 変更履歴
+
+### 0.68.12
+
+- コマンドパレットに表示されるショートカットを `KeybindingService` と同期（ホストの `EditorCommand` 上書きや無効化されたショートカットを含む）してイベント駆動でライブ更新し、`Alt+K` または右クリックメニューからキーバインド設定の該当行へ直接ジャンプできるようにしました。
 
 ### 0.68.11
 
