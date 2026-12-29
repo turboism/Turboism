@@ -12,7 +12,7 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 
 - **破壊的変更（Python SDK）**：`@dataclass(frozen=True)` の `SdkRecord` フィールドと衝突する 50 の Python SDK インターフェースファミリーの引数なしインスタンスアクセサーを読み取り専用 `@property` 属性へ統一しました（113 個のインターフェースプロパティ、`BeforeVeto`/`Before` などの 32 個の非レコードプロキシクラス、および 3 個のレコード非コンポーネントオーバーライド）。これによりインターフェース・非レコードプロキシ・レコード間で一貫したポリモーフィック属性アクセスが可能になり、`# pyright: ignore[reportIncompatibleMethodOverride]` 抑制コメントを完全に除去しました（例：`event.kind()` -> `event.kind`）。対象シンボル一覧と移行例は [Python SDK インターフェースプロパティ移行ガイド](../python-sdk-property-migration.md) を参照してください。
 
-## [0.70.19] - 2026-12-25
+## [0.70.19-beta.1] - 2026-12-25
 
 ### 追加
 
@@ -710,7 +710,7 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 - Turboism は、デプロイ済みのリリース API（`api.turboism.dev/v1/releases/stable.json`）に対して安定版の更新を確認するようになりました。比較にはインストール済みパッケージに埋め込まれた正規のビルド番号を使うため、より低いビルドが更新として提示されることはなく、ビルド番号が同じでバージョンが異なる場合は更新ではなく識別情報の競合として扱われます。ビルド番号導入前のインストールは引き続きバージョンのみで比較し、推測された番号が割り当てられることはありません。
 - 利用可能な更新は、Turboism のドッキングパネルの項目ではなく、ホスト自身の右下メッセージと同じ描画領域上のネイティブ Cubism ヒントとして提示されます。ヒントはキーで識別されるため、新しいビルドが提示されると以前の文言を置き換え、更新が提示されなくなると自動的に消えます。ヒントをクリックすると固定の公式ダウンロードページが開きます。リリース情報の URL を開いたりインストールしたりすることはなく、インストーラーを自動でダウンロード・実行することもありません。
 - 更新確認は UI をブロックせず、24 時間に最大 1 回だけ実行され、手動確認は常に利用できます。自動確認は「起動」設定タブに専用の永続トグルを持ち、Cubism 自身の更新抑制設定とは独立しています。
-- プラグインは `UiHostCapabilityService.notifyCanvasHint`、`notifyDismissibleCanvasHint`、`showCanvasHintWhile` と、`CanvasHintNotification`、`CanvasHintHandle`、`CanvasHintPosition`、`ConditionalCanvasHint` により、描画領域にネイティブ Cubism ヒントを表示できるようになりました。この機能は検証済みの 5.2.03 / 5.3.02 / 5.3.03 のホスト経路へバージョン別にルーティングされ、経路を解決できないホストでは近似せず「利用不可」として報告します。詳細は [SDK v10 レビュー](sdk/api-contracts/sdk-api-v10-review.md) を参照してください。今回の改訂は純粋な追加であり、プラグインの移行は不要です。 ヒントを表示するには新しい `turboism.ui.canvas.hint` 権限が必要です。
+- プラグインは `UiHostCapabilityService.notifyCanvasHint`、`notifyDismissibleCanvasHint`、`showCanvasHintWhile` と、`CanvasHintNotification`、`CanvasHintHandle`、`CanvasHintPosition`、`ConditionalCanvasHint` により、描画領域にネイティブ Cubism ヒントを表示できるようになりました。この機能は検証済みの 5.2.03 / 5.3.02 / 5.3.03 のホスト経路へバージョン別にルーティングされ、経路を解決できないホストでは近似せず「利用不可」として報告します。詳細は SDK v10 履歴レビュー記録（アーカイブ済み、旧パス `sdk/api-contracts/sdk-api-v10-review.md` はリポジトリから削除済み）を参照してください。今回の改訂は純粋な追加であり、プラグインの移行は不要です。 ヒントを表示するには新しい `turboism.ui.canvas.hint` 権限が必要です。
 - 公開リリースノートが、簡体字中国語と日本語に加えてレビュー済みの韓国語を保持するようになりました。リリース文書は `notesByLanguage` として公開し、翻訳が無い場合はウェブサイトが英語へフォールバックします。Nightly の見出しと警告は 4 言語で翻訳し、元のコミット件名は原文のまま明示して表示します。
 
 ### 変更
@@ -758,8 +758,8 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 
 ### 変更
 
-- レビュー済み SDK v9 厳密リリースベースラインを採用し、v8 を歴史的監査へ降格。このアンカーは表示フィールドを 1 つ追加します：`CubismOperationEvent` に任意の `label` が追加され、観測されたネイティブ Cubism Editor 編集がローカライズ可能なネイティブ編集名を保持できるようになりました。このコンポーネントは `subjectId` の後に追加され、明示的にアイデンティティではありません。**プラグイン API の移行が必要な場合があります：** `CubismOperationEvent` を直接構築するプラグインは新しい 5 番目のコンポーネントを渡す必要があります。[SDK v9 レビュー](sdk/api-contracts/sdk-api-v9-review.md)を参照。
-- レビュー済み SDK v8 厳密リリースベースラインを採用し、v7 を歴史的監査へ降格。このアンカーは v7 ゲートが記録していなかった取得済みの意味付きタイムラインおよび UI サーフェスと、ネイティブエディタ編集用の 4 つの新しい `CubismOperation` アイデンティティ（`SET_HIERARCHY_PARENT`、`DETACH_HIERARCHY_PARENT`、`MOVE_DRAWABLE`、`SET_DRAWABLE_COLOR`、既存の定数序数が移動しないよう末尾に追加）を取得します。**プラグイン API の移行が必要な場合があります：** `HistoryEntry`、`RuntimeSettings`、`PanelView.Toggle` のコンストラクタが変更されました。[SDK v8 レビュー](sdk/api-contracts/sdk-api-v8-review.md)を参照。
+- レビュー済み SDK v9 厳密リリースベースラインを採用し、v8 を歴史的監査へ降格。このアンカーは表示フィールドを 1 つ追加します：`CubismOperationEvent` に任意の `label` が追加され、観測されたネイティブ Cubism Editor 編集がローカライズ可能なネイティブ編集名を保持できるようになりました。このコンポーネントは `subjectId` の後に追加され、明示的にアイデンティティではありません。**プラグイン API の移行が必要な場合があります：** `CubismOperationEvent` を直接構築するプラグインは新しい 5 番目のコンポーネントを渡す必要があります。SDK v9 履歴レビュー記録（アーカイブ済み、旧パス `sdk/api-contracts/sdk-api-v9-review.md` はリポジトリから削除済み）を参照。
+- レビュー済み SDK v8 厳密リリースベースラインを採用し、v7 を歴史的監査へ降格。このアンカーは v7 ゲートが記録していなかった取得済みの意味付きタイムラインおよび UI サーフェスと、ネイティブエディタ編集用の 4 つの新しい `CubismOperation` アイデンティティ（`SET_HIERARCHY_PARENT`、`DETACH_HIERARCHY_PARENT`、`MOVE_DRAWABLE`、`SET_DRAWABLE_COLOR`、既存の定数序数が移動しないよう末尾に追加）を取得します。**プラグイン API の移行が必要な場合があります：** `HistoryEntry`、`RuntimeSettings`、`PanelView.Toggle` のコンストラクタが変更されました。SDK v8 履歴レビュー記録（アーカイブ済み、旧パス `sdk/api-contracts/sdk-api-v8-review.md` はリポジトリから削除済み）を参照。
 - 製品リリースを読み取り専用の候補ビルドと、明示的に承認する保護された GitHub 公開処理に分離。失敗した候補は予定のバージョンを維持し、公開処理だけが正式な注釈付きタグを作成して、再ビルドせずに検証済みファイルを公開
 - レビュー済み SDK v8 の現在ページテクスチャ配置契約を採用
 - 4 言語のプロジェクト・インストール文書と、タスク内に限定したローカルホスト検証の監督処理を追加
@@ -786,7 +786,7 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
   維持。**プラグイン API の移行が必要な場合があります：** `McpHttpConnection` は
   endpoint/protocol のみを受け取り `authorization()` を公開しなくなりました。
   `HistoryEntry` は追加のアイデンティティフィールドを持ち、例外列挙の序数が変更されました。
-  [SDK v7 レビュー](sdk/api-contracts/sdk-api-v7-review.md)を参照。
+  SDK v7 履歴レビュー記録（アーカイブ済み、旧パス `sdk/api-contracts/sdk-api-v7-review.md` はリポジトリから削除済み）を参照。
 - パレットツールバー/フィルターコントリビューションを統一し、重複するモデル・履歴スキャンを
   削減。
 - ローカルループバック MCP サーバーがベアラー認証なしで動作するようになりました。
