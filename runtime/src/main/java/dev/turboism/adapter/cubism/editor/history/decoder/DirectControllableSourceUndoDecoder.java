@@ -18,9 +18,9 @@ import java.util.Set;
  * <p>Reuses {@link ModelTargetProjection#resolve(VerifiedMemberResolver, Object)} across all 7
  * concrete controllable source subtypes ({@code PART}, {@code ART_MESH}, {@code ART_PATH},
  * {@code ALIAS}, {@code WARP_DEFORMER}, {@code ROTATION_DEFORMER}, {@code GLUE}) and diffs
- * {@code name}, {@code visible}, and {@code locked} with the same field-level precision as
- * {@link BasicDataUndoDecoder}. Fails closed when required aliases are unauthorized and degrades to
- * {@link HistoryAction.DetailLevel#PARTIAL} when post-state is unavailable.</p>
+ * {@code id}, {@code name}, {@code visible}, and {@code locked} with the same field-level precision
+ * as {@link BasicDataUndoDecoder}. Fails closed when required aliases are unauthorized and degrades
+ * to {@link HistoryAction.DetailLevel#PARTIAL} when post-state is unavailable.</p>
  */
 final class DirectControllableSourceUndoDecoder {
 
@@ -67,6 +67,7 @@ final class DirectControllableSourceUndoDecoder {
             return Optional.empty();
         }
         final Object post;
+        final HistoryTarget postTarget;
         if (redo != null) {
             final Optional<HistoryTarget> resolvedRedo = resolveControllableTarget(resolver, redo);
             if (resolvedRedo.isEmpty()
@@ -74,13 +75,20 @@ final class DirectControllableSourceUndoDecoder {
                 return Optional.of(NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED));
             }
             post = redo;
+            postTarget = resolvedRedo.orElseThrow();
         } else if (context.mayReadLiveTarget(entry)) {
             post = target;
+            postTarget = historyTarget;
         } else {
             return Optional.of(BasicDataUndoDecoder.targetOnlyResult(historyTarget, label, context));
         }
         final HistoryDecoderCallSites handles = context.handles();
         final List<HistoryChange> changes = new ArrayList<>();
+        BasicDataUndoDecoder.compareString(
+                changes,
+                "id",
+                resolvedUndo.orElseThrow().id().orElse(null),
+                postTarget.id().orElse(null));
         BasicDataUndoDecoder.compareString(
                 changes,
                 "name",

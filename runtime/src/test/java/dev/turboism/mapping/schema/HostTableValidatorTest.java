@@ -346,4 +346,67 @@ class HostTableValidatorTest {
                 errors.stream().anyMatch(e -> e.path().contains("nested.valid")),
                 "Valid internal class name with inner '$' should pass: " + errors);
     }
+
+    @Test
+    void fallbackVersionComparisonUsesCubismVersionSemanticsWithLeadingZerosAndRejectsMalformed() throws Exception {
+        // Empty reviewedVersions exercises the CubismVersion fallback comparator.
+        final HostTableValidator validator = new HostTableValidator(List.of(), Set.of("sym.a", "sym.b", "sym.c"));
+
+        final JsonNode valid = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "overrides": {
+                    "5.0.02..5.0.10": ["@sym.b"],
+                    "5.00.0": ["@sym.c"]
+                  }
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(valid, "valid.json");
+        assertTrue(
+                validErrors.isEmpty(),
+                "Valid non-overlapping leading-zero version selectors should pass: " + validErrors);
+
+        final JsonNode invertedAndInvalid = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "overrides": {
+                    "5.0.10..5.0.02": ["@sym.b"],
+                    "5.0.00.1": ["@sym.c"]
+                  }
+                }
+                """);
+        final List<SchemaValidationError> invalidErrors =
+                validator.validate(invertedAndInvalid, "inverted-and-invalid.json");
+        assertTrue(
+                invalidErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_BAD_VERSION_RANGE")
+                                && e.path().contains("5.0.10..5.0.02")),
+                "Expected inverted range error for 5.0.10..5.0.02, got: " + invalidErrors);
+        assertTrue(
+                invalidErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_BAD_VERSION_RANGE")
+                                && e.path().contains("5.0.00.1")),
+                "Expected malformed version error for 5.0.00.1, got: " + invalidErrors);
+
+        final JsonNode overlappingLeadingZero = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "overrides": {
+                    "5.0.00": ["@sym.b"],
+                    "5.00.0": ["@sym.c"]
+                  }
+                }
+                """);
+        final List<SchemaValidationError> overlapErrors =
+                validator.validate(overlappingLeadingZero, "overlap-leading-zero.json");
+        assertTrue(
+                overlapErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_OVERLAPPING_OVERRIDE")),
+                "Expected leading-zero equivalent versions 5.0.00 and 5.00.0 to overlap, got: " + overlapErrors);
+    }
 }
