@@ -3255,6 +3255,138 @@ public interface ParamService {
                     f"{m.name}{m.descriptor} must not forbid UI thread",
                 )
 
+    def test_canvas_overlay_scene_lock_free_ui_thread_exemption(self) -> None:
+        surface_owner = "dev/turboism/sdk/ui/CanvasOverlaySurface"
+        void_ret, _ = gen.parse_type("V")
+        reg_ret, _ = gen.parse_type("Ldev/turboism/sdk/plugin/Registration;")
+        bool_ret, _ = gen.parse_type("Z")
+
+        # setScene and clearScene are exempt from requires_ui_thread, do not forbid UI thread,
+        # and remain non-read-only so full write permission & handle capability checks still apply.
+        for method_name in ("setScene", "clearScene"):
+            self.assertFalse(
+                gen.method_requires_ui_thread(surface_owner, method_name, False, False)
+            )
+            self.assertFalse(gen.method_forbids_ui_thread(surface_owner, method_name, False, False))
+            self.assertFalse(
+                gen.method_is_read_only(surface_owner, method_name, False, False, void_ret, False)
+            )
+
+        # setPointerListener, close, and query methods on CanvasOverlaySurface remain UI-thread-bound.
+        self.assertTrue(
+            gen.method_requires_ui_thread(surface_owner, "setPointerListener", False, False)
+        )
+        self.assertFalse(
+            gen.method_forbids_ui_thread(surface_owner, "setPointerListener", False, False)
+        )
+        self.assertFalse(
+            gen.method_is_read_only(
+                surface_owner, "setPointerListener", False, False, reg_ret, False
+            )
+        )
+        self.assertTrue(gen.method_requires_ui_thread(surface_owner, "close", False, False))
+        self.assertFalse(
+            gen.method_is_read_only(surface_owner, "close", False, False, void_ret, False)
+        )
+        self.assertTrue(gen.method_requires_ui_thread(surface_owner, "isRenderReady", False, False))
+        self.assertTrue(
+            gen.method_is_read_only(surface_owner, "isRenderReady", False, False, bool_ret, False)
+        )
+
+        # Other dev/turboism/sdk/ui/ mutating methods remain UI-thread-bound.
+        ui_host_owner = "dev/turboism/sdk/ui/UiHostCapabilityService"
+        self.assertTrue(gen.method_requires_ui_thread(ui_host_owner, "notifyStatus", False, False))
+        self.assertTrue(
+            gen.method_requires_ui_thread(ui_host_owner, "openCanvasOverlay", False, False)
+        )
+
+        # Verify UI_THREAD_BITS and READ_ONLY_BITS rendering on synthetic CanvasOverlaySurface members
+        surface_cls = _make_class(surface_owner, access=ACC_PUBLIC | ACC_INTERFACE)
+        members = [
+            gen.AdmittedMember(
+                method_id=0,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="setScene",
+                snake_name="set_scene",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+            gen.AdmittedMember(
+                method_id=1,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="clearScene",
+                snake_name="clear_scene",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+            gen.AdmittedMember(
+                method_id=2,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="setPointerListener",
+                snake_name="set_pointer_listener",
+                descriptor="()Ldev/turboism/sdk/plugin/Registration;",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=reg_ret,
+                requires_ui_thread=True,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher([surface_cls], members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+        # Only bit 2 (setPointerListener -> 0x4) requires UI thread; all three are non-read-only (0x0).
+        self.assertIn(
+            "private static final long[] UI_THREAD_BITS = new long[] {0x0000000000000004L};",
+            java_src,
+        )
+        self.assertIn(
+            "private static final long[] READ_ONLY_BITS = new long[] {0x0000000000000000L};",
+            java_src,
+        )
+
+        # If compiled :sdk classes exist, verify actual CanvasOverlaySurface members in collect_sdk_model
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(sdk_dir)
+            surface_members = {m.name: m for m in sdk_members if m.owner_internal == surface_owner}
+            for name in ("setScene", "clearScene"):
+                self.assertIn(name, surface_members)
+                self.assertFalse(surface_members[name].requires_ui_thread)
+                self.assertFalse(surface_members[name].forbids_ui_thread)
+                self.assertFalse(surface_members[name].is_read_only)
+            self.assertIn("setPointerListener", surface_members)
+            self.assertTrue(surface_members["setPointerListener"].requires_ui_thread)
+            self.assertFalse(surface_members["setPointerListener"].forbids_ui_thread)
+            self.assertFalse(surface_members["setPointerListener"].is_read_only)
+
 
 class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
     """The generated dispatch surface must stay spread over bounded constant-pool companions."""

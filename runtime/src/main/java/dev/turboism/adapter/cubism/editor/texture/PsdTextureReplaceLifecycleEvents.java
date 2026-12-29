@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import java.util.Objects;
@@ -19,7 +19,8 @@ public final class PsdTextureReplaceLifecycleEvents {
 
     private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("PSD-replace lifecycle events");
 
     /**
      * Returns whether the current thread is already inside an outer PSD-replace lifecycle scope.
@@ -73,13 +74,14 @@ public final class PsdTextureReplaceLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("PSD-replace lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -100,31 +102,22 @@ public final class PsdTextureReplaceLifecycleEvents {
         Objects.requireNonNull(modelIdentity, "modelIdentity");
         Objects.requireNonNull(targetRawImage, "targetRawImage");
         Objects.requireNonNull(sourceFileName, "sourceFileName");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, () -> {
-                final PsdTextureReplaceLifecycleEvent.BeforeVeto.Callback callback =
-                        PsdTextureReplaceLifecycleEvent.BeforeVeto.openCallback(
-                                operation, modelIdentity, targetRawImage, sourceFileName);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public PsdTextureReplaceLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, () -> {
+            final PsdTextureReplaceLifecycleEvent.BeforeVeto.Callback callback =
+                    PsdTextureReplaceLifecycleEvent.BeforeVeto.openCallback(
+                            operation, modelIdentity, targetRawImage, sourceFileName);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public PsdTextureReplaceLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -140,7 +133,7 @@ public final class PsdTextureReplaceLifecycleEvents {
             final String modelIdentity,
             final RawImageId targetRawImage,
             final String sourceFileName) {
-        publishSync(new PsdTextureReplaceLifecycleEvent.Before(
+        publisher.publishSync(new PsdTextureReplaceLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetRawImage, "targetRawImage"),
@@ -162,7 +155,7 @@ public final class PsdTextureReplaceLifecycleEvents {
             final RawImageId targetRawImage,
             final String sourceFileName,
             final Optional<RawImageId> replacedRawImage) {
-        publish(new PsdTextureReplaceLifecycleEvent.On(
+        publisher.publish(new PsdTextureReplaceLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetRawImage, "targetRawImage"),
@@ -187,36 +180,12 @@ public final class PsdTextureReplaceLifecycleEvents {
             final String sourceFileName,
             final boolean succeeded,
             final String statusCode) {
-        publish(new PsdTextureReplaceLifecycleEvent.After(
+        publisher.publish(new PsdTextureReplaceLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 Objects.requireNonNull(targetRawImage, "targetRawImage"),
                 Objects.requireNonNull(sourceFileName, "sourceFileName"),
                 succeeded,
                 Objects.requireNonNull(statusCode, "statusCode")));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }

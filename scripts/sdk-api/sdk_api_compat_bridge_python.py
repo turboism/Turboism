@@ -550,7 +550,9 @@ def resolve_python_runtime_files(
 
 PYTHON_PLUGIN_CLI_SUBMODULE_FILENAMES: tuple[str, ...] = (
     "_plugin_cli_contracts.py",
+    "_plugin_cli_manifest_fields.py",
     "_plugin_cli_manifest.py",
+    "_plugin_cli_ast_scan.py",
     "_plugin_cli_ast_audit.py",
     "_plugin_cli_validate.py",
     "_plugin_cli_package.py",

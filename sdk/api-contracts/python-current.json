@@ -10029,6 +10029,24 @@
             "slots": false
           },
           "fields": {
+            "apply_physics_and_motion_sync": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "color_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "dither": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
             "end_frame": {
               "annotation": "int",
               "has_default": true,
@@ -10039,6 +10057,12 @@
               "annotation": "float",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "frame_optimization": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11,
               "value": null
             },
             "height": {
@@ -10063,6 +10087,12 @@
               "annotation": "int",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "supersampling": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
               "value": null
             },
             "transparent_background": {

@@ -18,6 +18,16 @@ _FORBIDS_UI_THREAD_METHODS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+# Lock-free UI-package mutating methods backed by atomic state publication and event-driven
+# repaint scheduling that are safe to invoke off the Swing EDT (including during active
+# synchronous EDT pointer callbacks).
+_LOCK_FREE_UI_THREAD_EXEMPT_METHODS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("dev/turboism/sdk/ui/CanvasOverlaySurface", "setScene"),
+        ("dev/turboism/sdk/ui/CanvasOverlaySurface", "clearScene"),
+    }
+)
+
 
 def method_forbids_ui_thread(
     owner_internal: str, method_name: str, is_static: bool, is_ctor: bool
@@ -35,6 +45,8 @@ def method_requires_ui_thread(
     if is_ctor:
         return False
     if method_forbids_ui_thread(owner_internal, method_name, is_static, is_ctor):
+        return False
+    if not is_static and (owner_internal, method_name) in _LOCK_FREE_UI_THREAD_EXEMPT_METHODS:
         return False
     if is_static and method_name in (
         "unavailable",
