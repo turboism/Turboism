@@ -29,7 +29,6 @@ public final class McpInstanceRegistry {
     /** Subdirectory inside {@code stateDir} storing per-instance discovery files. */
     public static final String INSTANCES_DIR_NAME = "instances";
 
-    private static final String LEGACY_CONNECTION_FILE = "mcp-connection.json";
     private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
 
     private McpInstanceRegistry() {}
@@ -496,9 +495,5 @@ public final class McpInstanceRegistry {
             }
         }
         return Map.copyOf(copy);
-    }
-
-    static String legacyConnectionFileName() {
-        return LEGACY_CONNECTION_FILE;
     }
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -117,6 +117,10 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.12
+
+- 명령 팔레트에 표시되는 단축키를 `KeybindingService`와 동기화(호스트 `EditorCommand` 재지정 및 비활성화 단축키 포함)하여 열려 있는 동안 이벤트 기반으로 실시간 갱신하고, `Alt+K` 또는 우클릭 컨텍스트 메뉴로 키 바인딩 창의 해당 항목으로 바로 이동하는 기능을 추가했습니다.
 
 ### 0.68.11
 

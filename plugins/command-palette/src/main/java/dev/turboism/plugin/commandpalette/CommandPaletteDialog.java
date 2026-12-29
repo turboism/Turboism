@@ -1,5 +1,6 @@
 package dev.turboism.plugin.commandpalette;
 
+import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BasicStroke;
@@ -30,7 +31,6 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import javax.swing.AbstractAction;
-import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -42,7 +42,9 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
@@ -55,6 +57,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 
 /**
  * The Ctrl+K command palette window: an undecorated launcher dialog holding a search bar,
@@ -116,11 +120,14 @@ final class CommandPaletteDialog {
     private final JButton clearQueryButton;
     private final JLabel footerSelectionLabel;
     private final JLabel footerHintsLabel;
+    private final JPopupMenu rowContextMenu;
+    private final JMenuItem configureShortcutMenuItem;
     private final javax.swing.Timer layoutTimer;
     private List<CommandMatcher.Entry> entries = List.of();
     private boolean showing;
     private boolean disposed;
     private boolean closeOnFocusLossArmed;
+    private boolean contextMenuOpen;
     private CompletableFuture<Void> pendingExecution = CompletableFuture.completedFuture(null);
 
     CommandPaletteDialog(final PluginContext context, final java.util.function.Supplier<String> hintText) {
@@ -176,6 +183,8 @@ final class CommandPaletteDialog {
             clearQueryButton = null;
             footerSelectionLabel = null;
             footerHintsLabel = null;
+            rowContextMenu = null;
+            configureShortcutMenuItem = null;
             layoutTimer = null;
             return;
         }
@@ -321,8 +330,8 @@ final class CommandPaletteDialog {
         footerSelectionLabel.setFont(footerSelectionLabel
                 .getFont()
                 .deriveFont(Math.max(10f, footerSelectionLabel.getFont().getSize() - 2f)));
-        footerHintsLabel = new JLabel(
-                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
+        footerHintsLabel = new JLabel(text(
+                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
         footerHintsLabel.setForeground(mutedFg);
         footerHintsLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         footerHintsLabel.setFont(footerSelectionLabel.getFont());
@@ -344,6 +353,27 @@ final class CommandPaletteDialog {
 
         layoutTimer = new javax.swing.Timer(LAYOUT_DEBOUNCE_MS, event -> relayout());
         layoutTimer.setRepeats(false);
+
+        rowContextMenu = new JPopupMenu();
+        configureShortcutMenuItem = new JMenuItem(text("palette.context.configure-shortcut", "Configure Shortcut..."));
+        configureShortcutMenuItem.addActionListener(event -> configureShortcutSelection());
+        rowContextMenu.add(configureShortcutMenuItem);
+        rowContextMenu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {
+                contextMenuOpen = true;
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {
+                contextMenuOpen = false;
+            }
+
+            @Override
+            public void popupMenuCanceled(final PopupMenuEvent event) {
+                contextMenuOpen = false;
+            }
+        });
 
         installKeys();
         input.getDocument().addDocumentListener(new DocumentListener() {
@@ -369,7 +399,24 @@ final class CommandPaletteDialog {
         });
         list.addMouseListener(new MouseAdapter() {
             @Override
+            public void mousePressed(final MouseEvent event) {
+                if (event.isPopupTrigger()) {
+                    showRowContextMenu(event);
+                }
+            }
+
+            @Override
+            public void mouseReleased(final MouseEvent event) {
+                if (event.isPopupTrigger()) {
+                    showRowContextMenu(event);
+                }
+            }
+
+            @Override
             public void mouseClicked(final MouseEvent event) {
+                if (!SwingUtilities.isLeftMouseButton(event) || event.isPopupTrigger()) {
+                    return;
+                }
                 final int index = list.locationToIndex(event.getPoint());
                 if (index >= 0
                         && index < model.getSize()
@@ -389,7 +436,7 @@ final class CommandPaletteDialog {
 
             @Override
             public void windowLostFocus(final WindowEvent event) {
-                if (showing && closeOnFocusLossArmed && !errorBanner.isVisible()) {
+                if (showing && closeOnFocusLossArmed && !errorBanner.isVisible() && !contextMenuOpen) {
                     close();
                 }
             }
@@ -466,6 +513,18 @@ final class CommandPaletteDialog {
             populateRows(current != null ? current.id() : null);
             relayout();
         }
+    }
+
+    /** Refreshes displayed shortcut badges when keybindings change while the palette is open. */
+    void refreshFromShortcuts() {
+        if (!showing || dialog == null || disposed) {
+            return;
+        }
+        entries = CommandCatalog.entries(context, entityIndex);
+        final CommandMatcher.Entry current = selectedEntry();
+        populateRows(current != null ? current.id() : null);
+        updateGhost();
+        list.repaint();
     }
 
     /** Whether the palette window is currently on screen. */
@@ -551,8 +610,9 @@ final class CommandPaletteDialog {
         clearQueryButton.setText(text("palette.action.clear", "Clear Query"));
         clearInputButton.setToolTipText(text("palette.action.clear-input.tooltip", "Clear search"));
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
-        footerHintsLabel.setText(
-                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
+        footerHintsLabel.setText(text(
+                "palette.footer.hints", "Enter to run · Tab to complete · Alt+P pin · Alt+K shortcut · Esc close"));
+        configureShortcutMenuItem.setText(text("palette.context.configure-shortcut", "Configure Shortcut..."));
     }
 
     private void installKeys() {
@@ -568,6 +628,9 @@ final class CommandPaletteDialog {
         component
                 .getInputMap(JComponent.WHEN_FOCUSED)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.ALT_DOWN_MASK), "togglePin");
+        component
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK), "configureShortcut");
 
         component.getActionMap().put("escape", new AbstractAction() {
             @Override
@@ -607,6 +670,12 @@ final class CommandPaletteDialog {
             @Override
             public void actionPerformed(final ActionEvent event) {
                 togglePinSelection();
+            }
+        });
+        component.getActionMap().put("configureShortcut", new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                configureShortcutSelection();
             }
         });
     }
@@ -707,6 +776,58 @@ final class CommandPaletteDialog {
         updateGhost();
         relayout();
         list.repaint();
+    }
+
+    /** Opens the Keybindings window targeting the currently selected command or plugin action. */
+    boolean configureShortcutSelection() {
+        return configureShortcut(selectedEntry());
+    }
+
+    boolean configureShortcut(final CommandMatcher.Entry entry) {
+        if (!CommandCatalog.supportsKeybindingConfig(entry)) {
+            Toolkit.getDefaultToolkit().beep();
+            return false;
+        }
+        final ActionCatalogService catalog = context.services()
+                .find(ActionCatalogService.class)
+                .filter(ActionCatalogService::isAvailable)
+                .orElse(null);
+        if (catalog == null) {
+            Toolkit.getDefaultToolkit().beep();
+            return false;
+        }
+        final ActionCatalogService.ShortcutSnapshot snapshot = CommandCatalog.shortcuts(context);
+        final String rowId = CommandCatalog.keybindingRowId(snapshot, entry).orElse(null);
+        final String fallbackQuery = entry.name();
+        hideErrorBanner();
+        close();
+        return catalog.openKeybindings(rowId, fallbackQuery);
+    }
+
+    private void showRowContextMenu(final MouseEvent event) {
+        final int index = list.locationToIndex(event.getPoint());
+        if (index < 0 || index >= model.getSize()) {
+            return;
+        }
+        final PaletteRow row = model.getElementAt(index);
+        if (!(row instanceof PaletteRow.Item item)) {
+            return;
+        }
+        list.setSelectedIndex(index);
+        final CommandMatcher.Entry entry = item.match().entry();
+        configureShortcutMenuItem.setText(text("palette.context.configure-shortcut", "Configure Shortcut..."));
+        configureShortcutMenuItem.setEnabled(CommandCatalog.supportsKeybindingConfig(entry));
+        rowContextMenu.show(list, event.getX(), event.getY());
+    }
+
+    /** Package-private test seam exposing the row context menu. */
+    JPopupMenu rowContextMenuForTest() {
+        return rowContextMenu;
+    }
+
+    /** Package-private test seam exposing the Configure Shortcut menu item. */
+    JMenuItem configureShortcutMenuItemForTest() {
+        return configureShortcutMenuItem;
     }
 
     /** Accepts the ghost suffix (or the top match's name) as the new query. */
@@ -954,48 +1075,6 @@ final class CommandPaletteDialog {
 
     String footerHintsText() {
         return footerHintsLabel != null ? footerHintsLabel.getText() : "";
-    }
-
-    /**
-     * Lightweight immutable-snapshot list model replacing all rows in one atomic swap so each
-     * keystroke emits at most one {@code ListDataEvent} instead of separate clear and addAll
-     * notifications.
-     */
-    static final class PaletteListModel extends AbstractListModel<PaletteRow> {
-
-        private List<PaletteRow> rows = List.of();
-
-        @Override
-        public int getSize() {
-            return rows.size();
-        }
-
-        @Override
-        public PaletteRow getElementAt(final int index) {
-            return rows.get(index);
-        }
-
-        boolean isEmpty() {
-            return rows.isEmpty();
-        }
-
-        void replaceAll(final List<PaletteRow> nextRows) {
-            final List<PaletteRow> replacement =
-                    nextRows == null || nextRows.isEmpty() ? List.of() : List.copyOf(nextRows);
-            final int oldSize = rows.size();
-            final int newSize = replacement.size();
-            if (oldSize == 0 && newSize == 0) {
-                return;
-            }
-            rows = replacement;
-            if (newSize == 0) {
-                fireIntervalRemoved(this, 0, oldSize - 1);
-            } else if (oldSize == 0) {
-                fireIntervalAdded(this, 0, newSize - 1);
-            } else {
-                fireContentsChanged(this, 0, Math.max(oldSize, newSize) - 1);
-            }
-        }
     }
 
     /** Prevents mouse presses or programmatic selection intervals from landing on section headers. */
