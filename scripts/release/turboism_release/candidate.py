@@ -48,7 +48,7 @@ def framework_artifacts(
         )
     except (OSError, ValueError, zipfile.BadZipFile, KeyError) as failure:
         raise ReleaseError(f"release payload verification failed: {failure}") from failure
-    names = []
+    names: list[str] = []
     for pattern in product_primary(dist, version):
         if not include_installer and pattern.startswith("TurboismInstaller-"):
             continue
@@ -71,7 +71,7 @@ def framework_artifacts(
 
 
 def developer_artifacts(dist: Path, version: str) -> list[dict[str, Any]]:
-    names = []
+    names: list[str] = []
     for pattern in DEVELOPER_PRIMARY:
         name = format_artifact_name(pattern, version)
         names.extend((name, name + ".sha256"))

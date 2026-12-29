@@ -16,14 +16,14 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Static verifier that checks every concrete {@code com/live2d/*} and {@code jp/noids/*} method
- * entry in {@code bytecode-contracts/*.json} against reviewed Cubism host JAR class and ASM9
- * member inventories, reusing {@link HostTableJarVerifier.JarInventory} and runtime
+ * Static verifier that checks every concrete Cubism host method entry (named host packages and
+ * fail-closed default-package host classes per {@link HostClassClassifier}) in
+ * {@code bytecode-contracts/*.json} against reviewed Cubism host JAR class and ASM9 member
+ * inventories, reusing {@link HostTableJarVerifier.JarInventory} and runtime
  * {@link BytecodeContractTable} version and reference resolution.
  */
 final class BytecodeContractJarVerifier {
 
-    private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private BytecodeContractJarVerifier() {}
@@ -158,8 +158,8 @@ final class BytecodeContractJarVerifier {
     }
 
     /**
-     * Verifies all concrete {@code com/live2d/*} and {@code jp/noids/*} method contracts in
-     * {@code contractPaths} against {@code inventoriesByVersion}.
+     * Verifies all concrete Cubism host method contracts in {@code contractPaths} against
+     * {@code inventoriesByVersion}.
      */
     static VerificationResult verifyInventories(
             final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion, final List<Path> contractPaths)
@@ -419,12 +419,7 @@ final class BytecodeContractJarVerifier {
     }
 
     private static boolean isHostOwner(final String owner) {
-        for (final String prefix : HOST_OWNER_PREFIXES) {
-            if (owner.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return HostClassClassifier.defaultPolicy().isHostOwner(owner);
     }
 
     private static Set<String> readStringSet(final JsonNode root, final String field) {

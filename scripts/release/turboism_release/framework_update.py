@@ -59,7 +59,8 @@ def checked_path(path: Path, *, missing: bool = False) -> os.stat_result | None:
 def regular(path: Path, limit: int) -> os.stat_result:
     attributes = checked_path(path)
     if (
-        not stat.S_ISREG(attributes.st_mode)
+        attributes is None
+        or not stat.S_ISREG(attributes.st_mode)
         or attributes.st_nlink != 1
         or attributes.st_size > limit
     ):
@@ -392,7 +393,8 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
 
 
 def unpack(archive: Path, owned: dict, excluded: list[str], temporary: Path, identity: dict):
-    entries, sources = [], {}
+    entries: list[dict] = []
+    sources: dict[str, Path] = {}
     with zipfile.ZipFile(archive) as zipped:
         infos = zipped.infolist()
         if len(infos) > MAX_ENTRIES * 2 or sum(i.file_size for i in infos) > MAX_TOTAL:
@@ -447,7 +449,7 @@ def unpack(archive: Path, owned: dict, excluded: list[str], temporary: Path, ide
 
 def publish(output: Path, blobs: dict[str, Path], documents: dict[str, bytes]) -> None:
     """Preflight conflicts before writing. Reuse exact immutable bytes, never overwrite."""
-    targets = {
+    targets: dict[str, tuple[int, str, Path | bytes]] = {
         f"objects/{digest}/payload": (source.stat().st_size, digest, source)
         for digest, source in blobs.items()
     }
