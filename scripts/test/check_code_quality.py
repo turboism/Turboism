@@ -270,6 +270,22 @@ JAVADOC_MEMBER_BACKLOG_MAXIMUM = sum(JAVADOC_MEMBER_BACKLOG_BY_MODULE.values())
 JAVADOC_TAG_BACKLOG_MAXIMUM = sum(JAVADOC_TAG_BACKLOG_BY_MODULE.values())
 JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = sum(JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE.values())
 
+PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
+    "<root>": 186,
+    "artwork": 3,
+    "compat_matrix": 15,
+    "dev": 116,
+    "monitor": 13,
+    "preview": 343,
+    "python_sdk_gen": 0,
+    "python_sdk_template": 0,
+    "release": 180,
+    "reviewed_releases": 32,
+    "sdk-api": 0,
+    "turboism_dev": 0,
+}
+PYTHON_DOCSTRING_BACKLOG_MAXIMUM = sum(PYTHON_DOCSTRING_BACKLOG_BY_DIR.values())
+
 JAVADOC_SCAN_RULES = (
     "javadoc",
     "javadoc-constructors",
@@ -284,7 +300,13 @@ RATCHET_CONSTANTS = {
     "javadoc-members": "JAVADOC_MEMBER_BACKLOG_MAXIMUM",
     "javadoc-tags": "JAVADOC_TAG_BACKLOG_MAXIMUM",
     "javadoc-packages": "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM",
+    "python-runtime-docstrings": "PYTHON_DOCSTRING_BACKLOG_MAXIMUM",
 }
+
+RATCHET_PYTHON_DOCSTRING_MAP: tuple[str, dict[str, int]] = (
+    "PYTHON_DOCSTRING_BACKLOG_BY_DIR",
+    PYTHON_DOCSTRING_BACKLOG_BY_DIR,
+)
 
 RATCHET_MODULE_MAPS: dict[str, tuple[str, dict[str, int]]] = {
     "javadoc-constructors": (

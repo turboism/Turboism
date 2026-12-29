@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /** Part keyform, binding lookup, and opacity keyframe sync helpers for {@link EditorPartOpacityAccess}. */
 abstract class EditorPartOpacityKeyframeSync {
@@ -41,59 +42,35 @@ abstract class EditorPartOpacityKeyframeSync {
             GeneratedEditorPartCallSites::close);
 
     static <T> T withPartCallSites(
-            final dev.turboism.mapping.verification.VerifiedMemberResolver targetResolver,
-            final java.util.function.Function<GeneratedEditorPartCallSites, T> action) {
+            final VerifiedMemberResolver targetResolver, final Function<GeneratedEditorPartCallSites, T> action) {
         return PART_CALL_SITES.withHandles(targetResolver, action);
     }
 
     static final String ACTION_NAME = "Turboism: Set Part Opacity";
-
     static final String NAME_ACTION_NAME = "Turboism: Set Part Name";
-
     static final String SHORT_NAME_ACTION_NAME = "Turboism: Set Part Short Name";
-
     static final String VISIBILITY_ACTION_NAME = "Turboism: Set Part Visibility";
-
     static final String LOCK_ACTION_NAME = "Turboism: Set Part Lock";
-
     static final String COLOR_ACTION_NAME = "Turboism: Set Part Edit Color";
-
     static final String SKETCH_ACTION_NAME = "Turboism: Set Part Sketch";
-
     static final String ORDER_ACTION_NAME = "Turboism: Set Part Default Order";
-
     static final String ID_ACTION_NAME = "Turboism: Set Part ID";
-
     static final String MASK_ACTION_NAME = "Turboism: Set Part Clipping Masks";
-
     static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
-
     static final String COLOR_COMPOSITION_ACTION_NAME = "Turboism: Set Part Color Composition";
-
     static final String MULTIPLY_COLOR_ACTION_NAME = "Turboism: Set Part Multiply Color";
-
     static final String SCREEN_COLOR_ACTION_NAME = "Turboism: Set Part Screen Color";
-
     static final String USE_OFFSCREEN_ACTION_NAME = "Turboism: Set Part Use Offscreen";
-
     static final String INVERT_CLIPPING_MASK_ACTION_NAME = "Turboism: Set Part Invert Clipping Mask";
-
     static final String ENABLE_DRAW_ORDER_GROUP_ACTION_NAME = "Turboism: Set Part Enable Draw Order Group";
 
     VerifiedMemberResolver resolver;
-
     EditorModelGuard modelGuard;
-
     EditorPartStructureAccess structureAccess;
-
     MorphTargetOwnerLookup morphTargetAccess;
-
     EditorObjectHierarchyEditAccess hierarchyEditAccess;
-
     EditorAuthoringWriter authoringWriter;
-
     EditorObjectBindingReadAccess bindingReads;
-
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
 
     final class EditorParts implements Parts {

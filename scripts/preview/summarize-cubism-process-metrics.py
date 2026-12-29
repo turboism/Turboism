@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Compute CPU, RSS, and thread summary statistics from a Cubism process metrics CSV."""
+
 import csv
 import json
 import os

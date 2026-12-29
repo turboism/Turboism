@@ -247,10 +247,12 @@ class BundleSpec:
 
     @property
     def qualified_class_name(self) -> str:
+        """Return the fully-qualified Java class name for this bundle."""
         return f"{self.package_name}.{self.class_name}"
 
     @property
     def relative_java_path(self) -> Path:
+        """Return the relative Java source path for this bundle."""
         return Path(*self.package_name.split(".")) / f"{self.class_name}.java"
 
 
@@ -480,7 +482,7 @@ def validate_sub_table_graph(bundles: list[BundleSpec]) -> dict[str, BundleSpec]
         visiting: set[str] = set()
         visited: set[str] = set()
 
-        def dfs(resource_name: str, trail: list[str]) -> None:
+        def _dfs(resource_name: str, trail: list[str]) -> None:
             if resource_name in visited:
                 return
             visiting.add(resource_name)
@@ -491,13 +493,13 @@ def validate_sub_table_graph(bundles: list[BundleSpec]) -> dict[str, BundleSpec]
                     errors.append(f"circular subTables reference detected: {cycle}")
                     continue
                 if target not in visited:
-                    dfs(target, [*trail, target])
+                    _dfs(target, [*trail, target])
             visiting.remove(resource_name)
             visited.add(resource_name)
 
         for bundle in bundles:
             if bundle.resource_name not in visited:
-                dfs(bundle.resource_name, [bundle.resource_name])
+                _dfs(bundle.resource_name, [bundle.resource_name])
 
     if errors:
         raise CallSiteBundleError(
@@ -952,6 +954,7 @@ def render_all(repo_root: Path, out_dir: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for validating or rendering call-site bundle manifests."""
     parser = argparse.ArgumentParser(
         description="Validate declarative call-site bundle JSON manifests and render Java handle tables."
     )

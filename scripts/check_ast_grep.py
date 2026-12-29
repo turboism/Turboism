@@ -101,6 +101,7 @@ def valid_binary(executable: str) -> bool:
 
 
 def binary() -> str:
+    """Locate a valid ast-grep executable on PATH or exit with installation guidance."""
     for candidate in ("ast-grep", "sg"):
         executable = shutil.which(candidate)
         if executable is not None and valid_binary(executable):
@@ -590,7 +591,9 @@ def _load_handwritten_callsites_ratchet(
             0,
             0,
             {},
-            [f"missing handwritten *CallSites.java ratchet manifest: {HANDWRITTEN_CALLSITES_RATCHET_PATH}"],
+            [
+                f"missing handwritten *CallSites.java ratchet manifest: {HANDWRITTEN_CALLSITES_RATCHET_PATH}"
+            ],
         )
     try:
         payload = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -612,10 +615,20 @@ def _load_handwritten_callsites_ratchet(
     max_total_lines = payload.get("maxTotalLines")
     files_obj = payload.get("files")
     errors: list[str] = []
-    if not isinstance(max_file_count, int) or isinstance(max_file_count, bool) or max_file_count < 0:
+    if (
+        not isinstance(max_file_count, int)
+        or isinstance(max_file_count, bool)
+        or max_file_count < 0
+    ):
         errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: maxFileCount must be an integer >= 0")
-    if not isinstance(max_total_lines, int) or isinstance(max_total_lines, bool) or max_total_lines < 0:
-        errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: maxTotalLines must be an integer >= 0")
+    if (
+        not isinstance(max_total_lines, int)
+        or isinstance(max_total_lines, bool)
+        or max_total_lines < 0
+    ):
+        errors.append(
+            f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: maxTotalLines must be an integer >= 0"
+        )
     if not isinstance(files_obj, dict):
         errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: files must be an object")
         return 0, 0, {}, errors
@@ -623,7 +636,9 @@ def _load_handwritten_callsites_ratchet(
     allowed_files: dict[str, int] = {}
     for rel_path, max_lines in files_obj.items():
         if not isinstance(rel_path, str) or not rel_path.strip():
-            errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: file key must be a non-empty string")
+            errors.append(
+                f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: file key must be a non-empty string"
+            )
             continue
         if not isinstance(max_lines, int) or isinstance(max_lines, bool) or max_lines < 1:
             errors.append(
@@ -636,7 +651,9 @@ def _load_handwritten_callsites_ratchet(
 
 def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
     """Enforce strictly non-increasing count and line limits on handwritten *CallSites.java files."""
-    max_file_count, max_total_lines, allowed_files, errors = _load_handwritten_callsites_ratchet(root)
+    max_file_count, max_total_lines, allowed_files, errors = _load_handwritten_callsites_ratchet(
+        root
+    )
     if errors:
         return errors
 
@@ -719,6 +736,7 @@ def check_string_alias_dispatch_ratchet(root: Path = ROOT) -> list[str]:
 
 
 def main() -> int:
+    """Run ast-grep rule tests, production scans, and all architecture ratchets."""
     executable = binary()
     for args in (
         ("test", "--config", AST_GREP_CONFIG, "--skip-snapshot-tests"),

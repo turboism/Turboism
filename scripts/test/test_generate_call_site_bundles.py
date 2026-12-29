@@ -169,13 +169,19 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             )
             spec = gen.parse_bundle_manifest(manifest, "strict.json")
             rendered = gen.render_bundle_java(spec)
-            self.assertIn("import dev.turboism.mapping.verification.VerifiedAccessException;", rendered)
+            self.assertIn(
+                "import dev.turboism.mapping.verification.VerifiedAccessException;", rendered
+            )
             self.assertIn('return require(strictMethod, "cubism.sample.strict-method");', rendered)
             self.assertIn("public boolean hasStrictMethod()", rendered)
             self.assertIn("return strictMethod != null;", rendered)
             self.assertIn("return nullableMethod;", rendered)
-            self.assertIn("public VerifiedMethodCallSite methodByAlias(final String alias)", rendered)
-            self.assertIn("public VerifiedFieldHandle staticFieldByAlias(final String alias)", rendered)
+            self.assertIn(
+                "public VerifiedMethodCallSite methodByAlias(final String alias)", rendered
+            )
+            self.assertIn(
+                "public VerifiedFieldHandle staticFieldByAlias(final String alias)", rendered
+            )
             self.assertIn(
                 'case "cubism.sample.strict-method" -> require(strictMethod, alias);', rendered
             )
@@ -243,9 +249,7 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
                     "className": "GeneratedParentCallSites",
                     "description": "Parent composed table.",
                     "subTables": {"child": "child.json"},
-                    "entries": {
-                        "rootOp": {"alias": "cubism.sample.root", "kind": "method"}
-                    },
+                    "entries": {"rootOp": {"alias": "cubism.sample.root", "kind": "method"}},
                 },
             )
             child_spec = gen.parse_bundle_manifest(child_path, "child.json")

@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
-import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.ArtPathTargetKeyform;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.MultiKeyFormKind;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -459,45 +459,57 @@ public final class VerifiedModelingMultiKeyCommandExecutor implements AutoClosea
                             final VerifiedMethodCallSite transformPoints =
                                     bundle.modelingMeshProjectorTransformPoints();
 
-                            int projectedKeyforms = 0;
-                            for (int artPathIdx = 0; artPathIdx < targetArtPaths.size(); artPathIdx++) {
-                                final Object artPath = targetArtPaths.get(artPathIdx);
-                                final List<Object> initialPoints = initialPointsPerArtPath.get(artPathIdx);
-                                if (initialPoints.isEmpty()) {
-                                    continue;
-                                }
-                                final Set<Object> selectedPoints = selectedPointsPerArtPath.get(artPathIdx);
-                                final List<ArtPathTargetKeyform> targetKeyforms =
-                                        MultiKeyArtPathProjectionSupport.resolveArtPathTargetKeyforms(
-                                                bundle, artPath, normalFilterByGuid, morphFilterByGuid);
-                                for (ArtPathTargetKeyform targetKeyform : targetKeyforms) {
-                                    setDefaultValues.invoke(paramSet);
-                                    for (Map.Entry<Object, Float> coord :
-                                            targetKeyform.parameterValues().entrySet()) {
-                                        setParamValue.invoke(paramSet, coord.getKey(), coord.getValue());
-                                    }
-                                    MultiKeyArtPathProjectionSupport.invokeViewUpdater(
-                                            modelingCommandResolver, bundle, ctx.model());
+                            final VerifiedConstructorCallSite meshProjectorCtor = bundle.modelingMeshProjectorCtor();
+                            final Map<
+                                            MultiKeyArtPathProjectionSupport.ParameterCoordinateKey,
+                                            List<MultiKeyArtPathProjectionSupport.ArtPathProjectionTask>>
+                                    groupedTasks = MultiKeyArtPathProjectionSupport.groupArtPathProjectionTasks(
+                                            bundle,
+                                            targetArtPaths,
+                                            initialPointsPerArtPath,
+                                            normalFilterByGuid,
+                                            morphFilterByGuid);
 
-                                    final float[] deformedVerts =
-                                            MultiKeyArtPathProjectionSupport.collectReferenceMeshVertices(
-                                                    bundle, ctx.model(), refMeshes);
-                                    if (deformedVerts.length != baseVerts.length) {
-                                        throw new IllegalStateException("Reference mesh vertex count mismatch during"
-                                                + " ArtPath projection: base="
-                                                + baseVerts.length
-                                                + " deformed="
-                                                + deformedVerts.length);
-                                    }
-                                    final Object projector = bundle.modelingMeshProjectorCtor()
-                                            .construct(baseVerts, deformedVerts, combinedIndices, 2);
+                            final float[] deformedVerts = new float[baseVerts.length];
+                            int projectedKeyforms = 0;
+                            for (Map.Entry<
+                                            MultiKeyArtPathProjectionSupport.ParameterCoordinateKey,
+                                            List<MultiKeyArtPathProjectionSupport.ArtPathProjectionTask>>
+                                    group : groupedTasks.entrySet()) {
+                                setDefaultValues.invoke(paramSet);
+                                for (MultiKeyArtPathProjectionSupport.ParameterCoordinate coord :
+                                        group.getKey().orderedCoordinates()) {
+                                    setParamValue.invoke(paramSet, coord.parameterGuid(), coord.value());
+                                }
+                                MultiKeyArtPathProjectionSupport.invokeViewUpdater(
+                                        modelingCommandResolver, bundle, ctx.model());
+
+                                final int deformedCount =
+                                        MultiKeyArtPathProjectionSupport.collectReferenceMeshVerticesInto(
+                                                bundle, ctx.model(), refMeshes, deformedVerts);
+                                if (deformedCount != baseVerts.length) {
+                                    throw new IllegalStateException("Reference mesh vertex count mismatch during"
+                                            + " ArtPath projection: base="
+                                            + baseVerts.length
+                                            + " deformed="
+                                            + deformedCount);
+                                }
+                                final Object projector =
+                                        meshProjectorCtor.construct(baseVerts, deformedVerts, combinedIndices, 2);
+
+                                for (MultiKeyArtPathProjectionSupport.ArtPathProjectionTask task : group.getValue()) {
+                                    final int artPathIdx = task.artPathIdx();
+                                    final Object artPath = targetArtPaths.get(artPathIdx);
+                                    final List<Object> initialPoints = initialPointsPerArtPath.get(artPathIdx);
+                                    final Set<Object> selectedPoints = selectedPointsPerArtPath.get(artPathIdx);
                                     final Object rawProjected =
                                             transformPoints.invokeStatic(projector, initialPoints, null, 2, null);
                                     if (!(rawProjected instanceof List<?> projectedPoints)) {
                                         throw new IllegalStateException(
                                                 "ArtPath mesh projector returned non-list result");
                                     }
-                                    final Object artPathForm = getKeyform.invoke(artPath, targetKeyform.formGuid());
+                                    final Object artPathForm = getKeyform.invoke(
+                                            artPath, task.targetKeyform().formGuid());
                                     if (artPathForm == null) {
                                         continue;
                                     }

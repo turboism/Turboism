@@ -797,7 +797,9 @@ class HandwrittenCallSitesRatchetTest(unittest.TestCase):
         self._write(rel, "package dev.turboism.demo;\nclass BrandNewCallSites {}\n")
         self._write_manifest(0, 0, {})
         errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
-        self.assertTrue(any("new handwritten *CallSites.java file is forbidden" in e for e in errors), errors)
+        self.assertTrue(
+            any("new handwritten *CallSites.java file is forbidden" in e for e in errors), errors
+        )
 
     def test_line_count_growth_fails(self):
         rel = "runtime/src/main/java/dev/turboism/demo/GrowingCallSites.java"
@@ -811,7 +813,9 @@ class HandwrittenCallSitesRatchetTest(unittest.TestCase):
         rel = "runtime/src/main/java/dev/turboism/demo/MigratedCallSites.java"
         self._write_manifest(1, 10, {rel: 10})
         errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
-        self.assertTrue(any("stale handwritten *CallSites.java ratchet entry" in e for e in errors), errors)
+        self.assertTrue(
+            any("stale handwritten *CallSites.java ratchet entry" in e for e in errors), errors
+        )
         self.assertTrue(any("file count dropped below ratchet" in e for e in errors), errors)
 
 
