@@ -285,7 +285,6 @@ public final class TextureAtlasUiListDelegate {
 
                 final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.SWITCH_CLASS);
                 final Field switchField = HostHandleBinder.declaredField(switchClass, FIELD_SWITCH_MAP);
-                switchField.setAccessible(true);
                 final int[] switchMap = (int[]) switchField.get(null);
 
                 final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.ITEM_CLASS);
@@ -520,9 +519,7 @@ public final class TextureAtlasUiListDelegate {
         }
 
         private static Field accessibleField(final Class<?> owner, final String name) throws NoSuchFieldException {
-            final Field field = HostHandleBinder.declaredField(owner, name);
-            field.setAccessible(true);
-            return field;
+            return HostHandleBinder.declaredField(owner, name);
         }
 
         private static Field optionalField(final Class<?> owner, final String name) {

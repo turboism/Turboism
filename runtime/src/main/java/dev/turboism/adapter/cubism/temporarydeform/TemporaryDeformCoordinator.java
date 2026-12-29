@@ -58,6 +58,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private final TemporaryDeformLifecycleEvents lifecycleEvents = new TemporaryDeformLifecycleEvents();
 
     private VerifiedMemberResolver resolver;
+    private GeneratedTemporaryDeformCallSites callSites;
     private TemporaryDeformHostProfile profile;
     private ClassLoader hostLoader;
     private HostClassCache hostClasses;
@@ -404,6 +405,10 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         toolDetailAdapter.clearAll();
         toolDetailAdapter.setHostProfile(null);
         resolver = null;
+        if (callSites != null) {
+            callSites.close();
+            callSites = null;
+        }
         profile = null;
         hostLoader = null;
         hostClasses = null;
@@ -698,13 +703,24 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         return TemporaryDeformHostBindings.invokePublic(modelingView, "getTemporaryHandlerManager", new Class<?>[0]);
     }
 
+    private GeneratedTemporaryDeformCallSites callSites() {
+        if (callSites == null && resolver != null) {
+            callSites = GeneratedTemporaryDeformCallSites.bind(resolver);
+        }
+        return callSites;
+    }
+
     private HostModelingTarget resolveCurrentModelingTarget() throws ReflectiveOperationException {
-        final Object app = resolver.invokeStatic(APP);
-        final Object currentView = resolver.invoke(CURRENT_VIEW, app);
-        if (!resolver.isInstance(VIEW_CLASS, currentView)) {
+        final GeneratedTemporaryDeformCallSites sites = callSites();
+        if (sites == null) {
             return null;
         }
-        final Object pack = resolver.invoke(PACK, currentView);
+        final Object app = sites.appControllerInstance().invokeStatic();
+        final Object currentView = sites.appControllerCurrentView().invoke(app);
+        if (!sites.modelingViewClass().isInstance(currentView)) {
+            return null;
+        }
+        final Object pack = sites.viewCompletePack().invoke(currentView);
         final Object manager = getTemporaryHandlerManager(currentView);
         if (manager == null || pack == null) {
             return null;
