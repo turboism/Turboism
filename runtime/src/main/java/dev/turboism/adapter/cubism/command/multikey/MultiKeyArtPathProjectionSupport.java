@@ -5,10 +5,12 @@ import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -161,18 +163,134 @@ final class MultiKeyArtPathProjectionSupport {
         }
     }
 
-    static int[] buildCombinedMeshIndices(final VerifiedCallSiteBundle bundle, final List<Object> refMeshes) {
-        final VerifiedMethodCallSite getIndices = bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_INDICES);
-        final List<Integer> combined = new ArrayList<>();
-        int vertexOffset = 0;
-        for (Object meshSource : refMeshes) {
-            final Object rawIndices = getIndices.invoke(meshSource);
-            if (!(rawIndices instanceof int[] meshIndices) || meshIndices.length == 0) {
+    record ParameterCoordinate(Object parameterGuid, float value) {}
+
+    record ArtPathProjectionTask(int artPathIdx, ArtPathTargetKeyform targetKeyform) {}
+
+    static final class ParameterCoordinateKey {
+
+        private final Map<Object, Integer> canonicalBits;
+        private final List<ParameterCoordinate> orderedCoordinates;
+        private final int hashCode;
+
+        private ParameterCoordinateKey(
+                final Map<Object, Integer> canonicalBits, final List<ParameterCoordinate> orderedCoordinates) {
+            this.canonicalBits = canonicalBits;
+            this.orderedCoordinates = orderedCoordinates;
+            this.hashCode = canonicalBits.hashCode();
+        }
+
+        static ParameterCoordinateKey from(final Map<Object, Float> parameterValues) {
+            if (parameterValues == null || parameterValues.isEmpty()) {
+                return new ParameterCoordinateKey(Map.of(), List.of());
+            }
+            final List<ParameterCoordinate> sorted = new ArrayList<>(parameterValues.size());
+            for (Map.Entry<Object, Float> entry : parameterValues.entrySet()) {
+                final Float rawValue = entry.getValue();
+                if (rawValue == null) {
+                    continue;
+                }
+                sorted.add(new ParameterCoordinate(entry.getKey(), normalizeFloat(rawValue)));
+            }
+            sorted.sort((left, right) -> compareParameterKeys(left.parameterGuid(), right.parameterGuid()));
+            final Map<Object, Integer> bits = new LinkedHashMap<>(sorted.size());
+            for (ParameterCoordinate coord : sorted) {
+                bits.put(coord.parameterGuid(), Float.floatToIntBits(coord.value()));
+            }
+            return new ParameterCoordinateKey(bits, List.copyOf(sorted));
+        }
+
+        List<ParameterCoordinate> orderedCoordinates() {
+            return orderedCoordinates;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof ParameterCoordinateKey other)) {
+                return false;
+            }
+            return canonicalBits.equals(other.canonicalBits);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
+        }
+    }
+
+    static float normalizeFloat(final float value) {
+        return value == 0.0f ? 0.0f : value;
+    }
+
+    private static int compareParameterKeys(final Object left, final Object right) {
+        if (Objects.equals(left, right)) {
+            return 0;
+        }
+        if (left == null) {
+            return -1;
+        }
+        if (right == null) {
+            return 1;
+        }
+        final int byString = String.valueOf(left).compareTo(String.valueOf(right));
+        if (byString != 0) {
+            return byString;
+        }
+        final int byClass = left.getClass().getName().compareTo(right.getClass().getName());
+        if (byClass != 0) {
+            return byClass;
+        }
+        return Integer.compare(Objects.hashCode(left), Objects.hashCode(right));
+    }
+
+    static Map<ParameterCoordinateKey, List<ArtPathProjectionTask>> groupArtPathProjectionTasks(
+            final VerifiedCallSiteBundle bundle,
+            final List<?> targetArtPaths,
+            final List<List<Object>> initialPointsPerArtPath,
+            final Map<Object, List<Float>> normalFilterByGuid,
+            final Map<Object, List<Float>> morphFilterByGuid) {
+        final Map<ParameterCoordinateKey, List<ArtPathProjectionTask>> grouped = new LinkedHashMap<>();
+        for (int artPathIdx = 0; artPathIdx < targetArtPaths.size(); artPathIdx++) {
+            final List<Object> initialPoints = initialPointsPerArtPath.get(artPathIdx);
+            if (initialPoints.isEmpty()) {
                 continue;
             }
+            final Object artPath = targetArtPaths.get(artPathIdx);
+            final List<ArtPathTargetKeyform> targetKeyforms =
+                    resolveArtPathTargetKeyforms(bundle, artPath, normalFilterByGuid, morphFilterByGuid);
+            for (ArtPathTargetKeyform targetKeyform : targetKeyforms) {
+                final ParameterCoordinateKey key = ParameterCoordinateKey.from(targetKeyform.parameterValues());
+                grouped.computeIfAbsent(key, ignored -> new ArrayList<>())
+                        .add(new ArtPathProjectionTask(artPathIdx, targetKeyform));
+            }
+        }
+        return grouped;
+    }
+
+    static int[] buildCombinedMeshIndices(final VerifiedCallSiteBundle bundle, final List<Object> refMeshes) {
+        final VerifiedMethodCallSite getIndices = bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_INDICES);
+        final List<int[]> meshIndexArrays = new ArrayList<>(refMeshes.size());
+        int totalIndices = 0;
+        for (Object meshSource : refMeshes) {
+            final Object rawIndices = getIndices.invoke(meshSource);
+            if (rawIndices instanceof int[] meshIndices && meshIndices.length > 0) {
+                meshIndexArrays.add(meshIndices);
+                totalIndices += meshIndices.length;
+            }
+        }
+        if (totalIndices == 0) {
+            return new int[0];
+        }
+        final int[] out = new int[totalIndices];
+        int writePos = 0;
+        int vertexOffset = 0;
+        for (int[] meshIndices : meshIndexArrays) {
             int maxIdx = -1;
             for (int idx : meshIndices) {
-                combined.add(idx + vertexOffset);
+                out[writePos++] = idx + vertexOffset;
                 if (idx > maxIdx) {
                     maxIdx = idx;
                 }
@@ -180,10 +298,6 @@ final class MultiKeyArtPathProjectionSupport {
             if (maxIdx >= 0) {
                 vertexOffset += maxIdx + 1;
             }
-        }
-        final int[] out = new int[combined.size()];
-        for (int i = 0; i < combined.size(); i++) {
-            out[i] = combined.get(i);
         }
         return out;
     }
@@ -197,7 +311,56 @@ final class MultiKeyArtPathProjectionSupport {
         final VerifiedMethodCallSite getPointPos = bundle.bind(MultiKeyCommandAliases.MODELING_MESH_POINT_REF_EX_POS);
         final VerifiedMethodCallSite getX = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_X);
         final VerifiedMethodCallSite getY = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_Y);
-        final List<Float> coords = new ArrayList<>();
+        final List<List<?>> pointRefLists = new ArrayList<>(refMeshes.size());
+        int maxFloats = 0;
+        for (Object meshSource : refMeshes) {
+            final Object guid = getGuid.invoke(meshSource);
+            if (guid == null) {
+                continue;
+            }
+            final Object artMesh = getArtMesh.invoke(model, guid);
+            if (artMesh == null) {
+                continue;
+            }
+            final Object rawPoints = getAllPoints.invoke(artMesh);
+            if (rawPoints instanceof List<?> pointRefs && !pointRefs.isEmpty()) {
+                pointRefLists.add(pointRefs);
+                maxFloats += pointRefs.size() * 2;
+            }
+        }
+        if (maxFloats == 0) {
+            return new float[0];
+        }
+        final float[] out = new float[maxFloats];
+        int writePos = 0;
+        for (List<?> pointRefs : pointRefLists) {
+            for (Object pointRef : pointRefs) {
+                if (pointRef == null) {
+                    continue;
+                }
+                final Object vec = getPointPos.invoke(pointRef);
+                if (vec != null) {
+                    out[writePos++] = (Float) getX.invoke(vec);
+                    out[writePos++] = (Float) getY.invoke(vec);
+                }
+            }
+        }
+        return writePos == out.length ? out : Arrays.copyOf(out, writePos);
+    }
+
+    static int collectReferenceMeshVerticesInto(
+            final VerifiedCallSiteBundle bundle,
+            final Object model,
+            final List<Object> refMeshes,
+            final float[] destination) {
+        final VerifiedMethodCallSite getGuid = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_GUID);
+        final VerifiedMethodCallSite getArtMesh = bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_GET_ART_MESH);
+        final VerifiedMethodCallSite getAllPoints =
+                bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_ALL_POINT_REF_EX);
+        final VerifiedMethodCallSite getPointPos = bundle.bind(MultiKeyCommandAliases.MODELING_MESH_POINT_REF_EX_POS);
+        final VerifiedMethodCallSite getX = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_X);
+        final VerifiedMethodCallSite getY = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_Y);
+        int writePos = 0;
         for (Object meshSource : refMeshes) {
             final Object guid = getGuid.invoke(meshSource);
             if (guid == null) {
@@ -217,16 +380,17 @@ final class MultiKeyArtPathProjectionSupport {
                 }
                 final Object vec = getPointPos.invoke(pointRef);
                 if (vec != null) {
-                    coords.add((Float) getX.invoke(vec));
-                    coords.add((Float) getY.invoke(vec));
+                    final float x = (Float) getX.invoke(vec);
+                    final float y = (Float) getY.invoke(vec);
+                    if (writePos + 1 < destination.length) {
+                        destination[writePos] = x;
+                        destination[writePos + 1] = y;
+                    }
+                    writePos += 2;
                 }
             }
         }
-        final float[] out = new float[coords.size()];
-        for (int i = 0; i < coords.size(); i++) {
-            out[i] = coords.get(i);
-        }
-        return out;
+        return writePos;
     }
 
     static List<Object> collectArtPathInitialPoints(
