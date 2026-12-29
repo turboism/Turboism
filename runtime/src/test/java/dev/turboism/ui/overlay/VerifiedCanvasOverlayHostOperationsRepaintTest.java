@@ -4,14 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.UiCanvasOverlayAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.OverlayContribution;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,10 +28,6 @@ final class VerifiedCanvasOverlayHostOperationsRepaintTest {
         private final AtomicBoolean allRepaintsOnEdt = new AtomicBoolean(true);
         private volatile CountDownLatch repaintLatch;
 
-        public Object getModel() {
-            return null;
-        }
-
         public void repaintCanvas() {
             if (!SwingUtilities.isEventDispatchThread()) {
                 allRepaintsOnEdt.set(false);
@@ -47,53 +38,16 @@ final class VerifiedCanvasOverlayHostOperationsRepaintTest {
                 latch.countDown();
             }
         }
-
-        public Object getSceneGraph() {
-            return null;
-        }
-
-        public Object getViewContext() {
-            return this;
-        }
     }
 
     @Test
-    void requestRepaintRunsOnEdtWhenCalledFromEdtOrBackgroundThread() throws Exception {
-        final String fakeInternal = FakeModelingView.class.getName().replace('.', '/');
-        final List<StaticSelector> selectors = List.of(
-                StaticSelector.method(
-                        UiCanvasOverlayAliases.MODELING_VIEW_GET_MODEL,
-                        fakeInternal,
-                        "getModel",
-                        "()Ljava/lang/Object;",
-                        StaticSelector.ACCESS_PUBLIC),
-                StaticSelector.method(
-                        UiCanvasOverlayAliases.VIEW_CONTEXT_REPAINT_CANVAS,
-                        fakeInternal,
-                        "repaintCanvas",
-                        "()V",
-                        StaticSelector.ACCESS_PUBLIC),
-                StaticSelector.method(
-                        UiCanvasOverlayAliases.VIEW_CONTEXT_GET_SCENE_GRAPH,
-                        fakeInternal,
-                        "getSceneGraph",
-                        "()Ljava/lang/Object;",
-                        StaticSelector.ACCESS_PUBLIC),
-                StaticSelector.method(
-                        UiCanvasOverlayAliases.ACTION_MANAGER_GET_VIEW_CONTEXT,
-                        fakeInternal,
-                        "getViewContext",
-                        "()Ljava/lang/Object;",
-                        StaticSelector.ACCESS_PUBLIC));
+    void requestRepaintRunsOnEdtWhenCalledFromEdtOrBackgroundThread() throws Throwable {
+        final VerifiedCanvasOverlayHostOperationsTest.FakeHost fakeHost =
+                new VerifiedCanvasOverlayHostOperationsTest.FakeHost();
+        final CanvasOverlayHostBindings bindings = fakeHost.buildBindings(
+                true, true, FakeModelingView.class, view -> ((FakeModelingView) view).repaintCanvas());
 
-        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
-                "5.3.05",
-                "ui-canvas-overlay",
-                Set.of("ui.canvas.overlay"),
-                selectors,
-                FakeModelingView.class.getClassLoader());
-
-        final VerifiedCanvasOverlayHostOperations hostOps = new VerifiedCanvasOverlayHostOperations(resolver);
+        final VerifiedCanvasOverlayHostOperations hostOps = new VerifiedCanvasOverlayHostOperations(bindings);
         final FakeModelingView fakeView = new FakeModelingView();
         final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("repaint.test", "canvas", 100));
 

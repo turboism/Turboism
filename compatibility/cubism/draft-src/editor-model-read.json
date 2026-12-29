@@ -16332,6 +16332,24 @@
         "versions": "5.0.00-5.3.05",
         "template": 19
       }
+    ],
+    "cubism.editor-history.semantic.form-animation.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.undoable.can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [

@@ -187,42 +187,60 @@ public final class MeshFeatureAnalyzer {
     private static void structureTensor(final DomainMask mask, final float[] direction, final float[] coherence) {
         final int w = mask.width();
         final int h = mask.height();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        final int window = 3;
+        final int[] rowA = new int[w];
+        final int[] rowB = new int[w];
+        final int[] rowD = new int[w];
+        final int[] rowCnt = new int[w];
+        final int[][] horizA = new int[window][w];
+        final int[][] horizB = new int[window][w];
+        final int[][] horizD = new int[window][w];
+        final int[][] horizCnt = new int[window][w];
+
+        int nextRow = 0;
         for (int y = 0; y < h; y++) {
+            final int neededMaxRow = Math.min(h - 1, y + 1);
+            while (nextRow <= neededMaxRow) {
+                computeStructureRow(mask, w, h, nextRow, rowA, rowB, rowD, rowCnt);
+                final int slot = nextRow % window;
+                boxSumHorizontalRadius1(rowA, horizA[slot], w);
+                boxSumHorizontalRadius1(rowB, horizB[slot], w);
+                boxSumHorizontalRadius1(rowD, horizD[slot], w);
+                boxSumHorizontalRadius1(rowCnt, horizCnt[slot], w);
+                nextRow++;
+            }
+            final int s0 = Math.max(0, y - 1) % window;
+            final int s1 = y % window;
+            final int s2 = Math.min(h - 1, y + 1) % window;
+            final int[] ha0 = horizA[s0];
+            final int[] ha1 = horizA[s1];
+            final int[] ha2 = horizA[s2];
+            final int[] hb0 = horizB[s0];
+            final int[] hb1 = horizB[s1];
+            final int[] hb2 = horizB[s2];
+            final int[] hd0 = horizD[s0];
+            final int[] hd1 = horizD[s1];
+            final int[] hd2 = horizD[s2];
+            final int[] hc0 = horizCnt[s0];
+            final int[] hc1 = horizCnt[s1];
+            final int[] hc2 = horizCnt[s2];
+            final int rowOffset = y * w;
             for (int x = 0; x < w; x++) {
-                final int c = y * w + x;
+                final int c = rowOffset + x;
                 if (!mask.solidCell(c)) {
                     continue;
                 }
-                // Gradients of the solid indicator, central difference with clamped neighbors.
-                final float gx = solid(mask, x + 1, y) - solid(mask, x - 1, y);
-                final float gy = solid(mask, x, y + 1) - solid(mask, x, y - 1);
-                // Average the tensor over a 3x3 window for stability.
-                double a = 0.0;
-                double b = 0.0;
-                double d = 0.0;
-                int count = 0;
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dx = -1; dx <= 1; dx++) {
-                        final int nx = Math.max(0, Math.min(w - 1, x + dx));
-                        final int ny = Math.max(0, Math.min(h - 1, y + dy));
-                        final int nc = ny * w + nx;
-                        if (!mask.solidCell(nc)) {
-                            continue;
-                        }
-                        final float sx = solid(mask, nx + 1, ny) - solid(mask, nx - 1, ny);
-                        final float sy = solid(mask, nx, ny + 1) - solid(mask, nx, ny - 1);
-                        a += (double) sx * sx;
-                        b += (double) sx * sy;
-                        d += (double) sy * sy;
-                        count++;
-                    }
-                }
+                final int count = hc0[x] + hc1[x] + hc2[x];
                 if (count == 0) {
                     continue;
                 }
-                a /= count;
-                b /= count;
-                d /= count;
+                final double invCount = 1.0 / count;
+                final double a = (ha0[x] + ha1[x] + ha2[x]) * invCount;
+                final double b = (hb0[x] + hb1[x] + hb2[x]) * invCount;
+                final double d = (hd0[x] + hd1[x] + hd2[x]) * invCount;
                 final double trace = a + d;
                 if (trace < 1.0e-12) {
                     continue; // flat interior: no direction signal
@@ -246,11 +264,47 @@ public final class MeshFeatureAnalyzer {
         }
     }
 
-    private static float solid(final DomainMask mask, final int x, final int y) {
-        if (x < 0 || y < 0 || x >= mask.width() || y >= mask.height()) {
-            return 0f;
+    private static void computeStructureRow(
+            final DomainMask mask,
+            final int w,
+            final int h,
+            final int y,
+            final int[] rowA,
+            final int[] rowB,
+            final int[] rowD,
+            final int[] rowCnt) {
+        final int rowOffset = y * w;
+        final boolean hasAbove = y > 0;
+        final boolean hasBelow = y + 1 < h;
+        for (int x = 0; x < w; x++) {
+            final int c = rowOffset + x;
+            if (!mask.solidCell(c)) {
+                rowA[x] = 0;
+                rowB[x] = 0;
+                rowD[x] = 0;
+                rowCnt[x] = 0;
+                continue;
+            }
+            final int sx = (x + 1 < w && mask.solidCell(c + 1) ? 1 : 0) - (x > 0 && mask.solidCell(c - 1) ? 1 : 0);
+            final int sy = (hasBelow && mask.solidCell(c + w) ? 1 : 0) - (hasAbove && mask.solidCell(c - w) ? 1 : 0);
+            rowA[x] = sx * sx;
+            rowB[x] = sx * sy;
+            rowD[x] = sy * sy;
+            rowCnt[x] = 1;
         }
-        return mask.solidCell(y * mask.width() + x) ? 1f : 0f;
+    }
+
+    /** Edge-clamped 1D horizontal box sum with radius 1 (3-tap window). */
+    static void boxSumHorizontalRadius1(final int[] in, final int[] out, final int w) {
+        if (w == 1) {
+            out[0] = 3 * in[0];
+            return;
+        }
+        out[0] = 2 * in[0] + in[1];
+        for (int x = 1; x < w - 1; x++) {
+            out[x] = in[x - 1] + in[x] + in[x + 1];
+        }
+        out[w - 1] = in[w - 2] + 2 * in[w - 1];
     }
 
     /**
@@ -267,22 +321,25 @@ public final class MeshFeatureAnalyzer {
             final FeatureOptions options) {
         final int w = mask.width();
         final int h = mask.height();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
         final int n = w * h;
         // Perceptual Lab per solid cell (D65); gradients of L dominate, a/b weight colour edges.
         final float[] lum = new float[n];
         final float[] aa = new float[n];
         final float[] bb = new float[n];
+        final float[] labBuf = new float[3];
         boolean anyTexture = false;
         for (int c = 0; c < n; c++) {
             if (!mask.solidCell(c)) {
                 continue;
             }
             final int rgb = mask.rgbAtCell(c);
-            final float[] lab =
-                    srgbToLab(((rgb >>> 16) & 0xFF) / 255f, ((rgb >>> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f);
-            lum[c] = lab[0];
-            aa[c] = lab[1];
-            bb[c] = lab[2];
+            srgb8ToLab((rgb >>> 16) & 0xFF, (rgb >>> 8) & 0xFF, rgb & 0xFF, labBuf, 0);
+            lum[c] = labBuf[0];
+            aa[c] = labBuf[1];
+            bb[c] = labBuf[2];
             anyTexture = true;
         }
         if (!anyTexture) {
@@ -292,53 +349,67 @@ public final class MeshFeatureAnalyzer {
         // edge score near a ~10 L-unit-per-cell gradient (crisp artwork edge) and leaves gentle
         // shading gradients well below it.
         final float contrastRef = (float) (options.textureContrast() * 40.0);
+        final int window = 5;
+        final double[] rowA = new double[w];
+        final double[] rowB = new double[w];
+        final double[] rowD = new double[w];
+        final int[] rowCnt = new int[w];
+        final double[][] horizA = new double[window][w];
+        final double[][] horizB = new double[window][w];
+        final double[][] horizD = new double[window][w];
+        final int[][] horizCnt = new int[window][w];
+
+        int nextRow = 0;
         for (int y = 0; y < h; y++) {
+            final int neededMaxRow = Math.min(h - 1, y + 2);
+            while (nextRow <= neededMaxRow) {
+                computeTextureRow(mask, lum, aa, bb, w, h, nextRow, contrastRef, textureEdge, rowA, rowB, rowD, rowCnt);
+                final int slot = nextRow % window;
+                boxSumHorizontalRadius2(rowA, horizA[slot], w);
+                boxSumHorizontalRadius2(rowB, horizB[slot], w);
+                boxSumHorizontalRadius2(rowD, horizD[slot], w);
+                boxSumHorizontalRadius2(rowCnt, horizCnt[slot], w);
+                nextRow++;
+            }
+            final int s0 = Math.max(0, y - 2) % window;
+            final int s1 = Math.max(0, y - 1) % window;
+            final int s2 = y % window;
+            final int s3 = Math.min(h - 1, y + 1) % window;
+            final int s4 = Math.min(h - 1, y + 2) % window;
+            final double[] ha0 = horizA[s0];
+            final double[] ha1 = horizA[s1];
+            final double[] ha2 = horizA[s2];
+            final double[] ha3 = horizA[s3];
+            final double[] ha4 = horizA[s4];
+            final double[] hb0 = horizB[s0];
+            final double[] hb1 = horizB[s1];
+            final double[] hb2 = horizB[s2];
+            final double[] hb3 = horizB[s3];
+            final double[] hb4 = horizB[s4];
+            final double[] hd0 = horizD[s0];
+            final double[] hd1 = horizD[s1];
+            final double[] hd2 = horizD[s2];
+            final double[] hd3 = horizD[s3];
+            final double[] hd4 = horizD[s4];
+            final int[] hc0 = horizCnt[s0];
+            final int[] hc1 = horizCnt[s1];
+            final int[] hc2 = horizCnt[s2];
+            final int[] hc3 = horizCnt[s3];
+            final int[] hc4 = horizCnt[s4];
+            final int rowOffset = y * w;
             for (int x = 0; x < w; x++) {
-                final int c = y * w + x;
+                final int c = rowOffset + x;
                 if (!mask.solidCell(c)) {
                     continue;
                 }
-                // Two-scale Lab gradient: plain Sobel plus a 2-step Sobel (coarser structures).
-                float gx = 0f;
-                float gy = 0f;
-                float g2x = 0f;
-                float g2y = 0f;
-                for (final float[] channel : new float[][] {lum, aa, bb}) {
-                    gx += labGrad(channel, w, h, x, y, 1, 0);
-                    gy += labGrad(channel, w, h, x, y, 0, 1);
-                    g2x += labGrad(channel, w, h, x, y, 2, 0);
-                    g2y += labGrad(channel, w, h, x, y, 0, 2);
-                }
-                final float mag = (float) Math.hypot(gx, gy);
-                final float mag2 = (float) Math.hypot(g2x, g2y) * 0.5f;
-                textureEdge[c] = (float) Math.max(0.0, Math.min(1.0, Math.max(mag, mag2) / contrastRef));
-                // Windowed tensor (5x5) over the combined gradient.
-                double ta = 0.0;
-                double tb = 0.0;
-                double td = 0.0;
-                int count = 0;
-                for (int dy = -2; dy <= 2; dy++) {
-                    for (int dx = -2; dx <= 2; dx++) {
-                        final int nx = Math.max(0, Math.min(w - 1, x + dx));
-                        final int ny = Math.max(0, Math.min(h - 1, y + dy));
-                        final int nc = ny * w + nx;
-                        if (!mask.solidCell(nc)) {
-                            continue;
-                        }
-                        float sx = labGrad(lum, w, h, nx, ny, 1, 0);
-                        float sy = labGrad(lum, w, h, nx, ny, 0, 1);
-                        ta += (double) sx * sx;
-                        tb += (double) sx * sy;
-                        td += (double) sy * sy;
-                        count++;
-                    }
-                }
+                final int count = hc0[x] + hc1[x] + hc2[x] + hc3[x] + hc4[x];
                 if (count == 0) {
                     continue;
                 }
-                ta /= count;
-                tb /= count;
-                td /= count;
+                final double invCount = 1.0 / count;
+                final double ta = (ha0[x] + ha1[x] + ha2[x] + ha3[x] + ha4[x]) * invCount;
+                final double tb = (hb0[x] + hb1[x] + hb2[x] + hb3[x] + hb4[x]) * invCount;
+                final double td = (hd0[x] + hd1[x] + hd2[x] + hd3[x] + hd4[x]) * invCount;
                 final double trace = ta + td;
                 if (trace < 1.0e-12) {
                     continue;
@@ -355,6 +426,91 @@ public final class MeshFeatureAnalyzer {
                 }
             }
         }
+    }
+
+    private static void computeTextureRow(
+            final DomainMask mask,
+            final float[] lum,
+            final float[] aa,
+            final float[] bb,
+            final int w,
+            final int h,
+            final int y,
+            final float contrastRef,
+            final float[] textureEdge,
+            final double[] rowA,
+            final double[] rowB,
+            final double[] rowD,
+            final int[] rowCnt) {
+        final int rowOffset = y * w;
+        for (int x = 0; x < w; x++) {
+            final int c = rowOffset + x;
+            if (!mask.solidCell(c)) {
+                rowA[x] = 0.0;
+                rowB[x] = 0.0;
+                rowD[x] = 0.0;
+                rowCnt[x] = 0;
+                continue;
+            }
+            // Two-scale Lab gradient: plain Sobel plus a 2-step Sobel (coarser structures).
+            final float lumGx = labGrad(lum, w, h, x, y, 1, 0);
+            final float lumGy = labGrad(lum, w, h, x, y, 0, 1);
+            final float gx = lumGx + labGrad(aa, w, h, x, y, 1, 0) + labGrad(bb, w, h, x, y, 1, 0);
+            final float gy = lumGy + labGrad(aa, w, h, x, y, 0, 1) + labGrad(bb, w, h, x, y, 0, 1);
+            final float g2x =
+                    labGrad(lum, w, h, x, y, 2, 0) + labGrad(aa, w, h, x, y, 2, 0) + labGrad(bb, w, h, x, y, 2, 0);
+            final float g2y =
+                    labGrad(lum, w, h, x, y, 0, 2) + labGrad(aa, w, h, x, y, 0, 2) + labGrad(bb, w, h, x, y, 0, 2);
+            final float mag = (float) Math.hypot(gx, gy);
+            final float mag2 = (float) Math.hypot(g2x, g2y) * 0.5f;
+            textureEdge[c] = (float) Math.max(0.0, Math.min(1.0, Math.max(mag, mag2) / contrastRef));
+            rowA[x] = (double) lumGx * lumGx;
+            rowB[x] = (double) lumGx * lumGy;
+            rowD[x] = (double) lumGy * lumGy;
+            rowCnt[x] = 1;
+        }
+    }
+
+    /** Edge-clamped 1D horizontal box sum with radius 2 (5-tap window) for doubles. */
+    static void boxSumHorizontalRadius2(final double[] in, final double[] out, final int w) {
+        if (w < 5) {
+            for (int x = 0; x < w; x++) {
+                final int xm2 = Math.max(0, x - 2);
+                final int xm1 = Math.max(0, x - 1);
+                final int xp1 = Math.min(w - 1, x + 1);
+                final int xp2 = Math.min(w - 1, x + 2);
+                out[x] = in[xm2] + in[xm1] + in[x] + in[xp1] + in[xp2];
+            }
+            return;
+        }
+        out[0] = in[0] + in[0] + in[0] + in[1] + in[2];
+        out[1] = in[0] + in[0] + in[1] + in[2] + in[3];
+        for (int x = 2; x < w - 2; x++) {
+            out[x] = in[x - 2] + in[x - 1] + in[x] + in[x + 1] + in[x + 2];
+        }
+        out[w - 2] = in[w - 4] + in[w - 3] + in[w - 2] + in[w - 1] + in[w - 1];
+        out[w - 1] = in[w - 3] + in[w - 2] + in[w - 1] + in[w - 1] + in[w - 1];
+    }
+
+    /** Edge-clamped 1D horizontal box sum with radius 2 (5-tap window) for ints. */
+    static void boxSumHorizontalRadius2(final int[] in, final int[] out, final int w) {
+        if (w < 5) {
+            for (int x = 0; x < w; x++) {
+                final int xm2 = Math.max(0, x - 2);
+                final int xm1 = Math.max(0, x - 1);
+                final int xp1 = Math.min(w - 1, x + 1);
+                final int xp2 = Math.min(w - 1, x + 2);
+                out[x] = in[xm2] + in[xm1] + in[x] + in[xp1] + in[xp2];
+            }
+            return;
+        }
+        out[0] = 3 * in[0] + in[1] + in[2];
+        out[1] = 2 * in[0] + in[1] + in[2] + in[3];
+        for (int x = 2; x < w - 2; x++) {
+            out[x] = in[x - 2] + in[x - 1] + in[x] + in[x + 1] + in[x + 2];
+        }
+        out[w - 2] = in[w - 4] + in[w - 3] + in[w - 2] + 2 * in[w - 1];
+        out[w - 1] = in[w - 3] + in[w - 2] + 3 * in[w - 1];
     }
 
     /** Central-difference Lab-channel gradient times 0.5 at a given step. */
