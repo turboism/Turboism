@@ -320,7 +320,7 @@ final class CommandPaletteDialog {
                 .getFont()
                 .deriveFont(Math.max(10f, footerSelectionLabel.getFont().getSize() - 2f)));
         footerHintsLabel = new JLabel(
-                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
+                text("palette.footer.hints", "Enter run · Tab complete · @ entities · Alt+P pin · Esc close"));
         footerHintsLabel.setForeground(mutedFg);
         footerHintsLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         footerHintsLabel.setFont(footerSelectionLabel.getFont());
@@ -544,13 +544,31 @@ final class CommandPaletteDialog {
     }
 
     private void refreshLocalizedChrome() {
-        emptyTitleLabel.setText(text("palette.empty.title", "No matching commands"));
-        emptyHintLabel.setText(text("palette.empty.hint", "Try a different keyword or clear the search."));
+        updateEmptyState(input.getText());
         clearQueryButton.setText(text("palette.action.clear", "Clear Query"));
         clearInputButton.setToolTipText(text("palette.action.clear-input.tooltip", "Clear search"));
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
         footerHintsLabel.setText(
-                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
+                text("palette.footer.hints", "Enter run · Tab complete · @ entities · Alt+P pin · Esc close"));
+    }
+
+    private void updateEmptyState(final String query) {
+        if (CommandMatcher.isEntityPrefixed(query)) {
+            if (entityIndex.hasActiveModel()) {
+                emptyTitleLabel.setText(text("palette.empty.entity.title", "No matching model entities"));
+                emptyHintLabel.setText(text(
+                        "palette.empty.entity.hint",
+                        "Try another keyword or filter with @mesh, @def, @part, or @param."));
+            } else {
+                emptyTitleLabel.setText(text("palette.empty.entity.no-model.title", "No active model document"));
+                emptyHintLabel.setText(text(
+                        "palette.empty.entity.no-model.hint",
+                        "Open a .cmo3 model to search ArtMesh, Deformer, Part, and Parameter entities."));
+            }
+        } else {
+            emptyTitleLabel.setText(text("palette.empty.title", "No matching commands"));
+            emptyHintLabel.setText(text("palette.empty.hint", "Try a different keyword or clear the search."));
+        }
     }
 
     private void installKeys() {
@@ -655,6 +673,9 @@ final class CommandPaletteDialog {
             list.clearSelection();
         }
         clearQueryButton.setVisible(!query.isEmpty());
+        if (model.isEmpty()) {
+            updateEmptyState(query);
+        }
         centerLayout.show(centerPanel, model.isEmpty() ? CARD_EMPTY : CARD_LIST);
         updateFooter();
     }
@@ -710,14 +731,19 @@ final class CommandPaletteDialog {
 
     /** Accepts the ghost suffix (or the top match's name) as the new query. */
     private void acceptCompletion() {
+        final String query = input.getText();
         final CommandMatcher.Match top = topMatch();
+        final String completion = CommandMatcher.completion(query, top);
+        if (completion != null) {
+            input.setText(completion);
+            input.setCaretPosition(input.getText().length());
+            return;
+        }
         if (top == null) {
             Toolkit.getDefaultToolkit().beep();
             return;
         }
-        final String query = input.getText();
-        final String completion = CommandMatcher.completion(query, top);
-        input.setText(completion != null ? completion : top.entry().name());
+        input.setText(top.entry().name());
         input.setCaretPosition(input.getText().length());
     }
 
@@ -824,8 +850,8 @@ final class CommandPaletteDialog {
     private void updateGhost() {
         final String query = input.getText();
         String ghost = null;
-        final CommandMatcher.Match top = topMatch();
-        if (!query.isEmpty() && top != null) {
+        if (!query.isEmpty()) {
+            final CommandMatcher.Match top = topMatch();
             final String completion = CommandMatcher.completion(query, top);
             if (completion != null && completion.length() > query.length()) {
                 ghost = completion.substring(query.length());
@@ -939,6 +965,18 @@ final class CommandPaletteDialog {
         return emptyStatePanel;
     }
 
+    String emptyTitleText() {
+        return emptyTitleLabel != null ? emptyTitleLabel.getText() : "";
+    }
+
+    String emptyHintText() {
+        return emptyHintLabel != null ? emptyHintLabel.getText() : "";
+    }
+
+    String ghostText() {
+        return input != null ? input.ghost() : null;
+    }
+
     JButton clearQueryButton() {
         return clearQueryButton;
     }
@@ -998,6 +1036,10 @@ final class CommandPaletteDialog {
         void setGhost(final String value) {
             ghost = value;
             repaint();
+        }
+
+        String ghost() {
+            return ghost;
         }
 
         @Override

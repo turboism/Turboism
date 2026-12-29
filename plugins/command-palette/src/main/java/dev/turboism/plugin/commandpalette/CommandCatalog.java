@@ -86,22 +86,57 @@ final class CommandCatalog {
         return List.copyOf(entries);
     }
 
+    /** Availability of model entity data for the active modeling document. */
+    enum ModelEntityStatus {
+        /** An active modeling document is open and model entity queries succeeded. */
+        AVAILABLE,
+        /** No active modeling document is open or model query services are unavailable. */
+        NO_ACTIVE_MODEL
+    }
+
+    /** Immutable snapshot of indexed model entities paired with active-model availability. */
+    record ModelEntitySnapshot(List<CommandMatcher.Entry> entries, ModelEntityStatus status) {
+        static final ModelEntitySnapshot NO_MODEL =
+                new ModelEntitySnapshot(List.of(), ModelEntityStatus.NO_ACTIVE_MODEL);
+
+        ModelEntitySnapshot {
+            entries = entries == null ? List.of() : List.copyOf(entries);
+            status = Objects.requireNonNull(status, "status");
+        }
+
+        boolean hasActiveModel() {
+            return status == ModelEntityStatus.AVAILABLE;
+        }
+    }
+
     /**
      * Returns searchable entities from the active modeling document (ArtMesh, WarpDeformer,
      * RotationDeformer, Part, and Parameter). Fails closed: absent services, denied permissions,
      * or no active modeling document yield an empty list without affecting other entries.
      */
     static List<CommandMatcher.Entry> modelEntities(final PluginContext context) {
+        return modelEntitySnapshot(context).entries();
+    }
+
+    /**
+     * Returns searchable entities from the active modeling document together with whether an
+     * active modeling document was available during the query.
+     */
+    static ModelEntitySnapshot modelEntitySnapshot(final PluginContext context) {
         Objects.requireNonNull(context, "context");
         final PluginLocalization localization = context.localization();
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         final Set<String> seenIds = new HashSet<>();
+        boolean objectQuerySucceeded = false;
+        boolean hierarchyPresent = false;
+        boolean hierarchyConfirmedAbsent = false;
 
         final ModelObjectService objectService = modelObjectService(context);
         if (objectService != null) {
             try {
                 final List<ModelObjectDescriptor> descriptors = objectService.list();
                 if (descriptors != null) {
+                    objectQuerySucceeded = true;
                     for (final ModelObjectDescriptor descriptor : descriptors) {
                         if (descriptor == null) {
                             continue;
@@ -126,19 +161,24 @@ final class CommandCatalog {
         if (hierarchyService != null) {
             try {
                 final Optional<ModelHierarchy> hierarchy = hierarchyService.currentHierarchy();
-                if (hierarchy != null && hierarchy.isPresent()) {
-                    final String paramBadge = localization.text("palette.badge.parameter", "Param");
-                    for (final HierarchyNode node : hierarchy.get().nodes()) {
-                        if (node == null || node.kind() != HierarchyNode.Kind.PARAMETER) {
-                            continue;
+                if (hierarchy != null) {
+                    if (hierarchy.isPresent()) {
+                        hierarchyPresent = true;
+                        final String paramBadge = localization.text("palette.badge.parameter", "Param");
+                        for (final HierarchyNode node : hierarchy.get().nodes()) {
+                            if (node == null || node.kind() != HierarchyNode.Kind.PARAMETER) {
+                                continue;
+                            }
+                            final String rawId = node.id().value();
+                            final String displayName = node.name().isBlank() ? rawId : node.name();
+                            final CommandMatcher.Entry entry =
+                                    CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
+                            if (seenIds.add(entry.id())) {
+                                entries.add(entry);
+                            }
                         }
-                        final String rawId = node.id().value();
-                        final String displayName = node.name().isBlank() ? rawId : node.name();
-                        final CommandMatcher.Entry entry =
-                                CommandMatcher.Entry.parameter(new ParameterId(rawId), displayName, paramBadge);
-                        if (seenIds.add(entry.id())) {
-                            entries.add(entry);
-                        }
+                    } else {
+                        hierarchyConfirmedAbsent = true;
                     }
                 }
             } catch (CubismServiceException | RuntimeException ignored) {
@@ -147,7 +187,17 @@ final class CommandCatalog {
         }
 
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
-        return List.copyOf(entries);
+        final ModelEntityStatus status;
+        if (hierarchyPresent || !entries.isEmpty()) {
+            status = ModelEntityStatus.AVAILABLE;
+        } else if (hierarchyConfirmedAbsent) {
+            status = ModelEntityStatus.NO_ACTIVE_MODEL;
+        } else if (objectQuerySucceeded) {
+            status = ModelEntityStatus.AVAILABLE;
+        } else {
+            status = ModelEntityStatus.NO_ACTIVE_MODEL;
+        }
+        return new ModelEntitySnapshot(entries, status);
     }
 
     private static String entityBadge(final ModelObjectKind kind, final PluginLocalization localization) {

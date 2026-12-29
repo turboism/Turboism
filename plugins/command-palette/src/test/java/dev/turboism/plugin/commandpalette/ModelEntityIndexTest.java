@@ -109,6 +109,54 @@ class ModelEntityIndexTest {
         final FakePluginContext failingContext = contextWith(failingObjects, failingHierarchy);
         index.invalidate();
         assertTrue(index.entries(failingContext).isEmpty());
+        assertFalse(index.hasActiveModel());
+        assertEquals(CommandCatalog.ModelEntityStatus.NO_ACTIVE_MODEL, index.status());
+    }
+
+    @Test
+    void distinguishesBlankActiveModelFromClosedDocumentAndResetsOnClear() {
+        final HierarchyNode root = new HierarchyNode(
+                new ModelObjectId("ModelRoot"), "Model", HierarchyNode.Kind.MODEL, Optional.empty(), List.of());
+        final AtomicInteger objectQueries = new AtomicInteger();
+        final AtomicInteger hierarchyQueries = new AtomicInteger();
+
+        // Blank open model: hierarchy is present with no objects or parameters.
+        final FakePluginContext blankModelContext = contextWith(
+                new StubModelObjectService(() -> {
+                    objectQueries.incrementAndGet();
+                    return List.of();
+                }),
+                new StubHierarchyService(() -> {
+                    hierarchyQueries.incrementAndGet();
+                    return Optional.of(new ModelHierarchy(root, List.of(root)));
+                }));
+        final ModelEntityIndex index = new ModelEntityIndex();
+        assertFalse(index.hasActiveModel());
+
+        final CommandCatalog.ModelEntitySnapshot blankSnapshot = index.snapshot(blankModelContext);
+        assertTrue(blankSnapshot.entries().isEmpty());
+        assertTrue(blankSnapshot.hasActiveModel());
+        assertTrue(index.hasActiveModel());
+        assertEquals(CommandCatalog.ModelEntityStatus.AVAILABLE, index.status());
+        assertEquals(1, objectQueries.get());
+        assertEquals(1, hierarchyQueries.get());
+
+        // Document close via clear() immediately resets active-model status without querying host services.
+        index.clear();
+        assertTrue(index.isDirty());
+        assertFalse(index.hasActiveModel());
+        assertEquals(CommandCatalog.ModelEntityStatus.NO_ACTIVE_MODEL, index.status());
+        assertEquals(1, objectQueries.get());
+        assertEquals(1, hierarchyQueries.get());
+
+        // No active document: hierarchy is empty and object list is empty -> NO_ACTIVE_MODEL.
+        final FakePluginContext closedModelContext =
+                contextWith(new StubModelObjectService(List::of), new StubHierarchyService(Optional::empty));
+        final CommandCatalog.ModelEntitySnapshot closedSnapshot = index.snapshot(closedModelContext);
+        assertTrue(closedSnapshot.entries().isEmpty());
+        assertFalse(closedSnapshot.hasActiveModel());
+        assertFalse(index.hasActiveModel());
+        assertEquals(CommandCatalog.ModelEntityStatus.NO_ACTIVE_MODEL, index.status());
     }
 
     private static FakePluginContext contextWith(
