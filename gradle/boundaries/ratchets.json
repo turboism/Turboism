@@ -615,7 +615,7 @@
         "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222,
-        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1798
+        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1797
       }
     },
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
