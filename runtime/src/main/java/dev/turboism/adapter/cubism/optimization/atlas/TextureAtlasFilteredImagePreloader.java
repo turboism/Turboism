@@ -1,16 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.WrongMethodTypeException;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -38,28 +35,9 @@ final class TextureAtlasFilteredImagePreloader {
     private static final String LOG_COMPONENT = "texture-atlas-preview";
     private static final String FILTER_PRECOMPUTE_FAILED =
             "Off-EDT filtered image precomputation failed, falling back to EDT";
-    private static final String GRAPHICS_PACKAGE = "com.live2d.graphics.";
-    private static final String IMAGE_RESOURCE_CLASS = GRAPHICS_PACKAGE + "CImageResource";
+    private static final String HOST_BINDING_TABLE = "atlas-preview-images";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String MODEL_IMAGE_CLASS = "com.live2d.cubism.doc.model.texture.modelImage.CModelImage";
-    private static final String FILTER_ENV_CLASS =
-            "com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv";
-    private static final String FILTER_VALUE_CLASS = GRAPHICS_PACKAGE + "filter.FilterValue";
-    private static final String FILTER_BASE_ENV_CLASS = GRAPHICS_PACKAGE + "filter.FilterEnv";
-    private static final String GET_TEXTURE_MANAGER_METHOD = hostSymbol("modelSource.getTextureManager");
-    private static final String GET_TEXTURE_ATLASES_METHOD = hostSymbol("textureManager.getTextureAtlases");
-    private static final String GET_MODEL_IMAGES_METHOD = hostSymbol("textureAtlas.getModelImages");
-    private static final String ENTRY_GET_MODEL_IMAGE_METHOD = hostSymbol("modelImageEntry.getModelImage");
-    private static final String MODEL_IMAGE_FILTERED_FIELD = hostSymbol("modelImage.filteredImageField");
-    private static final String MODEL_IMAGE_TRANSFORM_FIELD =
-            hostSymbol("modelImage.materialLocalToCanvasTransformField");
-    private static final String MODEL_IMAGE_GET_FILTERED_METHOD = hostSymbol("modelImage.getFilteredImage");
-    private static final String MODEL_IMAGE_SET_FILTERED_METHOD = hostSymbol("modelImage.setFilteredImage");
-    private static final String MODEL_IMAGE_GET_INPUT_FILTER_METHOD = hostSymbol("modelImage.getInputFilter");
-    private static final String MODEL_IMAGE_GET_INPUT_FILTER_ENV_METHOD = hostSymbol("modelImage.getInputFilterEnv");
-    private static final String FILTER_ENV_OUTPUT_IMAGE_FIELD =
-            hostSymbol("modelImageFilterEnv.outputImageResourceField");
-    private static final String FILTER_SET_REQUEST_OUTPUT_METHOD = hostSymbol("filterSet.requestOutputValue");
     private static final int FILTER_STATE_PENDING = 0;
     private static final int FILTER_STATE_RUNNING = 1;
     private static final int FILTER_STATE_DONE = 2;
@@ -261,22 +239,13 @@ final class TextureAtlasFilteredImagePreloader {
                 if (loader == null || !MODEL_SOURCE_CLASS.equals(modelSourceClass.getName())) {
                     return Optional.empty();
                 }
-                final Method getTexMgr = HostHandleBinder.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD);
-                final Class<?> texMgrClass = getTexMgr.getReturnType();
-                final Method getAtlases = HostHandleBinder.publicMethod(texMgrClass, GET_TEXTURE_ATLASES_METHOD);
-                final Class<?> atlasClass =
-                        loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-                final Method getModelImages = HostHandleBinder.publicMethod(atlasClass, GET_MODEL_IMAGES_METHOD);
-                final Class<?> entryClass = loader.loadClass(
-                        "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry");
-                final Method entryGetModelImage =
-                        HostHandleBinder.publicMethod(entryClass, ENTRY_GET_MODEL_IMAGE_METHOD);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
                 return Optional.of(new ModelSourceTraversal(
-                        HostHandleBinder.virtual(getTexMgr, OBJ_TO_OBJ),
-                        HostHandleBinder.virtual(getAtlases, OBJ_TO_OBJ),
-                        HostHandleBinder.virtual(getModelImages, OBJ_TO_OBJ),
-                        HostHandleBinder.virtual(entryGetModelImage, OBJ_TO_OBJ)));
-            } catch (ReflectiveOperationException
+                        binder.virtual(modelSourceClass, "modelSourceGetTextureManager", OBJ_TO_OBJ),
+                        binder.virtual("textureManagerGetTextureAtlases", OBJ_TO_OBJ),
+                        binder.virtual("textureAtlasGetModelImages", OBJ_TO_OBJ),
+                        binder.virtual("modelImageEntryGetModelImage", OBJ_TO_OBJ)));
+            } catch (HostHandles.HostMemberRefused
                     | LinkageError
                     | SecurityException
                     | WrongMethodTypeException failure) {
@@ -321,6 +290,7 @@ final class TextureAtlasFilteredImagePreloader {
             MethodHandle getInputFilterEnvHandle,
             MethodHandle requestOutputValueHandle,
             Object outputImageResourceKey) {
+        private static final MethodType ZERO_TO_OBJ = MethodType.methodType(Object.class);
         private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
         private static final MethodType OBJ_OBJ_TO_VOID = MethodType.methodType(void.class, Object.class, Object.class);
         private static final MethodType REQUEST_OUTPUT_TYPE =
@@ -332,8 +302,9 @@ final class TextureAtlasFilteredImagePreloader {
                 if (loader == null || !MODEL_IMAGE_CLASS.equals(modelImageClass.getName())) {
                     return Optional.empty();
                 }
-                final MethodHandle getFiltered = HostHandleBinder.virtual(
-                        HostHandleBinder.publicMethod(modelImageClass, MODEL_IMAGE_GET_FILTERED_METHOD), OBJ_TO_OBJ);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+                final MethodHandle getFiltered =
+                        binder.virtual(modelImageClass, "modelImageGetFilteredImage", OBJ_TO_OBJ);
 
                 MethodHandle rawFiltered = null;
                 MethodHandle rawTransform = null;
@@ -344,41 +315,17 @@ final class TextureAtlasFilteredImagePreloader {
                 Object outputKey = null;
 
                 try {
-                    rawFiltered = HostHandleBinder.declaredFieldGetter(modelImageClass, MODEL_IMAGE_FILTERED_FIELD)
-                            .asType(OBJ_TO_OBJ);
-                    rawTransform = HostHandleBinder.declaredFieldGetter(modelImageClass, MODEL_IMAGE_TRANSFORM_FIELD)
-                            .asType(OBJ_TO_OBJ);
-
-                    final Class<?> imageResClass = loader.loadClass(IMAGE_RESOURCE_CLASS);
-                    setFiltered = HostHandleBinder.declaredMethod(
-                                    modelImageClass, MODEL_IMAGE_SET_FILTERED_METHOD, imageResClass)
-                            .asType(OBJ_OBJ_TO_VOID);
-
-                    final Method inputFilterMethod =
-                            HostHandleBinder.publicMethod(modelImageClass, MODEL_IMAGE_GET_INPUT_FILTER_METHOD);
-                    getInputFilter = HostHandleBinder.virtual(inputFilterMethod, OBJ_TO_OBJ);
-
-                    final Method inputFilterEnvMethod =
-                            HostHandleBinder.publicMethod(modelImageClass, MODEL_IMAGE_GET_INPUT_FILTER_ENV_METHOD);
-                    getInputFilterEnv = HostHandleBinder.virtual(inputFilterEnvMethod, OBJ_TO_OBJ);
-
-                    final Class<?> filterValueClass = loader.loadClass(FILTER_VALUE_CLASS);
-                    final Class<?> filterBaseEnvClass = loader.loadClass(FILTER_BASE_ENV_CLASS);
-                    final Method reqMethod = HostHandleBinder.publicMethod(
-                            inputFilterMethod.getReturnType(),
-                            FILTER_SET_REQUEST_OUTPUT_METHOD,
-                            filterValueClass,
-                            filterBaseEnvClass);
-                    requestOutput = HostHandleBinder.virtual(reqMethod, REQUEST_OUTPUT_TYPE);
-
-                    final Class<?> filterEnvClass = loader.loadClass(FILTER_ENV_CLASS);
-                    final Field outputField =
-                            HostHandleBinder.declaredField(filterEnvClass, FILTER_ENV_OUTPUT_IMAGE_FIELD);
-                    outputKey = outputField.get(null);
-                } catch (ReflectiveOperationException
-                        | LinkageError
-                        | SecurityException
-                        | WrongMethodTypeException ignored) {
+                    rawFiltered = binder.getter(modelImageClass, "modelImageRawFilteredImage", OBJ_TO_OBJ);
+                    rawTransform = binder.getter(modelImageClass, "modelImageRawLocalToCanvasTransform", OBJ_TO_OBJ);
+                    setFiltered = binder.virtual(modelImageClass, "modelImageSetFilteredImage", OBJ_OBJ_TO_VOID);
+                    getInputFilter = binder.virtual(modelImageClass, "modelImageGetInputFilter", OBJ_TO_OBJ);
+                    getInputFilterEnv = binder.virtual(modelImageClass, "modelImageGetInputFilterEnv", OBJ_TO_OBJ);
+                    requestOutput = binder.virtual("filterSetRequestOutputValue", REQUEST_OUTPUT_TYPE);
+                    final MethodHandle outputKeyGetter =
+                            binder.getter("modelImageFilterEnvOutputImageResource", ZERO_TO_OBJ);
+                    outputKey = outputKeyGetter.invokeExact();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
                     // Read-only off-EDT filter path unavailable; fall back safely to getFilteredImage() on EDT.
                     rawFiltered = null;
                     rawTransform = null;
@@ -399,7 +346,7 @@ final class TextureAtlasFilteredImagePreloader {
                         getInputFilterEnv,
                         requestOutput,
                         outputKey));
-            } catch (ReflectiveOperationException
+            } catch (HostHandles.HostMemberRefused
                     | LinkageError
                     | SecurityException
                     | WrongMethodTypeException failure) {

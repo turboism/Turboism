@@ -1010,6 +1010,7 @@ class TextureAtlasLoadingOptimizationTest {
     private static URLClassLoader compileSyntheticFilteredImageHost(final Path root) throws Exception {
         final Path srcDir = root.resolve("filter-src");
         final Path outDir = root.resolve("filter-classes");
+        final Path typeDir = srcDir.resolve("com/live2d/type");
         final Path graphicsDir = srcDir.resolve("com/live2d/graphics");
         final Path filterDir = srcDir.resolve("com/live2d/graphics/filter");
         final Path modelDir = srcDir.resolve("com/live2d/cubism/doc/model");
@@ -1017,6 +1018,7 @@ class TextureAtlasLoadingOptimizationTest {
         final Path atlasDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/textureAtlas");
         final Path modelImageDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/modelImage");
         final Path filterEnvDir = srcDir.resolve("com/live2d/cubism/doc/model/extension/textureInput/inputFilter");
+        Files.createDirectories(typeDir);
         Files.createDirectories(graphicsDir);
         Files.createDirectories(filterDir);
         Files.createDirectories(modelDir);
@@ -1026,16 +1028,31 @@ class TextureAtlasLoadingOptimizationTest {
         Files.createDirectories(filterEnvDir);
         Files.createDirectories(outDir);
 
+        final Path affineFile = typeDir.resolve("CAffine.java");
+        final Path arrayListFile = typeDir.resolve("CArrayList.java");
         final Path imgResFile = graphicsDir.resolve("CImageResource.java");
         final Path filterValueFile = filterDir.resolve("FilterValue.java");
         final Path filterEnvFile = filterDir.resolve("FilterEnv.java");
         final Path filterSetFile = filterDir.resolve("FilterSet.java");
+        final Path modelFilterSetFile = filterEnvDir.resolve("ModelImageFilterSet.java");
         final Path modelFilterEnvFile = filterEnvDir.resolve("ModelImageFilterEnv.java");
         final Path modelImageFile = modelImageDir.resolve("CModelImage.java");
         final Path atlasFile = atlasDir.resolve("CTextureAtlas.java");
         final Path managerFile = texDir.resolve("CTextureManager.java");
         final Path sourceFile = modelDir.resolve("CModelSource.java");
 
+        Files.writeString(affineFile, """
+                package com.live2d.type;
+                public final class CAffine {}
+                """);
+        Files.writeString(arrayListFile, """
+                package com.live2d.type;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                public final class CArrayList<E> extends ArrayList<E> {
+                    public CArrayList(Collection<? extends E> items) { super(items); }
+                }
+                """);
         Files.writeString(imgResFile, """
                 package com.live2d.graphics;
                 public final class CImageResource {
@@ -1056,7 +1073,7 @@ class TextureAtlasLoadingOptimizationTest {
                 package com.live2d.graphics.filter;
                 import com.live2d.graphics.CImageResource;
                 import java.util.concurrent.CountDownLatch;
-                public final class FilterSet {
+                public class FilterSet {
                     private final boolean shouldFail;
                     private final CountDownLatch evaluatedLatch = new CountDownLatch(1);
                     private volatile String lastThread;
@@ -1073,6 +1090,13 @@ class TextureAtlasLoadingOptimizationTest {
                     public CountDownLatch getEvaluatedLatch() { return evaluatedLatch; }
                 }
                 """);
+        Files.writeString(modelFilterSetFile, """
+                package com.live2d.cubism.doc.model.extension.textureInput.inputFilter;
+                import com.live2d.graphics.filter.FilterSet;
+                public final class ModelImageFilterSet extends FilterSet {
+                    public ModelImageFilterSet(boolean shouldFail) { super(shouldFail); }
+                }
+                """);
         Files.writeString(modelFilterEnvFile, """
                 package com.live2d.cubism.doc.model.extension.textureInput.inputFilter;
                 import com.live2d.graphics.filter.FilterEnv;
@@ -1084,21 +1108,22 @@ class TextureAtlasLoadingOptimizationTest {
         Files.writeString(modelImageFile, """
                 package com.live2d.cubism.doc.model.texture.modelImage;
                 import com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv;
+                import com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterSet;
                 import com.live2d.graphics.CImageResource;
-                import com.live2d.graphics.filter.FilterSet;
+                import com.live2d.type.CAffine;
                 import java.awt.EventQueue;
                 import java.util.concurrent.CountDownLatch;
                 import java.util.concurrent.atomic.AtomicInteger;
                 public final class CModelImage {
                     private CImageResource _filteredImage;
-                    private Object _materialLocalToCanvasTransform;
-                    private final FilterSet inputFilter;
+                    private CAffine _materialLocalToCanvasTransform;
+                    private final ModelImageFilterSet inputFilter;
                     private final ModelImageFilterEnv inputFilterEnv = new ModelImageFilterEnv();
                     private final AtomicInteger fallbackCalls = new AtomicInteger();
                     private volatile boolean setFilteredOnEdt;
                     public CModelImage(boolean hasTransform, boolean failFilter) {
-                        this._materialLocalToCanvasTransform = hasTransform ? new Object() : null;
-                        this.inputFilter = new FilterSet(failFilter);
+                        this._materialLocalToCanvasTransform = hasTransform ? new CAffine() : null;
+                        this.inputFilter = new ModelImageFilterSet(failFilter);
                     }
                     public CImageResource getFilteredImage() {
                         fallbackCalls.incrementAndGet();
@@ -1111,7 +1136,7 @@ class TextureAtlasLoadingOptimizationTest {
                         this.setFilteredOnEdt = EventQueue.isDispatchThread();
                         this._filteredImage = res;
                     }
-                    public FilterSet getInputFilter() { return inputFilter; }
+                    public ModelImageFilterSet getInputFilter() { return inputFilter; }
                     public ModelImageFilterEnv getInputFilterEnv() { return inputFilterEnv; }
                     public CImageResource getCachedFilteredField() { return _filteredImage; }
                     public int getFallbackCallCount() { return fallbackCalls.get(); }
@@ -1123,6 +1148,7 @@ class TextureAtlasLoadingOptimizationTest {
         Files.writeString(atlasFile, """
                 package com.live2d.cubism.doc.model.texture.textureAtlas;
                 import com.live2d.cubism.doc.model.texture.modelImage.CModelImage;
+                import com.live2d.type.CArrayList;
                 import java.util.List;
                 public final class CTextureAtlas {
                     public static final class ModelImageEntry {
@@ -1130,11 +1156,11 @@ class TextureAtlasLoadingOptimizationTest {
                         public ModelImageEntry(CModelImage modelImage) { this.modelImage = modelImage; }
                         public CModelImage getModelImage() { return modelImage; }
                     }
-                    private final List<ModelImageEntry> entries;
+                    private final CArrayList<ModelImageEntry> entries;
                     public CTextureAtlas(List<CModelImage> images) {
-                        this.entries = images.stream().map(ModelImageEntry::new).toList();
+                        this.entries = new CArrayList<>(images.stream().map(ModelImageEntry::new).toList());
                     }
-                    public List<ModelImageEntry> getModelImages() { return entries; }
+                    public CArrayList<ModelImageEntry> getModelImages() { return entries; }
                 }
                 """);
         Files.writeString(managerFile, """
@@ -1170,10 +1196,13 @@ class TextureAtlasLoadingOptimizationTest {
                 null,
                 "-d",
                 outDir.toString(),
+                affineFile.toString(),
+                arrayListFile.toString(),
                 imgResFile.toString(),
                 filterValueFile.toString(),
                 filterEnvFile.toString(),
                 filterSetFile.toString(),
+                modelFilterSetFile.toString(),
                 modelFilterEnvFile.toString(),
                 modelImageFile.toString(),
                 atlasFile.toString(),

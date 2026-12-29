@@ -1842,6 +1842,14 @@
         "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
       } ]
     },
+    "cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv": {
+      "expectedSuperName": "com/live2d/graphics/filter/FilterEnv",
+      "requiredMembers": [ {
+        "memberKind": "field",
+        "name": "OUTPUT_IMAGE_RESOURCE",
+        "descriptor": "Lcom/live2d/graphics/filter/FilterValue;"
+      } ]
+    },
     "cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension": {
       "expectedSuperName": "com/live2d/cubism/doc/model/extension/ACExtension",
       "requiredMembers": [ {
@@ -8824,6 +8832,14 @@
         "memberKind": "method",
         "name": "a",
         "descriptor": "(Ljava/io/InputStream;)V"
+      } ]
+    },
+    "graphics.filter.FilterSet": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "requestOutputValue",
+        "descriptor": "(Lcom/live2d/graphics/filter/FilterValue;Lcom/live2d/graphics/filter/FilterEnv;)Ljava/lang/Object;"
       } ]
     },
     "graphics.image.a.a": {

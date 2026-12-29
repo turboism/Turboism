@@ -636,6 +636,9 @@
     "cubism.doc.model.extension.meshGenerator.a.a": {
       "default": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a"
     },
+    "cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv": {
+      "default": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv"
+    },
     "cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension": {
       "default": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
     },
@@ -2896,6 +2899,9 @@
     },
     "graphics.e": {
       "default": "com/live2d/graphics/e"
+    },
+    "graphics.filter.FilterSet": {
+      "default": "com/live2d/graphics/filter/FilterSet"
     },
     "graphics.image.a.a": {
       "default": "com/live2d/graphics/image/a/a"
