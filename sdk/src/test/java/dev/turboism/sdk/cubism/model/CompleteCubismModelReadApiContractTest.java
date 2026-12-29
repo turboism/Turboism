@@ -385,6 +385,7 @@ class CompleteCubismModelReadApiContractTest {
                 "evaluationSnapshot",
                 "setCurrentKeyformCanvasPositions",
                 "setOrdinaryKeyformPositions",
+                "setOrdinaryKeyformCanvasPositions",
                 "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",

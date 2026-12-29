@@ -2079,6 +2079,13 @@ final class CubismFacadeTestFixtures {
                         List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
                     calls.add("warp.setOrdinaryKeyformPositions");
                 }
+
+                @Override
+                public void setOrdinaryKeyformCanvasPositions(
+                        dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+                        List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
+                    calls.add("warp.setOrdinaryKeyformCanvasPositions");
+                }
             };
             return new dev.turboism.sdk.cubism.model.WarpDeformers() {
                 @Override

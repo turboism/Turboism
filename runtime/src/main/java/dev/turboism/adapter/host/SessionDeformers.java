@@ -464,6 +464,14 @@ final class SessionWarpDeformer extends AbstractSessionDeformer<WarpDeformer> im
     }
 
     @Override
+    public void setOrdinaryKeyformCanvasPositions(
+            dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformCanvasPositions(expected, input));
+    }
+
+    @Override
     public void setOrdinaryKeyformValues(
             dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {

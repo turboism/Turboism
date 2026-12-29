@@ -15132,6 +15132,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on WarpDeformer accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.WarpDeformer#setOrdinaryKeyformCanvasPositions(Ldev/turboism/sdk/cubism/model/WarpAuthoringSnapshot;Ljava/util/List;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on WarpDeformer accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.WarpDeformer#setOrdinaryKeyformPositions(Ldev/turboism/sdk/cubism/model/WarpAuthoringSnapshot;Ljava/util/List;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

@@ -634,8 +634,13 @@ class PermissionCheckedModelForwardingTest {
         warp.setOrdinaryKeyformPositions(snapshot, List.of());
         assertTrue(calls.contains("warp.setOrdinaryKeyformPositions"));
         calls.clear();
+        warp.setOrdinaryKeyformCanvasPositions(snapshot, List.of());
+        assertTrue(calls.contains("warp.setOrdinaryKeyformCanvasPositions"));
+        calls.clear();
         write[0] = false;
         assertThrows(CubismPermissionException.class, () -> warp.setOrdinaryKeyformPositions(snapshot, List.of()));
+        assertThrows(
+                CubismPermissionException.class, () -> warp.setOrdinaryKeyformCanvasPositions(snapshot, List.of()));
         assertTrue(calls.isEmpty());
         assertSame(snapshot, warp.authoringSnapshot());
         calls.clear();
@@ -646,6 +651,7 @@ class PermissionCheckedModelForwardingTest {
         active[0] = false;
         assertThrows(IllegalStateException.class, warp::authoringSnapshot);
         assertThrows(IllegalStateException.class, () -> warp.setOrdinaryKeyformPositions(snapshot, List.of()));
+        assertThrows(IllegalStateException.class, () -> warp.setOrdinaryKeyformCanvasPositions(snapshot, List.of()));
         assertTrue(calls.isEmpty());
     }
 
