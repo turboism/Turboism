@@ -3364,6 +3364,73 @@ def case_shared_utils_allowlist_and_stale_entry_rejection(root: Path) -> None:
     assert "stale shared-utils allowlist entry" in stale_entry.stdout
 
 
+def case_python_docstrings_covers_turboism_dev_and_sdk_api(root: Path) -> None:
+    """Verify python-runtime-docstrings rejects undocumented public defs in turboism_dev and sdk-api."""
+    write(
+        root,
+        "scripts/turboism_dev/sample_util.py",
+        '"""Sample dev helper."""\ndef missing_doc() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "scripts/sdk-api/sample_compat.py",
+        '"""Sample compat helper."""\nclass MissingClassDoc:\n    pass\n',
+    )
+    res = run(root, "python-runtime-docstrings")
+    assert res.returncode == 1, f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    assert "scripts/turboism_dev/sample_util.py" in res.stdout, res.stdout
+    assert "missing_doc" in res.stdout, res.stdout
+    assert "scripts/sdk-api/sample_compat.py" in res.stdout, res.stdout
+    assert "MissingClassDoc" in res.stdout, res.stdout
+
+    write(
+        root,
+        "scripts/turboism_dev/sample_util.py",
+        '"""Sample dev helper."""\ndef missing_doc() -> int:\n    """Documented."""\n    return 1\n',
+    )
+    write(
+        root,
+        "scripts/sdk-api/sample_compat.py",
+        '"""Sample compat helper."""\nclass MissingClassDoc:\n    """Documented."""\n    pass\n',
+    )
+    res = run(root, "python-runtime-docstrings")
+    assert res.returncode == 0, f"expected pass once documented:\n{res.stdout}\n{res.stderr}"
+
+
+def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
+    """Verify shared-utils rejects duplicate Python sha256, comment-stripping, and JSON helpers."""
+    write(
+        root,
+        "scripts/dup_helper.py",
+        (
+            "import hashlib\n"
+            "import json\n"
+            "from pathlib import Path\n\n"
+            "def sha256_file(path: Path) -> str:\n"
+            "    return hashlib.sha256(path.read_bytes()).hexdigest()\n\n"
+            "def strip_java_comments(text: str) -> str:\n"
+            "    return text\n\n"
+            "def read_json(path: Path):\n"
+            "    return json.loads(path.read_text(encoding='utf-8'))\n"
+        ),
+    )
+    res = run(root, "shared-utils")
+    assert res.returncode == 1, f"expected failure, got rc={res.returncode}\n{res.stdout}\n{res.stderr}"
+    assert "turboism_dev.hashing" in res.stdout, res.stdout
+    assert "turboism_dev.java_source" in res.stdout, res.stdout
+    assert "turboism_dev.json_io" in res.stdout, res.stdout
+
+    # Canonical turboism_dev modules and test files are exempt.
+    (root / "scripts/dup_helper.py").unlink()
+    write(
+        root,
+        "scripts/test/test_helper_fixture.py",
+        "import hashlib\ndef sha256_file(p):\n    return hashlib.sha256(p.read_bytes()).hexdigest()\n",
+    )
+    res = run(root, "shared-utils")
+    assert res.returncode == 0, f"expected pass for test file:\n{res.stdout}\n{res.stderr}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -3445,6 +3512,8 @@ CASES = (
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
     case_shared_utils_rejects_unexempted_duplication,
     case_shared_utils_allowlist_and_stale_entry_rejection,
+    case_python_docstrings_covers_turboism_dev_and_sdk_api,
+    case_shared_utils_rejects_python_duplicate_helpers,
 )
 
 

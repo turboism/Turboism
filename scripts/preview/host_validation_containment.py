@@ -40,6 +40,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.hashing import sha256_json as _sha256_json
+from turboism_dev.json_io import atomic_write_json as _turboism_atomic_write_json
+
 try:  # POSIX descriptor helper; absent on Windows.
     import fcntl
 except ImportError:  # pragma: no cover - platform dependent
@@ -1352,34 +1359,7 @@ def _write_cgroup_kill(fd: int) -> None:
 
 
 def _atomic_write_json(path: Path, value: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
-    fd = os.open(
-        str(temporary),
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | _CLOEXEC,
-        0o600,
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            fd = -1
-            json.dump(value, stream, ensure_ascii=False, sort_keys=True, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        if _DIRECTORY:
-            directory_fd = os.open(str(path.parent), os.O_RDONLY | _DIRECTORY | _CLOEXEC)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        try:
-            temporary.unlink()
-        except FileNotFoundError:
-            pass
+    _turboism_atomic_write_json(path, value, sort_keys=True)
 
 
 def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> None:
@@ -1390,13 +1370,6 @@ def _mark_start_failure(path: Path, metadata: dict[str, Any], reason: str) -> No
         _atomic_write_json(path, metadata)
     except OSError:
         pass
-
-
-def _sha256_json(value: Any) -> str:
-    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
-        "utf-8"
-    )
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _utc_now() -> str:

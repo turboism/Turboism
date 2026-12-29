@@ -9,6 +9,15 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import (
+    strip_inline_comment,
+    strip_kotlin_comments as _strip_kotlin_comments,
+)
+
 BLOCKED_NODE20_SHAS: dict[str, str] = {
     "0057852bfaa89a56745cba8c7296529d2fc39830": (
         "actions/cache (Node 20 v4) -> upgrade to "
@@ -64,21 +73,6 @@ BLOCKED_RUNNER_RE = re.compile(
     re.IGNORECASE,
 )
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-
-
-def strip_inline_comment(value: str) -> str:
-    """Remove an unquoted YAML inline `#` comment."""
-    in_single = False
-    in_double = False
-    for index, ch in enumerate(value):
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif ch == "#" and not in_single and not in_double:
-            if index == 0 or value[index - 1].isspace():
-                return value[:index].strip()
-    return value.strip()
 
 
 def unquote(value: str) -> str:
@@ -528,14 +522,6 @@ def _extract_reviewed_cubism_task_block(gradle_text: str) -> str | None:
                 return gradle_text[match.start() : idx + 1]
         idx += 1
     return None
-
-
-def _strip_kotlin_comments(text: str) -> str:
-    return re.sub(
-        r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
-        lambda m: "" if m.group(0).startswith(("//", "/*")) else m.group(0),
-        text,
-    )
 
 
 def _comment_blocks(text: str) -> list[str]:

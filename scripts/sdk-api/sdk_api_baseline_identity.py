@@ -6,6 +6,7 @@ from sdk_api_baseline_common import BaselineError
 
 
 def split_canonical_record(record: str) -> tuple[str, dict[str, str]]:
+    """Split a tab-delimited canonical API record into ``(kind, key_value_map)``."""
     fields = record.split("\t")
     if not fields or not fields[0]:
         raise BaselineError("invalid canonical API record")
@@ -21,6 +22,7 @@ def split_canonical_record(record: str) -> tuple[str, dict[str, str]]:
 
 
 def canonical_identity(record: str) -> str:
+    """Compute the stable unique identity key for a canonical SDK API record line."""
     kind, values = split_canonical_record(record)
     if kind == "package":
         return f"package:{values['name']}"

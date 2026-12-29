@@ -30,6 +30,12 @@ from collections import deque
 from pathlib import Path
 from typing import NamedTuple
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import strip_kotlin_comments as _strip_kotlin_comments
+
 ROOT = Path(__file__).resolve().parents[1]
 
 ROOT_FALLBACK_FILES = frozenset(
@@ -227,16 +233,6 @@ _JAVA_SRCDIR_ROOT_FILE_RE = re.compile(
     r'\bjava\.srcDir\s*\(\s*rootProject\.file\s*\(\s*"([^"]+)"\s*\)\s*\)'
 )
 _JAVA_SRCDIR_REL_RE = re.compile(r'\bjava\.srcDir\s*\(\s*(?:file\s*\(\s*)?"([^"]+)"\s*\)?\s*\)')
-
-
-def _strip_kotlin_comments(text: str) -> str:
-    """Remove `//` and `/* ... */` comments while preserving quoted string literals."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        return token if token.startswith('"') else " "
-
-    return _KOTLIN_COMMENT_OR_STRING_RE.sub(_replace, text)
 
 
 def _normalize_repo_path(path: str) -> str:

@@ -9,17 +9,22 @@ Linux behaviour it had before.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import os
 import sqlite3
 import stat
-import uuid
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
 from hvq.hostos import HostOs
+from turboism_dev.hashing import sha256_bytes, sha256_file, sha256_json as digest_json
+from turboism_dev.json_io import atomic_write_json, read_json
 
 # Re-exported for callers and tests that inspect the available lock backends.
 fcntl = HostOs.fcntl
@@ -85,26 +90,6 @@ def canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def sha256_bytes(data: bytes | bytearray | memoryview) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def sha256_file(path: Path | str, *, chunk_size: int = 1024 * 1024) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(chunk_size), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def read_json(path: Path | str, *, encoding: str = "utf-8") -> Any:
-    return json.loads(Path(path).read_text(encoding=encoding))
-
-
-def digest_json(value: Any) -> str:
-    return sha256_bytes(canonical_json(value).encode("utf-8"))
-
-
 def shell() -> str:
     """Absolute POSIX shell that runs the validation task scripts on this host."""
     return HostOs.shell()
@@ -147,48 +132,8 @@ def private_directory(path: Path) -> Path:
     return path
 
 
-def atomic_write_json(
-    path: Path,
-    value: Any,
-    *,
-    indent: int | None = 2,
-    sort_keys: bool = True,
-    mode: int = 0o600,
-) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    cloexec = getattr(os, "O_CLOEXEC", 0)
-    directory_flag = getattr(os, "O_DIRECTORY", 0)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:12]}.tmp")
-    fd = os.open(
-        str(temporary),
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | cloexec,
-        mode,
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            fd = -1
-            if indent is None:
-                stream.write(canonical_json(value) + "\n")
-            else:
-                json.dump(value, stream, ensure_ascii=False, sort_keys=sort_keys, indent=indent)
-                stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        if directory_flag and os.name != "nt":
-            directory_fd = os.open(str(path.parent), os.O_RDONLY | directory_flag | cloexec)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        temporary.unlink(missing_ok=True)
-
-
 def atomic_json(path: Path, value: Any) -> None:
-    atomic_write_json(path, value, indent=None)
+    atomic_write_json(path, value, indent=None, sort_keys=True)
 
 
 def process_identity(pid: int) -> dict[str, Any] | None:
