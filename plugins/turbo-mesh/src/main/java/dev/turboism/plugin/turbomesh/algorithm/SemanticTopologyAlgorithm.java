@@ -1,17 +1,17 @@
 package dev.turboism.plugin.turbomesh.algorithm;
 
-import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
-import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CroppedAlphaContext;
 import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine;
 import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine.SolveResult;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CroppedAlphaContext;
+import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator.QualityReport;
+import dev.turboism.plugin.declarativemesh.geometry.SilhouetteAnalyzer;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.ConcentricRadialSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.ContourOffsetGridSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.FeatureAnchoredPatchSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.MedialAxisStripSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.TopologyPrimitive;
-import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator.QualityReport;
-import dev.turboism.plugin.declarativemesh.geometry.SilhouetteAnalyzer;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;

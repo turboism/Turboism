@@ -1261,7 +1261,8 @@ private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, stat
     val declaredPackages =
         pluginSources
             .mapNotNull { source ->
-                source.lines()
+                source
+                    .lines()
                     .asSequence()
                     .map { it.trim() }
                     .firstOrNull { it.startsWith("package ") && it.endsWith(";") }

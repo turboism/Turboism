@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
 import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine;
 import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine.SolveResult;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.geometry.DistanceField;
+import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator.QualityReport;
+import dev.turboism.plugin.declarativemesh.geometry.SilhouetteAnalyzer;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.ConcentricRadialSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.ContourOffsetGridSpec;
@@ -16,9 +19,6 @@ import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.DensityRe
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.FeatureAnchoredPatchSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.MedialAxisStripSpec;
 import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.TopologyPrimitive;
-import dev.turboism.plugin.declarativemesh.geometry.DistanceField;
-import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator.QualityReport;
-import dev.turboism.plugin.declarativemesh.geometry.SilhouetteAnalyzer;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
