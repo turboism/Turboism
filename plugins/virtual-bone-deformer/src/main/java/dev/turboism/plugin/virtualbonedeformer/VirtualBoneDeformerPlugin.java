@@ -649,33 +649,11 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return List.of();
         }
         final Map<String, Double> liveParams = liveParamValuesByModel.getOrDefault(rig.modelGuid(), Map.of());
-        final List<String> missingDeformers = new ArrayList<>();
-        final int[] writtenAndSkippedCounts = new int[2];
-        final AuthoringTransactionResult<List<WarpDeformerBaker.WarpBakePlan>> txResult;
+        final AuthoringTransactionResult<SdkWarpDeformerBakeExecutor.RigBakeOutcome> txResult;
         try {
-            txResult = tx.execute(AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"), () -> {
-                final List<WarpDeformerBaker.WarpBakePlan> executedPlans = new ArrayList<>();
-                boolean foundAnyDeformer = false;
-                for (final WarpBindingDefinition binding : bindings) {
-                    final Optional<WarpDeformer> warpOpt = SdkWarpDeformerBakeExecutor.findWarpDeformer(model, binding);
-                    if (warpOpt.isEmpty()) {
-                        missingDeformers.add(binding.warpDeformerId());
-                        continue;
-                    }
-                    foundAnyDeformer = true;
-                    final SdkWarpDeformerBakeExecutor.BakeExecutionResult result =
-                            SdkWarpDeformerBakeExecutor.bakeBindingOnWarpDetailed(
-                                    model, rig, binding, warpOpt.get(), liveParams);
-                    executedPlans.addAll(result.plans());
-                    writtenAndSkippedCounts[0] += result.writtenKeyformCount();
-                    writtenAndSkippedCounts[1] += result.skippedDefaultKeyformCount();
-                }
-                if (!foundAnyDeformer) {
-                    throw new IllegalStateException(
-                            "No bound WarpDeformer found in active model: " + String.join(", ", missingDeformers));
-                }
-                return List.copyOf(executedPlans);
-            });
+            txResult = tx.execute(
+                    AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"),
+                    () -> SdkWarpDeformerBakeExecutor.bakeBindingsOnModel(model, rig, bindings, liveParams));
         } catch (final RuntimeException failure) {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
@@ -693,30 +671,27 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return List.of();
         }
 
-        final List<WarpDeformerBaker.WarpBakePlan> plans = txResult.value().orElse(List.of());
-        if (plans.isEmpty() && writtenAndSkippedCounts[1] == 0) {
+        final SdkWarpDeformerBakeExecutor.RigBakeOutcome outcome =
+                txResult.value().orElse(null);
+        if (outcome == null || (outcome.plans().isEmpty() && outcome.skippedDefaultKeyformCount() == 0)) {
             notifyStatus("WARNING", i18n.text("status.bake_no_bindings"));
             return List.of();
         }
-        if (!missingDeformers.isEmpty()) {
-            logger.warn("Skipped missing bound WarpDeformer(s) during bake: " + String.join(", ", missingDeformers));
+        if (!outcome.missingDeformers().isEmpty()) {
+            logger.warn("Skipped missing bound WarpDeformer(s) during bake: "
+                    + String.join(", ", outcome.missingDeformers()));
         }
-        if (writtenAndSkippedCounts[1] > 0) {
-            if (writtenAndSkippedCounts[0] == 0) {
-                notifyStatus(
-                        "INFO",
-                        i18n.text("status.bake_all_default_locked", String.valueOf(writtenAndSkippedCounts[1])));
-            } else {
-                notifyStatus(
-                        "INFO",
-                        i18n.text("status.baked_preserved_default", String.valueOf(writtenAndSkippedCounts[0])));
-            }
-            return plans;
+        if (outcome.skippedDefaultKeyformCount() > 0) {
+            final boolean allSkipped = outcome.writtenKeyformCount() == 0;
+            final String key = allSkipped ? "status.bake_all_default_locked" : "status.baked_preserved_default";
+            final int count = allSkipped ? outcome.skippedDefaultKeyformCount() : outcome.writtenKeyformCount();
+            notifyStatus("INFO", i18n.text(key, String.valueOf(count)));
+            return outcome.plans();
         }
         final int totalKeyforms =
-                plans.stream().mapToInt(p -> p.samples().size()).sum();
+                outcome.plans().stream().mapToInt(p -> p.samples().size()).sum();
         notifyStatus("INFO", i18n.format("status.baked", String.valueOf(totalKeyforms)));
-        return plans;
+        return outcome.plans();
     }
 
     /**

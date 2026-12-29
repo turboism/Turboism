@@ -84,7 +84,85 @@ public final class SdkWarpDeformerBakeExecutor {
         }
     }
 
+    /**
+     * Aggregated outcome of baking all {@link WarpBindingDefinition} entries for a rig.
+     *
+     * @param plans executed per-axis bake plans across all resolved deformers
+     * @param writtenKeyformCount total stored keyforms written
+     * @param skippedDefaultKeyformCount total default keyforms skipped due to default keyform lock
+     * @param missingDeformers IDs of bound deformers not found in the active model
+     */
+    public record RigBakeOutcome(
+            List<WarpDeformerBaker.WarpBakePlan> plans,
+            int writtenKeyformCount,
+            int skippedDefaultKeyformCount,
+            List<String> missingDeformers) {
+
+        /**
+         * Creates a validated {@code RigBakeOutcome}.
+         *
+         * @param plans executed per-axis bake plans
+         * @param writtenKeyformCount total stored keyforms written
+         * @param skippedDefaultKeyformCount total default keyforms skipped due to default lock
+         * @param missingDeformers IDs of bound deformers absent from the model
+         */
+        public RigBakeOutcome {
+            plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
+            missingDeformers = List.copyOf(Objects.requireNonNull(missingDeformers, "missingDeformers"));
+            if (writtenKeyformCount < 0) {
+                throw new IllegalArgumentException("writtenKeyformCount must be non-negative");
+            }
+            if (skippedDefaultKeyformCount < 0) {
+                throw new IllegalArgumentException("skippedDefaultKeyformCount must be non-negative");
+            }
+        }
+    }
+
     private SdkWarpDeformerBakeExecutor() {}
+
+    /**
+     * Bakes all {@code bindings} for {@code rig} against {@code model}, throwing if none of the
+     * bound {@link WarpDeformer}s exist in {@code model}.
+     *
+     * @param model active Cubism model
+     * @param rig virtual bone rig
+     * @param bindings effective warp bindings to bake
+     * @param liveParams current live parameter values for baseline evaluation
+     * @return aggregated bake outcome including plans, keyform counts, and any missing deformer IDs
+     */
+    public static RigBakeOutcome bakeBindingsOnModel(
+            final CubismModel model,
+            final VirtualBoneRig rig,
+            final List<WarpBindingDefinition> bindings,
+            final Map<String, Double> liveParams) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(rig, "rig");
+        Objects.requireNonNull(bindings, "bindings");
+        Objects.requireNonNull(liveParams, "liveParams");
+        final List<WarpDeformerBaker.WarpBakePlan> executedPlans = new ArrayList<>();
+        final List<String> missingDeformers = new ArrayList<>();
+        int writtenCount = 0;
+        int skippedCount = 0;
+        boolean foundAnyDeformer = false;
+        for (final WarpBindingDefinition binding : bindings) {
+            final Optional<WarpDeformer> warpOpt = findWarpDeformer(model, binding);
+            if (warpOpt.isEmpty()) {
+                missingDeformers.add(binding.warpDeformerId());
+                continue;
+            }
+            foundAnyDeformer = true;
+            final BakeExecutionResult result =
+                    bakeBindingOnWarpDetailed(model, rig, binding, warpOpt.get(), liveParams);
+            executedPlans.addAll(result.plans());
+            writtenCount += result.writtenKeyformCount();
+            skippedCount += result.skippedDefaultKeyformCount();
+        }
+        if (!foundAnyDeformer) {
+            throw new IllegalStateException(
+                    "No bound WarpDeformer found in active model: " + String.join(", ", missingDeformers));
+        }
+        return new RigBakeOutcome(executedPlans, writtenCount, skippedCount, missingDeformers);
+    }
 
     /**
      * Resolves a bound {@link WarpDeformer} from {@code model} by deformer ID or GUID.
