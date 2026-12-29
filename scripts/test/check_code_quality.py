@@ -271,7 +271,7 @@ JAVADOC_TAG_BACKLOG_MAXIMUM = sum(JAVADOC_TAG_BACKLOG_BY_MODULE.values())
 JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = sum(JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE.values())
 
 PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
-    "<root>": 190,
+    "<root>": 186,
     "artwork": 3,
     "compat_matrix": 15,
     "dev": 116,

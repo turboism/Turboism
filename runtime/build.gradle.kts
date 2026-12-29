@@ -304,6 +304,7 @@ val generateCallSiteBundles by
             "Validates declarative call-site bundle JSON manifests against reviewed verification records and generates strongly-typed VerifiedCallSiteBundle tables."
         inputs.files(
             rootProject.file("scripts/generate_call_site_bundles.py"),
+            rootProject.file("scripts/call_site_bundle_render.py"),
             rootProject.file("scripts/turboism_dev/json_io.py"),
             rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
             rootProject.file("compatibility/cubism/reviewed-releases.json"),

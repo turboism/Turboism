@@ -1,0 +1,20 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedCommandMotionImportCallSites",
+  "description": "Generated prebound call sites for motion import bezier-restriction handling.",
+  "strictAccessors": true,
+  "entries": {
+    "motionImportResultBezierRestricted": {
+      "alias": "cubism.editor-command.file.motion.import-result-bezier-restricted",
+      "kind": "method",
+      "optional": true
+    },
+    "movieInfoSetBezierRestricted": {
+      "alias": "cubism.editor-command.file.movie-info.set-bezier-restricted",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}
