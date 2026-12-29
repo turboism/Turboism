@@ -342,6 +342,10 @@
         "memberKind": "method",
         "name": "addAttr",
         "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;)V"
+      }, {
+        "memberKind": "method",
+        "name": "getParameterGroupList",
+        "descriptor": "()Lcom/live2d/type/CArrayList;"
       } ]
     },
     "cubism.doc.animation.movie.effect.CVisualHandler": {
