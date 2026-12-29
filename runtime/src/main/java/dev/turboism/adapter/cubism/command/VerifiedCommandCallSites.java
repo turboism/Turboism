@@ -156,7 +156,6 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedFieldHandle animationLipsyncSyncTrackGuidField;
     private final VerifiedFieldHandle animationAttrOptionKeyFadeInMsecStaticField;
     private final VerifiedFieldHandle animationAttrOptionKeyFadeOutMsecStaticField;
-    private final VerifiedFieldHandle animationEffectCompanionStaticField;
     private final VerifiedFieldHandle animationLipsyncCompanionStaticField;
     private final VerifiedFieldHandle animationUndoFactoryInstanceStaticField;
     private final VerifiedFieldHandle canvasCompanionStaticField;
@@ -187,10 +186,8 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     private final VerifiedFieldHandle resizeGuardStaticField;
     private final VerifiedFieldHandle undoLocalSimpleFactoryInstanceStaticField;
     private final VerifiedFieldHandle animationLipsyncSyncTrackGuidWritableField;
-    private final VerifiedClassCheck animationLive2dModelTrackClass;
     private final VerifiedClassCheck animationModelTrackClass;
     private final VerifiedClassCheck animationSoundTrackClass;
-    private final VerifiedClassCheck animationTrackGuidClass;
     private final VerifiedClassCheck canvasEditModeMainClass;
     private final VerifiedClassCheck canvasModelingViewClass;
     private final VerifiedClassCheck canvasSceneViewClass;
@@ -440,8 +437,6 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 bundle.bindStaticFieldOptional("cubism.editor-command.animation.attr.option-key-fade-in-msec");
         this.animationAttrOptionKeyFadeOutMsecStaticField =
                 bundle.bindStaticFieldOptional("cubism.editor-command.animation.attr.option-key-fade-out-msec");
-        this.animationEffectCompanionStaticField =
-                bundle.bindStaticFieldOptional("cubism.editor-command.animation.effect.companion");
         this.animationLipsyncCompanionStaticField =
                 bundle.bindStaticFieldOptional("cubism.editor-command.animation.lipsync.companion");
         this.animationUndoFactoryInstanceStaticField =
@@ -498,11 +493,8 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 bundle.bindStaticFieldOptional("cubism.editor-model.undo.local-simple-factory-instance");
         this.animationLipsyncSyncTrackGuidWritableField =
                 bundle.bindWritableFieldOptional("cubism.editor-command.animation.lipsync.sync-track-guid");
-        this.animationLive2dModelTrackClass =
-                bundle.bindClassOptional("cubism.editor-command.animation.live2d-model-track.class");
         this.animationModelTrackClass = bundle.bindClassOptional("cubism.editor-command.animation.model-track.class");
         this.animationSoundTrackClass = bundle.bindClassOptional("cubism.editor-command.animation.sound-track.class");
-        this.animationTrackGuidClass = bundle.bindClassOptional("cubism.editor-command.animation.track-guid.class");
         this.canvasEditModeMainClass = bundle.bindClassOptional("cubism.editor-command.canvas.edit-mode-main");
         this.canvasModelingViewClass = bundle.bindClassOptional("cubism.editor-command.canvas.modeling-view");
         this.canvasSceneViewClass = bundle.bindClassOptional("cubism.editor-command.canvas.scene-view");
@@ -729,7 +721,6 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         registerField(
                 "cubism.editor-command.animation.attr.option-key-fade-out-msec",
                 animationAttrOptionKeyFadeOutMsecStaticField);
-        registerField("cubism.editor-command.animation.effect.companion", animationEffectCompanionStaticField);
         registerField("cubism.editor-command.animation.lipsync.companion", animationLipsyncCompanionStaticField);
         registerField("cubism.editor-command.animation.undo-factory.instance", animationUndoFactoryInstanceStaticField);
         registerField("cubism.editor-command.canvas.companion", canvasCompanionStaticField);
@@ -791,10 +782,8 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         registerField("cubism.editor-command.resize.guard", resizeGuardStaticField);
         registerField(
                 "cubism.editor-model.undo.local-simple-factory-instance", undoLocalSimpleFactoryInstanceStaticField);
-        registerClass("cubism.editor-command.animation.live2d-model-track.class", animationLive2dModelTrackClass);
         registerClass("cubism.editor-command.animation.model-track.class", animationModelTrackClass);
         registerClass("cubism.editor-command.animation.sound-track.class", animationSoundTrackClass);
-        registerClass("cubism.editor-command.animation.track-guid.class", animationTrackGuidClass);
         registerClass("cubism.editor-command.canvas.edit-mode-main", canvasEditModeMainClass);
         registerClass("cubism.editor-command.canvas.modeling-view", canvasModelingViewClass);
         registerClass("cubism.editor-command.canvas.scene-view", canvasSceneViewClass);
@@ -1476,10 +1465,6 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 "cubism.editor-command.animation.attr.option-key-fade-out-msec");
     }
 
-    VerifiedFieldHandle animationEffectCompanionStaticField() {
-        return require(animationEffectCompanionStaticField, "cubism.editor-command.animation.effect.companion");
-    }
-
     VerifiedFieldHandle animationLipsyncCompanionStaticField() {
         return require(animationLipsyncCompanionStaticField, "cubism.editor-command.animation.lipsync.companion");
     }
@@ -1634,20 +1619,12 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
                 animationLipsyncSyncTrackGuidWritableField, "cubism.editor-command.animation.lipsync.sync-track-guid");
     }
 
-    VerifiedClassCheck animationLive2dModelTrackClass() {
-        return require(animationLive2dModelTrackClass, "cubism.editor-command.animation.live2d-model-track.class");
-    }
-
     VerifiedClassCheck animationModelTrackClass() {
         return require(animationModelTrackClass, "cubism.editor-command.animation.model-track.class");
     }
 
     VerifiedClassCheck animationSoundTrackClass() {
         return require(animationSoundTrackClass, "cubism.editor-command.animation.sound-track.class");
-    }
-
-    VerifiedClassCheck animationTrackGuidClass() {
-        return require(animationTrackGuidClass, "cubism.editor-command.animation.track-guid.class");
     }
 
     VerifiedClassCheck canvasEditModeMainClass() {

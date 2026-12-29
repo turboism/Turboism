@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -21,6 +22,8 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedFadeCommandCallSites>
+            fadeCallSitesByResolver = new java.util.IdentityHashMap<>();
     private final String appInstanceAlias;
     private final ActiveSceneContextResolver sceneContext;
 
@@ -616,6 +619,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
                 r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
     }
 
+    synchronized VerifiedFadeCommandCallSites fadeCallSites(final VerifiedMemberResolver targetResolver) {
+        return fadeCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), VerifiedFadeCommandCallSites::open);
+    }
+
     @Override
     public synchronized void close() {
         RuntimeException first = null;
@@ -631,6 +639,18 @@ final class VerifiedCommandSupport implements AutoCloseable {
             }
         }
         callSitesByResolver.clear();
+        for (final VerifiedFadeCommandCallSites sites : fadeCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        fadeCallSitesByResolver.clear();
         if (first != null) {
             throw first;
         }

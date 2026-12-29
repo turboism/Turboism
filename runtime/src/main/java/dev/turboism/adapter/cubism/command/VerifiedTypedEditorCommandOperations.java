@@ -412,35 +412,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String ANIMATION_EFFECT_GET_ATTR = "cubism.editor-command.animation.effect.get-attr";
         static final String ANIMATION_ATTR_GET_VALUE = "cubism.editor-command.animation.attr.get-value";
         static final String ANIMATION_ATTR_SET_VALUE_AUTO = "cubism.editor-command.animation.attr.set-value-auto";
-        static final String ANIMATION_SCENE_DOC_ANIMATION_CONTENT =
-                "cubism.editor-command.animation.scene-doc.animation-content";
-        static final String ANIMATION_CONTENT_SCENE_DOCS =
-                "cubism.editor-command.animation.animation-content.scene-docs";
-        static final String ANIMATION_SCENE_SOURCE_SCENE_NAME =
-                "cubism.editor-command.animation.scene-source.scene-name";
-        static final String ANIMATION_SCENE_SOURCE_GUID = "cubism.editor-command.animation.scene-source.guid";
-        static final String ANIMATION_SCENE_SOURCE_TIMELINE_INFO =
-                "cubism.editor-command.animation.scene-source.timeline-info";
-        static final String ANIMATION_SCENE_SOURCE_GET_TRACK_SOURCE =
-                "cubism.editor-command.animation.scene-source.get-track-source";
-        static final String ANIMATION_SCENE_EDIT_MODE_SELECTOR =
-                "cubism.editor-command.animation.scene-edit-mode.selector";
-        static final String ANIMATION_TRACK_SELECTOR_SELECTED_GUIDS =
-                "cubism.editor-command.animation.track-selector.selected-guids";
-        static final String ANIMATION_TRACK_GUID_CLASS = "cubism.editor-command.animation.track-guid.class";
-        static final String ANIMATION_LIVE2D_MODEL_TRACK_CLASS =
-                "cubism.editor-command.animation.live2d-model-track.class";
-        static final String ANIMATION_LIVE2D_MODEL_TRACK_MODEL_SOURCE_FILE =
-                "cubism.editor-command.animation.live2d-model-track.model-source-file";
-        static final String ANIMATION_TIMELINE_INFO_ACTIVE_TRACK =
-                "cubism.editor-command.animation.timeline-info.active-track";
-        static final String ANIMATION_TIMELINE_INFO_SELECTED_ATTRS =
-                "cubism.editor-command.animation.timeline-info.selected-attrs";
-        static final String ANIMATION_EFFECT_COMPANION = "cubism.editor-command.animation.effect.companion";
-        static final String ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_IN =
-                "cubism.editor-command.animation.effect.companion.key-attr-fade-in";
-        static final String ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_OUT =
-                "cubism.editor-command.animation.effect.companion.key-attr-fade-out";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";

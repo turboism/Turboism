@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
@@ -5446,67 +5447,92 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY, docC, "updateLastModifiedTime", "()V", PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_DOC_ANIMATION_CONTENT,
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_DOC_ANIMATION_CONTENT,
                             docC,
                             "getAnimationContent",
                             "()L" + contentC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_CONTENT_SCENE_DOCS, contentC, "getSceneDocs", "()Ljava/util/List;", PUB),
+                            VerifiedFadeCommandAliases.ANIMATION_CONTENT_SCENE_DOCS,
+                            contentC,
+                            "getSceneDocs",
+                            "()Ljava/util/List;",
+                            PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_SOURCE_MOVIE_INFO, srcC, "movieInfo", "()L" + miC + ";", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS, srcC, "allTracks", "()Ljava/util/List;", PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_SOURCE_SCENE_NAME,
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_SCENE_NAME,
                             srcC,
                             "getSceneName",
                             "()Ljava/lang/String;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_SOURCE_GUID, srcC, "getGuid", "()Ljava/lang/String;", PUB),
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_GUID,
+                            srcC,
+                            "getGuid",
+                            "()Ljava/lang/String;",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_SOURCE_TIMELINE_INFO,
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_TIMELINE_INFO,
                             srcC,
                             "getTimelineInfo",
                             "()L" + timelineC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_SOURCE_GET_TRACK_SOURCE,
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_GET_TRACK_SOURCE,
                             srcC,
                             "getTrackSource",
                             "(L" + trkGuidC + ";)L" + trkBaseC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_EDIT_MODE_SELECTOR, editC, "getSelector", "()L" + selC + ";", PUB),
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_EDIT_MODE_SELECTOR,
+                            editC,
+                            "getSelector",
+                            "()L" + selC + ";",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_TRACK_SELECTOR_SELECTED_GUIDS,
+                            VerifiedFadeCommandAliases.ANIMATION_TRACK_SELECTOR_SELECTED_GUIDS,
                             selC,
                             "getSelectedGuids",
                             "()Ljava/util/List;",
                             PUB),
-                    StaticSelector.classSelector(Aliases.ANIMATION_TRACK_GUID_CLASS, trkGuidC),
-                    StaticSelector.classSelector(Aliases.ANIMATION_LIVE2D_MODEL_TRACK_CLASS, l2dTrkC),
+                    StaticSelector.classSelector(VerifiedFadeCommandAliases.ANIMATION_TRACK_GUID_CLASS, trkGuidC),
+                    StaticSelector.classSelector(
+                            VerifiedFadeCommandAliases.ANIMATION_LIVE2D_MODEL_TRACK_CLASS, l2dTrkC),
                     StaticSelector.method(
-                            Aliases.ANIMATION_LIVE2D_MODEL_TRACK_MODEL_SOURCE_FILE,
+                            VerifiedFadeCommandAliases.ANIMATION_LIVE2D_MODEL_TRACK_MODEL_SOURCE_FILE,
                             l2dTrkC,
                             "getModelSourceFile",
                             "()Ljava/io/File;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_TIMELINE_INFO_ACTIVE_TRACK, timelineC, "q", "()L" + trkBaseC + ";", PUB),
+                            VerifiedFadeCommandAliases.ANIMATION_TIMELINE_INFO_ACTIVE_TRACK,
+                            timelineC,
+                            "q",
+                            "()L" + trkBaseC + ";",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_TIMELINE_INFO_SELECTED_ATTRS, timelineC, "d", "()Ljava/util/List;", PUB),
+                            VerifiedFadeCommandAliases.ANIMATION_TIMELINE_INFO_SELECTED_ATTRS,
+                            timelineC,
+                            "d",
+                            "()Ljava/util/List;",
+                            PUB),
                     StaticSelector.field(
-                            Aliases.ANIMATION_EFFECT_COMPANION, kpC, "Companion", "L" + effCompC + ";", PUB_STATIC),
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION,
+                            kpC,
+                            "Companion",
+                            "L" + effCompC + ";",
+                            PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_IN,
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_IN,
                             effCompC,
                             "c",
                             "()Ljava/lang/String;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_OUT,
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_OUT,
                             effCompC,
                             "d",
                             "()Ljava/lang/String;",
