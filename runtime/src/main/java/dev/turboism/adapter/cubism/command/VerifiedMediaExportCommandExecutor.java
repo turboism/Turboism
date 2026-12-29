@@ -174,6 +174,10 @@ final class VerifiedMediaExportCommandExecutor {
                 .forVersion(ops.resolver.admittedCubismVersion())
                 .orElse(null);
         if (mediaProfile == null) return unavailable(command);
+        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
+        if (options.applyPhysicsAndMotionSync() && !gifContract.hasPhysicsMotionSyncArg()) {
+            return unavailable(command);
+        }
         final Object sceneDoc = ops.activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
         final SceneExportBounds bounds = resolveSceneExportBounds(
@@ -211,7 +215,6 @@ final class VerifiedMediaExportCommandExecutor {
                     ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
             final Object list2 =
                     ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
-            final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
             final Object[] gifArgs = new Object[gifContract.parameterCount()];
             gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
             gifArgs[gifContract.sceneDocArgIndex()] = sceneDoc;
@@ -222,10 +225,13 @@ final class VerifiedMediaExportCommandExecutor {
             gifArgs[gifContract.heightArgIndex()] = bounds.height();
             gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.outputFps()));
             gifArgs[gifContract.outputFileArgIndex()] = outputPath.toFile();
+            gifArgs[gifContract.colorCountArgIndex()] = options.colorCount();
+            gifArgs[gifContract.ditherArgIndex()] = options.dither();
             gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
-            gifArgs[gifContract.qualityArgIndex()] = options.quality();
-            for (final int falseFlagIndex : gifContract.falseFlagArgIndices()) {
-                gifArgs[falseFlagIndex] = Boolean.FALSE;
+            gifArgs[gifContract.supersamplingArgIndex()] = options.supersampling();
+            gifArgs[gifContract.frameOptimizationArgIndex()] = options.frameOptimization();
+            if (gifContract.hasExtraBooleanArg()) {
+                gifArgs[gifContract.physicsMotionSyncArgIndex()] = options.applyPhysicsAndMotionSync();
             }
             gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
             gifArgs[gifContract.fpsArgIndex()] = bounds.outputFps();

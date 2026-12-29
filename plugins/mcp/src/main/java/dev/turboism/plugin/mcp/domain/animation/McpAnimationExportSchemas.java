@@ -328,6 +328,11 @@ final class McpAnimationExportSchemas {
         props.put("includeAudio", Map.of("type", "boolean"));
         props.put("format", Map.of("enum", List.of("MP4", "MOV", "WEBM")));
         props.put("loop", Map.of("type", "boolean"));
+        props.put("colorCount", integer(2, 256));
+        props.put("dither", Map.of("type", "boolean"));
+        props.put("supersampling", Map.of("type", "boolean"));
+        props.put("frameOptimization", Map.of("type", "boolean"));
+        props.put("applyPhysicsAndMotionSync", Map.of("type", "boolean"));
         props.put("zeroPadDigits", integer(1, 8));
         props.put("exactLoop", Map.of("type", "boolean"));
         props.put("loopStartFrame", integer(0, Integer.MAX_VALUE));
