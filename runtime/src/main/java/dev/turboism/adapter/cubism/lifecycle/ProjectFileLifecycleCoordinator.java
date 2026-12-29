@@ -95,6 +95,15 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
         };
     }
 
+    /**
+     * Reports whether at least one internal runtime-only archive lifecycle listener is registered.
+     *
+     * @return {@code true} when internal archive listeners are registered
+     */
+    public boolean hasInternalArchiveListeners() {
+        return !internalArchiveListeners.isEmpty();
+    }
+
     /** Creates a new {@code ProjectFileLifecycleCoordinator} instance. */
     public ProjectFileLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());

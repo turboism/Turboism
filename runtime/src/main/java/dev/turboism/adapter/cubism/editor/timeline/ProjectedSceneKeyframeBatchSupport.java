@@ -189,8 +189,9 @@ final class ProjectedSceneKeyframeBatchSupport {
         final Map<String, BatchAttributeExpectation> expectations = new LinkedHashMap<>();
         final int[] materialized = {0};
 
-        core.writeBatch(
+        core.writeBatchWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 undoTargets,
                 "Turboism: Apply Animation Keyframe Batch",
                 () -> {
