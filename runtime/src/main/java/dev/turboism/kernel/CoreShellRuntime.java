@@ -156,6 +156,15 @@ final class CoreShellRuntime implements AutoCloseable {
         return shell != null && shell.showPluginSettingsModal(ownerWindow, pluginId);
     }
 
+    /** Opens the Keybindings window focused on {@code rowId} or {@code fallbackQuery} when active. */
+    boolean showKeybindings(final String rowId, final String fallbackQuery) {
+        if (closed.get() || content == null) {
+            return false;
+        }
+        final dev.turboism.internal.core.ShellHandle shell = content.shell();
+        return shell != null && shell.showKeybindings(rowId, fallbackQuery);
+    }
+
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {

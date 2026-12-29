@@ -680,11 +680,6 @@ public final class McpProtocol {
                 entry("instructions", RESOURCE_INSTRUCTIONS));
     }
 
-    /** Authorization and dispatch must see the same registered name. Nested tool arguments retain their original values. */
-    Map<String, ?> canonicalRequest(final Map<String, ?> request) {
-        return resolveRequest(request, true);
-    }
-
     /**
      * Resolves portable tool names and unwraps {@code turboism.family.<domain>} and
      * {@code turboism.catalog.call} invocations into their underlying canonical tool name and
