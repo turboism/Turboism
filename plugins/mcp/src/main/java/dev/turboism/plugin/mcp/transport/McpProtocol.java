@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
 import dev.turboism.plugin.mcp.support.McpDigests;
+import dev.turboism.plugin.mcp.support.McpHelpCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
@@ -137,6 +138,15 @@ public final class McpProtocol {
 
     McpRequestRegistry requests() {
         return requests;
+    }
+
+    /**
+     * Returns the immutable help catalog built from the live tool surface and bundled guides.
+     *
+     * @return the live help catalog
+     */
+    public McpHelpCatalog helpCatalog() {
+        return projector.helpCatalog();
     }
 
     /**
@@ -308,9 +318,18 @@ public final class McpProtocol {
 
         if (McpToolSurfaceProjector.isMetaDiscoveryTool(name)) {
             try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
-                final Map<String, Object> result = McpToolSurfaceProjector.CATALOG_LIST_OPERATIONS.equals(name)
-                        ? projector.listOperations(arguments, policy, readOnly)
-                        : projector.getOperation(arguments, policy, readOnly, portable);
+                final Map<String, Object> result =
+                        switch (name) {
+                            case McpToolSurfaceProjector.CATALOG_LIST_OPERATIONS ->
+                                projector.listOperations(arguments, policy, readOnly);
+                            case McpToolSurfaceProjector.CATALOG_GET_OPERATION ->
+                                projector.getOperation(arguments, policy, readOnly, portable);
+                            case McpToolSurfaceProjector.CATALOG_SEARCH ->
+                                projector.searchCatalog(arguments, policy, readOnly);
+                            case McpToolSurfaceProjector.CATALOG_GET_GUIDE_SECTION ->
+                                projector.getGuideSection(arguments, policy, readOnly);
+                            default -> throw new IllegalArgumentException("Unknown meta-discovery tool: " + name);
+                        };
                 return Outcome.response(200, success(id, result));
             } catch (IllegalArgumentException failure) {
                 return Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));

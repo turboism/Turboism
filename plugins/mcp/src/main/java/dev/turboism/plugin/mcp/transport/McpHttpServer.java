@@ -453,6 +453,7 @@ public final class McpHttpServer implements AutoCloseable {
             final McpAccessToken accessToken = McpAccessToken.loadOrCreate(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio bridge publication");
             final Path bridgeFile = McpStdioBridge.publish(checked.stateDir(), logger::warn);
+            McpStdioBridge.publishHelpCatalog(checked.stateDir(), logger::warn);
             checkedStage.enter("stdio launch descriptor");
             final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), instanceId, logger);
             checkedStage.enter("transport construction");
@@ -484,8 +485,7 @@ public final class McpHttpServer implements AutoCloseable {
 
             checkedStage.enter("connection-file publication");
             transport.writeConnectionFile();
-            // "started" stays in this line: the endpoint is live and serving before the tool
-            // surface finishes warming, and startup diagnostics key on it.
+            // "started" stays in this line: the endpoint is live and serving before warmup finishes.
             final String fallbackNote =
                     portFallback ? " (port fallback: preferred " + preferredPort + " -> bound " + actualPort + ")" : "";
             logger.info("Turboism MCP server started on the local loopback interface" + fallbackNote
@@ -515,8 +515,7 @@ public final class McpHttpServer implements AutoCloseable {
                     }
                 }
             }
-            final McpStartupFailure reported = checkedStage.failure(failure, profile);
-            throw reported;
+            throw checkedStage.failure(failure, profile);
         }
     }
 
