@@ -14,13 +14,20 @@ import java.util.Set;
  */
 public final class TextureAtlasSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "adapter.editor-model.readwrite";
+    /** Capability identifier constant {@code LAYOUT_WRITE_CAPABILITY_ID}. */
     public static final String LAYOUT_WRITE_CAPABILITY_ID = "cubism.texture-atlas.layout.write";
+    /** Capability identifier constant {@code DATA_MODEL_HOOK_CAPABILITY_ID}. */
     public static final String DATA_MODEL_HOOK_CAPABILITY_ID = "cubism.texture-atlas.data-model-hook";
+    /** Capability identifier constant {@code AUTO_LAYOUT_HOOK_CAPABILITY_ID}. */
     public static final String AUTO_LAYOUT_HOOK_CAPABILITY_ID = "cubism.texture-atlas.auto-layout-hook";
+    /** Capability identifier constant {@code NATIVE_INVOCATION_CAPABILITY_ID}. */
     public static final String NATIVE_INVOCATION_CAPABILITY_ID = "cubism.texture-atlas.native-layout-invocation";
+    /** Capability identifier constant {@code DIALOG_INJECTION_CAPABILITY_ID}. */
     public static final String DIALOG_INJECTION_CAPABILITY_ID = "cubism.texture-atlas.dialog-injection";
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.modeling-document.class",
             "cubism.editor-model.modeling-document.model-source",
@@ -76,13 +83,16 @@ public final class TextureAtlasSelectorContract {
             "cubism.editor-model.complete-pack.repaint-canvas",
             "cubism.editor-model.modeling-document.mark-dirty");
 
+    /** Selector alias set {@code HOOK_ALIASES}. */
     public static final Set<String> HOOK_ALIASES = Set.of(
             "cubism.texture-atlas.model-image-list.class",
             "cubism.texture-atlas.model-image-list.init",
             "cubism.texture-atlas.model-image-list.data-model");
 
+    /** Selector alias set {@code AUTO_LAYOUT_HOOK_ALIASES}. */
     public static final Set<String> AUTO_LAYOUT_HOOK_ALIASES = Set.of("cubism.texture-atlas.auto-layout.invoke");
 
+    /** Selector alias set {@code NATIVE_INVOCATION_ALIASES}. */
     public static final Set<String> NATIVE_INVOCATION_ALIASES = Set.of(
             "cubism.texture-atlas.native.receiver.class",
             "cubism.texture-atlas.native.receiver.settings",
@@ -119,6 +129,7 @@ public final class TextureAtlasSelectorContract {
             "cubism.texture-atlas.native.layer-ref.set-transform",
             "cubism.texture-atlas.native.editor-affine.create");
 
+    /** Selector alias set {@code DIALOG_INJECTION_ALIASES}. */
     public static final Set<String> DIALOG_INJECTION_ALIASES =
             Set.of("cubism.texture-atlas.dialog.class", "cubism.texture-atlas.dialog.init");
 

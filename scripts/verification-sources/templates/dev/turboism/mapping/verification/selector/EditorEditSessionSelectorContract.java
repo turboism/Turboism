@@ -16,14 +16,21 @@ import java.util.Set;
  */
 public final class EditorEditSessionSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code GET_IS_EDIT_APPROVAL_CAPABILITY_ID}. */
     public static final String GET_IS_EDIT_APPROVAL_CAPABILITY_ID =
             "cubism.editor-model.edit.session.get-is-edit-approval";
+    /** Capability identifier constant {@code EDIT_BEGIN_CAPABILITY_ID}. */
     public static final String EDIT_BEGIN_CAPABILITY_ID = "cubism.editor-model.edit.session.edit-begin";
+    /** Capability identifier constant {@code EDIT_END_CAPABILITY_ID}. */
     public static final String EDIT_END_CAPABILITY_ID = "cubism.editor-model.edit.session.edit-end";
+    /** Capability identifier constant {@code EDIT_SEND_LOG_CAPABILITY_ID}. */
     public static final String EDIT_SEND_LOG_CAPABILITY_ID = "cubism.editor-model.edit.session.edit-send-log";
+    /** Capability identifier constant {@code EDIT_SEND_PROGRESS_CAPABILITY_ID}. */
     public static final String EDIT_SEND_PROGRESS_CAPABILITY_ID = "cubism.editor-model.edit.session.edit-send-progress";
+    /** Capability identifier constant {@code NOTIFY_UNDO_CANCEL_CAPABILITY_ID}. */
     public static final String NOTIFY_UNDO_CANCEL_CAPABILITY_ID = "cubism.editor-model.edit.session.notify-undo-cancel";
 
     /**
@@ -74,8 +81,10 @@ public final class EditorEditSessionSelectorContract {
      */
     public static final String SESSION_MAIN_WINDOW_ALIAS = "cubism.editor-model.main-frame.main-window";
 
+    /** Selector alias constant {@code SESSION_MAIN_WINDOW_JFRAME_ALIAS}. */
     public static final String SESSION_MAIN_WINDOW_JFRAME_ALIAS = "cubism.editor-model.main-frame.jframe";
 
+    /** Selector alias set {@code SESSION_UI_LOCK_ALIASES}. */
     public static final Set<String> SESSION_UI_LOCK_ALIASES = unionAll(
             Set.of("cubism.editor-model.app-controller.instance", "cubism.editor-model.app-controller.main-frame"),
             Set.of(SESSION_MAIN_WINDOW_ALIAS, SESSION_MAIN_WINDOW_JFRAME_ALIAS));
