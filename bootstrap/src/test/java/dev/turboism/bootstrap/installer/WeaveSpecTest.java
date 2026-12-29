@@ -294,6 +294,28 @@ class WeaveSpecTest {
                     "audited read-only spec must explicitly opt into parallelPrepare: "
                             + spec.admission().hookId());
         }
+
+        // Audited instance-spec installers whose static targets factories are read-only also opt in.
+        final List<WeavePlan<?>> auditedParallelPlans = List.of(
+                VerifiedPhysicsAccelerationInstaller.PLAN,
+                VerifiedAnimationAccelerationInstaller.PLAN,
+                VerifiedEditDragResponsivenessInstaller.PLAN,
+                VerifiedPhysicsViewerInstaller.PLAN,
+                VerifiedAnimationBakingInstaller.PLAN,
+                VerifiedCameraMatrixCacheInstaller.PLAN,
+                VerifiedClipMaskDeduplicationInstaller.PLAN,
+                VerifiedCursorValidationElisionInstaller.PLAN,
+                VerifiedExtendedInterpolationSetupInstaller.PLAN,
+                VerifiedLineRendererUploadSplitInstaller.PLAN,
+                VerifiedMemoryLeakMitigationInstaller.PLAN,
+                VerifiedRedundantStateElisionInstaller.PLAN,
+                VerifiedSceneHandlerCacheInstaller.PLAN);
+        assertEquals(13, auditedParallelPlans.size());
+        for (int index = 0; index < auditedParallelPlans.size(); index++) {
+            assertTrue(
+                    auditedParallelPlans.get(index).parallelPrepare(),
+                    "audited read-only plan must explicitly opt into parallelPrepare at index " + index);
+        }
     }
 
     private static void assertRow(final Admission admission, final PolicyCheck policyCheck, final JvmCheck jvmCheck) {
