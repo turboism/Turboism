@@ -280,6 +280,40 @@ try {
     $unknownVerRows = @([System.IO.File]::ReadAllLines($unknownVerReport, [System.Text.Encoding]::Unicode))
     Assert-DiscoveryCache (@($unknownVerRows | Where-Object { $_.StartsWith('DISPLAY|[') -and $_.Contains(' | Turboism] ') }).Count -eq 1) 'discovery report still marks bound Cubism when installed-build.json is absent'
 
+    # Verify BAT-integrated and JSON-installed Cubism roots use distinct localized statuses.
+    $savedCulture = [Threading.Thread]::CurrentThread.CurrentUICulture
+    try {
+        [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+        [System.IO.File]::WriteAllText((Join-Path $homePath 'installed-build.json'), '{"schemaVersion":1,"variant":"full","version":"0.70.20"}', [System.Text.Encoding]::UTF8)
+        & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configurator -Home $homePath -InitializeSelection -SkipReceipt -InstallerDiscoverySnapshot $multiSnapshot -InstallerDiscoverySnapshotSha256 $multiHash -InstallerSelectedIndicesFile $selectionFile
+        Assert-DiscoveryCache ($LASTEXITCODE -eq 0) 're-selecting one Cubism root succeeds for status assertions'
+        [System.IO.File]::WriteAllText($secondBat, "@echo off`r`nrem plain BAT`r`n", [System.Text.Encoding]::Default)
+        $installedReport = Join-Path $homePath 'installed-state.result'
+        Write-CubismInstallerDiscoveryReport -TurboismHome $homePath -OutputPath $installedReport -Roots @($secondRoot, $root) | Out-Null
+        $installedRows = @([System.IO.File]::ReadAllLines($installedReport, [System.Text.Encoding]::Unicode))
+        Assert-DiscoveryCache (@($installedRows | Where-Object { $_.StartsWith('DISPLAY|[Installed | Turboism 0.70.20] ') -and $_.Contains('5.3') }).Count -eq 1) 'discovery report marks a JSON-selected non-integrated root as installed with its version'
+        Assert-DiscoveryCache (@($installedRows | Where-Object { $_.StartsWith('DISPLAY|[Not installed] ') -and $_.Contains('5.2') }).Count -eq 1) 'discovery report keeps an unselected non-integrated root as not installed'
+
+        $workHome = Join-Path $fixture 'discovery-work-home'
+        [void][System.IO.Directory]::CreateDirectory($workHome)
+        [System.IO.File]::WriteAllText((Join-Path $workHome 'turboism-agent.jar'), 'synthetic verifier, not executable')
+        $separateReport = Join-Path $workHome 'separate-installed-home.result'
+        Write-CubismInstallerDiscoveryReport -TurboismHome $workHome -InstalledTurboismHome $homePath -OutputPath $separateReport -Roots @($secondRoot, $root) | Out-Null
+        $separateRows = @([System.IO.File]::ReadAllLines($separateReport, [System.Text.Encoding]::Unicode))
+        Assert-DiscoveryCache (@($separateRows | Where-Object { $_.StartsWith('DISPLAY|[Installed | Turboism 0.70.20] ') -and $_.Contains('5.3') }).Count -eq 1) 'discovery report reads installed state from the installed Turboism home while writing below the worker home'
+
+        [System.IO.File]::WriteAllText($secondBat, $managedBat, [System.Text.Encoding]::Default)
+        [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]::GetCultureInfo('zh-CN')
+        $zhReport = Join-Path $homePath 'zh-status.result'
+        Write-CubismInstallerDiscoveryReport -TurboismHome $homePath -InstalledTurboismHome $homePath -OutputPath $zhReport -Roots @($secondRoot, $root) | Out-Null
+        $zhRows = @([System.IO.File]::ReadAllLines($zhReport, [System.Text.Encoding]::Unicode))
+        Assert-DiscoveryCache (@($zhRows | Where-Object { $_.StartsWith('DISPLAY|[已集成 | Turboism] ') -and $_.Contains('5.2') }).Count -eq 1) 'BAT-integrated Cubism uses the 已集成 label'
+        Assert-DiscoveryCache (@($zhRows | Where-Object { $_.StartsWith('DISPLAY|[已安装 | Turboism 0.70.20] ') -and $_.Contains('5.3') }).Count -eq 1) 'JSON-selected non-integrated Cubism uses the 已安装 label'
+    }
+    finally {
+        [Threading.Thread]::CurrentThread.CurrentUICulture = $savedCulture
+    }
+
     Write-Output "INSTALLER_DISCOVERY_CACHE_PASS assertions=$script:Assertions PowerShell=$($PSVersionTable.PSVersion)"
 }
 finally {

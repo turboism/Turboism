@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -70,6 +71,41 @@ final class RecentProjectBoardPluginTest {
         assertEquals("one", cards(contribution.content()).get(0).id());
         assertFalse(cards(contribution.content()).get(0).bordered(), "grid cards must not draw borders");
         assertEquals(1, actionsMarkedOpen(actions).size());
+    }
+
+    @Test
+    void uiEventBoardCallbacksDeclareInternalWidgetScopeWhileGlobalCommandsRemainGlobal() {
+        final RecordingRecentFiles recentFiles = new RecordingRecentFiles(List.of());
+        final UiHostCapabilityService uiHost = uiHost(new CopyOnWriteArrayList<>());
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(recentFiles, uiHost, actions));
+        plugin.enable();
+
+        final Set<String> expectedInternal = Set.of(
+                RecentProjectBoardPlugin.OPEN_ACTION_ID,
+                RecentProjectBoardPlugin.DELETE_ACTION_ID,
+                RecentProjectBoardPlugin.PIN_ACTION_ID,
+                RecentProjectBoardPlugin.SEARCH_ACTION_ID,
+                RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID);
+        final Set<String> expectedGlobal = Set.of(
+                RecentProjectBoardPlugin.CREATE_ACTION_ID,
+                RecentProjectBoardPlugin.CREATE_ANIMATION_ACTION_ID,
+                RecentProjectBoardPlugin.LAYOUT_ACTION_ID,
+                RecentProjectBoardPlugin.CLEAR_FILTER_ACTION_ID,
+                RecentProjectBoardPlugin.PRUNE_PINS_ACTION_ID);
+
+        assertEquals(10, actions.size());
+        for (final ActionRegistry.Action action : actions) {
+            if (expectedInternal.contains(action.id())) {
+                assertEquals(
+                        ActionScope.INTERNAL_WIDGET, action.scope(), "Expected INTERNAL_WIDGET for " + action.id());
+            } else {
+                assertTrue(expectedGlobal.contains(action.id()), "Unexpected action " + action.id());
+                assertEquals(ActionScope.GLOBAL_COMMAND, action.scope(), "Expected GLOBAL_COMMAND for " + action.id());
+            }
+        }
     }
 
     @Test

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
@@ -154,7 +154,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
      */
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         extensionType = binder.loadClass("extension");
         controllableSourceType = binder.loadClass("controllableSource");
         final Class<?> modelSourceType = binder.loadClass("modelSource");

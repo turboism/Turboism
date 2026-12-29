@@ -337,6 +337,59 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void staticSelectorVerifierAndCustomClassLoaderAttestationDecompressEachClassEntryAtMostOnce() throws Exception {
+        final int ownerCount = 4;
+        final Path jar = tempDir.resolve("shared-verify-attest.jar");
+        final java.util.List<StaticSelector> selectors = new java.util.ArrayList<>(ownerCount);
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (int i = 0; i < ownerCount; i++) {
+                final String internalName = "synthetic/shared/Owner" + i;
+                final org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+                writer.visit(
+                        org.objectweb.asm.Opcodes.V17,
+                        org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                        internalName,
+                        null,
+                        "java/lang/Object",
+                        null);
+                writer.visitEnd();
+                output.putNextEntry(new JarEntry(internalName + ".class"));
+                output.write(writer.toByteArray());
+                output.closeEntry();
+                selectors.add(StaticSelector.classSelector("shared.owner." + i, internalName));
+            }
+        }
+        // Custom URLClassLoader subclass deliberately bypasses the exact URLClassLoader.class
+        // fast path and exercises the bytecode-comparison fallback against ArtifactJarSession.
+        try (java.net.URLClassLoader customLoader = new java.net.URLClassLoader(
+                        new java.net.URL[] {jar.toUri().toURL()}, null) {};
+                ArtifactJarSession session = ArtifactJarSession.open()) {
+            final StaticSelectorVerifier verifier = new StaticSelectorVerifier();
+            final StaticSelectorVerifier.StructureVerificationReport report = verifier.verifyStructure(jar, selectors);
+            assertTrue(report.allVerified(), "all synthetic selectors must verify statically");
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    ownerCount,
+                    ArtifactJarSession.classByteStreamReads(jar),
+                    "StaticSelectorVerifier must decompress each distinct class entry once");
+
+            final HostClassSourceAttestor attestor = new HostClassSourceAttestor();
+            attestor.attest(jar, customLoader, selectors);
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    ownerCount,
+                    ArtifactJarSession.classByteStreamReads(jar),
+                    "HostClassSourceAttestor fallback must reuse cached class bytes without re-decompressing JAR");
+
+            // A subsequent attestation pass in the same session (such as protected-export init)
+            // hits attestedOwners and performs zero additional JAR stream reads.
+            attestor.attest(jar, customLoader, selectors);
+            for (int i = 0; i < ownerCount; i++) {
+                assertTrue(ArtifactJarSession.isOwnerAttested(jar, customLoader, "synthetic/shared/Owner" + i));
+            }
+            org.junit.jupiter.api.Assertions.assertEquals(ownerCount, ArtifactJarSession.classByteStreamReads(jar));
+        }
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

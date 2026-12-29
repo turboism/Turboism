@@ -81,6 +81,68 @@ public final class CommandMatcher {
     private static final Set<EntityKind> PART_ENTITY_KINDS = EnumSet.of(EntityKind.PART);
     private static final Set<EntityKind> PARAMETER_ENTITY_KINDS = EnumSet.of(EntityKind.PARAMETER);
 
+    /** Shared empty hit-index array to avoid per-match allocations. */
+    private static final int[] NO_HITS = new int[0];
+
+    /**
+     * Precomputed normalized characters and original-index mapping for one searchable text field.
+     * Computed once at {@link Entry} construction so per-keystroke matching performs zero
+     * allocations on non-matching entries.
+     */
+    static final class NormalizedText {
+        private static final char[] EMPTY_CHARS = new char[0];
+        private static final int[] EMPTY_INTS = new int[0];
+        static final NormalizedText EMPTY = new NormalizedText(EMPTY_CHARS, EMPTY_INTS, 0);
+
+        private final char[] chars;
+        private final int[] originMap;
+        private final int originalLength;
+
+        private NormalizedText(final char[] chars, final int[] originMap, final int originalLength) {
+            this.chars = chars;
+            this.originMap = originMap;
+            this.originalLength = originalLength;
+        }
+
+        static NormalizedText of(final String text) {
+            if (text == null || text.isEmpty()) {
+                return EMPTY;
+            }
+            final int length = text.length();
+            final char[] normalized = new char[length];
+            final int[] origin = new int[length];
+            int kept = 0;
+            for (int index = 0; index < length; index++) {
+                final char character = text.charAt(index);
+                if (!isSeparator(character)) {
+                    normalized[kept] = normalizeChar(character);
+                    origin[kept] = index;
+                    kept++;
+                }
+            }
+            if (kept == 0) {
+                return new NormalizedText(EMPTY_CHARS, EMPTY_INTS, length);
+            }
+            if (kept == length) {
+                return new NormalizedText(normalized, origin, length);
+            }
+            return new NormalizedText(
+                    java.util.Arrays.copyOf(normalized, kept), java.util.Arrays.copyOf(origin, kept), length);
+        }
+
+        char[] chars() {
+            return chars;
+        }
+
+        int[] originMap() {
+            return originMap;
+        }
+
+        int originalLength() {
+            return originalLength;
+        }
+    }
+
     /**
      * One palette row: its stable identifier and display name, plus the dispatch payload
      * implied by {@link #kind()} — {@link #command()} for a {@link Kind#COMMAND} row,
@@ -89,33 +151,25 @@ public final class CommandMatcher {
      * {@link Kind#PROJECT} row, or {@link #entityKind()} + {@link #objectReference()} /
      * {@link #parameterId()} for a {@link Kind#MODEL_ENTITY} row — and an optional declared
      * keyboard {@link #shortcut()} or badge. Unused payload slots are {@code null}.
-     *
-     * @param kind the kind
-     * @param id the id
-     * @param name the name
-     * @param command the command
-     * @param pluginId the plugin id
-     * @param shortcut the shortcut
-     * @param recentFileId the recent file id
-     * @param path the path
-     * @param entityKind the entity kind
-     * @param objectReference the object reference
-     * @param parameterId the parameter id
-     * @param entityRawId the entity raw id
      */
-    public record Entry(
-            Kind kind,
-            String id,
-            String name,
-            EditorCommand command,
-            String pluginId,
-            String shortcut,
-            RecentFileId recentFileId,
-            String path,
-            EntityKind entityKind,
-            ModelObjectReference objectReference,
-            ParameterId parameterId,
-            String entityRawId) {
+    public static final class Entry {
+
+        private final Kind kind;
+        private final String id;
+        private final String name;
+        private final EditorCommand command;
+        private final String pluginId;
+        private final String shortcut;
+        private final RecentFileId recentFileId;
+        private final String path;
+        private final EntityKind entityKind;
+        private final ModelObjectReference objectReference;
+        private final ParameterId parameterId;
+        private final String entityRawId;
+        private final String secondaryText;
+        private final NormalizedText indexedName;
+        private final NormalizedText indexedSecondary;
+
         /**
          * Creates a new {@code Entry} instance.
          *
@@ -132,10 +186,22 @@ public final class CommandMatcher {
          * @param parameterId the parameter id
          * @param entityRawId the entity raw id
          */
-        public Entry {
-            Objects.requireNonNull(kind, "kind");
-            Objects.requireNonNull(id, "id");
-            Objects.requireNonNull(name, "name");
+        public Entry(
+                final Kind kind,
+                final String id,
+                final String name,
+                final EditorCommand command,
+                final String pluginId,
+                final String shortcut,
+                final RecentFileId recentFileId,
+                final String path,
+                final EntityKind entityKind,
+                final ModelObjectReference objectReference,
+                final ParameterId parameterId,
+                final String entityRawId) {
+            this.kind = Objects.requireNonNull(kind, "kind");
+            this.id = Objects.requireNonNull(id, "id");
+            this.name = Objects.requireNonNull(name, "name");
             switch (kind) {
                 case COMMAND -> Objects.requireNonNull(command, "command");
                 case ACTION -> Objects.requireNonNull(pluginId, "pluginId");
@@ -149,9 +215,24 @@ public final class CommandMatcher {
                     }
                 }
             }
-            shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
-            path = path == null || path.isBlank() ? null : path.trim();
-            entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
+            this.command = command;
+            this.pluginId = pluginId;
+            this.shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
+            this.recentFileId = recentFileId;
+            this.path = path == null || path.isBlank() ? null : path.trim();
+            this.entityKind = entityKind;
+            this.objectReference = objectReference;
+            this.parameterId = parameterId;
+            this.entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
+            if (kind == Kind.PROJECT && this.path != null) {
+                this.secondaryText = this.path;
+            } else if (kind == Kind.MODEL_ENTITY && this.entityRawId != null) {
+                this.secondaryText = this.entityRawId;
+            } else {
+                this.secondaryText = this.id;
+            }
+            this.indexedName = NormalizedText.of(this.name);
+            this.indexedSecondary = NormalizedText.of(this.secondaryText);
         }
 
         /**
@@ -199,19 +280,185 @@ public final class CommandMatcher {
         }
 
         /**
+         * Returns the entry kind.
+         *
+         * @return the kind
+         */
+        public Kind kind() {
+            return kind;
+        }
+
+        /**
+         * Returns the stable entry identifier.
+         *
+         * @return the id
+         */
+        public String id() {
+            return id;
+        }
+
+        /**
+         * Returns the display name.
+         *
+         * @return the name
+         */
+        public String name() {
+            return name;
+        }
+
+        /**
+         * Returns the host command when {@code kind == COMMAND}.
+         *
+         * @return the command, or {@code null}
+         */
+        public EditorCommand command() {
+            return command;
+        }
+
+        /**
+         * Returns the owning plugin identifier when {@code kind == ACTION}.
+         *
+         * @return the plugin id, or {@code null}
+         */
+        public String pluginId() {
+            return pluginId;
+        }
+
+        /**
+         * Returns the optional keyboard shortcut or type badge.
+         *
+         * @return the shortcut or badge, or {@code null}
+         */
+        public String shortcut() {
+            return shortcut;
+        }
+
+        /**
+         * Returns the recent file identifier when {@code kind == PROJECT}.
+         *
+         * @return the recent file id, or {@code null}
+         */
+        public RecentFileId recentFileId() {
+            return recentFileId;
+        }
+
+        /**
+         * Returns the optional project file path when {@code kind == PROJECT}.
+         *
+         * @return the path, or {@code null}
+         */
+        public String path() {
+            return path;
+        }
+
+        /**
+         * Returns the model entity kind when {@code kind == MODEL_ENTITY}.
+         *
+         * @return the entity kind, or {@code null}
+         */
+        public EntityKind entityKind() {
+            return entityKind;
+        }
+
+        /**
+         * Returns the model object reference for non-parameter model entities.
+         *
+         * @return the object reference, or {@code null}
+         */
+        public ModelObjectReference objectReference() {
+            return objectReference;
+        }
+
+        /**
+         * Returns the parameter identifier for parameter model entities.
+         *
+         * @return the parameter id, or {@code null}
+         */
+        public ParameterId parameterId() {
+            return parameterId;
+        }
+
+        /**
+         * Returns the raw Cubism entity identifier when {@code kind == MODEL_ENTITY}.
+         *
+         * @return the raw entity id, or {@code null}
+         */
+        public String entityRawId() {
+            return entityRawId;
+        }
+
+        /**
          * Secondary text searched and rendered alongside {@link #name()}: file path for projects,
          * raw Cubism entity id for model entities, id otherwise.
          *
          * @return the secondary display and search text
          */
         public String secondaryText() {
-            if (kind == Kind.PROJECT && path != null) {
-                return path;
+            return secondaryText;
+        }
+
+        NormalizedText indexedName() {
+            return indexedName;
+        }
+
+        NormalizedText indexedSecondary() {
+            return indexedSecondary;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
             }
-            if (kind == Kind.MODEL_ENTITY && entityRawId != null) {
-                return entityRawId;
+            if (!(other instanceof Entry that)) {
+                return false;
             }
-            return id;
+            return kind == that.kind
+                    && Objects.equals(id, that.id)
+                    && Objects.equals(name, that.name)
+                    && command == that.command
+                    && Objects.equals(pluginId, that.pluginId)
+                    && Objects.equals(shortcut, that.shortcut)
+                    && Objects.equals(recentFileId, that.recentFileId)
+                    && Objects.equals(path, that.path)
+                    && entityKind == that.entityKind
+                    && Objects.equals(objectReference, that.objectReference)
+                    && Objects.equals(parameterId, that.parameterId)
+                    && Objects.equals(entityRawId, that.entityRawId);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(
+                    kind,
+                    id,
+                    name,
+                    command,
+                    pluginId,
+                    shortcut,
+                    recentFileId,
+                    path,
+                    entityKind,
+                    objectReference,
+                    parameterId,
+                    entityRawId);
+        }
+
+        @Override
+        public String toString() {
+            return "Entry[kind=" + kind
+                    + ", id=" + id
+                    + ", name=" + name
+                    + ", command=" + command
+                    + ", pluginId=" + pluginId
+                    + ", shortcut=" + shortcut
+                    + ", recentFileId=" + recentFileId
+                    + ", path=" + path
+                    + ", entityKind=" + entityKind
+                    + ", objectReference=" + objectReference
+                    + ", parameterId=" + parameterId
+                    + ", entityRawId=" + entityRawId
+                    + "]";
         }
 
         /**
@@ -466,19 +713,22 @@ public final class CommandMatcher {
                     continue;
                 }
                 if (normalizedQuery.isEmpty()) {
-                    matches.add(new Match(entry, 0, new int[0], new int[0]));
+                    matches.add(new Match(entry, 0, NO_HITS, NO_HITS));
                     continue;
                 }
             }
-            final String secondary = entry.secondaryText();
-            final int[] nameHits = hits(normalizedQuery, entry.name());
-            final int[] idHits = hits(normalizedQuery, secondary);
+            final NormalizedText indexedName = entry.indexedName();
+            final NormalizedText indexedSecondary = entry.indexedSecondary();
+            final int[] nameHits = matchIndexed(normalizedQuery, indexedName);
+            final int[] idHits = matchIndexed(normalizedQuery, indexedSecondary);
             if (nameHits == null && idHits == null) {
                 continue;
             }
-            final int score = Math.min(fieldScore(nameHits, entry.name()), fieldScore(idHits, secondary));
-            matches.add(new Match(
-                    entry, score, nameHits == null ? new int[0] : nameHits, idHits == null ? new int[0] : idHits));
+            final int score = Math.min(
+                    fieldScore(nameHits, indexedName.originalLength()),
+                    fieldScore(idHits, indexedSecondary.originalLength()));
+            matches.add(
+                    new Match(entry, score, nameHits == null ? NO_HITS : nameHits, idHits == null ? NO_HITS : idHits));
         }
         matches.sort(Comparator.comparingInt(Match::score)
                 .thenComparing(match -> match.entry().name(), String.CASE_INSENSITIVE_ORDER));
@@ -559,50 +809,73 @@ public final class CommandMatcher {
     }
 
     /**
+     * Zero-allocation subsequence check over a precomputed {@link NormalizedText}, allocating the
+     * hit-index array only when all characters of {@code normalizedQuery} match.
+     */
+    static int[] matchIndexed(final String normalizedQuery, final NormalizedText field) {
+        final int queryLength = normalizedQuery.length();
+        final char[] chars = field.chars();
+        final int candidateLength = chars.length;
+        if (queryLength == 0) {
+            return NO_HITS;
+        }
+        if (queryLength > candidateLength) {
+            return null;
+        }
+        int queryIndex = 0;
+        int firstMatchIndex = -1;
+        char target = normalizedQuery.charAt(0);
+        for (int candidateIndex = 0;
+                candidateIndex < candidateLength && (candidateLength - candidateIndex) >= (queryLength - queryIndex);
+                candidateIndex++) {
+            if (chars[candidateIndex] == target) {
+                if (queryIndex == 0) {
+                    firstMatchIndex = candidateIndex;
+                }
+                queryIndex++;
+                if (queryIndex == queryLength) {
+                    break;
+                }
+                target = normalizedQuery.charAt(queryIndex);
+            }
+        }
+        if (queryIndex < queryLength) {
+            return null;
+        }
+        final int[] result = new int[queryLength];
+        final int[] originMap = field.originMap();
+        result[0] = originMap[firstMatchIndex];
+        queryIndex = 1;
+        for (int candidateIndex = firstMatchIndex + 1;
+                candidateIndex < candidateLength && queryIndex < queryLength;
+                candidateIndex++) {
+            if (chars[candidateIndex] == normalizedQuery.charAt(queryIndex)) {
+                result[queryIndex++] = originMap[candidateIndex];
+            }
+        }
+        return result;
+    }
+
+    /**
      * Greedy subsequence scan of the normalized query over the normalized candidate.
      * Earliest-possible indices keep contiguous runs contiguous; returns {@code null}
      * when the query is not a subsequence.
      */
     static int[] hits(final String normalizedQuery, final String text) {
-        final int[] origin = originMap(text);
-        final int[] result = new int[normalizedQuery.length()];
-        int queryIndex = 0;
-        for (int textIndex = 0; textIndex < origin.length && queryIndex < normalizedQuery.length(); textIndex++) {
-            final char normalized = normalizeChar(text.charAt(origin[textIndex]));
-            if (normalized == normalizedQuery.charAt(queryIndex)) {
-                result[queryIndex++] = origin[textIndex];
-            }
-        }
-        return queryIndex == normalizedQuery.length() ? result : null;
-    }
-
-    /**
-     * Maps each kept (normalized) character index back to its index in {@code text}.
-     * Dropped separator characters never appear in the map, so hit indices always point
-     * at visible characters.
-     */
-    private static int[] originMap(final String text) {
-        final int[] origin = new int[text.length()];
-        int kept = 0;
-        for (int index = 0; index < text.length(); index++) {
-            if (!isSeparator(text.charAt(index))) {
-                origin[kept++] = index;
-            }
-        }
-        return java.util.Arrays.copyOf(origin, kept);
+        return matchIndexed(normalizedQuery, NormalizedText.of(text));
     }
 
     /**
      * Field ranking: contiguous substring hits score ahead of scattered subsequences;
      * earlier first hit, tighter span and shorter fields win inside a tier.
      */
-    private static int fieldScore(final int[] hits, final String text) {
+    private static int fieldScore(final int[] hits, final int textLength) {
         if (hits == null || hits.length == 0) {
             return Integer.MAX_VALUE;
         }
         final int span = hits[hits.length - 1] - hits[0] + 1;
         final int scatter = span - hits.length;
-        return scatter * 8 + hits[0] * 4 + text.length();
+        return scatter * 8 + hits[0] * 4 + textLength;
     }
 
     /** Normalizes {@code text} for comparison; never {@code null}. */

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.ByteArrayOutputStream;
@@ -725,7 +726,7 @@ public final class MocExportIndexAccelerator {
             final String methodName, final Class<?> returnType) {
         return ReflectCaches.perClass(type -> {
             try {
-                final var method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(type, methodName);
+                final var method = HostHandleBinder.publicMethod(type, methodName);
                 if (!returnType.isAssignableFrom(method.getReturnType())) {
                     return null;
                 }
@@ -739,7 +740,7 @@ public final class MocExportIndexAccelerator {
     private static ReflectCaches.PerClassCache<MethodHandle> zeroArgObjectHandleCache(final String methodName) {
         return ReflectCaches.perClass(type -> {
             try {
-                final var method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(type, methodName);
+                final var method = HostHandleBinder.publicMethod(type, methodName);
                 if (method.getReturnType() == void.class) {
                     return null;
                 }

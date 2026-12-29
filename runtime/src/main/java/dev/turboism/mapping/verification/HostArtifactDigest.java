@@ -69,7 +69,28 @@ public record HostArtifactDigest(long size, String sha256) {
      */
     public static HostArtifactDigest cached(final Path artifact) throws IOException {
         Objects.requireNonNull(artifact, "artifact");
+        final HostArtifactDigest sessionDigest = ArtifactJarSession.cachedDigest(artifact);
+        if (sessionDigest != null) {
+            return sessionDigest;
+        }
         return HostArtifactDigestCache.shared().digest(artifact);
+    }
+
+    /**
+     * Explicitly re-verifies the digest of a host artifact against its current file attributes and
+     * sampled edge bytes, even when an {@link ArtifactJarSession} is active.
+     *
+     * <p>Use this method at post-attestation or phase-end TOCTOU boundaries where same-size,
+     * same-timestamp in-place overwrites must be detected immediately.
+     *
+     * @param artifact file to verify
+     * @return its current byte length and lowercase hex SHA-256
+     * @throws IOException if the file cannot be read, or if it changes during the measurement
+     * @throws NullPointerException if {@code artifact} is {@code null}
+     */
+    public static HostArtifactDigest verifyCached(final Path artifact) throws IOException {
+        Objects.requireNonNull(artifact, "artifact");
+        return ArtifactJarSession.verifyCachedDigest(artifact);
     }
 
     private static String requireSha256(final String value) {
