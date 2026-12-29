@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -39,7 +40,7 @@ final class ModelOpenFlowPatcherTest {
     @AfterEach
     void cleanupThreadLocals() {
         SyntheticDocLoaderHooks.clear();
-        ModelOpenFlowBridge.endDocumentLoad();
+        ModelOpenFlowBridge.abortDocumentLoad();
     }
 
     @Test
@@ -64,26 +65,41 @@ final class ModelOpenFlowPatcherTest {
         final Method loadMethod =
                 docLoaderClass.getDeclaredMethod(OptimizationModelHostNames.DOC_LOAD_NAME, File.class);
 
-        // 1. Normal return clears prior stale state on entry, elides duplicate setup, and cleans up on exit.
+        // 1. Normal return clears prior stale state on entry, elides duplicate setup, cleans thread-locals on exit,
+        //    and transitions the active session into awaiting-first-frame without evicting pre-packed textures.
         final Object staleSource = modelSourceClass.getDeclaredConstructor().newInstance();
         final Object staleExt = new Object();
         final Object liveSource = modelSourceClass.getDeclaredConstructor().newInstance();
         final Object liveExt = new Object();
+        final BufferedImage normalImg = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
         ModelOpenFlowBridge.markFactorySetupCompleted(staleSource);
         ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(staleExt));
 
-        SyntheticDocLoaderHooks.configure(MODE_NORMAL, liveSource, liveExt, staleSource, staleExt);
+        SyntheticDocLoaderHooks.configure(MODE_NORMAL, liveSource, liveExt, staleSource, staleExt, normalImg);
         loadMethod.invoke(docLoader, new Object[] {null});
         assertFalse(SyntheticDocLoaderHooks.staleStateObservedOnEnter(), "beginFactoryOpen must clear stale state");
         assertEquals(0, SyntheticDocLoaderHooks.setupCalls(), "Duplicate setup() must be elided");
         assertFalse(ModelOpenFlowBridge.consumeFactorySetupCompleted(liveSource));
         assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(liveExt));
+        assertTrue(ModelOpenFlowBridge.isLoadSessionActive(), "Normal return must keep session active for first frame");
+        assertTrue(
+                ModelOpenFlowBridge.isAwaitingFirstFrame(),
+                "Normal return must transition session into awaiting-first-frame");
+        assertEquals(
+                16L * 16L * 4L,
+                DirectTextureUploadBridge.prepackedCacheBytes(),
+                "Normal return must retain pre-packed RGBA buffer for first-frame upload");
+        ModelOpenFlowBridge.onFirstFrameRenderCompleted();
+        assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
 
-        // 2. Uncaught exception from callee runs catch-all endDocumentLoad() cleanup.
+        // 2. Uncaught exception from callee runs catch-all abortDocumentLoad() cleanup.
         final Object calleeFailSource =
                 modelSourceClass.getDeclaredConstructor().newInstance();
         final Object calleeFailExt = new Object();
-        SyntheticDocLoaderHooks.configure(MODE_UNCAUGHT_CALLEE_EXCEPTION, calleeFailSource, calleeFailExt);
+        final BufferedImage calleeFailImg = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        SyntheticDocLoaderHooks.configure(
+                MODE_UNCAUGHT_CALLEE_EXCEPTION, calleeFailSource, calleeFailExt, null, null, calleeFailImg);
         final InvocationTargetException calleeFailure =
                 assertThrows(InvocationTargetException.class, () -> loadMethod.invoke(docLoader, new Object[] {null}));
         assertTrue(calleeFailure.getCause() instanceof IllegalStateException);
@@ -94,12 +110,21 @@ final class ModelOpenFlowPatcherTest {
         assertFalse(
                 ExtendedInterpolationParallelBridge.consumePrecomputed(calleeFailExt),
                 "Catch-all must clear PRECOMPUTED_EXTENSIONS on uncaught callee exception");
+        assertFalse(
+                ModelOpenFlowBridge.isLoadSessionActive(),
+                "Catch-all abortDocumentLoad must immediately close load session");
+        assertEquals(
+                0L,
+                DirectTextureUploadBridge.prepackedCacheBytes(),
+                "Catch-all abortDocumentLoad must immediately release pre-packed RGBA cache");
 
-        // 3. Uncaught internal ATHROW runs catch-all endDocumentLoad() cleanup.
+        // 3. Uncaught internal ATHROW runs catch-all abortDocumentLoad() cleanup.
         final Object athrowFailSource =
                 modelSourceClass.getDeclaredConstructor().newInstance();
         final Object athrowFailExt = new Object();
-        SyntheticDocLoaderHooks.configure(MODE_UNCAUGHT_INTERNAL_ATHROW, athrowFailSource, athrowFailExt);
+        final BufferedImage athrowFailImg = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        SyntheticDocLoaderHooks.configure(
+                MODE_UNCAUGHT_INTERNAL_ATHROW, athrowFailSource, athrowFailExt, null, null, athrowFailImg);
         final InvocationTargetException internalFailure =
                 assertThrows(InvocationTargetException.class, () -> loadMethod.invoke(docLoader, new Object[] {null}));
         assertTrue(internalFailure.getCause() instanceof IllegalStateException);
@@ -110,8 +135,16 @@ final class ModelOpenFlowPatcherTest {
         assertFalse(
                 ExtendedInterpolationParallelBridge.consumePrecomputed(athrowFailExt),
                 "Catch-all must clear PRECOMPUTED_EXTENSIONS on uncaught internal ATHROW");
+        assertFalse(
+                ModelOpenFlowBridge.isLoadSessionActive(),
+                "Catch-all abortDocumentLoad must immediately close load session on internal ATHROW");
+        assertEquals(
+                0L,
+                DirectTextureUploadBridge.prepackedCacheBytes(),
+                "Catch-all abortDocumentLoad must immediately release pre-packed RGBA cache on internal ATHROW");
 
-        // 4. Caught internal ATHROW preserves host catch handler and cleans up on normal return.
+        // 4. Caught internal ATHROW preserves host catch handler and transitions to awaiting-first-frame on normal
+        //    return.
         final Object caughtSource = modelSourceClass.getDeclaredConstructor().newInstance();
         final Object caughtExt = new Object();
         SyntheticDocLoaderHooks.configure(MODE_CAUGHT_INTERNAL_ATHROW, caughtSource, caughtExt);
@@ -119,6 +152,8 @@ final class ModelOpenFlowPatcherTest {
         assertEquals(1, SyntheticDocLoaderHooks.hostCatchCount(), "Host catch block must not be shadowed");
         assertFalse(ModelOpenFlowBridge.consumeFactorySetupCompleted(caughtSource));
         assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(caughtExt));
+        assertTrue(ModelOpenFlowBridge.isAwaitingFirstFrame());
+        ModelOpenFlowBridge.onFirstFrameRenderCompleted();
     }
 
     private static byte[] buildSyntheticDocumentLoaderClass() {
@@ -341,6 +376,7 @@ final class ModelOpenFlowPatcherTest {
         private static final ThreadLocal<Object> LEAKED_EXT = new ThreadLocal<>();
         private static final ThreadLocal<Object> STALE_SOURCE = new ThreadLocal<>();
         private static final ThreadLocal<Object> STALE_EXT = new ThreadLocal<>();
+        private static final ThreadLocal<BufferedImage> PREPACK_IMAGE = new ThreadLocal<>();
         private static final ThreadLocal<Boolean> STALE_STATE_ON_ENTER = ThreadLocal.withInitial(() -> Boolean.FALSE);
         private static final ThreadLocal<Integer> SETUP_CALLS = ThreadLocal.withInitial(() -> 0);
         private static final ThreadLocal<Integer> HOST_CATCHES = ThreadLocal.withInitial(() -> 0);
@@ -348,7 +384,7 @@ final class ModelOpenFlowPatcherTest {
         private SyntheticDocLoaderHooks() {}
 
         static void configure(final int mode, final Object modelSource, final Object leakedExt) {
-            configure(mode, modelSource, leakedExt, null, null);
+            configure(mode, modelSource, leakedExt, null, null, null);
         }
 
         static void configure(
@@ -356,12 +392,14 @@ final class ModelOpenFlowPatcherTest {
                 final Object modelSource,
                 final Object leakedExt,
                 final Object staleSource,
-                final Object staleExt) {
+                final Object staleExt,
+                final BufferedImage prepackImage) {
             MODE.set(mode);
             MODEL_SOURCE.set(modelSource);
             LEAKED_EXT.set(leakedExt);
             STALE_SOURCE.set(staleSource);
             STALE_EXT.set(staleExt);
+            PREPACK_IMAGE.set(prepackImage);
             STALE_STATE_ON_ENTER.set(Boolean.FALSE);
             SETUP_CALLS.set(0);
             HOST_CATCHES.set(0);
@@ -373,6 +411,7 @@ final class ModelOpenFlowPatcherTest {
             LEAKED_EXT.remove();
             STALE_SOURCE.remove();
             STALE_EXT.remove();
+            PREPACK_IMAGE.remove();
             STALE_STATE_ON_ENTER.remove();
             SETUP_CALLS.remove();
             HOST_CATCHES.remove();
@@ -436,6 +475,15 @@ final class ModelOpenFlowPatcherTest {
             }
             if (ext != null) {
                 ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(ext));
+            }
+            final BufferedImage prepackImg = PREPACK_IMAGE.get();
+            if (prepackImg != null) {
+                DirectTextureUploadBridge.offerPrepackedRgba(
+                        prepackImg,
+                        prepackImg.getWidth(),
+                        prepackImg.getHeight(),
+                        false,
+                        ModelOpenFlowBridge.loadSessionGeneration());
             }
             if (MODE.get() == MODE_UNCAUGHT_CALLEE_EXCEPTION) {
                 throw new IllegalStateException("callee failure");

@@ -301,8 +301,7 @@ final class HostSessionCoordinators {
             staticCacheSubscriptions.add(target.subscribeInternal(
                     cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
                         if (isSuccessfulModelClose(event)) {
-                            dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadBridge
-                                    .releaseRetainedState();
+                            dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenFlowBridge.onDocumentClosed();
                         }
                     }));
 

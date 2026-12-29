@@ -139,6 +139,7 @@ public final class DirectTextureUploadBridge {
     private static final AtomicLong OVERSIZED_DIRECT_ALLOCATIONS = new AtomicLong();
     private static final AtomicLong FALLBACK_BUFFER_REUSES = new AtomicLong();
     private static final AtomicLong PREPACK_CACHE_HITS = new AtomicLong();
+    private static final AtomicLong SYNC_GL_THREAD_PACKS = new AtomicLong();
     private static final AtomicLong PREPACK_OOM_SKIPS = new AtomicLong();
     private static final AtomicInteger ACTIVE_GL_UPLOADS = new AtomicInteger();
     private static final Object GL_UPLOAD_IDLE_LOCK = new Object();
@@ -338,6 +339,8 @@ public final class DirectTextureUploadBridge {
             final boolean flipY)
             throws Throwable {
         enterGlUpload();
+        boolean consumedPrepacked = false;
+        boolean uploadSucceeded = false;
         try {
             final long poolGeneration = POOL_RELEASE_GENERATION.get();
             final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
@@ -345,15 +348,17 @@ public final class DirectTextureUploadBridge {
             final boolean directGl3 = handles.supportsStripedGl3() && caps.isGl3;
             final ByteBuffer prepacked = tryConsumePrepackedRgba(image, dstW, dstH, flipY);
             if (prepacked != null) {
+                consumedPrepacked = true;
                 if (prepacked.isDirect()) {
                     try {
                         final ByteBuffer view = prepacked.capacity() == requiredBytes
                                 ? prepacked
                                 : prepacked.slice().order(ByteOrder.nativeOrder());
-                        if (directGl3) {
-                            return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
-                        }
-                        return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                        final int texId = directGl3
+                                ? uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view)
+                                : uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                        uploadSucceeded = true;
+                        return texId;
                     } finally {
                         returnDirectBuffer(prepacked, poolGeneration);
                     }
@@ -366,34 +371,43 @@ public final class DirectTextureUploadBridge {
                     final ByteBuffer view = pooled.capacity() == requiredBytes
                             ? pooled
                             : pooled.slice().order(ByteOrder.nativeOrder());
-                    if (directGl3) {
-                        return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
-                    }
-                    return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                    final int texId = directGl3
+                            ? uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view)
+                            : uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                    uploadSucceeded = true;
+                    return texId;
                 } finally {
                     returnDirectBuffer(pooled, poolGeneration);
                 }
             }
             if (requiredBytes > MAX_POOLED_BUFFER_BYTES && directGl3) {
-                return uploadStripedGl3(handles, caps, shader, gl3, image, dstW, dstH, mipmap, flipY);
+                SYNC_GL_THREAD_PACKS.incrementAndGet();
+                final int texId = uploadStripedGl3(handles, caps, shader, gl3, image, dstW, dstH, mipmap, flipY);
+                uploadSucceeded = true;
+                return texId;
             }
             final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
             try {
+                SYNC_GL_THREAD_PACKS.incrementAndGet();
                 if (!packRgbaPremultiplied(image, dstW, dstH, flipY, pooled)) {
                     throw new IllegalStateException("Unexpected image layout during direct RGBA packing");
                 }
                 final ByteBuffer view = pooled.capacity() == requiredBytes
                         ? pooled
                         : pooled.slice().order(ByteOrder.nativeOrder());
-                if (directGl3) {
-                    return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
-                }
-                return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                final int texId = directGl3
+                        ? uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view)
+                        : uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
+                uploadSucceeded = true;
+                return texId;
             } finally {
                 returnDirectBuffer(pooled, poolGeneration);
             }
         } finally {
             exitGlUpload();
+            if (uploadSucceeded) {
+                ModelOpenFlowBridge.onTextureUploadCompleted(consumedPrepacked);
+            }
         }
     }
 
@@ -1117,6 +1131,10 @@ public final class DirectTextureUploadBridge {
 
     static long prepackedCacheHitCount() {
         return PREPACK_CACHE_HITS.get();
+    }
+
+    static long syncGlThreadPackCount() {
+        return SYNC_GL_THREAD_PACKS.get();
     }
 
     static long prepackOomSkipCount() {

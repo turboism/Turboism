@@ -471,11 +471,18 @@ public final class ImageDecodeBridge {
                     prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
                 }
             }
+            int enqueuedPrepacks = 0;
             for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
                 if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                     return;
                 }
-                enqueuePrepackTask(entry.getKey(), entry.getValue(), loadSessionId, handles.resourceHandles, pool);
+                if (enqueuePrepackTask(
+                        entry.getKey(), entry.getValue(), loadSessionId, handles.resourceHandles, pool)) {
+                    enqueuedPrepacks++;
+                }
+            }
+            if (enqueuedPrepacks > 0) {
+                ModelOpenFlowBridge.recordScheduledPrepackCount(loadSessionId, enqueuedPrepacks);
             }
         }
     }
@@ -863,7 +870,7 @@ public final class ImageDecodeBridge {
         }
     }
 
-    private static void enqueuePrepackTask(
+    private static boolean enqueuePrepackTask(
             final Object resource,
             final PrepackSpec prepackSpec,
             final long loadSessionId,
@@ -872,11 +879,11 @@ public final class ImageDecodeBridge {
         if (prepackSpec == null
                 || prepackSpec.prepacked.get()
                 || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
-            return;
+            return false;
         }
         try {
             if ((boolean) handles.isDisposed.invoke(resource)) {
-                return;
+                return false;
             }
             pool.execute(new PredecodeTaskQueue.PrioritizedPredecodeTask(
                     TIER_ACTIVE_PREPACK,
@@ -884,10 +891,13 @@ public final class ImageDecodeBridge {
                     loadSessionId,
                     () -> runPrepackOnlyTask(resource, prepackSpec, loadSessionId, handles),
                     null));
+            return true;
         } catch (final RejectedExecutionException ignored) {
             // Best-effort pre-packing falls back cleanly to on-demand packing during GL upload.
+            return false;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

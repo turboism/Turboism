@@ -49,6 +49,7 @@ final class ModelOpenFlowPatcher {
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final String BEGIN_FACTORY_OPEN = "beginFactoryOpen";
     private static final String END_DOCUMENT_LOAD = "endDocumentLoad";
+    private static final String ABORT_DOCUMENT_LOAD = "abortDocumentLoad";
     private static final String BEFORE_FACTORY_SETUP = "beforeFactorySetup";
     private static final String MARK_FACTORY_COMPLETED = "markFactorySetupCompleted";
     private static final String CONSUME_FACTORY_COMPLETED = "consumeFactorySetupCompleted";
@@ -196,7 +197,7 @@ final class ModelOpenFlowPatcher {
                             super.visitLabel(tryEnd);
                             super.visitLabel(catchHandler);
                             super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
-                            super.visitMethodInsn(INVOKESTATIC, FLOW_BRIDGE, END_DOCUMENT_LOAD, "()V", false);
+                            super.visitMethodInsn(INVOKESTATIC, FLOW_BRIDGE, ABORT_DOCUMENT_LOAD, "()V", false);
                             super.visitInsn(ATHROW);
                             super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
                         }
