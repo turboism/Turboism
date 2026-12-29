@@ -46,7 +46,16 @@ from python_sdk_gen import (
     packaging as _packaging,
 )
 from python_sdk_gen import (
+    python_class_render as _python_class_render,
+)
+from python_sdk_gen import (
+    python_method_render as _python_method_render,
+)
+from python_sdk_gen import (
     python_render as _python_render,
+)
+from python_sdk_gen import (
+    python_types as _python_types,
 )
 from python_sdk_gen.java_render import render_java_dispatcher
 from python_sdk_gen.javadoc import extract_javadoc_catalog, load_javadoc_catalog
@@ -67,6 +76,9 @@ _SUBMODULES: tuple[types.ModuleType, ...] = (
     _model,
     _java_render,
     _javadoc,
+    _python_types,
+    _python_method_render,
+    _python_class_render,
     _python_render,
     _packaging,
 )

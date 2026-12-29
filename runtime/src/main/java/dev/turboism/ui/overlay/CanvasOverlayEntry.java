@@ -89,10 +89,19 @@ public final class CanvasOverlayEntry {
      * @param nextListener replacement pointer listener, or {@code null} to detach
      */
     public void setPointerListener(final CanvasOverlayPointerListener nextListener) {
-        final CanvasOverlayPointerListener previous = pointerListener.getAndSet(nextListener);
-        if (previous != null && previous != nextListener) {
-            cancelActiveDrag();
+        final CanvasOverlayPointerListener previous = pointerListener.get();
+        if (previous == nextListener) {
+            return;
         }
+        if (previous != null) {
+            try {
+                cancelActiveDrag();
+            } finally {
+                pointerListener.compareAndSet(previous, nextListener);
+            }
+            return;
+        }
+        pointerListener.set(nextListener);
     }
 
     /** Clears scene and pointer listener on surface close and triggers a repaint. */

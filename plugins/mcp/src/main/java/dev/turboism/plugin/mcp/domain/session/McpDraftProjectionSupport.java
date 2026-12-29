@@ -351,26 +351,16 @@ final class McpDraftProjectionSupport {
             final String diagnosticId,
             final List<Map<String, Object>> stagedResults,
             final List<Map<String, Object>> readResults) {
-        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
-        payload.put("ok", false);
-        payload.put("code", code);
-        payload.put("message", message);
-        payload.put("previewMode", PREVIEW_MODE_EVALUATED_DRY_RUN);
-        payload.put("outcome", outcome);
-        if (draft != null) {
-            payload.put("draftId", draft.draftId());
-            payload.put("draftSequence", draft.draftSequence());
-            payload.put("baseState", draft.baseState().toMap());
-        }
-        payload.put("stagedSteps", List.copyOf(stagedResults));
-        payload.put("readSteps", List.copyOf(readResults));
-        if (receipt != null) {
-            payload.put("receipt", McpTransactionDomain.receiptPayload(receipt));
-        }
-        if (diagnosticId != null && !diagnosticId.isBlank()) {
-            payload.put("diagnosticId", diagnosticId);
-        }
-        return Collections.unmodifiableMap(payload);
+        return McpDraftGeometrySupport.dryRunError(
+                PREVIEW_MODE_EVALUATED_DRY_RUN,
+                code,
+                message,
+                draft,
+                outcome,
+                receipt,
+                diagnosticId,
+                stagedResults,
+                readResults);
     }
 
     static Map<String, Object> envelopeWithImages(
@@ -396,24 +386,7 @@ final class McpDraftProjectionSupport {
             final List<Map<String, Object>> steps,
             final AuthoringTransactionReceipt receipt,
             final String diagnosticId) {
-        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
-        payload.put("ok", false);
-        payload.put("outcome", outcome);
-        payload.put("code", code);
-        payload.put("message", message);
-        if (draft != null) {
-            payload.put("draftId", draft.draftId());
-            payload.put("draftSequence", draft.draftSequence());
-            payload.put("baseState", draft.baseState().toMap());
-        }
-        payload.put("steps", List.copyOf(steps));
-        if (receipt != null) {
-            payload.put("receipt", McpTransactionDomain.receiptPayload(receipt));
-        }
-        if (diagnosticId != null && !diagnosticId.isBlank()) {
-            payload.put("diagnosticId", diagnosticId);
-        }
-        return Collections.unmodifiableMap(payload);
+        return McpDraftGeometrySupport.publishError(outcome, code, message, draft, steps, receipt, diagnosticId, null);
     }
 
     static Map<String, Object> stringKeyedMap(final Map<String, Object> source) {

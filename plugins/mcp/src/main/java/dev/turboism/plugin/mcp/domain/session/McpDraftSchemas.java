@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import java.util.List;
@@ -204,7 +205,8 @@ final class McpDraftSchemas {
                                                                 entry("type", "array"),
                                                                 entry("minItems", 0),
                                                                 entry("maxItems", McpDraftStore.MAX_STEPS_PER_DRAFT),
-                                                                entry("items", step))))),
+                                                                entry("items", step))),
+                                                entry("geometrySafety", McpPreCommitGeometryGate.policyInputSchema()))),
                                 entry("required", List.of("draftId")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", previewOutputSchema()),
@@ -248,8 +250,8 @@ final class McpDraftSchemas {
                                                                 entry("minLength", 1),
                                                                 entry(
                                                                         "maxLength",
-                                                                        AuthoringTransactionOptions
-                                                                                .MAX_LABEL_LENGTH))))),
+                                                                        AuthoringTransactionOptions.MAX_LABEL_LENGTH))),
+                                                entry("geometrySafety", McpPreCommitGeometryGate.policyInputSchema()))),
                                 entry("required", List.of("draftId")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", publishOutputSchema()),
@@ -448,6 +450,7 @@ final class McpDraftSchemas {
                                         immutableMap(entry("type", "array"), entry("items", executedStep))),
                                 entry("readSteps", immutableMap(entry("type", "array"), entry("items", executedStep))),
                                 entry("receipt", receipt),
+                                entry("safetyReport", McpPreCommitGeometryGate.safetyReportSchema()),
                                 entry("diagnosticId", immutableMap(entry("type", "string"))),
                                 entry("code", immutableMap(entry("type", "string"))),
                                 entry("message", immutableMap(entry("type", "string"))))),
@@ -456,45 +459,10 @@ final class McpDraftSchemas {
     }
 
     static Map<String, Object> publishOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("ok", immutableMap(entry("type", "boolean"))),
-                                entry("outcome", immutableMap(entry("type", "string"))),
-                                entry("code", immutableMap(entry("type", "string"))),
-                                entry("message", immutableMap(entry("type", "string"))),
-                                entry("draftId", immutableMap(entry("type", "string"))),
-                                entry("draftSequence", immutableMap(entry("type", "integer"))),
-                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
-                                entry("baseState", McpExpectedState.schema()),
-                                entry("postState", McpExpectedState.schema()),
-                                entry(
-                                        "steps",
-                                        immutableMap(
-                                                entry("type", "array"),
-                                                entry("items", McpTransactionDomain.executedStepOutputSchema()))),
-                                entry("receipt", McpTransactionDomain.receiptOutputSchema()),
-                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("ok", "outcome", "steps")),
-                entry("additionalProperties", false));
+        return McpDraftGeometrySupport.publishOutputSchema();
     }
 
     static Map<String, Object> cancelOutputSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        immutableMap(
-                                entry("ok", immutableMap(entry("type", "boolean"))),
-                                entry("draftId", immutableMap(entry("type", "string"))),
-                                entry("draftSequence", immutableMap(entry("type", "integer"))),
-                                entry("cancelled", immutableMap(entry("type", "boolean"))),
-                                entry("discardedSteps", immutableMap(entry("type", "integer"))),
-                                entry("code", immutableMap(entry("type", "string"))),
-                                entry("message", immutableMap(entry("type", "string"))))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", false));
+        return McpDraftGeometrySupport.cancelOutputSchema();
     }
 }

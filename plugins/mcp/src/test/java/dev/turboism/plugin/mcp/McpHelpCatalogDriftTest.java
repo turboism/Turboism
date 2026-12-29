@@ -22,6 +22,7 @@ import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
 import dev.turboism.plugin.mcp.transport.McpToolShape;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
 import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
@@ -42,6 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -54,6 +57,16 @@ import org.junit.jupiter.api.io.TempDir;
  * {@link McpHelpCli}, and standalone {@code java TurboismMcpBridge.java help ...}.</p>
  */
 final class McpHelpCatalogDriftTest {
+
+    private static final Pattern GUIDE_TURBOISM_REF_PATTERN =
+            Pattern.compile("(?<![a-zA-Z0-9_.-])(turboism\\.[a-z0-9_]+(?:\\.[a-z0-9_-]+)+(?:\\.\\*)?)");
+
+    /**
+     * Explicit allowlist of non-tool {@code turboism.*} identifiers (manifest formats, system
+     * properties, and Python SDK module paths) legitimately referenced in bundled developer guides.
+     */
+    private static final Set<String> ALLOWED_NON_TOOL_GUIDE_IDENTIFIERS =
+            Set.of("turboism.plugin.meta", "turboism.python.executable", "turboism.cubism.id");
 
     @TempDir
     Path tempDir;
@@ -323,6 +336,89 @@ final class McpHelpCatalogDriftTest {
         assertNotNull(onlineOp.get("relatedGuides"));
         assertEquals(onlineOp.get("relatedGuides"), jarOp.get("relatedGuides"));
         assertEquals(onlineOp.get("relatedGuides"), bridgeOp.get("relatedGuides"));
+    }
+
+    @Test
+    void bundledGuidesContainNoUnknownTurboismToolReferences() throws Exception {
+        final List<McpBundledGuides.GuideSource> guides = McpBundledGuides.all();
+        assertEquals(7, guides.size(), "Expected all 7 bundled MCP guides to be registered");
+
+        final Path stateDir = Files.createDirectories(tempDir.resolve("guide-refs-state"));
+        final FakeReadServices reads = new FakeReadServices();
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                reads.cubism,
+                reads.cubism.history(),
+                WorkspaceService.unavailable(),
+                WorkspaceLayoutService.unavailable(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
+                EditorCommandService.unavailable(),
+                new FakeDirectUiScheduler(),
+                stateDir,
+                0,
+                120,
+                false);
+        final var toolCatalog = McpServerLauncher.productionToolCatalog(deps);
+        final Set<String> liveTools = new LinkedHashSet<>();
+        for (final var registration : toolCatalog.registrations()) {
+            liveTools.add(registration.name());
+        }
+        final McpProtocol protocol = McpProtocol.forCatalogs(
+                toolCatalog,
+                dev.turboism.plugin.mcp.domain.common.McpGuideResources.catalog(),
+                dev.turboism.plugin.mcp.domain.common.McpPromptCatalog.defaults());
+        final McpProtocol.Outcome minimalList = protocol.handle(
+                Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/list", "params", Map.of()),
+                "s-guide-refs",
+                false,
+                new McpSessionToolPolicy(McpToolShape.MINIMAL, McpCapabilityScope.ALL, false),
+                false);
+        assertEquals(200, minimalList.status());
+        final Map<?, ?> minimalResult = asMap(minimalList.body().get("result"));
+        for (final Object entry : asList(minimalResult.get("tools"))) {
+            liveTools.add(String.valueOf(asMap(entry).get("name")));
+        }
+
+        final List<String> violations = new ArrayList<>();
+        for (final McpBundledGuides.GuideSource guide : guides) {
+            assertNotNull(guide.content(), "Bundled guide content must be readable for " + guide.uri());
+            final String[] lines = guide.content().split("\\R", -1);
+            for (int i = 0; i < lines.length; i++) {
+                final Matcher matcher = GUIDE_TURBOISM_REF_PATTERN.matcher(lines[i]);
+                while (matcher.find()) {
+                    final String ref = matcher.group(1);
+                    if (isAllowedGuideTurboismReference(ref, liveTools)) {
+                        continue;
+                    }
+                    violations.add(guide.id() + " (" + guide.uri() + ") L" + (i + 1) + ": `" + ref + "`");
+                }
+            }
+        }
+
+        assertTrue(
+                violations.isEmpty(),
+                "Bundled MCP guides contain "
+                        + violations.size()
+                        + " unknown/removed turboism.* tool reference(s):\n - "
+                        + String.join("\n - ", violations));
+    }
+
+    private static boolean isAllowedGuideTurboismReference(final String ref, final Set<String> liveTools) {
+        if (liveTools.contains(ref)
+                || PermissionIds.KNOWN_IDS.contains(ref)
+                || ALLOWED_NON_TOOL_GUIDE_IDENTIFIERS.contains(ref)) {
+            return true;
+        }
+        if (ref.endsWith(".*")) {
+            final String prefix = ref.substring(0, ref.length() - 1);
+            return liveTools.stream().anyMatch(tool -> tool.startsWith(prefix));
+        }
+        return false;
     }
 
     private static List<String> searchFingerprints(final Map<?, ?> response) {
