@@ -10,6 +10,9 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.model.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
@@ -1126,5 +1129,15 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
         return ProjectedScenePasteSupport.pasteKeysWithCurves(this, request);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return ProjectedSceneLoopPhaseOffsetSupport.planCyclicPhaseOffset(this, request);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return ProjectedSceneLoopPhaseOffsetSupport.applyCyclicPhaseOffset(this, request);
     }
 }

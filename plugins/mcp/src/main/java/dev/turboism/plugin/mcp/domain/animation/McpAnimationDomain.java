@@ -79,6 +79,8 @@ public final class McpAnimationDomain {
     public static final String SELECTION_RETIME = "turboism.animation.selection.retime";
     /** Constant or field for keyframe paste. */
     public static final String KEYFRAME_PASTE = "turboism.animation.keyframe.paste";
+    /** Constant or field for cyclic loop phase offset. */
+    public static final String LOOP_PHASE_OFFSET = "turboism.animation.loop.phase_offset";
     /** Constant or field for playback. */
     public static final String PLAYBACK = "turboism.animation.playback";
     /** Constant or field for bake. */
@@ -222,6 +224,7 @@ public final class McpAnimationDomain {
                         this::keyframeBatchWrite),
                 McpAnimationRetimePasteSupport.selectionRetimeTool(this, execution, allReviewedVersions),
                 McpAnimationRetimePasteSupport.keyframePasteTool(this, execution, allReviewedVersions),
+                McpAnimationLoopPhaseOffsetSupport.loopPhaseOffsetTool(this, execution, allReviewedVersions),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.playbackDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,

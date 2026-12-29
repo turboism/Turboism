@@ -703,6 +703,26 @@ public final class AnimationCurveTools {
         return AnimationBezierKeyPastePlanner.plan(request);
     }
 
+    /**
+     * Computes a side-effect-free, EDT-independent cyclic loop phase-wrapping offset plan across
+     * {@code [loopStartFrame, loopEndFrame]} with optional multi-attribute cascade offsets.
+     *
+     * <p>Performs full preflight validation (loop range, scene/track bounds, track/attribute locks,
+     * seam closure policy, Bezier handle time monotonicity, and batch budget) before any write
+     * transaction is opened. Segments crossing the cyclic wrap boundary are split analytically
+     * using de Casteljau subdivision for {@link AnimationCurveType#BEZIER} and
+     * {@link AnimationCurveType#SMOOTH} curves, preserving cross-seam C1 continuity and reporting
+     * before/after {@link LoopSeamContinuity} metrics.</p>
+     *
+     * @param request non-null cyclic phase offset planning snapshot
+     * @return deterministic plan with per-attribute mutations, continuity reports, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    public static AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(
+            final AnimationCyclicPhaseOffsetPlanRequest request) {
+        return AnimationCyclicPhaseOffsetPlanner.plan(request);
+    }
+
     private static List<AnimationKeyframe> sortScalarKeyframes(final List<AnimationKeyframe> keyframes) {
         Objects.requireNonNull(keyframes, "keyframes");
         if (keyframes.isEmpty()) {
@@ -855,7 +875,7 @@ public final class AnimationCurveTools {
         return (v1 - handles.inHandle().value()) / dx;
     }
 
-    private static AnimationBezierHandlePair effectiveBezierHandles(
+    static AnimationBezierHandlePair effectiveBezierHandles(
             final int startFrame,
             final double startValue,
             final int endFrame,
@@ -948,7 +968,7 @@ public final class AnimationCurveTools {
         return (3.0 * u * u * (p1 - p0)) + (6.0 * u * t * (p2 - p1)) + (3.0 * t * t * (p3 - p2));
     }
 
-    private static double solveCubicBezierT(
+    static double solveCubicBezierT(
             final double x0, final double x1, final double x2, final double x3, final double targetX) {
         double lo = 0.0;
         double hi = 1.0;

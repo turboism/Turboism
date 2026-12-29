@@ -932,6 +932,35 @@ public interface AnimationScene {
     }
 
     /**
+     * Computes a side-effect-free cyclic loop phase-wrapping offset plan against this scene without
+     * opening a write transaction.
+     *
+     * @param request non-null cyclic phase offset request
+     * @return deterministic cyclic phase offset plan including seam continuity reports and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    default AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return AnimationScenePlanSupport.planCyclicPhaseOffset(this, request);
+    }
+
+    /**
+     * Atomically applies cyclic loop phase-wrapping offsets (with optional multi-attribute cascade)
+     * across {@code [request.loopStartFrame(), request.loopEndFrame()]} in a single Undo transaction
+     * after full preflight validation.
+     *
+     * @param request non-null cyclic phase offset request
+     * @return summary of affected attributes, moved keyframes, boundary insertions, and seam continuity
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws AnimationTimelineEditException when preflight validation fails
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException(
+                "Animation scene cyclic phase offset is unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Returns all tracks in this scene that support Parameter Controllers
      * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}) as reported by
      * native {@code IParamCtrlTrackSourceProvider.getAllParamCtrlTrackSource()} (Cubism Editor

@@ -62,7 +62,13 @@ public record AnimationTimelineEditIssue(
         /** Attribute kind is unsupported for the requested operation or value payload. */
         UNSUPPORTED_ATTRIBUTE_KIND,
         /** Operation exceeds {@link AnimationScene#MAX_KEYFRAME_BATCH_OPERATIONS}. */
-        BUDGET_EXCEEDED
+        BUDGET_EXCEEDED,
+        /** Requested loop interval {@code [loopStartFrame, loopEndFrame]} is invalid ({@code loopStartFrame >= loopEndFrame}). */
+        INVALID_LOOP_RANGE,
+        /** Target attribute's evaluated start and end values across the loop seam are not closed within tolerance. */
+        LOOP_NOT_CLOSED,
+        /** Target attribute has no keyframes within the requested loop interval. */
+        EMPTY_LOOP_RANGE
     }
 
     /**

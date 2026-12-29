@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.43` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 235 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 236 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -319,6 +319,7 @@ When connected to a live server in `minimal` or `grouped` tool shape, the same c
 | `turboism.animation.keyframe.batch_write` | Applies batched animation keyframe writes, curve updates, and attribute edits across tracks in one native Undo step. |
 | `turboism.animation.selection.retime` | Atomically retimes an explicit multi-track selection of keyframes, scene markers, and track user-data events around `EARLIEST` or `LATEST` with `dryRun` preview. |
 | `turboism.animation.keyframe.paste` | Atomically pastes keyframes with incoming Bezier segments or easing presets at an offset, auto-creating or activating missing parameter attributes, with `dryRun` preview. |
+| `turboism.animation.loop.phase_offset` | Atomically shifts cyclic loop animation curves inside `[loopStartFrame, loopEndFrame]` with analytical de Casteljau Bezier subdivision and optional per-attribute cascade offsets in a single Undo step, with `dryRun` preview. |
 | `turboism.animation.effects.read` | Reads active animation track effects (Eye Blink, Lip Sync, and MotionSync playback bindings) on a `.can3` scene. |
 | `turboism.animation.effects.write` | Updates animation track effect settings on a `.can3` scene with native Undo. |
 | `turboism.animation.bookmark.read` | Reads timeline bookmarks and markers on the active `.can3` animation scene. |
@@ -601,7 +602,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 235 typed tool workflows. |
+| `mcp.tools` | Publishes 236 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
