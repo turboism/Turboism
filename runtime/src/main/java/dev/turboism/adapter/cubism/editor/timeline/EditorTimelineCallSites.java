@@ -20,6 +20,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final TimelinePointCurveCallSites pointCurve;
     private final TimelineParameterGroupCallSites parameterGroup;
     private final TimelineEditLifecycleCallSites editLifecycle;
+    private final TimelineAttributePropertiesCallSites attributeProperties;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -30,6 +31,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.pointCurve = new TimelinePointCurveCallSites(bundle);
         this.parameterGroup = new TimelineParameterGroupCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
+        this.attributeProperties = new TimelineAttributePropertiesCallSites(bundle);
     }
 
     /**
@@ -70,6 +72,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         return editLifecycle;
     }
 
+    TimelineAttributePropertiesCallSites attributeProperties() {
+        return attributeProperties;
+    }
+
     VerifiedFieldHandle curveTypeHandle(final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
         return switch (curveType) {
             case LINEAR -> trackCurve.curveTypeLinear();
@@ -98,8 +104,19 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         };
     }
 
+    VerifiedFieldHandle adaptTypeHandle(final dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType adaptType) {
+        return switch (adaptType) {
+            case UNDEFINED -> attributeProperties.attrAdaptTypeUndefined();
+            case ABSOLUTE -> attributeProperties.attrAdaptTypeAbsolute();
+            case RELATIVE -> attributeProperties.attrAdaptTypeRelative();
+        };
+    }
+
     VerifiedFieldHandle staticFieldHandle(final String alias) {
         return switch (alias) {
+            case "cubism.editor-model.attr-adapt-type.undefined" -> attributeProperties.attrAdaptTypeUndefined();
+            case "cubism.editor-model.attr-adapt-type.absolute" -> attributeProperties.attrAdaptTypeAbsolute();
+            case "cubism.editor-model.attr-adapt-type.relative" -> attributeProperties.attrAdaptTypeRelative();
             case "cubism.editor-model.curve-type.bezier" -> trackCurve.curveTypeBezier();
             case "cubism.editor-model.curve-type.inverse-step" -> trackCurve.curveTypeInverseStep();
             case "cubism.editor-model.curve-type.linear" -> trackCurve.curveTypeLinear();
@@ -133,6 +150,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.animation-file-content.class" -> sceneMovie.animationFileContentClass();
             case "cubism.editor-model.animation-template-data.class" -> editLifecycle.animationTemplateDataClass();
             case "cubism.editor-model.attr.class" -> trackCurve.attrClass();
+            case "cubism.editor-model.attr-adapt-type.class" -> attributeProperties.attrAdaptTypeClass();
             case "cubism.editor-model.bezier-ctrl-point.class" -> trackCurve.bezierCtrlPointClass();
             case "cubism.editor-model.bezier-point.class" -> trackCurve.bezierPointClass();
             case "cubism.editor-model.effect-eye-blink.class" -> trackCurve.effectEyeBlinkClass();

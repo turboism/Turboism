@@ -1390,6 +1390,80 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void attributePropertiesAndEditableVerificationSucceedUnderExternalFreeze() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+
+        // Simulate default scene (CSceneSource.isFreezeMode() == false) or frozen parameter group
+        // where ICMvAttr.isEditable() always returns false regardless of ICMvAttr.isFreezeMode().
+        hostAttribute(fixture, 0).externalFreeze = true;
+        final AnimationAttribute floatAttr = scene1Parameter(model);
+        assertFalse(floatAttr.editable());
+        assertFalse(floatAttr.freezeMode());
+
+        // setEditable(false) and setEditable(true) must verify ICMvAttr.isFreezeMode(), not isEditable()
+        floatAttr.setEditable(false);
+        assertTrue(floatAttr.freezeMode());
+        assertFalse(scene1Parameter(model).editable());
+        floatAttr.setEditable(true);
+        assertFalse(floatAttr.freezeMode());
+        assertFalse(scene1Parameter(model).editable());
+
+        // Direct freezeMode / shyMode / adaptType read & write
+        floatAttr.setFreezeMode(true);
+        assertTrue(floatAttr.freezeMode());
+        floatAttr.setFreezeMode(false);
+        assertFalse(floatAttr.freezeMode());
+
+        assertFalse(floatAttr.shyMode());
+        floatAttr.setShyMode(true);
+        assertTrue(floatAttr.shyMode());
+        floatAttr.setShyMode(false);
+        assertFalse(floatAttr.shyMode());
+
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.UNDEFINED, floatAttr.adaptType());
+        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.ABSOLUTE);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.ABSOLUTE, floatAttr.adaptType());
+        floatAttr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE);
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE, floatAttr.adaptType());
+        assertThrows(NullPointerException.class, () -> floatAttr.setAdaptType(null));
+
+        // CMvAttrF repeat, repeatMin, repeatMax, setRepeatRange, readOnly
+        assertFalse(floatAttr.repeat());
+        floatAttr.setRepeat(true);
+        assertTrue(floatAttr.repeat());
+        assertEquals(-30.0, floatAttr.repeatMin().orElseThrow());
+        assertEquals(30.0, floatAttr.repeatMax().orElseThrow());
+        floatAttr.setRepeatRange(-180.0f, 180.0f);
+        assertEquals(-180.0, floatAttr.repeatMin().orElseThrow());
+        assertEquals(180.0, floatAttr.repeatMax().orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> floatAttr.setRepeatRange(Float.NaN, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> floatAttr.setRepeatRange(0.0f, Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> floatAttr.setRepeatRange(10.0f, 5.0f));
+
+        assertFalse(floatAttr.readOnly());
+        floatAttr.setReadOnly(true);
+        assertTrue(floatAttr.readOnly());
+        floatAttr.setReadOnly(false);
+        assertFalse(floatAttr.readOnly());
+
+        // Non-FLOAT attribute (INTEGER) returns defaults on read and rejects writes
+        final AnimationAttribute intAttr =
+                model.animationDocuments().get(0).scenes().get(0).tracks().get(0).attributes().stream()
+                        .filter(a -> a.kind() == dev.turboism.sdk.cubism.model.AnimationAttributeKind.INTEGER)
+                        .findFirst()
+                        .orElseThrow();
+        assertFalse(intAttr.repeat());
+        assertTrue(intAttr.repeatMin().isEmpty());
+        assertTrue(intAttr.repeatMax().isEmpty());
+        assertFalse(intAttr.readOnly());
+        assertThrows(IllegalArgumentException.class, () -> intAttr.setRepeat(true));
+        assertThrows(IllegalArgumentException.class, () -> intAttr.setRepeatRange(0.0f, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> intAttr.setReadOnly(true));
+    }
+
+    @Test
     void newSceneAndTrackMutationsRejectAmbientAuthoringTransactions() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -4330,7 +4404,56 @@ class EditorDocumentReadAccessTest {
                 "setUserData",
                 "(Ljava/util/HashMap;)V"));
         values.add(method("cubism.editor-model.attr.set-active", Attr.class, "setActive", "(Z)V"));
+        values.add(method("cubism.editor-model.attr.freeze-mode", Attr.class, "isFreezeMode", "()Z"));
         values.add(method("cubism.editor-model.attr.set-freeze-mode", Attr.class, "setFreezeMode", "(Z)V"));
+        values.add(method("cubism.editor-model.attr.shy-mode", Attr.class, "isShyMode", "()Z"));
+        values.add(method("cubism.editor-model.attr.set-shy-mode", Attr.class, "setShyMode", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.attr.adapt-type",
+                Attr.class,
+                "getAdaptType",
+                "()L" + internal(AdaptType.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.attr.set-adapt-type",
+                Attr.class,
+                "setAdaptType",
+                "(L" + internal(AdaptType.class) + ";)V"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.attr-adapt-type.class", internal(AdaptType.class)));
+        values.add(new StaticSelector(
+                "id.attr-adapt-type.undefined",
+                "cubism.editor-model.attr-adapt-type.undefined",
+                StaticSelector.Kind.FIELD,
+                internal(AdaptType.class),
+                "Undefined",
+                "L" + internal(AdaptType.class) + ";",
+                StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "id.attr-adapt-type.absolute",
+                "cubism.editor-model.attr-adapt-type.absolute",
+                StaticSelector.Kind.FIELD,
+                internal(AdaptType.class),
+                "Absolute",
+                "L" + internal(AdaptType.class) + ";",
+                StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "id.attr-adapt-type.relative",
+                "cubism.editor-model.attr-adapt-type.relative",
+                StaticSelector.Kind.FIELD,
+                internal(AdaptType.class),
+                "Relative",
+                "L" + internal(AdaptType.class) + ";",
+                StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(method("cubism.editor-model.attr-f.set-read-only", AttrF.class, "setReadOnly", "(Z)V"));
+        values.add(method("cubism.editor-model.attr-f.repeat", AttrF.class, "isRepeat", "()Z"));
+        values.add(method("cubism.editor-model.attr-f.set-repeat", AttrF.class, "setRepeat", "(Z)V"));
+        values.add(method("cubism.editor-model.attr-f.repeat-min", AttrF.class, "getRepeatMin", "()D"));
+        values.add(method("cubism.editor-model.attr-f.set-repeat-min", AttrF.class, "setRepeatMin", "(D)V"));
+        values.add(method("cubism.editor-model.attr-f.repeat-max", AttrF.class, "getRepeatMax", "()D"));
+        values.add(method("cubism.editor-model.attr-f.set-repeat-max", AttrF.class, "setRepeatMax", "(D)V"));
         values.add(method(
                 "cubism.editor-model.track-group.add-child",
                 GroupTrack.class,

@@ -54887,6 +54887,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "adapt_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationAttributeAdaptType"
+              }
+            ],
             "apply_curve_type": [
               {
                 "is_async": false,
@@ -55013,6 +55021,14 @@
                 "return_annotation": "int | None"
               }
             ],
+            "freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "guid": [
               {
                 "is_async": false,
@@ -55126,6 +55142,14 @@
                 "return_annotation": "int"
               }
             ],
+            "read_only": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "record_keyframe": [
               {
                 "is_async": false,
@@ -55162,6 +55186,30 @@
                 "return_annotation": "None"
               }
             ],
+            "repeat": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "repeat_max": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
+            "repeat_min": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
             "scale_keyframe_times": [
               {
                 "is_async": false,
@@ -55193,6 +55241,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "active"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_adapt_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationAttributeAdaptType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "adapt_type"
                   }
                 ],
                 "return_annotation": "None"
@@ -55307,6 +55370,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "force_fix_smooth_handle"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_freeze_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "freeze_mode"
                   }
                 ],
                 "return_annotation": "None"
@@ -55491,8 +55569,118 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "set_read_only": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_only"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_repeat": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "repeat"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_repeat_range": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "min"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_shy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shy_mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "shy_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
             ]
           }
+        },
+        "AnimationAttributeAdaptType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ABSOLUTE": {
+              "annotation": "AnimationAttributeAdaptType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "ABSOLUTE"
+              ]
+            },
+            "RELATIVE": {
+              "annotation": "AnimationAttributeAdaptType",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "RELATIVE"
+              ]
+            },
+            "UNDEFINED": {
+              "annotation": "AnimationAttributeAdaptType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType",
+                "UNDEFINED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "AnimationAttributeKind": {
           "bases": [
@@ -88061,6 +88249,7 @@
         "Aliases",
         "AlphaComposition",
         "AnimationAttribute",
+        "AnimationAttributeAdaptType",
         "AnimationAttributeKind",
         "AnimationBezierHandle",
         "AnimationBezierHandlePair",

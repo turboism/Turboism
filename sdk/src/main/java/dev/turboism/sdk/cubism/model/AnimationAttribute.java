@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
 /**
@@ -78,9 +79,15 @@ public interface AnimationAttribute {
     boolean active();
 
     /**
-     * Whether the host allows editing this attribute's keys.
+     * Whether the host currently allows editing this attribute's keys.
      *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * <p>This is a derived read-only state ({@code ICMvAttr.isEditable()}) computed by the host
+     * from the scene's freeze switch ({@code CSceneSource.isFreezeMode()}), the owning parameter
+     * group's freeze state ({@code CMvParameter_Group.isFreezeMode()}), and this attribute's own
+     * {@link #freezeMode()} flag. To inspect the attribute's own freeze flag directly, use
+     * {@link #freezeMode()}.</p>
+     *
+     * @return {@code true} if the attribute is currently editable on the timeline, otherwise {@code false}
      */
     boolean editable();
 
@@ -95,13 +102,176 @@ public interface AnimationAttribute {
     }
 
     /**
-     * Sets whether this attribute is unlocked for editing on the timeline in one host undo step.
+     * Convenience entry point that toggles this attribute's own freeze flag
+     * ({@code ICMvAttr.setFreezeMode(!editable)}) in one host undo step.
      *
-     * @param editable {@code true} to allow editing; {@code false} to freeze/lock the attribute
+     * <p>Because {@link #editable()} is derived from scene, parameter group, and attribute freeze
+     * states combined, post-write verification checks this attribute's own {@link #freezeMode()}
+     * flag ({@code freezeMode() == !editable}). Prefer {@link #setFreezeMode(boolean)} when
+     * controlling the attribute's freeze bit explicitly.</p>
+     *
+     * @param editable {@code true} to clear this attribute's freeze flag; {@code false} to freeze this attribute
      * @throws UnsupportedOperationException when attribute flag writes lack exact verified host evidence
      */
     default void setEditable(final boolean editable) {
         throw unavailable("Animation attribute flag editing");
+    }
+
+    /**
+     * Whether this attribute's own freeze flag ({@code ICMvAttr.isFreezeMode()}) is enabled.
+     *
+     * <p>Unlike {@link #editable()}, this flag reflects only the attribute's own freeze bit and
+     * does not incorporate scene-level or parameter-group-level freeze settings.</p>
+     *
+     * @return {@code true} if this attribute is frozen
+     */
+    default boolean freezeMode() {
+        return !editable();
+    }
+
+    /**
+     * Sets this attribute's own freeze flag ({@code ICMvAttr.setFreezeMode(boolean)}) in one host
+     * undo step.
+     *
+     * @param freezeMode {@code true} to freeze this attribute; {@code false} to unfreeze it
+     * @throws UnsupportedOperationException when attribute flag writes lack exact verified host evidence
+     */
+    default void setFreezeMode(final boolean freezeMode) {
+        throw unavailable("Animation attribute flag editing");
+    }
+
+    /**
+     * Whether this attribute is marked shy ({@code ICMvAttr.isShyMode()}) on the timeline.
+     *
+     * @return {@code true} if shy mode is enabled for this attribute
+     */
+    default boolean shyMode() {
+        return false;
+    }
+
+    /**
+     * Sets whether this attribute is marked shy ({@code ICMvAttr.setShyMode(boolean)}) in one host
+     * undo step.
+     *
+     * @param shyMode {@code true} to mark this attribute as shy
+     * @throws UnsupportedOperationException when attribute flag writes lack exact verified host evidence
+     */
+    default void setShyMode(final boolean shyMode) {
+        throw unavailable("Animation attribute flag editing");
+    }
+
+    /**
+     * Adaptation mode ({@code ICMvAttr.getAdaptType()}) configured on this attribute.
+     *
+     * @return the attribute's adaptation mode
+     */
+    default AnimationAttributeAdaptType adaptType() {
+        return AnimationAttributeAdaptType.UNDEFINED;
+    }
+
+    /**
+     * Sets this attribute's adaptation mode ({@code ICMvAttr.setAdaptType}) in one host undo step.
+     *
+     * @param adaptType non-null adaptation mode
+     * @throws NullPointerException when {@code adaptType} is {@code null}
+     * @throws UnsupportedOperationException when attribute property writes lack exact verified host evidence
+     */
+    default void setAdaptType(final AnimationAttributeAdaptType adaptType) {
+        Objects.requireNonNull(adaptType, "adaptType");
+        throw unavailable("Animation attribute property editing");
+    }
+
+    /**
+     * Whether value repeat wrapping ({@code CMvAttrF.isRepeat()}) is enabled on this attribute.
+     *
+     * <p>Always returns {@code false} for non-{@link AnimationAttributeKind#FLOAT} attributes.</p>
+     *
+     * @return {@code true} if this is a float attribute with repeat enabled
+     */
+    default boolean repeat() {
+        return false;
+    }
+
+    /**
+     * Sets whether value repeat wrapping ({@code CMvAttrF.setRepeat(boolean)}) is enabled on this
+     * {@link AnimationAttributeKind#FLOAT} attribute in one host undo step.
+     *
+     * @param repeat {@code true} to enable repeat wrapping
+     * @throws IllegalArgumentException when this attribute is not {@link AnimationAttributeKind#FLOAT}
+     * @throws UnsupportedOperationException when float attribute property writes lack exact verified host evidence
+     */
+    default void setRepeat(final boolean repeat) {
+        throw unavailable("Animation float attribute property editing");
+    }
+
+    /**
+     * Lower bound of the repeat wrap range ({@code CMvAttrF.getRepeatMin()}) for a
+     * {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * <p>Returns {@link OptionalDouble#empty()} for non-{@link AnimationAttributeKind#FLOAT}
+     * attributes.</p>
+     *
+     * @return optional lower repeat bound
+     */
+    default OptionalDouble repeatMin() {
+        return OptionalDouble.empty();
+    }
+
+    /**
+     * Upper bound of the repeat wrap range ({@code CMvAttrF.getRepeatMax()}) for a
+     * {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * <p>Returns {@link OptionalDouble#empty()} for non-{@link AnimationAttributeKind#FLOAT}
+     * attributes.</p>
+     *
+     * @return optional upper repeat bound
+     */
+    default OptionalDouble repeatMax() {
+        return OptionalDouble.empty();
+    }
+
+    /**
+     * Sets the repeat wrap range ({@code CMvAttrF.setRepeatMin} and {@code CMvAttrF.setRepeatMax})
+     * on this {@link AnimationAttributeKind#FLOAT} attribute in one host undo step.
+     *
+     * @param min finite lower repeat bound (must be {@code <= max})
+     * @param max finite upper repeat bound (must be {@code >= min})
+     * @throws IllegalArgumentException when bounds are not finite, {@code min > max}, or this
+     *     attribute is not {@link AnimationAttributeKind#FLOAT}
+     * @throws UnsupportedOperationException when float attribute property writes lack exact verified host evidence
+     */
+    default void setRepeatRange(final float min, final float max) {
+        if (!Float.isFinite(min) || !Float.isFinite(max)) {
+            throw new IllegalArgumentException("repeat range bounds must be finite");
+        }
+        if (min > max) {
+            throw new IllegalArgumentException("repeatMin must be <= repeatMax");
+        }
+        throw unavailable("Animation float attribute property editing");
+    }
+
+    /**
+     * Whether this {@link AnimationAttributeKind#FLOAT} attribute is marked read-only
+     * ({@code CMvAttrF.isReadOnly()}).
+     *
+     * <p>Always returns {@code false} for non-{@link AnimationAttributeKind#FLOAT} attributes.</p>
+     *
+     * @return {@code true} if this is a float attribute marked read-only
+     */
+    default boolean readOnly() {
+        return false;
+    }
+
+    /**
+     * Sets whether this {@link AnimationAttributeKind#FLOAT} attribute is marked read-only
+     * ({@code CMvAttrF.setReadOnly(boolean)}) in one host undo step.
+     *
+     * @param readOnly {@code true} to mark this float attribute read-only
+     * @throws IllegalArgumentException when this attribute is not {@link AnimationAttributeKind#FLOAT}
+     * @throws UnsupportedOperationException when float attribute property writes lack exact verified host evidence
+     */
+    default void setReadOnly(final boolean readOnly) {
+        throw unavailable("Animation float attribute property editing");
     }
 
     /**

@@ -16332,6 +16332,102 @@
         "versions": "5.0.00-5.3.05",
         "template": 19
       }
+    ],
+    "cubism.editor-model.attr.freeze-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr.shy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr.set-shy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr.adapt-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr.set-adapt-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-adapt-type.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 18
+      }
+    ],
+    "cubism.editor-model.attr-adapt-type.undefined": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-adapt-type.absolute": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-adapt-type.relative": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.repeat": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.set-repeat": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.repeat-min": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.set-repeat-min": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.repeat-max": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.set-repeat-max": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.attr-f.set-read-only": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
     ]
   },
   "envelopes": [

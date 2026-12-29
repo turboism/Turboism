@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
 
@@ -188,21 +190,72 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setEditable(final boolean editable) {
-        core.requireWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation attribute editable write", () -> {
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Animation Attribute Editable",
-                    attributeMutation(() ->
-                            core.handles().trackCurve().attrSetFreezeMode().invoke(attribute, !editable)),
-                    () -> core.flag(
-                                    core.handles().trackCurve().attrEditable().invoke(attribute),
-                                    "Editor animation attribute editable")
-                            == editable);
-            return null;
-        });
+        ProjectedAttributePropertiesSupport.of(this).setEditable(editable);
+    }
+
+    @Override
+    public boolean freezeMode() {
+        return ProjectedAttributePropertiesSupport.of(this).freezeMode();
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        ProjectedAttributePropertiesSupport.of(this).setFreezeMode(freezeMode);
+    }
+
+    @Override
+    public boolean shyMode() {
+        return ProjectedAttributePropertiesSupport.of(this).shyMode();
+    }
+
+    @Override
+    public void setShyMode(final boolean shyMode) {
+        ProjectedAttributePropertiesSupport.of(this).setShyMode(shyMode);
+    }
+
+    @Override
+    public AnimationAttributeAdaptType adaptType() {
+        return ProjectedAttributePropertiesSupport.of(this).adaptType();
+    }
+
+    @Override
+    public void setAdaptType(final AnimationAttributeAdaptType adaptType) {
+        ProjectedAttributePropertiesSupport.of(this).setAdaptType(adaptType);
+    }
+
+    @Override
+    public boolean repeat() {
+        return ProjectedAttributePropertiesSupport.of(this).repeat();
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        ProjectedAttributePropertiesSupport.of(this).setRepeat(repeat);
+    }
+
+    @Override
+    public OptionalDouble repeatMin() {
+        return ProjectedAttributePropertiesSupport.of(this).repeatMin();
+    }
+
+    @Override
+    public OptionalDouble repeatMax() {
+        return ProjectedAttributePropertiesSupport.of(this).repeatMax();
+    }
+
+    @Override
+    public void setRepeatRange(final float min, final float max) {
+        ProjectedAttributePropertiesSupport.of(this).setRepeatRange(min, max);
+    }
+
+    @Override
+    public boolean readOnly() {
+        return ProjectedAttributePropertiesSupport.of(this).readOnly();
+    }
+
+    @Override
+    public void setReadOnly(final boolean readOnly) {
+        ProjectedAttributePropertiesSupport.of(this).setReadOnly(readOnly);
     }
 
     @Override

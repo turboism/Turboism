@@ -494,6 +494,32 @@ class PermissionCheckedSemanticCoverageTest {
                             "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1"),
                     render(events));
             assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // Verify new AnimationAttribute read/write methods enforce permissions and emit UPDATE_ANIMATION_ATTRIBUTE
+            attr.freezeMode();
+            attr.shyMode();
+            attr.adaptType();
+            attr.repeat();
+            attr.repeatMin();
+            attr.repeatMax();
+            attr.readOnly();
+            runAndAwait(lifecycle, () -> attr.setFreezeMode(true));
+            runAndAwait(lifecycle, () -> attr.setShyMode(true));
+            runAndAwait(
+                    lifecycle,
+                    () -> attr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttributeAdaptType.RELATIVE));
+            runAndAwait(lifecycle, () -> attr.setRepeat(true));
+            runAndAwait(lifecycle, () -> attr.setRepeatRange(-10.0f, 10.0f));
+            runAndAwait(lifecycle, () -> attr.setReadOnly(true));
+            assertEquals(18, events.size());
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "on:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1"),
+                    render(events).subList(0, 3));
+            assertAllTurboismApiOrigin(events);
         } finally {
             lifecycle.close();
         }
