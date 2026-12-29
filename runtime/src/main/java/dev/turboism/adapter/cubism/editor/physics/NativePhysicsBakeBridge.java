@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -23,11 +22,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import javax.swing.SwingUtilities;
 
 /**
  * Non-dialog programmatic physics-to-animation baking bridge over verified Cubism Editor members.
@@ -43,7 +40,7 @@ public final class NativePhysicsBakeBridge {
 
     private static final String PARAMETER_ATTRIBUTE_PREFIX = "live2dParam_";
     private static final String PARAM_BREATH_ID = "ParamBreath";
-    private static final String BAKE_LABEL = "Cubism physics bake";
+    static final String BAKE_LABEL = "Cubism physics bake";
     private static final String UNDO_LABEL = "Turboism: Bake Physics";
     private static final int NON_LOOP_SETTLE_TAIL_FRAMES = 100;
     private static final int MAX_TRACK_DEPTH = 64;
@@ -295,71 +292,8 @@ public final class NativePhysicsBakeBridge {
         if (vetoReason.isPresent()) {
             throw new IllegalStateException("Physics bake was vetoed: " + vetoReason.orElseThrow());
         }
-        return DeferredSemanticLifecycleScope.enterIfPresent(
-                () -> {
-                    events.before(PhysicsBakeLifecycleEvent.Mode.SYNC, identity, targetScene);
-
-                    boolean finalized = false;
-                    int bakedParameterCount = 0;
-                    int totalKeyframesWritten = 0;
-                    BakeSnapshot snapshot = null;
-                    try {
-                        // Stage 1: brief EDT snapshot of model state, track metadata, playheads, and pre-sampled input
-                        // curves.
-                        snapshot = EditorHostThread.dispatch(
-                                BAKE_LABEL,
-                                () -> captureBakeSnapshotOnEdt(
-                                        resolver,
-                                        modelGuard,
-                                        authoringCoordinator,
-                                        identity,
-                                        modelSource,
-                                        model,
-                                        request));
-
-                        // Stage 2: run two-pass physics simulation directly on the calling background thread.
-                        final Map<ParameterId, double[]> simulated = simulateOffEdt(resolver, snapshot);
-
-                        // Stage 3: re-validate and commit in a single native Undo group on the Swing EDT.
-                        final BakeSnapshot capturedSnapshot = snapshot;
-                        final PhysicsSettings.PhysicsBakeResult result = EditorHostThread.dispatch(
-                                BAKE_LABEL,
-                                () -> commitAndCleanupOnEdt(
-                                        resolver,
-                                        modelGuard,
-                                        authoringCoordinator,
-                                        identity,
-                                        model,
-                                        capturedSnapshot,
-                                        simulated,
-                                        request));
-                        finalized = true;
-                        bakedParameterCount = result.keyframeCountsByParameter().size();
-                        totalKeyframesWritten = result.totalKeyframesWritten();
-                        events.on(
-                                PhysicsBakeLifecycleEvent.Mode.SYNC,
-                                identity,
-                                targetScene,
-                                bakedParameterCount,
-                                totalKeyframesWritten);
-                        return result;
-                    } finally {
-                        try {
-                            if (!finalized && snapshot != null) {
-                                cleanupAfterFailure(resolver, snapshot);
-                            }
-                        } finally {
-                            events.after(
-                                    PhysicsBakeLifecycleEvent.Mode.SYNC,
-                                    identity,
-                                    targetScene,
-                                    finalized,
-                                    bakedParameterCount,
-                                    totalKeyframesWritten);
-                        }
-                    }
-                },
-                ignored -> true);
+        return NativePhysicsBakeLifecycleCoordinator.runSync(
+                resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request, events, targetScene);
     }
 
     /**
@@ -471,142 +405,17 @@ public final class NativePhysicsBakeBridge {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Physics bake was vetoed: " + vetoReason.orElseThrow()));
         }
-        return DeferredSemanticLifecycleScope.enterAsyncConfirmedIfPresent(() -> {
-                    events.before(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene);
-                    final AtomicBoolean afterPublished = new AtomicBoolean(false);
-
-                    // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
-                    final BakeSnapshot snapshot;
-                    boolean stage1Completed = false;
-                    try {
-                        snapshot = EditorHostThread.dispatch(
-                                BAKE_LABEL,
-                                () -> captureBakeSnapshotOnEdt(
-                                        resolver,
-                                        modelGuard,
-                                        authoringCoordinator,
-                                        identity,
-                                        modelSource,
-                                        model,
-                                        request));
-                        stage1Completed = true;
-                    } finally {
-                        if (!stage1Completed && afterPublished.compareAndSet(false, true)) {
-                            events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
-                        }
-                    }
-
-                    // Stage 2: off-EDT simulation on the event-driven worker executor.
-                    final CompletableFuture<Map<ParameterId, double[]>> simFuture;
-                    boolean stage2Submitted = false;
-                    try {
-                        simFuture =
-                                CompletableFuture.supplyAsync(() -> simulateOffEdt(resolver, snapshot), workerExecutor);
-                        stage2Submitted = true;
-                    } finally {
-                        if (!stage2Submitted) {
-                            try {
-                                cleanupAfterFailure(resolver, snapshot);
-                            } finally {
-                                if (afterPublished.compareAndSet(false, true)) {
-                                    events.after(
-                                            PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
-                                }
-                            }
-                        }
-                    }
-
-                    // Stage 3: deliver commit or cleanup to the Swing EDT via invokeLater callback.
-                    final CompletableFuture<PhysicsSettings.PhysicsBakeResult> resultFuture = new CompletableFuture<>();
-                    simFuture.whenComplete((simulated, failure) -> {
-                        if (failure != null) {
-                            final Throwable cause = failure instanceof CompletionException ce && ce.getCause() != null
-                                    ? ce.getCause()
-                                    : failure;
-                            SwingUtilities.invokeLater(() -> {
-                                try {
-                                    restoreModelParamsOnce(resolver, snapshot);
-                                    restorePlayheadsAndExitSession(resolver, snapshot);
-                                } catch (final Throwable cleanupFailure) {
-                                    FatalErrors.rethrowIfFatal(cleanupFailure);
-                                    cause.addSuppressed(cleanupFailure);
-                                } finally {
-                                    try {
-                                        exitBakeSessionOnce(snapshot);
-                                    } finally {
-                                        if (afterPublished.compareAndSet(false, true)) {
-                                            events.after(
-                                                    PhysicsBakeLifecycleEvent.Mode.ASYNC,
-                                                    identity,
-                                                    targetScene,
-                                                    false,
-                                                    0,
-                                                    0);
-                                        }
-                                    }
-                                }
-                                resultFuture.completeExceptionally(cause);
-                            });
-                            return;
-                        }
-                        SwingUtilities.invokeLater(() -> {
-                            boolean committed = false;
-                            int bakedParameterCount = 0;
-                            int totalKeyframesWritten = 0;
-                            try {
-                                if (resultFuture.isCancelled()) {
-                                    restoreModelParamsOnce(resolver, snapshot);
-                                    restorePlayheadsAndExitSession(resolver, snapshot);
-                                    return;
-                                }
-                                final PhysicsSettings.PhysicsBakeResult result = commitAndCleanupOnEdt(
-                                        resolver,
-                                        modelGuard,
-                                        authoringCoordinator,
-                                        identity,
-                                        model,
-                                        snapshot,
-                                        simulated,
-                                        request);
-                                committed = true;
-                                bakedParameterCount =
-                                        result.keyframeCountsByParameter().size();
-                                totalKeyframesWritten = result.totalKeyframesWritten();
-                                events.on(
-                                        PhysicsBakeLifecycleEvent.Mode.ASYNC,
-                                        identity,
-                                        targetScene,
-                                        bakedParameterCount,
-                                        totalKeyframesWritten);
-                                resultFuture.complete(result);
-                            } catch (final Throwable commitFailure) {
-                                FatalErrors.rethrowIfFatal(commitFailure);
-                                resultFuture.completeExceptionally(commitFailure);
-                            } finally {
-                                try {
-                                    exitBakeSessionOnce(snapshot);
-                                } finally {
-                                    if (afterPublished.compareAndSet(false, true)) {
-                                        events.after(
-                                                PhysicsBakeLifecycleEvent.Mode.ASYNC,
-                                                identity,
-                                                targetScene,
-                                                committed,
-                                                bakedParameterCount,
-                                                totalKeyframesWritten);
-                                    }
-                                }
-                            }
-                        });
-                    });
-                    resultFuture.whenComplete((ignored, failure) -> {
-                        if (resultFuture.isCancelled()) {
-                            simFuture.cancel(false);
-                        }
-                    });
-                    return resultFuture;
-                })
-                .toCompletableFuture();
+        return NativePhysicsBakeLifecycleCoordinator.runAsync(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                identity,
+                modelSource,
+                model,
+                request,
+                workerExecutor,
+                events,
+                targetScene);
     }
 
     private static void validateBakeArguments(
@@ -634,7 +443,7 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static BakeSnapshot captureBakeSnapshotOnEdt(
+    static BakeSnapshot captureBakeSnapshotOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
@@ -784,7 +593,7 @@ public final class NativePhysicsBakeBridge {
         return List.copyOf(inputs);
     }
 
-    private static Map<ParameterId, double[]> simulateOffEdt(
+    static Map<ParameterId, double[]> simulateOffEdt(
             final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         try (VerifiedMethodCallSite stepSite = resolver.bind(ALIAS_PHYSICS_CTRL_STEP);
                 VerifiedMethodCallSite paramSetValueSite = resolver.bind(ALIAS_PARAM_SET_VALUE);
@@ -795,7 +604,7 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static PhysicsSettings.PhysicsBakeResult commitAndCleanupOnEdt(
+    static PhysicsSettings.PhysicsBakeResult commitAndCleanupOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
@@ -826,7 +635,7 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static void cleanupAfterFailure(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+    static void cleanupAfterFailure(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         try {
             restoreModelParamsOnce(resolver, snapshot);
             EditorHostThread.dispatch(BAKE_LABEL, () -> {
@@ -838,15 +647,14 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static void restoreModelParamsOnce(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+    static void restoreModelParamsOnce(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         if (snapshot.savedModelParams() != null
                 && snapshot.modelParamsRestored().compareAndSet(false, true)) {
             resolver.invoke(ALIAS_MODEL_LOAD_PARAMS, snapshot.simModel(), snapshot.savedModelParams());
         }
     }
 
-    private static void restorePlayheadsAndExitSession(
-            final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+    static void restorePlayheadsAndExitSession(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         try {
             if (snapshot.playheadsRestored().compareAndSet(false, true)) {
                 restorePlayheads(resolver, snapshot.savedPlayheads());
@@ -856,7 +664,7 @@ public final class NativePhysicsBakeBridge {
         }
     }
 
-    private static void exitBakeSessionOnce(final BakeSnapshot snapshot) {
+    static void exitBakeSessionOnce(final BakeSnapshot snapshot) {
         if (snapshot.sessionExited().compareAndSet(false, true)) {
             AnimationBakingBridge.exitBakeSession(snapshot.sessionToken());
         }
@@ -1849,7 +1657,7 @@ public final class NativePhysicsBakeBridge {
 
     private record PreSampledInput(Object nativeParam, float constantValue, float[] samples) {}
 
-    private record BakeSnapshot(
+    record BakeSnapshot(
             TargetContext target,
             Map<ParameterId, FloatAttrBinding> trackAttrs,
             Object physicsSet,
