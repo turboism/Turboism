@@ -13,7 +13,6 @@ import dev.turboism.plugin.virtualbonedeformer.model.BoneInheritMode;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneTransform;
 import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
-import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
@@ -33,14 +32,9 @@ import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
-import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Deformer;
-import dev.turboism.sdk.cubism.model.Deformers;
-import dev.turboism.sdk.cubism.model.Drawable;
-import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -1384,184 +1378,24 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     private void bindSelectedTargetsToBone(
             final String modelGuid, final VirtualBoneRig rig, final BoneDefinition bone) {
         final SelectionSummary selection = lastSelectionByModel.getOrDefault(modelGuid, SelectionSummary.empty());
-        final Map<String, Deformer> modelDeformersById = indexActiveModelDeformers(modelGuid);
-        final Set<String> selectedWarpIds = new LinkedHashSet<>();
-        for (final DeformerId deformerId : selection.selectedDeformerIds()) {
-            if (deformerId == null
-                    || deformerId.value() == null
-                    || deformerId.value().isBlank()) {
-                continue;
-            }
-            final String id = deformerId.value();
-            if (BoneDeformerIdentity.isBoneDeformerId(id)) {
-                continue;
-            }
-            if (!modelDeformersById.isEmpty()) {
-                final Deformer existing = modelDeformersById.get(id);
-                if (existing != null && !(existing instanceof WarpDeformer)) {
-                    continue;
-                }
-            }
-            selectedWarpIds.add(id);
-        }
-
-        final Set<String> selectedArtMeshIds = new LinkedHashSet<>();
-        for (final ArtMeshId artMeshId : selection.selectedArtMeshIds()) {
-            if (artMeshId != null
-                    && artMeshId.value() != null
-                    && !artMeshId.value().isBlank()) {
-                selectedArtMeshIds.add(artMeshId.value());
-            }
-        }
-
-        if (selectedWarpIds.isEmpty() && selectedArtMeshIds.isEmpty()) {
+        final Optional<VirtualBoneTargetBinder.BindResult> result =
+                VirtualBoneTargetBinder.bindSelectedTargets(rig, bone, selection, activeModel());
+        if (result.isEmpty()) {
             notifyStatus("WARNING", i18n.text("status.bind_target_none_selected"));
             return;
         }
-
-        final SkinningMethod preferredMethod = rig.warpBindings().stream()
-                .map(WarpBindingDefinition::skinningMethod)
-                .findFirst()
-                .orElse(SkinningMethod.DQS);
-        final List<WarpBindingDefinition> updatedWarpBindings = new ArrayList<>(rig.warpBindings());
-        final Set<String> existingWarpIds = new LinkedHashSet<>();
-        for (final WarpBindingDefinition binding : rig.warpBindings()) {
-            existingWarpIds.add(binding.warpDeformerId());
-            if (!binding.warpDeformerGuid().isBlank()) {
-                existingWarpIds.add(binding.warpDeformerGuid());
-            }
-        }
-        for (final String warpId : selectedWarpIds) {
-            if (existingWarpIds.add(warpId)) {
-                updatedWarpBindings.add(new WarpBindingDefinition(
-                        warpId,
-                        warpId,
-                        preferredMethod,
-                        WarpBindingDefinition.DEFAULT_MAX_ROTATION_STEP_DEG,
-                        List.of(),
-                        WarpBindingDefinition.DEFAULT_AUTO_WEIGHT_RADIUS,
-                        WarpBindingDefinition.DEFAULT_AUTO_WEIGHT_FALLOFF));
-            }
-        }
-
-        final Set<String> updatedLinkedTargets = new LinkedHashSet<>(bone.linkedTargetGuids());
-        updatedLinkedTargets.addAll(selectedArtMeshIds);
-        final List<BoneDefinition> updatedBones = new ArrayList<>(rig.bones().size());
-        for (final BoneDefinition b : rig.bones()) {
-            updatedBones.add(
-                    b.boneId().equals(bone.boneId()) ? b.withLinkedTargetGuids(List.copyOf(updatedLinkedTargets)) : b);
-        }
-
-        upsertRig(rig.withWarpBindings(updatedWarpBindings).withBones(updatedBones));
-        final int boundCount = selectedWarpIds.size() + selectedArtMeshIds.size();
-        notifyStatus("INFO", i18n.format("status.bind_target_updated", bone.name(), String.valueOf(boundCount)));
+        upsertRig(result.get().updatedRig());
+        notifyStatus(
+                "INFO",
+                i18n.format(
+                        "status.bind_target_updated",
+                        bone.name(),
+                        String.valueOf(result.get().boundCount())));
     }
 
     private List<String> resolveTargetArtMeshIds(final VirtualBoneRig rig) {
-        final Set<String> knownArtMeshIds = indexActiveModelArtMeshIds(rig.modelGuid());
-        final Set<String> knownDeformerIds =
-                new LinkedHashSet<>(indexActiveModelDeformers(rig.modelGuid()).keySet());
-        for (final WarpBindingDefinition binding : rig.warpBindings()) {
-            knownDeformerIds.add(binding.warpDeformerId());
-            if (!binding.warpDeformerGuid().isBlank()) {
-                knownDeformerIds.add(binding.warpDeformerGuid());
-            }
-        }
-        for (final BoneDefinition bone : rig.bones()) {
-            bone.backingDeformerId().ifPresent(knownDeformerIds::add);
-        }
-
-        final Set<String> resolved = new LinkedHashSet<>();
-        for (final BoneDefinition bone : rig.bones()) {
-            collectCandidateArtMeshIds(bone.linkedTargetGuids(), knownArtMeshIds, knownDeformerIds, resolved);
-            collectCandidateArtMeshIds(bone.childNativeObjectGuids(), knownArtMeshIds, knownDeformerIds, resolved);
-        }
-
-        final SelectionSummary selection = lastSelectionByModel.get(rig.modelGuid());
-        if (selection != null) {
-            for (final ArtMeshId artMeshId : selection.selectedArtMeshIds()) {
-                if (artMeshId != null
-                        && artMeshId.value() != null
-                        && !artMeshId.value().isBlank()) {
-                    resolved.add(artMeshId.value());
-                }
-            }
-        }
-        return List.copyOf(resolved);
-    }
-
-    private static void collectCandidateArtMeshIds(
-            final List<String> candidates,
-            final Set<String> knownArtMeshIds,
-            final Set<String> knownDeformerIds,
-            final Set<String> out) {
-        for (final String candidate : candidates) {
-            if (candidate == null || candidate.isBlank() || BoneDeformerIdentity.isBoneDeformerId(candidate)) {
-                continue;
-            }
-            if (!knownArtMeshIds.isEmpty()) {
-                if (knownArtMeshIds.contains(candidate)) {
-                    out.add(candidate);
-                }
-            } else if (!knownDeformerIds.contains(candidate)) {
-                out.add(candidate);
-            }
-        }
-    }
-
-    private Map<String, Deformer> indexActiveModelDeformers(final String modelGuid) {
-        final Optional<CubismModel> modelOpt = activeModel();
-        if (modelOpt.isEmpty()) {
-            return Map.of();
-        }
-        final CubismModel model = modelOpt.get();
-        if (model.id() == null || !modelGuid.equals(model.id().value())) {
-            return Map.of();
-        }
-        try {
-            final Deformers deformers = model.deformers();
-            if (deformers == null || deformers.all() == null) {
-                return Map.of();
-            }
-            final Map<String, Deformer> byId = new LinkedHashMap<>();
-            for (final Deformer deformer : deformers.all()) {
-                if (deformer != null && deformer.id() != null && deformer.id().value() != null) {
-                    byId.put(deformer.id().value(), deformer);
-                }
-            }
-            return byId;
-        } catch (final RuntimeException unavailable) {
-            return Map.of();
-        }
-    }
-
-    private Set<String> indexActiveModelArtMeshIds(final String modelGuid) {
-        final Optional<CubismModel> modelOpt = activeModel();
-        if (modelOpt.isEmpty()) {
-            return Set.of();
-        }
-        final CubismModel model = modelOpt.get();
-        if (model.id() == null || !modelGuid.equals(model.id().value())) {
-            return Set.of();
-        }
-        try {
-            final Drawables drawables = model.drawables();
-            if (drawables == null || drawables.all() == null) {
-                return Set.of();
-            }
-            final Set<String> ids = new LinkedHashSet<>();
-            for (final Drawable drawable : drawables.all()) {
-                if (drawable != null
-                        && drawable.id() != null
-                        && drawable.id().value() != null
-                        && !drawable.id().value().isBlank()) {
-                    ids.add(drawable.id().value());
-                }
-            }
-            return ids;
-        } catch (final RuntimeException unavailable) {
-            return Set.of();
-        }
+        return VirtualBoneTargetBinder.resolveTargetArtMeshIds(
+                rig, lastSelectionByModel.get(rig.modelGuid()), activeModel());
     }
 
     private void reparentBoneInDeformerTree(
