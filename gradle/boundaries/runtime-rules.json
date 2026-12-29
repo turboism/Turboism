@@ -64,7 +64,7 @@
     "bytecode/ow": [ "editor/ow", "optimization" ],
     "bytecode/ui": [ "optimization" ],
     "command": [ "command/export", "command/motion", "command/multikey", "editor", "editor/texture", "editor/timeline", "editor/transaction", "lifecycle", "optimization/interpolation" ],
-    "command/export": [ ],
+    "command/export": [ "optimization" ],
     "command/motion": [ ],
     "command/multikey": [ ],
     "core": [ ],
