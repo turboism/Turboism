@@ -542,12 +542,7 @@
     ":plugins:palette-label-style": 1000,
     ":plugins:parameter": 1000,
     ":plugins:parameter-batch-transfer": 1000,
-    ":plugins:parameter-lock": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/parameterlock/ParameterLockPlugin.java": 1067
-      }
-    },
+    ":plugins:parameter-lock": 1000,
     ":plugins:parameter-sync": 1000,
     ":plugins:paste-in-place": {
       "maxFileLines": 1000,

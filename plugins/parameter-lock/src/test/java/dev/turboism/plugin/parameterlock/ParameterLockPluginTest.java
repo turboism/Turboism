@@ -302,6 +302,7 @@ class ParameterLockPluginTest {
         context.storage.setReadGate(gate);
 
         context.activeModel = modelC;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
         // While load is still in flight, unlocked parameters must NOT be frozen.
         assertEquals(9.99f, dispatchBeforeSet(context, paramC, 9.99f));
 
@@ -1161,15 +1162,138 @@ class ParameterLockPluginTest {
         context.activeModel = modelA;
         assertEquals(5.0f, dispatchBeforeSet(context, paramA, 15.0f));
 
-        // Switch active tab to modelB without firing model open event or checkActivationOnce.
+        // Switch active tab to modelB via document lifecycle event without polling.
         context.activeModel = modelB;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
         assertEquals(75.0f, dispatchBeforeSet(context, paramB, 75.0f));
         assertEquals(modelB.id().value(), plugin.lockState().activeModel());
 
-        // Switch back to modelA without polling: modelA lock remains enforced immediately.
+        // Switch back to modelA via document lifecycle event: modelA lock remains enforced immediately.
         context.activeModel = modelA;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
         assertEquals(5.0f, dispatchBeforeSet(context, paramA, 25.0f));
         assertEquals(modelA.id().value(), plugin.lockState().activeModel());
+    }
+
+    @Test
+    void zeroLockHighFrequencyWritesShortCircuitWithoutHostQueries() {
+        final FakeParameter param = modelA.findParam("PARAM_ANGLE_X");
+        param.setValue(0.0f);
+        assertEquals(modelA.id().value(), plugin.activeScopeKey());
+        assertTrue(plugin.lockState().hasLoaded(modelA.id().value()));
+        assertFalse(plugin.lockState().hasAnyLocks());
+
+        context.resetHostQueryCounters();
+        for (int i = 1; i <= 200; i++) {
+            final float candidate = i * 0.1f;
+            assertEquals(candidate, dispatchBeforeSet(context, param, candidate));
+        }
+
+        assertEquals(0, context.activeModelCalls.get(), "zero-lock fast path must not query activeModel()");
+        assertEquals(0, context.activeDocumentCalls.get(), "zero-lock fast path must not query activeDocument()");
+    }
+
+    @Test
+    void lockingInterceptsImmediatelyAndUnlockingLastRestoresZeroLockFastPath() {
+        final FakeParameter paramX = modelA.findParam("PARAM_ANGLE_X");
+        final FakeParameter paramY = modelA.findParam("PARAM_ANGLE_Y");
+        paramX.setValue(10.0f);
+        paramY.setValue(2.0f);
+
+        // Lock PARAM_ANGLE_X: interception takes effect immediately without host queries
+        plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", true);
+        assertTrue(plugin.lockState().hasAnyLocks());
+        assertTrue(plugin.lockState().hasLocks(modelA.id().value()));
+
+        context.resetHostQueryCounters();
+        assertEquals(10.0f, dispatchBeforeSet(context, paramX, 20.0f));
+        assertEquals(25.0f, dispatchBeforeSet(context, paramY, 25.0f));
+        assertEquals(0, context.activeModelCalls.get(), "cached scope path must not query activeModel()");
+        assertEquals(0, context.activeDocumentCalls.get(), "cached scope path must not query activeDocument()");
+
+        // Unlock last locked parameter: zero-lock fast path resumes immediately
+        plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", false);
+        assertFalse(plugin.lockState().hasAnyLocks());
+        assertFalse(plugin.lockState().hasLocks(modelA.id().value()));
+
+        context.resetHostQueryCounters();
+        assertEquals(30.0f, dispatchBeforeSet(context, paramX, 30.0f));
+        assertEquals(0, context.activeModelCalls.get());
+        assertEquals(0, context.activeDocumentCalls.get());
+    }
+
+    @Test
+    void otherModelLocksDoNotPreventZeroLockShortCircuitOnActiveModel() {
+        final FakeParameter paramA = modelA.findParam("PARAM_ANGLE_X");
+        paramA.setValue(1.0f);
+        plugin.lockState().setLocked(modelB.id().value(), "PARAM_ANGLE_X", true);
+
+        assertTrue(plugin.lockState().hasAnyLocks());
+        assertFalse(plugin.lockState().hasLocks(modelA.id().value()));
+
+        context.resetHostQueryCounters();
+        assertEquals(12.5f, dispatchBeforeSet(context, paramA, 12.5f));
+        assertEquals(0, context.activeModelCalls.get());
+        assertEquals(0, context.activeDocumentCalls.get());
+    }
+
+    @Test
+    void documentSwitchAndCloseEventsInvalidateAndRefreshActiveScopeKey() {
+        final FakeParameter paramA = modelA.findParam("PARAM_ANGLE_X");
+        final FakeParameter paramB = modelB.findParam("PARAM_ANGLE_X");
+        paramA.setValue(5.0f);
+        paramB.setValue(50.0f);
+
+        plugin.lockState().mergeLoadedLocks(modelB.id().value(), Set.of());
+        plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", true);
+        assertEquals(modelA.id().value(), plugin.activeScopeKey());
+
+        final List<Runnable> queuedUiTasks = new ArrayList<>();
+        context.uiScheduler = new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(final Runnable work) {
+                queuedUiTasks.add(work);
+                return () -> queuedUiTasks.remove(work);
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(final Runnable work, final java.time.Duration delay) {
+                context.scheduledWork.add(work);
+                return () -> context.scheduledWork.remove(work);
+            }
+        };
+
+        // SWITCH_ACTIVE invalidates activeScopeKey immediately before UI refresh drains.
+        context.activeModel = modelB;
+        publishDocumentAfterEvent(context, ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true);
+        assertNull(plugin.activeScopeKey());
+
+        // Write arriving before UI refresh falls back safely and does not leak Model A's lock.
+        context.resetHostQueryCounters();
+        assertEquals(75.0f, dispatchBeforeSet(context, paramB, 75.0f));
+        assertTrue(context.activeModelCalls.get() > 0, "fallback path must resolve live active model when uncached");
+
+        // Drain UI task -> activeScopeKey refreshes to Model B, restoring zero-host-query fast path.
+        assertEquals(1, queuedUiTasks.size());
+        queuedUiTasks.remove(0).run();
+        assertEquals(modelB.id().value(), plugin.activeScopeKey());
+
+        context.resetHostQueryCounters();
+        assertEquals(80.0f, dispatchBeforeSet(context, paramB, 80.0f));
+        assertEquals(0, context.activeModelCalls.get());
+        assertEquals(0, context.activeDocumentCalls.get());
+
+        // File CLOSE immediately invalidates activeScopeKey.
+        context.activeModel = null;
+        publishModelFileEvent(context, ProjectFileOperationType.CLOSE);
+        assertNull(plugin.activeScopeKey());
+        assertEquals(1, queuedUiTasks.size());
+        queuedUiTasks.remove(0).run();
+        assertNull(plugin.activeScopeKey());
+
+        // Disable clears activeScopeKey.
+        plugin.disable();
+        assertNull(plugin.activeScopeKey());
     }
 
     @Test
@@ -1246,6 +1370,16 @@ class ParameterLockPluginTest {
         boolean simulateDocumentMissing = false;
         java.util.function.Supplier<CubismModel> modelAccessOverride;
         final List<Runnable> scheduledWork = new ArrayList<>();
+        final java.util.concurrent.atomic.AtomicInteger activeModelCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger activeDocumentCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        void resetHostQueryCounters() {
+            activeModelCalls.set(0);
+            activeDocumentCalls.set(0);
+        }
+
         UiScheduler uiScheduler = new UiScheduler() {
             @Override
             public Registration runOnUiThread(final Runnable work) {
@@ -1356,6 +1490,7 @@ class ParameterLockPluginTest {
 
                 @Override
                 public CubismModel active() {
+                    context.activeModelCalls.incrementAndGet();
                     if (context.modelAccessOverride != null) {
                         return context.modelAccessOverride.get();
                     }
@@ -1385,6 +1520,7 @@ class ParameterLockPluginTest {
 
         @Override
         public Optional<DocumentSnapshot> activeDocument() {
+            context.activeDocumentCalls.incrementAndGet();
             if (context.simulateDocumentMissing) {
                 return Optional.empty();
             }
