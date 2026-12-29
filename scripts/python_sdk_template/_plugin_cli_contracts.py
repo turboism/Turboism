@@ -534,6 +534,29 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
     return data
 
 
+_FALLBACK_SDK_VERSION: str = "0.70.20"
+_FRAMEWORK_VERSION_RE = re.compile(
+    r'turboismFrameworkVersion"\]\s*=\s*"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"'
+)
+
+
+def _load_fallback_sdk_version(gradle_path: Path | None = None) -> str:
+    candidate: Path | None = gradle_path
+    if candidate is None:
+        parents = Path(__file__).resolve().parents
+        if len(parents) > 2:
+            candidate = parents[2] / "gradle" / "common-java.gradle.kts"
+    if candidate is not None and candidate.is_file():
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return _FALLBACK_SDK_VERSION
+        match = _FRAMEWORK_VERSION_RE.search(text)
+        if match is not None:
+            return match.group(1)
+    return _FALLBACK_SDK_VERSION
+
+
 def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
     parents = Path(__file__).resolve().parents
     if len(parents) > 2:
@@ -585,7 +608,7 @@ try:
 except ImportError:
     _contract = _load_python_publish_contract()
     _PYTHON_AST_RULES = _load_python_ast_rules()
-    DEFAULT_SDK_VERSION = "0.70.17"
+    DEFAULT_SDK_VERSION = _load_fallback_sdk_version()
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
     MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])

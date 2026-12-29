@@ -26970,6 +26970,15 @@
                 "EXPORT_PROJECT"
               ]
             },
+            "IMPORT_MODEL_IDS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 162,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "IMPORT_MODEL_IDS"
+              ]
+            },
             "IMPORT_PARAMETER_VALUES": {
               "annotation": "CubismOperation",
               "has_default": false,
