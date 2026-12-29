@@ -21,11 +21,9 @@ texture-atlas-stats.window.card.balance.low
 texture-atlas-stats.window.card.balance.ok
 texture-atlas-stats.window.card.balance.value
 texture-atlas-stats.window.card.density
-texture-atlas-stats.window.card.density.value
 texture-atlas-stats.window.card.images
 texture-atlas-stats.window.card.images.value
 texture-atlas-stats.window.card.page
-texture-atlas-stats.window.card.page.value
 texture-atlas-stats.window.col.density
 texture-atlas-stats.window.col.items
 texture-atlas-stats.window.col.mesh

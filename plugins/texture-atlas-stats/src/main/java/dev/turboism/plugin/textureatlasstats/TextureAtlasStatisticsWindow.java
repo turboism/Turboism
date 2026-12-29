@@ -80,6 +80,8 @@ final class TextureAtlasStatisticsWindow {
     private static final String ESCAPE_ACTION_KEY = "texture-atlas-stats.window.escape";
     private static final String ONE_DECIMAL_FORMAT = "%.1f";
     private static final String TWO_DECIMAL_FORMAT = "%.2f";
+    private static final String PAGE_VALUE_FORMAT = "%s (%dx%d) - %s%%";
+    private static final String DENSITY_VALUE_FORMAT = "%s / %s / %s px/u";
     private static final String NO_DATA = "-";
 
     private static final String KEY_WINDOW_TITLE = "texture-atlas-stats.window.title";
@@ -91,9 +93,7 @@ final class TextureAtlasStatisticsWindow {
     private static final String KEY_CARD_IMAGES = "texture-atlas-stats.window.card.images";
     private static final String KEY_CARD_IMAGES_VALUE = "texture-atlas-stats.window.card.images.value";
     private static final String KEY_CARD_PAGE = "texture-atlas-stats.window.card.page";
-    private static final String KEY_CARD_PAGE_VALUE = "texture-atlas-stats.window.card.page.value";
     private static final String KEY_CARD_DENSITY = "texture-atlas-stats.window.card.density";
-    private static final String KEY_CARD_DENSITY_VALUE = "texture-atlas-stats.window.card.density.value";
     private static final String KEY_CARD_BALANCE = "texture-atlas-stats.window.card.balance";
     private static final String KEY_CARD_BALANCE_LOW = "texture-atlas-stats.window.card.balance.low";
     private static final String KEY_CARD_BALANCE_OK = "texture-atlas-stats.window.card.balance.ok";
@@ -230,8 +230,9 @@ final class TextureAtlasStatisticsWindow {
 
         if (snapshot.activePage().isPresent()) {
             final TextureAtlasEditorPage active = snapshot.activePage().get();
-            pageValueLabel.setText(i18n.format(
-                    KEY_CARD_PAGE_VALUE,
+            pageValueLabel.setText(String.format(
+                    Locale.ROOT,
+                    PAGE_VALUE_FORMAT,
                     displayPageName(active),
                     active.width(),
                     active.height(),
@@ -242,8 +243,9 @@ final class TextureAtlasStatisticsWindow {
 
         final TexelDensitySummary density = snapshot.densitySummary();
         if (density != null && density.evaluatedCount() > 0) {
-            densityValueLabel.setText(i18n.format(
-                    KEY_CARD_DENSITY_VALUE,
+            densityValueLabel.setText(String.format(
+                    Locale.ROOT,
+                    DENSITY_VALUE_FORMAT,
                     formatTwoDecimals(density.min()),
                     formatTwoDecimals(density.median()),
                     formatTwoDecimals(density.max())));
