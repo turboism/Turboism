@@ -100019,6 +100019,96 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_set-corner"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.form-animation.form-animation-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo",
+        "memberName": "getFormAnimationSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.form_animation_form_animation_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames",
+        "memberName": "getFormAnimationSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/formAnimation/FormAnimationSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.form_animation_all_form_animation_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.undoable.can-redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/ACSimpleUndoable",
+        "memberName": "getCanRedo",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.undoable_can_redo"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -102179,7 +102269,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -104341,7 +104434,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -106504,7 +106600,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -108668,7 +108767,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -110928,7 +111030,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -113193,7 +113298,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -115458,7 +115566,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -117863,7 +117974,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -120268,7 +120382,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -122767,7 +122884,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -125274,7 +125394,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -127781,7 +127904,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -130288,7 +130414,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -132795,7 +132924,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     }
   ],

@@ -876,6 +876,15 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
             "cubism.editor-history.semantic.form-animation-all.post-local-frames");
 
+    /** Read-only selectors for live FormAnimationSet post-state reconstruction and lazy-capture detection. */
+    public static final Set<String> FORM_ANIMATION_LIVE_POST_STATE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.form-animation.form-animation-set",
+            "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+            "cubism.editor-history.semantic.undoable.can-redo",
+            "cubism.editor-model.form-animation-set.form-map",
+            "cubism.editor-model.form-key-forms.keyframes",
+            "cubism.editor-model.form-frame.pos");
+
     /** Required selector aliases for atlas update history decoding. */
     public static final Set<String> ATLAS_UPDATE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.atlas-update.class",
@@ -1316,6 +1325,7 @@ public final class EditorHistorySemanticSelectorContract {
             MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,
             FORM_ANIMATION_REQUIRED_ALIASES,
             FORM_ANIMATION_ALL_REQUIRED_ALIASES,
+            FORM_ANIMATION_LIVE_POST_STATE_ALIASES,
             ATLAS_UPDATE_REQUIRED_ALIASES,
             PARAM_CTRL_MARKER_REQUIRED_ALIASES,
             PARAM_CTRL_POINT_REQUIRED_ALIASES,
