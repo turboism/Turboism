@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
 import dev.turboism.adapter.cubism.editor.timeline.EditorTimelineCallSites;
@@ -128,6 +129,10 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
         this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationParameterGroupLifecycleEvents(final AnimationParameterGroupLifecycleEvents events) {
+        this.animationParameterGroupLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -588,6 +593,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         authoringCoordinator,
                         physicsAuthoringRuntime,
                         animationResourceLifecycleEvents,
+                        animationParameterGroupLifecycleEvents,
                         this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();

@@ -128,6 +128,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.track-source.class" -> trackCurve.trackSourceClass();
             case "cubism.editor-model.vector2.class" -> sceneMovie.vector2Class();
             case "cubism.editor-model.param-ctrl-group-effect.class" -> editLifecycle.paramCtrlGroupEffectClass();
+            case "cubism.editor-model.effect-parameter.class" -> trackCurve.effectParameterClass();
+            case "cubism.editor-model.mv-parameter-group.class" -> trackCurve.mvParameterGroupClass();
+            case "cubism.editor-model.effect-visual-default.class" -> trackCurve.effectVisualDefaultClass();
+            case "cubism.editor-model.attr-i.class" -> trackCurve.attrIClass();
             default ->
                 throw new VerifiedAccessException(
                         alias,

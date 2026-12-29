@@ -206,7 +206,16 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.text-layer.miter-limit",
             "cubism.editor-model.drawable-form.class",
             "cubism.editor-model.deformer-form.class",
-            "cubism.editor-model.rotation-form.class");
+            "cubism.editor-model.rotation-form.class",
+            "cubism.editor-model.effect-parameter.parameter-group-list",
+            "cubism.editor-model.mv-parameter-group.class",
+            "cubism.editor-model.mv-parameter-group.id",
+            "cubism.editor-model.mv-parameter-group.guid",
+            "cubism.editor-model.mv-parameter-group.shy-mode",
+            "cubism.editor-model.mv-parameter-group.freeze-mode",
+            "cubism.editor-model.mv-parameter-group.expanded",
+            "cubism.editor-model.mv-parameter-group.attr-frame-step",
+            "cubism.editor-model.effect-visual-default.attr-frame-step");
 
     /** Aliases already carried by earlier Editor-model read contracts. */
     private static final Set<String> SHARED_ALIASES = Set.of(

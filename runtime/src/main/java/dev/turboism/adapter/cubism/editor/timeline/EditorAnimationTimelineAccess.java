@@ -57,6 +57,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTimelineAccessCore core;
     private final EditorAnimationResourceAccess resourceAccess;
+    private final AnimationParameterGroupLifecycleEvents parameterGroupLifecycleEvents;
 
     /**
      * Creates a new editor animation timeline access instance.
@@ -179,10 +180,52 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
             final Supplier<EditorTimelineCallSites> sharedHandles) {
+        this(
+                resolver,
+                modelGuard,
+                identity,
+                model,
+                authoringCoordinator,
+                physicsAuthoringRuntime,
+                animationResourceLifecycleEvents,
+                null,
+                sharedHandles);
+    }
+
+    /**
+     * Creates a new editor animation timeline access instance with resource and parameter-group
+     * lifecycle event hooks and shared prebound timeline handles.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @param authoringCoordinator authoring coordinator
+     * @param physicsAuthoringRuntime physics authoring runtime
+     * @param animationResourceLifecycleEvents animation resource lifecycle events
+     * @param animationParameterGroupLifecycleEvents animation parameter group lifecycle events
+     * @param sharedHandles supplier of shared prebound timeline call sites, or {@code null}
+     */
+    public EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
+            final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
+            final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(
                 resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
+        this.parameterGroupLifecycleEvents = animationParameterGroupLifecycleEvents;
+    }
+
+    AnimationParameterGroupLifecycleEvents parameterGroupLifecycleEvents() {
+        return parameterGroupLifecycleEvents;
     }
 
     @Override

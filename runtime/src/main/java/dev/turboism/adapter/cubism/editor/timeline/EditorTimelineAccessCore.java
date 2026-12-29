@@ -591,12 +591,23 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final String label,
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
+        write(sceneDocument, undoTarget, label, mutation, verifyApplied, null);
+    }
+
+    void write(
+            final Object sceneDocument,
+            final Object undoTarget,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied,
+            final Runnable onUndoRedo) {
         write(
                 sceneDocument,
                 label,
                 () -> handles().construct("cubism.editor-model.simple-undo.create", label, undoTarget, null),
                 mutation,
-                verifyApplied);
+                verifyApplied,
+                onUndoRedo);
     }
 
     void write(
@@ -605,6 +616,16 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final java.util.function.Supplier<Object> undoFactory,
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
+        write(sceneDocument, label, undoFactory, mutation, verifyApplied, null);
+    }
+
+    void write(
+            final Object sceneDocument,
+            final String label,
+            final java.util.function.Supplier<Object> undoFactory,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied,
+            final Runnable onUndoRedo) {
         Objects.requireNonNull(verifyApplied, "verifyApplied");
         EditorHostThread.requireHostThread("Cubism animation timeline write");
         if (authoringCoordinator != null) {
@@ -632,6 +653,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 runUndoCallback(() -> {
                     handles().editLifecycle().completePackUpdateProject().invoke(completePack);
                     handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                    if (onUndoRedo != null) {
+                        onUndoRedo.run();
+                    }
                 });
                 return null;
             });
@@ -737,6 +761,16 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final List<Supplier<Object>> undoFactories,
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
+        writeWithUndos(sceneDocument, label, undoFactories, mutation, verifyApplied, null);
+    }
+
+    void writeWithUndos(
+            final Object sceneDocument,
+            final String label,
+            final List<Supplier<Object>> undoFactories,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied,
+            final Runnable onUndoRedo) {
         Objects.requireNonNull(sceneDocument, "sceneDocument");
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(undoFactories, "undoFactories");
@@ -765,6 +799,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 runUndoCallback(() -> {
                     handles().editLifecycle().completePackUpdateProject().invoke(completePack);
                     handles().editLifecycle().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                    if (onUndoRedo != null) {
+                        onUndoRedo.run();
+                    }
                 });
                 return null;
             });
