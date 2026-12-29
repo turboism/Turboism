@@ -152,8 +152,9 @@ final class ProjectedAttributeKeyframeSupport {
         }
         mapped.sort(Comparator.comparingInt(KeyData::frame));
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 label,
                 attributeMutation(() -> {

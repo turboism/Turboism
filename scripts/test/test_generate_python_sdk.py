@@ -3894,6 +3894,48 @@ class PluginCliAndWheelTests(unittest.TestCase):
         sys.modules[spec.name] = cli
         try:
             spec.loader.exec_module(cli)
+            gradle_common_path = ROOT / "gradle" / "common-java.gradle.kts"
+            framework_version_match = re.search(
+                r'turboismFrameworkVersion"\]\s*=\s*"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"',
+                gradle_common_path.read_text(encoding="utf-8"),
+            )
+            self.assertIsNotNone(
+                framework_version_match,
+                f"Expected turboismFrameworkVersion in {gradle_common_path}",
+            )
+            assert framework_version_match is not None
+            expected_framework_version = framework_version_match.group(1)
+            self.assertEqual(cli.DEFAULT_SDK_VERSION, expected_framework_version)
+            self.assertEqual(cli._load_fallback_sdk_version(), expected_framework_version)
+            with tempfile.TemporaryDirectory() as ver_tmp:
+                ver_tmp_path = Path(ver_tmp)
+                custom_gradle = ver_tmp_path / "common-java.gradle.kts"
+                custom_gradle.write_text(
+                    'rootProject.extra["turboismFrameworkVersion"] = "1.2.3"\n',
+                    encoding="utf-8",
+                )
+                self.assertEqual(cli._load_fallback_sdk_version(custom_gradle), "1.2.3")
+
+                missing_gradle = ver_tmp_path / "missing.gradle.kts"
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(missing_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
+                malformed_gradle = ver_tmp_path / "malformed.gradle.kts"
+                malformed_gradle.write_text(
+                    'rootProject.extra["turboismFrameworkVersion"] = "not-a-semver"\n',
+                    encoding="utf-8",
+                )
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(malformed_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
+                empty_gradle = ver_tmp_path / "empty.gradle.kts"
+                empty_gradle.write_text("// no version declared\n", encoding="utf-8")
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(empty_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
             self.assertEqual(cli.MAX_PERMISSIONS, contract_py["maxPermissions"])
             self.assertEqual(cli.MAX_PERMISSIONS, 100)
