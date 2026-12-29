@@ -201,7 +201,20 @@ public sealed interface PanelView
      * @return the button
      */
     static Button button(final String id, final String label, final String actionId) {
-        return new Button(id, label, actionId);
+        return new Button(id, label, actionId, true);
+    }
+
+    /**
+     * Creates a push button with explicit enabled state that invokes {@code actionId} when pressed.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param actionId the action ID
+     * @param enabled whether the button accepts input
+     * @return the button
+     */
+    static Button button(final String id, final String label, final String actionId, final boolean enabled) {
+        return new Button(id, label, actionId, enabled);
     }
 
     /**
@@ -264,7 +277,22 @@ public sealed interface PanelView
      * @return the text input
      */
     static TextInput textInput(final String id, final String label, final String value, final String actionId) {
-        return new TextInput(id, label, value, actionId);
+        return new TextInput(id, label, value, actionId, true);
+    }
+
+    /**
+     * Creates a labeled text field with explicit enabled state whose edits dispatch {@code actionId}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param value the value
+     * @param actionId the action ID
+     * @param enabled whether the text field accepts input
+     * @return the text input
+     */
+    static TextInput textInput(
+            final String id, final String label, final String value, final String actionId, final boolean enabled) {
+        return new TextInput(id, label, value, actionId, enabled);
     }
 
     /**
@@ -804,24 +832,37 @@ public sealed interface PanelView
     }
 
     /**
-     * Push button that invokes {@code actionId} when pressed.
+     * Push button that invokes {@code actionId} when pressed; a disabled button rejects input.
      *
      * @param id the ID
      * @param label the label
      * @param actionId the action ID
+     * @param enabled whether the button accepts input
      */
-    record Button(String id, String label, String actionId) implements PanelView {
+    record Button(String id, String label, String actionId, boolean enabled) implements PanelView {
         /**
          * Creates a new {@code Button} instance.
          *
          * @param id the ID
          * @param label the label
          * @param actionId the action ID
+         * @param enabled whether the button accepts input
          */
         public Button {
             id = requireText(id, "id");
             label = requireText(label, "label");
             actionId = requireText(actionId, "actionId");
+        }
+
+        /**
+         * Creates an enabled {@code Button} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param actionId the action ID
+         */
+        public Button(final String id, final String label, final String actionId) {
+            this(id, label, actionId, true);
         }
     }
 
@@ -933,14 +974,15 @@ public sealed interface PanelView
     }
 
     /**
-     * Labeled text field whose edits dispatch {@code actionId}.
+     * Labeled text field whose edits dispatch {@code actionId}; a disabled field rejects input.
      *
      * @param id the ID
      * @param label the label
      * @param value the value
      * @param actionId the action ID
+     * @param enabled whether the text field accepts input
      */
-    record TextInput(String id, String label, String value, String actionId) implements PanelView {
+    record TextInput(String id, String label, String value, String actionId, boolean enabled) implements PanelView {
         /**
          * Creates a new {@code TextInput} instance.
          *
@@ -948,12 +990,25 @@ public sealed interface PanelView
          * @param label the label
          * @param value the value
          * @param actionId the action ID
+         * @param enabled whether the text field accepts input
          */
         public TextInput {
             id = requireText(id, "id");
             label = requireText(label, "label");
             value = Objects.requireNonNull(value, "value");
             actionId = requireText(actionId, "actionId");
+        }
+
+        /**
+         * Creates an enabled {@code TextInput} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param value the value
+         * @param actionId the action ID
+         */
+        public TextInput(final String id, final String label, final String value, final String actionId) {
+            this(id, label, value, actionId, true);
         }
     }
 

@@ -605,6 +605,7 @@ final class RotationChainTestFixtures {
         final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final List<EmbeddedPanelContribution> panels = new ArrayList<>();
+        final List<String> panelLifecycleEvents = new ArrayList<>();
         final List<StatusNotification> statuses = new ArrayList<>();
         final List<Registration> disposables = new ArrayList<>();
         final PluginContext context;
@@ -664,7 +665,8 @@ final class RotationChainTestFixtures {
                         case "contributeEmbeddedPanel" -> {
                             final EmbeddedPanelContribution c = (EmbeddedPanelContribution) a[0];
                             panels.add(c);
-                            yield (Registration) () -> {};
+                            panelLifecycleEvents.add("contribute:" + c.id());
+                            yield (Registration) () -> panelLifecycleEvents.add("close:" + c.id());
                         }
                         case "notifyStatus" -> {
                             final StatusNotification n = (StatusNotification) a[0];

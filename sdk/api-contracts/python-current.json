@@ -116119,6 +116119,37 @@
                   }
                 ],
                 "return_annotation": "PanelView.Button"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "action_id"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  }
+                ],
+                "return_annotation": "PanelView.Button"
               }
             ],
             "card": [
@@ -116923,6 +116954,43 @@
                   }
                 ],
                 "return_annotation": "PanelView.TextInput"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "action_id"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  }
+                ],
+                "return_annotation": "PanelView.TextInput"
               }
             ],
             "toggle": [
@@ -117083,6 +117151,12 @@
               "annotation": "str",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "id": {
@@ -117999,6 +118073,12 @@
               "annotation": "str",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
               "value": null
             },
             "id": {

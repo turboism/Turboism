@@ -276,6 +276,9 @@ public final class SwingPanelViewRenderer {
             if (!field.getText().equals(next.value())) {
                 field.setText(next.value());
             }
+            if (field.isEnabled() != next.enabled()) {
+                field.setEnabled(next.enabled());
+            }
             retained = true;
         } else if (previous instanceof PanelView.Select old
                 && view instanceof PanelView.Select next
@@ -344,6 +347,18 @@ public final class SwingPanelViewRenderer {
             button.setToolTipText(next.tooltip());
             if (!java.util.Arrays.equals(old.pngBytes(), next.pngBytes())) {
                 button.setIcon(new ThemedMaskIcon(next.pngBytes(), ICON_SIZE));
+            }
+            retained = true;
+        } else if (previous instanceof PanelView.Button old
+                && view instanceof PanelView.Button next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && current instanceof JButton button) {
+            if (!old.label().equals(next.label())) {
+                button.setText(next.label());
+            }
+            if (button.isEnabled() != next.enabled()) {
+                button.setEnabled(next.enabled());
             }
             retained = true;
         } else {
@@ -811,12 +826,14 @@ public final class SwingPanelViewRenderer {
         if (view instanceof PanelView.Button button) {
             final JButton component = new JButton(button.label());
             component.setName(button.id());
+            component.setEnabled(button.enabled());
             component.addActionListener(ignored -> action.accept(button.actionId(), Optional.empty()));
             return component;
         }
         if (view instanceof PanelView.TextInput input) {
             final JTextField component = new JTextField(input.value());
             component.setName(input.id());
+            component.setEnabled(input.enabled());
             component.addActionListener(ignored ->
                     action.accept(input.actionId(), Optional.of(UiActionEvent.text(input.id(), component.getText()))));
             return labelled(input.label(), component);
