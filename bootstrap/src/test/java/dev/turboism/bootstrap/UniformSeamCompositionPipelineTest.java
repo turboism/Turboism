@@ -158,6 +158,28 @@ final class UniformSeamCompositionPipelineTest {
     }
 
     @Test
+    void uniformInstallerReusesClassShapesPerClassAcrossMultiMethodOwners() throws Exception {
+        try (SyntheticHost host = SyntheticHost.create(tempDir.resolve("uniform-shapes"), true)) {
+            final Path home = tempDir.resolve("home-uniform-shapes");
+            Files.createDirectories(home);
+            writeConfig(home, true, true, Set.of());
+            final HookEnvironment env = host.environment(home, Set.of());
+            final InstallContext context = InstallContext.of(env);
+
+            final long before = SyntheticReferenceShapeTestSupport.fingerprintCountForTests();
+            try (VerifiedUniformLocationInstaller installer = new VerifiedUniformLocationInstaller(context)) {
+                final long fingerprints = SyntheticReferenceShapeTestSupport.fingerprintCountForTests() - before;
+                // 8 distinct classes (shader + 4 lifecycle roles + 3 GL/JOGL dependencies) each inspected once
+                // for reference and once for observed bytes (16), plus the 5 transformer constructors.
+                // Per-method ReviewedMethodShape.read() previously incurred 30+ fingerprints.
+                assertTrue(
+                        fingerprints <= 25L,
+                        "expected per-class ClassShapes reuse to bound fingerprints <= 25, got " + fingerprints);
+            }
+        }
+    }
+
+    @Test
     void disabledUniformPreferenceRoutesDeferredCheckToStandaloneMode() throws Exception {
         try (SyntheticHost host = SyntheticHost.create(tempDir.resolve("standalone-pref"), true)) {
             final Path home = tempDir.resolve("home-standalone-pref");

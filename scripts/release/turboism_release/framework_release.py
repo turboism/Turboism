@@ -137,7 +137,8 @@ def archive_for(dist: Path, version: str) -> Path:
 def _agent_member(archive: Path) -> bytes:
     with zipfile.ZipFile(archive) as package:
         info = package.getinfo(AGENT_MEMBER) if AGENT_MEMBER in package.namelist() else None
-        require(info is not None, "the release ZIP does not contain the framework agent")
+        if info is None:
+            raise ReleaseError("the release ZIP does not contain the framework agent")
         require(info.file_size <= MAX_AGENT, "the framework agent exceeds the bounded size")
         return package.read(info)
 
@@ -248,6 +249,8 @@ def adapt_candidate(
         tag = existing_tag
         artifacts = framework.get("artifacts")
     else:
+        if prerelease is None:
+            raise ReleaseError("exactly one of the candidate evidence inputs is required")
         prerelease_document = strict_json(read_bytes(Path(prerelease), 128 * 1024))
         require(
             prerelease_document.get("type") == "turboism.prerelease-candidate",
@@ -306,7 +309,8 @@ def private_key_material(variable: str) -> bytes:
         "a signing key environment variable is required",
     )
     value = os.environ.get(variable)
-    require(value is not None and value.strip(), f"{variable} is not set for this step")
+    if value is None or not value.strip():
+        raise ReleaseError(f"{variable} is not set for this step")
     text = value.strip()
     try:
         decoded = base64.b64decode(text, validate=True)
@@ -415,7 +419,8 @@ def documents_for(documents: Path, version: str) -> tuple[bytes, bytes]:
 
 def verify_signature(manifest: bytes, envelope: dict, public_spki: str) -> None:
     signature = envelope.get("signature")
-    require(isinstance(signature, str), "signature envelope has no signature")
+    if not isinstance(signature, str):
+        raise ReleaseError("signature envelope has no signature")
     try:
         raw_signature = base64.b64decode(signature, validate=True)
         public = base64.b64decode(public_spki, validate=True)
@@ -566,10 +571,8 @@ def _verify_inventory(inventory: dict, identity: dict) -> tuple[dict, set[str]]:
         "build inventory identity differs from the build receipt",
     )
     files = inventory.get("files")
-    require(
-        isinstance(files, list) and 1 <= len(files) <= MAX_ENTRIES,
-        "build inventory lists no payload files",
-    )
+    if not isinstance(files, list) or not (1 <= len(files) <= MAX_ENTRIES):
+        raise ReleaseError("build inventory lists no payload files")
     owned = {}
     for item in files:
         require(
@@ -578,12 +581,12 @@ def _verify_inventory(inventory: dict, identity: dict) -> tuple[dict, set[str]]:
         )
         owned[item["relativePath"]] = item
     excluded = inventory.get("excludedPaths")
-    require(
-        isinstance(excluded, list)
-        and len(excluded) <= MAX_ENTRIES
-        and len(excluded) == len(set(excluded)),
-        "invalid excluded-path inventory",
-    )
+    if (
+        not isinstance(excluded, list)
+        or len(excluded) > MAX_ENTRIES
+        or len(excluded) != len(set(excluded))
+    ):
+        raise ReleaseError("invalid excluded-path inventory")
     allowed = set(policy["excludedStateFiles"]) | {
         name for name in excluded if PLUGIN_JAR.fullmatch(name)
     }
@@ -739,7 +742,8 @@ def refresh_evidence(
         path = bundle / "candidate.json"
         candidate = read_document(path, "candidate")
         framework = candidate.get("framework")
-        require(isinstance(framework, dict), "candidate has no framework section")
+        if not isinstance(framework, dict):
+            raise ReleaseError("candidate has no framework section")
         framework["artifacts"] = framework_artifacts(source_root, dist, version)
         framework["developerArtifacts"] = developer_artifacts(dist, version)
         write_document(path, candidate, "candidate")
