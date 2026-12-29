@@ -33,7 +33,6 @@
       "optimization/geometry/MatrixScratchBridge.java": 2041,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,
       "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
-      "optimization/modelopen/DirectTextureUploadBridge.java": 2094,
       "optimization/triangulation/TriangulationSpatialIndex.java": 2013,
       "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
       "physics/PhysicsEditorCoordinator.java": 2065,
