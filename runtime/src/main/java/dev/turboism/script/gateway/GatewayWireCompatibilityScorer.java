@@ -11,11 +11,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
- * Package-private collaborator computing overload-resolution compatibility scores between decoded
- * MessagePack wire payloads and Java SDK parameter types for {@link GatewayWireCodec}.
+ * Package-private collaborator scoring wire payload compatibility against Java
+ * target types for overload resolution in {@link GatewayWireCodec}.
  */
 final class GatewayWireCompatibilityScorer {
 
@@ -38,17 +39,21 @@ final class GatewayWireCompatibilityScorer {
         this.reservedWireTags = Objects.requireNonNull(reservedWireTags, "reservedWireTags");
     }
 
-    int score(final Object wireValue, final Class<?> targetType) {
+    int compatibilityScore(final Object wireValue, final Class<?> targetType) {
         if (wireValue == null) {
             if (targetType.isPrimitive()) {
                 return -1;
             }
-            if (targetType == Optional.class || targetType == OptionalInt.class || targetType == OptionalDouble.class) {
+            if (targetType == Optional.class
+                    || targetType == OptionalInt.class
+                    || targetType == OptionalLong.class
+                    || targetType == OptionalDouble.class) {
                 return 5;
             }
             return 1;
         }
-        if (targetType == OptionalInt.class && (wireValue instanceof Integer || wireValue instanceof Long)) {
+        if ((targetType == OptionalInt.class || targetType == OptionalLong.class)
+                && (wireValue instanceof Integer || wireValue instanceof Long)) {
             return 8;
         }
         if (targetType == OptionalDouble.class && wireValue instanceof Number) {

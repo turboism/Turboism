@@ -27,6 +27,22 @@ class BoundaryConfigLoaderTest {
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
         assertEquals(49, ratchets.deployablePlugins().size());
+        assertEquals(4, ratchets.sharedPluginLibraries().size());
+        assertEquals(1000, ratchets.deployablePlugins().get(":plugins:acp").maxFileLines());
+        assertTrue(!ratchets.deployablePlugins()
+                .get(":plugins:acp")
+                .legacyFileLimits()
+                .isEmpty());
+        assertEquals(
+                Integer.valueOf(1140),
+                ratchets.sharedPluginLibraries()
+                        .get(":plugins:shared:declarative-mesh")
+                        .legacyFileLimits()
+                        .get("dev/turboism/plugin/declarativemesh/DeclarativeMeshRecipe.java"));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "mcpDomainRoot".equals(r.id())
+                        && Integer.valueOf(3).equals(r.maxFiles())
+                        && Integer.valueOf(1500).equals(r.maxFileLines())));
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismSubPackages".equals(r.id())
                         && Integer.valueOf(2000).equals(r.maxFileLines())
@@ -46,7 +62,12 @@ class BoundaryConfigLoaderTest {
         BoundaryConfigLoader.PluginRulesConfig pluginRules =
                 BoundaryConfigLoader.loadPluginRules(boundariesDir.resolve("plugin-rules.json"), Set.of());
         assertEquals(1, pluginRules.schemaVersion());
-        assertEquals(6, pluginRules.subPackageSpecs().size());
+        assertEquals(13, pluginRules.subPackageSpecs().size());
+        assertTrue(pluginRules
+                .subPackageSpecs()
+                .get(":plugins:mcp")
+                .nestedPackages()
+                .containsKey("domain"));
         assertTrue(pluginRules.subPackageWaivers().isEmpty());
         assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
     }
@@ -77,6 +98,7 @@ class BoundaryConfigLoaderTest {
                         + "\"directoryRatchets\": [],"
                         + "\"runtimeTopPackages\": {\"core\": 1000},"
                         + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000},"
                         + "\"unexpected\": true"
                         + "}",
                 StandardCharsets.UTF_8);
@@ -95,7 +117,8 @@ class BoundaryConfigLoaderTest {
                         + "\"defaultMaxFileLines\": 1000,"
                         + "\"directoryRatchets\": [],"
                         + "\"runtimeTopPackages\": {\"core\": 0},"
-                        + "\"deployablePlugins\": {\":plugins:demo\": 1000}"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
                         + "}",
                 StandardCharsets.UTF_8);
         GradleException zeroEx =
@@ -110,7 +133,8 @@ class BoundaryConfigLoaderTest {
                         + "\"defaultMaxFileLines\": 1000,"
                         + "\"directoryRatchets\": [],"
                         + "\"runtimeTopPackages\": {\"core\": 1000},"
-                        + "\"deployablePlugins\": {\":plugins:ghost\": 1000}"
+                        + "\"deployablePlugins\": {\":plugins:ghost\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
                         + "}",
                 StandardCharsets.UTF_8);
         GradleException projEx = assertThrows(
@@ -129,7 +153,8 @@ class BoundaryConfigLoaderTest {
                         + "\"defaultMaxFileLines\": 1000,"
                         + "\"directoryRatchets\": [],"
                         + "\"runtimeTopPackages\": {\"core\": 1000},"
-                        + "\"deployablePlugins\": {\":plugins:demo\": 1000}"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
                         + "}",
                 StandardCharsets.UTF_8);
         GradleException versionEx =
@@ -139,5 +164,40 @@ class BoundaryConfigLoaderTest {
         GradleException trailingEx = assertThrows(
                 GradleException.class, () -> StrictJsonParser.parseObject("{\"a\":1} trailing", "fixture.json"));
         assertTrue(trailingEx.getMessage().contains("unexpected trailing content"));
+    }
+
+    @Test
+    void rejectsInvalidPluginLegacyLimitAndInvalidSharedLibraryPath(@TempDir Path tempDir) throws IOException {
+        Path badLegacy = tempDir.resolve("bad-legacy.json");
+        Files.writeString(
+                badLegacy,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": {\"maxFileLines\": 1000, \"legacyFileLimits\": {\"A.java\": 999}}},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException legacyEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(badLegacy, Set.of()));
+        assertTrue(legacyEx.getMessage().contains("must exceed maxFileLines (1000)"));
+
+        Path badShared = tempDir.resolve("bad-shared.json");
+        Files.writeString(
+                badShared,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:not-shared\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException sharedEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(badShared, Set.of()));
+        assertTrue(sharedEx.getMessage().contains("invalid shared plugin library path ':plugins:not-shared'"));
     }
 }

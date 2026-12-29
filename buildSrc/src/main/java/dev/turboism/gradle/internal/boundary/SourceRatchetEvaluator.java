@@ -192,58 +192,160 @@ public final class SourceRatchetEvaluator {
      * and the {@code deployablePlugins} map in {@code gradle/boundaries/ratchets.json}.
      *
      * @param deployablePluginPaths Gradle project paths of all deployable plugins
-     * @param configuredPluginLimits configured maximum line count per deployable plugin path
+     * @param configuredPluginLimits configured per-plugin line ratchets
      * @return violation messages for missing or stale plugin ratchet entries
      */
     public static List<String> verifyDeployablePluginRatchetCompleteness(
-            Set<String> deployablePluginPaths, Map<String, Integer> configuredPluginLimits) {
+            Set<String> deployablePluginPaths, Map<String, PluginLineRatchet> configuredPluginLimits) {
+        return verifyProjectRatchetCompleteness(
+                deployablePluginPaths, configuredPluginLimits.keySet(), "deployable plugin");
+    }
+
+    /**
+     * Verifies fail-closed 1:1 coverage between shared plugin libraries ({@code :plugins:shared:*})
+     * in {@code settings.gradle.kts} and the {@code sharedPluginLibraries} map in
+     * {@code gradle/boundaries/ratchets.json}.
+     *
+     * @param sharedLibraryPaths Gradle project paths of all shared plugin libraries
+     * @param configuredLibraryLimits configured per-library line ratchets
+     * @return violation messages for missing or stale shared plugin library ratchet entries
+     */
+    public static List<String> verifySharedPluginLibraryRatchetCompleteness(
+            Set<String> sharedLibraryPaths, Map<String, PluginLineRatchet> configuredLibraryLimits) {
+        return verifyProjectRatchetCompleteness(
+                sharedLibraryPaths, configuredLibraryLimits.keySet(), "shared plugin library");
+    }
+
+    private static List<String> verifyProjectRatchetCompleteness(
+            Set<String> actualPaths, Set<String> configuredPaths, String kindLabel) {
         List<String> violations = new ArrayList<>();
-        for (String pluginPath : new TreeSet<>(deployablePluginPaths)) {
-            if (!configuredPluginLimits.containsKey(pluginPath)) {
-                violations.add("Missing deployable plugin line-count ratchet for "
-                        + pluginPath
+        for (String projectPath : new TreeSet<>(actualPaths)) {
+            if (!configuredPaths.contains(projectPath)) {
+                violations.add("Missing "
+                        + kindLabel
+                        + " line-count ratchet for "
+                        + projectPath
                         + ": register it in gradle/boundaries/ratchets.json");
             }
         }
-        for (String configuredPlugin : new TreeSet<>(configuredPluginLimits.keySet())) {
-            if (!deployablePluginPaths.contains(configuredPlugin)) {
-                violations.add("Stale deployable plugin ratchet in gradle/boundaries/ratchets.json: "
-                        + configuredPlugin
-                        + " is not a deployable plugin in settings.gradle.kts");
+        for (String configuredPath : new TreeSet<>(configuredPaths)) {
+            if (!actualPaths.contains(configuredPath)) {
+                violations.add("Stale "
+                        + kindLabel
+                        + " ratchet in gradle/boundaries/ratchets.json: "
+                        + configuredPath
+                        + " is not a "
+                        + kindLabel
+                        + " in settings.gradle.kts");
             }
         }
         return violations;
     }
 
     /**
-     * Evaluates the single-file line-count ratchet for one deployable plugin's own production Java
-     * sources.
+     * Evaluates the per-file line-count ratchet for one deployable plugin or shared plugin library,
+     * enforcing completeness of any configured {@code legacyFileLimits}.
      *
-     * @param pluginPath Gradle project path of the plugin (e.g. {@code :plugins:model-import-3d})
+     * @param pluginPath Gradle project path (e.g. {@code :plugins:model-import-3d} or
+     *     {@code :plugins:shared:declarative-mesh})
      * @param rootDir repository root directory for reporting relative paths
-     * @param pluginMainJavaDir path to {@code <pluginDir>/src/main/java}
-     * @param maxFileLines maximum permitted line count for any {@code .java} file in the plugin
+     * @param pluginMainJavaDir path to {@code <projectDir>/src/main/java}
+     * @param ratchet line-count ratchet specification (default ceiling plus per-file legacy limits)
      * @return violation messages in deterministic sorted path order
      */
     public static List<String> evaluatePluginLineRatchet(
-            String pluginPath, Path rootDir, Path pluginMainJavaDir, int maxFileLines) {
+            String pluginPath, Path rootDir, Path pluginMainJavaDir, PluginLineRatchet ratchet) {
+        return evaluatePluginLineRatchet(pluginPath, rootDir, pluginMainJavaDir, ratchet, true);
+    }
+
+    /**
+     * Evaluates the per-file line-count ratchet for one deployable plugin or shared plugin library.
+     *
+     * @param pluginPath Gradle project path (e.g. {@code :plugins:model-import-3d} or
+     *     {@code :plugins:shared:declarative-mesh})
+     * @param rootDir repository root directory for reporting relative paths
+     * @param pluginMainJavaDir path to {@code <projectDir>/src/main/java}
+     * @param ratchet line-count ratchet specification (default ceiling plus per-file legacy limits)
+     * @param enforceLegacyCompleteness whether to reject {@code legacyFileLimits} entries whose
+     *     target file no longer exists under {@code pluginMainJavaDir}
+     * @return violation messages in deterministic sorted path order
+     */
+    public static List<String> evaluatePluginLineRatchet(
+            String pluginPath,
+            Path rootDir,
+            Path pluginMainJavaDir,
+            PluginLineRatchet ratchet,
+            boolean enforceLegacyCompleteness) {
         if (!Files.isDirectory(pluginMainJavaDir)) {
             return List.of();
         }
+        Map<String, Integer> legacyLimits = ratchet.legacyFileLimits();
+        Set<String> seenLegacyPaths = new HashSet<>();
         List<String> violations = new ArrayList<>();
         for (Path file : collectJavaFiles(pluginMainJavaDir, Scope.RECURSIVE)) {
+            String sourceRelative = toUnixPath(pluginMainJavaDir.relativize(file));
+            String repoRelative = toUnixPath(rootDir.relativize(file));
             int lineCount = countLines(file);
-            if (lineCount > maxFileLines) {
-                String relative = toUnixPath(rootDir.relativize(file));
+            Integer legacyLimit = legacyLimits.get(sourceRelative);
+            int effectiveLimit = legacyLimit != null ? legacyLimit : ratchet.maxFileLines();
+            if (legacyLimit != null) {
+                seenLegacyPaths.add(sourceRelative);
+                if (legacyLimit <= ratchet.maxFileLines()) {
+                    violations.add("Plugin line-count allowlist entry is invalid in "
+                            + pluginPath
+                            + ": "
+                            + repoRelative
+                            + " has legacy limit "
+                            + legacyLimit
+                            + " (<= default ceiling "
+                            + ratchet.maxFileLines()
+                            + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                } else if (lineCount <= ratchet.maxFileLines()) {
+                    violations.add("Plugin line-count allowlist entry is stale in "
+                            + pluginPath
+                            + ": "
+                            + repoRelative
+                            + " now has "
+                            + lineCount
+                            + " lines (<= default ceiling "
+                            + ratchet.maxFileLines()
+                            + "); remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                } else if (legacyLimit > lineCount) {
+                    violations.add("Plugin line-count allowlist entry can be tightened in "
+                            + pluginPath
+                            + ": "
+                            + repoRelative
+                            + " now has "
+                            + lineCount
+                            + " lines (< legacy limit "
+                            + legacyLimit
+                            + "); tighten legacyFileLimits in gradle/boundaries/ratchets.json to "
+                            + lineCount);
+                }
+            }
+            if (lineCount > effectiveLimit) {
                 violations.add("Plugin line-count ratchet exceeded in "
                         + pluginPath
                         + ": "
-                        + relative
+                        + repoRelative
                         + " has "
                         + lineCount
                         + " lines (limit: "
-                        + maxFileLines
-                        + "); decompose collaborators instead of exceeding the baseline ceiling");
+                        + effectiveLimit
+                        + "); decompose into package-private collaborators instead of exceeding the baseline ceiling"
+                        + " in gradle/boundaries/ratchets.json");
+            }
+        }
+        if (enforceLegacyCompleteness && !legacyLimits.isEmpty()) {
+            for (String missingPath : new TreeSet<>(legacyLimits.keySet())) {
+                if (!seenLegacyPaths.contains(missingPath)) {
+                    String displayPath = toUnixPath(rootDir.relativize(pluginMainJavaDir.resolve(missingPath)));
+                    violations.add("Plugin line-count allowlist entry is stale in "
+                            + pluginPath
+                            + ": "
+                            + displayPath
+                            + " no longer exists; remove it from legacyFileLimits in gradle/boundaries/ratchets.json");
+                }
             }
         }
         return violations;
@@ -359,6 +461,36 @@ public final class SourceRatchetEvaluator {
                 String fileCountGuidance,
                 String lineCountGuidance) {
             this(id, label, directory, scope, maxFiles, maxFileLines, fileCountGuidance, lineCountGuidance, Map.of());
+        }
+    }
+
+    /**
+     * Declarative per-file line-count ratchet for a deployable plugin or shared plugin library.
+     *
+     * @param maxFileLines default maximum line count permitted for normal {@code .java} files
+     * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+     *     {@code src/main/java}-relative Unix path
+     */
+    public record PluginLineRatchet(int maxFileLines, Map<String, Integer> legacyFileLimits) {
+
+        /**
+         * Compact constructor normalizing {@code legacyFileLimits} to an unmodifiable map.
+         *
+         * @param maxFileLines default maximum line count permitted for normal {@code .java} files
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist keyed by
+         *     {@code src/main/java}-relative Unix path
+         */
+        public PluginLineRatchet {
+            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+        }
+
+        /**
+         * Convenience constructor for plugins/libraries without transitional legacy file limits.
+         *
+         * @param maxFileLines default maximum line count permitted for all {@code .java} files
+         */
+        public PluginLineRatchet(int maxFileLines) {
+            this(maxFileLines, Map.of());
         }
     }
 }

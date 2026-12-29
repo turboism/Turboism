@@ -34,7 +34,7 @@ import org.objectweb.asm.Type;
  * ({@code MethodVisitor.visitMethodInsn} and {@code MethodVisitor.visitFieldInsn}) from compiled
  * {@code dev/turboism/adapter/cubism} classes, resolves constant and multi-version string operands
  * across classes, fields, records, and helper parameters (including {@code TargetClassTable},
- * {@code ReviewedResourceTable}, {@code HostHandleBinder}, and {@code StringConcatFactory}), and
+ * {@code ReviewedResourceTable}, {@code HostTableHandleBinder}, and {@code StringConcatFactory}), and
  * matches {@code com/live2d/*} / {@code jp/noids/*} targets against the {@code referencedCallees}
  * and {@code referencedFields} declared in each unit's bound {@link BytecodeContractTable.BytecodeContract}.
  */
@@ -59,7 +59,7 @@ final class AsmEmissionContractScanner {
     private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/optimization/TargetClassTable";
     private static final String REVIEWED_RESOURCE_TABLE_OWNER =
             "dev/turboism/mapping/verification/ReviewedResourceTable";
-    private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/mapping/verification/HostHandleBinder";
+    private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/mapping/verification/HostTableHandleBinder";
     private static final String VERIFIED_MEMBER_RESOLVER_OWNER =
             "dev/turboism/mapping/verification/VerifiedMemberResolver";
     private static final String STATIC_SELECTOR_OWNER = "dev/turboism/mapping/verification/StaticSelector";
@@ -176,7 +176,7 @@ final class AsmEmissionContractScanner {
         }
     }
 
-    /** Tracks a {@link HostHandleBinder} bound to a declarative host-binding table id. */
+    /** Tracks a {@link HostTableHandleBinder} bound to a declarative host-binding table id. */
     private record HostBinderRef(String tableName) {}
 
     /** Tracks a {@code Class<?>} value whose internal name is represented by {@code ownerValue}. */

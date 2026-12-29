@@ -9,6 +9,8 @@ import dev.turboism.plugin.rotationchainikfk.RotationChainTestFixtures.PluginTes
 import dev.turboism.plugin.rotationchainikfk.RotationChainTestFixtures.RigHarness;
 import dev.turboism.plugin.rotationchainikfk.chain.DiscoveredChainState;
 import dev.turboism.plugin.rotationchainikfk.ui.RotationChainPosePanelView;
+import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -89,6 +91,45 @@ final class RotationChainIkFkPluginTest {
         plugin.disable();
         plugin.disable();
         assertTrue(env.overlays.isEmpty());
+    }
+
+    @Test
+    void uiEventWidgetCallbacksDeclareInternalWidgetScopeWhileGlobalCommandsRemainGlobal() {
+        final RigHarness rig = new RigHarness("model-scope-1");
+        final PluginTestEnvironment env = new PluginTestEnvironment(rig);
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin();
+        plugin.init(env.context);
+        plugin.enable();
+
+        final java.util.Set<String> expectedInternal = java.util.Set.of(
+                RotationChainPosePanelView.ACTION_IK_BEND_AUTO,
+                RotationChainPosePanelView.ACTION_IK_BEND_DIRECTION,
+                RotationChainPosePanelView.ACTION_IK_SOFTNESS,
+                RotationChainPosePanelView.ACTION_IK_STRETCH,
+                RotationChainPosePanelView.ACTION_IK_COMPRESS,
+                RotationChainPosePanelView.ACTION_IK_MIX,
+                RotationChainPosePanelView.ACTION_WRITE_TARGET,
+                RotationChainPosePanelView.ACTION_FK_SPACE,
+                RotationChainPosePanelView.ACTION_FK_NODE_ANGLE,
+                RotationChainPosePanelView.ACTION_FK_NODE_NUDGE_MINUS,
+                RotationChainPosePanelView.ACTION_FK_NODE_NUDGE_PLUS,
+                RotationChainPosePanelView.ACTION_STORAGE_BACKEND);
+        final java.util.Set<String> expectedGlobal = java.util.Set.of(
+                RotationChainPosePanelView.ACTION_FK_PREVIEW,
+                RotationChainPosePanelView.ACTION_FK_APPLY,
+                RotationChainPosePanelView.ACTION_FK_RESET,
+                RotationChainPosePanelView.ACTION_BOOKMARK_SAVE);
+
+        assertEquals(16, env.actions.size());
+        for (final String id : expectedInternal) {
+            final ActionRegistry.Action action = env.actions.get(id);
+            assertEquals(ActionScope.INTERNAL_WIDGET, action.scope(), "Expected INTERNAL_WIDGET for " + id);
+        }
+        for (final String id : expectedGlobal) {
+            final ActionRegistry.Action action = env.actions.get(id);
+            assertEquals(ActionScope.GLOBAL_COMMAND, action.scope(), "Expected GLOBAL_COMMAND for " + id);
+        }
+        plugin.disable();
     }
 
     @Test

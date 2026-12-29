@@ -47,7 +47,7 @@ Turboism is a Windows-first runtime enhancement tool and plugin framework for **
 
 ### First-Party Plugins
 
-Standard packages include **42 first-party plugins**. Some plugins, including `parameter-lock`, ship separately. Download them from the Plugin Marketplace. Check the [plugin compatibility matrix](compatibility/cubism/plugins.md) for version requirements and host test results.
+Standard packages include **44 first-party plugins**. The Plugin Marketplace also publishes these plugins for independent updates. Check the [plugin compatibility matrix](compatibility/cubism/plugins.md) for version requirements and host test results.
 
 | Task | Bundled plugins |
 | --- | --- |
@@ -60,6 +60,7 @@ Standard packages include **42 first-party plugins**. Some plugins, including `p
 | Reopen projects, browse undo history and track masks, performance and work time | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | Back up to WebDAV and export protected models | `webdav-backup`, `protected-export` |
 | Automate editing with a local MCP server or chat with an ACP agent | `mcp`, `acp` |
+| Add free-angle modeling guides and lock parameters against accidental edits | `modeling-guide`, `parameter-lock` |
 
 ### GraalVM & Python SDK
 

@@ -178,12 +178,6 @@ final class ActionFeedback extends JPanel {
         showError(formatError(formatKey, reason), onRetry);
     }
 
-    /** Formats a raw diagnostic message via {@link UpdateFailureFormatter} and displays an error state. */
-    void showFailureMessage(final String formatKey, final String rawMessage, final Runnable onRetry) {
-        final String reason = UpdateFailureFormatter.formatMessage(i18n, rawMessage);
-        showError(formatError(formatKey, reason), onRetry);
-    }
-
     /**
      * Renders a structured {@link OperationResult} using {@link ShellResultLocalizer}: cancellations
      * render in neutral idle tone, accepted results render in success tone, and rejected results

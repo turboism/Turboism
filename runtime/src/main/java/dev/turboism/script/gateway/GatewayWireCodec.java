@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
@@ -176,6 +177,9 @@ final class GatewayWireCodec {
             if (targetType == OptionalInt.class) {
                 return (T) OptionalInt.empty();
             }
+            if (targetType == OptionalLong.class) {
+                return (T) OptionalLong.empty();
+            }
             if (targetType == OptionalDouble.class) {
                 return (T) OptionalDouble.empty();
             }
@@ -193,6 +197,13 @@ final class GatewayWireCodec {
         }
         if (targetType == OptionalInt.class) {
             return (T) OptionalInt.of(((Number) wireValue).intValue());
+        }
+        if (targetType == OptionalLong.class) {
+            if (wireValue instanceof Number n) {
+                return (T) OptionalLong.of(n.longValue());
+            }
+            throw new IllegalArgumentException("Expected number for OptionalLong, got "
+                    + wireValue.getClass().getSimpleName());
         }
         if (targetType == OptionalDouble.class) {
             return (T) OptionalDouble.of(((Number) wireValue).doubleValue());
@@ -542,7 +553,7 @@ final class GatewayWireCodec {
     }
 
     int compatibilityScore(final Object wireValue, final Class<?> targetType) {
-        return compatibilityScorer.score(wireValue, targetType);
+        return compatibilityScorer.compatibilityScore(wireValue, targetType);
     }
 
     static boolean isUnavailableSentinel(final Object service) {

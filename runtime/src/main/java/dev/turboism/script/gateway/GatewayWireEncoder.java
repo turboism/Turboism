@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 
@@ -94,6 +95,9 @@ final class GatewayWireEncoder {
         }
         if (javaValue instanceof OptionalInt optInt) {
             return optInt.isPresent() ? optInt.getAsInt() : null;
+        }
+        if (javaValue instanceof OptionalLong optLong) {
+            return optLong.isPresent() ? optLong.getAsLong() : null;
         }
         if (javaValue instanceof OptionalDouble optDouble) {
             return optDouble.isPresent() ? optDouble.getAsDouble() : null;

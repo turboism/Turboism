@@ -1,8 +1,9 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
@@ -19,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Declarative host-binding facade for the {@code temporarydeform} adapter package.
  *
  * <p>Resolves real Cubism Editor classes, methods, constructors, and fields strictly through
- * {@link HostHandleBinder} backed by {@code host-bindings/temporary-deform.json} (statically
+ * {@link HostTableHandleBinder} backed by {@code host-bindings/temporary-deform.json} (statically
  * verified across all reviewed Cubism Editor JARs). On real Cubism host classes
  * ({@link #isCubismHostClass(Class)}), binding failures fail closed by propagating
  * {@link HostHandles.HostMemberRefused} rather than falling back to {@link ReflectAccess}.
@@ -72,21 +73,21 @@ final class TemporaryDeformHostBindings {
 
     private static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
-    private final HostHandleBinder binder;
+    private final HostTableHandleBinder binder;
     private final Map<String, Optional<Class<?>>> classCache = new ConcurrentHashMap<>();
     private final Map<String, Optional<MethodHandle>> handleCache = new ConcurrentHashMap<>();
     private final Map<String, Optional<HostHandles.HostField>> fieldCache = new ConcurrentHashMap<>();
 
-    private TemporaryDeformHostBindings(final HostHandleBinder binder) {
+    private TemporaryDeformHostBindings(final HostTableHandleBinder binder) {
         this.binder = Objects.requireNonNull(binder, "binder");
     }
 
     static TemporaryDeformHostBindings forVersion(final String cubismVersion, final ClassLoader loader) {
-        return new TemporaryDeformHostBindings(HostHandleBinder.forVersion(TABLE, cubismVersion, loader));
+        return new TemporaryDeformHostBindings(HostTableHandleBinder.forVersion(TABLE, cubismVersion, loader));
     }
 
     static TemporaryDeformHostBindings forLoader(final ClassLoader loader) {
-        return new TemporaryDeformHostBindings(HostHandleBinder.forLoader(TABLE, loader));
+        return new TemporaryDeformHostBindings(HostTableHandleBinder.forLoader(TABLE, loader));
     }
 
     Class<?> optionalClass(final String alias) {
@@ -300,7 +301,8 @@ final class TemporaryDeformHostBindings {
                 .orElse(null);
     }
 
-    // ---- Bound-first invocation helpers (real Cubism -> fail-closed HostHandleBinder; test stubs -> ReflectAccess)
+    // ---- Bound-first invocation helpers (real Cubism -> fail-closed HostTableHandleBinder; test stubs ->
+    // ReflectAccess)
     // ----
 
     Object invoke0(final String ownerAlias, final String bindingId, final Object target, final String fallbackMethod)
@@ -496,38 +498,35 @@ final class TemporaryDeformHostBindings {
     static Object invokePublic(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method =
-                dev.turboism.core.reflect.HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
+        final Method method = HostHandleBinder.publicMethod(target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokePublicStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = dev.turboism.core.reflect.HostHandleBinder.publicMethod(type, methodName, paramTypes);
+        final Method method = HostHandleBinder.publicMethod(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeDeclared(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method = dev.turboism.core.reflect.HostHandleBinder.declaredMethodMember(
-                target.getClass(), methodName, paramTypes);
+        final Method method = HostHandleBinder.declaredMethodMember(target.getClass(), methodName, paramTypes);
         return invokeMethod(method, target, args);
     }
 
     static Object invokeDeclaredStatic(
             final Class<?> type, final String methodName, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Method method =
-                dev.turboism.core.reflect.HostHandleBinder.declaredMethodMember(type, methodName, paramTypes);
+        final Method method = HostHandleBinder.declaredMethodMember(type, methodName, paramTypes);
         return invokeMethod(method, null, args);
     }
 
     static Object invokeMethod(final Method method, final Object target, final Object... args)
             throws ReflectiveOperationException {
         try {
-            return dev.turboism.core.reflect.HostHandleBinder.invokeMethod(method, target, args);
+            return HostHandleBinder.invokeMethod(method, target, args);
         } catch (InvocationTargetException wrapped) {
             throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
         }
@@ -535,16 +534,16 @@ final class TemporaryDeformHostBindings {
 
     static Object constructPublic(final Class<?> type, final Class<?>[] paramTypes, final Object... args)
             throws ReflectiveOperationException {
-        final Constructor<?> ctor = dev.turboism.core.reflect.HostHandleBinder.publicConstructor(type, paramTypes);
+        final Constructor<?> ctor = HostHandleBinder.publicConstructor(type, paramTypes);
         try {
-            return dev.turboism.core.reflect.HostHandleBinder.newInstance(ctor, args);
+            return HostHandleBinder.newInstance(ctor, args);
         } catch (InvocationTargetException wrapped) {
             throw wrapThrowable(wrapped.getCause() != null ? wrapped.getCause() : wrapped);
         }
     }
 
     static Object readFieldUp(final Object target, final String fieldName) throws ReflectiveOperationException {
-        final Field field = dev.turboism.core.reflect.HostHandleBinder.findField(target.getClass(), fieldName);
+        final Field field = HostHandleBinder.findField(target.getClass(), fieldName);
         if (field == null) {
             throw new NoSuchFieldException(target.getClass().getName() + "." + fieldName);
         }
@@ -553,13 +552,13 @@ final class TemporaryDeformHostBindings {
 
     static void writeDeclaredField(final Object target, final String fieldName, final Object value)
             throws ReflectiveOperationException {
-        final Field field = dev.turboism.core.reflect.HostHandleBinder.declaredField(target.getClass(), fieldName);
+        final Field field = HostHandleBinder.declaredField(target.getClass(), fieldName);
         field.set(target, value);
     }
 
     static Object readStaticFieldReflect(final Class<?> type, final String fieldName)
             throws ReflectiveOperationException {
-        final Field field = dev.turboism.core.reflect.HostHandleBinder.findField(type, fieldName);
+        final Field field = HostHandleBinder.findField(type, fieldName);
         if (field == null) {
             throw new NoSuchFieldException(type.getName() + "." + fieldName);
         }
@@ -567,17 +566,17 @@ final class TemporaryDeformHostBindings {
     }
 
     static Method findDeclaredZeroArgByReturnTypeName(final Class<?> type, final String returnTypeName) {
-        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.declaredMethods(type)) {
+        for (final Method method : HostHandleBinder.declaredMethods(type)) {
             if (method.getParameterCount() == 0
                     && returnTypeName.equals(method.getReturnType().getName())) {
-                return dev.turboism.core.reflect.HostHandleBinder.open(method);
+                return HostHandleBinder.open(method);
             }
         }
         return null;
     }
 
     static Method findPublicMethodByNameAndArity(final Class<?> type, final String name, final int arity) {
-        for (final Method method : dev.turboism.core.reflect.HostHandleBinder.publicMethods(type)) {
+        for (final Method method : HostHandleBinder.publicMethods(type)) {
             if (method.getName().equals(name) && method.getParameterCount() == arity) {
                 return method;
             }
