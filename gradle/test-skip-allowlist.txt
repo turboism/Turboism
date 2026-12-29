@@ -80,6 +80,7 @@ dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTe
 dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:warpAltMirrorArtifactTest lane owns this evidence.
 dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:parameterLockArtifactTest lane owns this evidence.
 dev.turboism.mapping.verification.HostTableReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:hostTableArtifactTest lane owns this evidence.
+dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:hostTableArtifactTest lane owns this evidence.
 dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.
 dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest.* # requires TURBOISM_CUBISM_REF_ROOT; the opt-in :runtime:reviewedCubismArtifactTest lane owns this evidence.

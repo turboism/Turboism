@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -117,13 +118,27 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         return bound;
     }
 
+    private static VerifiedMethodCallSite require(final VerifiedMethodCallSite site, final String alias) {
+        if (site == null) {
+            throw new VerifiedAccessException(
+                    alias,
+                    VerifiedAccessException.FailureKind.RESOLUTION,
+                    "Verified host method could not be resolved.",
+                    null);
+        }
+        return site;
+    }
+
     @Override
     public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
         EditorHostThread.requireHostThread("Cubism authoring edit begin");
         final NativeBinding active = currentFor(binding);
         final GeneratedEditorTransactionCallSites sites = callSites();
-        final Object editMode = sites.modelingDocumentEditMode().invoke(active.document());
-        final Object edit = sites.editModeBegin().invoke(editMode, label);
+        final Object editMode = require(
+                        sites.modelingDocumentEditMode(), "cubism.editor-model.modeling-document.edit-mode")
+                .invoke(active.document());
+        final Object edit = require(sites.editModeBegin(), "cubism.editor-model.edit-mode.begin")
+                .invoke(editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor authoring edit did not begin");
         }
@@ -146,7 +161,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (editMode == null) {
             throw new IllegalArgumentException("Editor authoring edit token is invalid or closed");
         }
-        callSites().editModeEnd().invoke(editMode, abort, null);
+        require(callSites().editModeEnd(), "cubism.editor-model.edit-mode.end").invoke(editMode, abort, null);
     }
 
     @Override
@@ -158,7 +173,8 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                 throw new IllegalArgumentException("Editor authoring edit token is invalid or closed");
             }
         }
-        callSites().undoGroupUndo().invoke(edit);
+        require(callSites().undoGroupUndo(), "cubism.editor-model.undo.group-undo")
+                .invoke(edit);
     }
 
     @Override
@@ -169,36 +185,47 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         final Set<EditorRefreshRequirement> requested =
                 Set.copyOf(Objects.requireNonNull(requirements, "requirements"));
         final GeneratedEditorTransactionCallSites sites = callSites();
-        final Object app = sites.appControllerInstance().invokeStatic();
-        final Object completePack = sites.appControllerCompletePack().invoke(app);
+        final Object app = require(sites.appControllerInstance(), "cubism.editor-model.app-controller.instance")
+                .invokeStatic();
+        final Object completePack = require(
+                        sites.appControllerCompletePack(), "cubism.editor-model.app-controller.complete-pack")
+                .invoke(app);
         if (requested.contains(EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY)) {
             setupAndVerifyModelSource(active.source());
         }
         if (requested.contains(EditorRefreshRequirement.MODEL_INSTANCES)) {
-            sites.modelSourceUpdateInstances().invoke(active.source());
+            require(sites.modelSourceUpdateInstances(), "cubism.editor-model.model-source.update-instances")
+                    .invoke(active.source());
         }
         if (requested.contains(EditorRefreshRequirement.PARAMETER_PALETTE)
                 || requested.contains(EditorRefreshRequirement.PARAMETER_STRUCTURE)) {
-            sites.completePackUpdateParameter()
+            require(sites.completePackUpdateParameter(), "cubism.editor-model.complete-pack.update-parameter")
                     .invoke(completePack, requested.contains(EditorRefreshRequirement.PARAMETER_STRUCTURE));
         }
         if (requested.contains(EditorRefreshRequirement.PROJECT_PALETTE)) {
-            sites.completePackUpdateProject().invoke(completePack);
+            require(sites.completePackUpdateProject(), "cubism.editor-model.complete-pack.update-project")
+                    .invoke(completePack);
         }
         if (requested.contains(EditorRefreshRequirement.PART_PALETTE)) {
-            sites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+            require(sites.completePackUpdatePartPalette(), "cubism.editor-model.complete-pack.update-part-palette")
+                    .invoke(completePack, Boolean.TRUE);
         }
         if (requested.contains(EditorRefreshRequirement.DEFORMER_PALETTE)) {
-            sites.completePackUpdateDeformerPalette().invoke(completePack, Boolean.TRUE);
+            require(
+                            sites.completePackUpdateDeformerPalette(),
+                            "cubism.editor-model.complete-pack.update-deformer-palette")
+                    .invoke(completePack, Boolean.TRUE);
         }
         if (requested.contains(EditorRefreshRequirement.INSPECTOR)) {
             refreshInspectorIfPresent(completePack);
         }
         if (requested.contains(EditorRefreshRequirement.MARK_DIRTY)) {
-            sites.modelingDocumentMarkDirty().invoke(active.document());
+            require(sites.modelingDocumentMarkDirty(), "cubism.editor-model.modeling-document.mark-dirty")
+                    .invoke(active.document());
         }
         if (requested.contains(EditorRefreshRequirement.CANVAS)) {
-            sites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            require(sites.completePackRepaintCanvas(), "cubism.editor-model.complete-pack.repaint-canvas")
+                    .invoke(completePack, Boolean.TRUE);
         }
     }
 
