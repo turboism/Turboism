@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.command;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -413,8 +414,10 @@ public final class MtnMotionNormalizer {
         for (int i = 0; i < curves.size(); i++) {
             final SimplifiedCurve curve = curves.get(i);
             sb.append("    {\n");
-            sb.append("      \"Target\": \"").append(escapeJson(curve.target)).append("\",\n");
-            sb.append("      \"Id\": \"").append(escapeJson(curve.id)).append("\",\n");
+            sb.append("      \"Target\": ")
+                    .append(encodeJsonString(curve.target))
+                    .append(",\n");
+            sb.append("      \"Id\": ").append(encodeJsonString(curve.id)).append(",\n");
             if (curve.fadeInSeconds != null) {
                 sb.append("      \"FadeInTime\": ")
                         .append(formatDouble(curve.fadeInSeconds))
@@ -462,28 +465,9 @@ public final class MtnMotionNormalizer {
         return formatted.substring(0, end);
     }
 
-    private static String escapeJson(final String value) {
-        final StringBuilder escaped = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            final char c = value.charAt(i);
-            switch (c) {
-                case '"' -> escaped.append("\\\"");
-                case '\\' -> escaped.append("\\\\");
-                case '\b' -> escaped.append("\\b");
-                case '\f' -> escaped.append("\\f");
-                case '\n' -> escaped.append("\\n");
-                case '\r' -> escaped.append("\\r");
-                case '\t' -> escaped.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        escaped.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
-                    } else {
-                        escaped.append(c);
-                    }
-                }
-            }
-        }
-        return escaped.toString();
+    private static String encodeJsonString(final String value) {
+        final String encodedArray = Json.stringify(List.of(Json.sanitize(value)));
+        return encodedArray.substring(1, encodedArray.length() - 1);
     }
 
     private record RawCurve(String target, String id, double[] samples) {}

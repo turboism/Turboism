@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link DirectControllableSourceUndoDecoder} covering all 7 concrete
- * {@code ACParameterControllableSource} subtypes, {@code locked}/{@code visible}/{@code name}
+ * {@code ACParameterControllableSource} subtypes, {@code id}/{@code locked}/{@code visible}/{@code name}
  * field-level diffing, {@code redo == null} live-target fallback, and {@code PARTIAL} degradation
  * when {@code mayReadLiveTarget} is {@code false}.
  */
@@ -116,6 +116,84 @@ class DirectControllableSourceUndoDecoderTest {
                 CubismOperation.UPDATE_GLUE_PROPERTIES,
                 CubismOperation.UPDATE_GLUE_PROPERTIES,
                 CubismOperation.UPDATE_GLUE_PROPERTIES);
+    }
+
+    @Test
+    void decodesIdOnlyChangesAcrossAllSevenControllableSubtypesWithRedoAndLiveTarget() {
+        final VerifiedMemberResolver resolver = buildResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakePart("Part1", "Hair", true, false),
+                new FakePart("Part2", "Hair", true, false),
+                "PART",
+                CubismOperation.UPDATE_PART_PROPERTIES);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeArtMesh("ArtMesh1", "Face", true, false),
+                new FakeArtMesh("ArtMesh2", "Face", true, false),
+                "ART_MESH",
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeArtPath("ArtPath1", "Line", true, false),
+                new FakeArtPath("ArtPath2", "Line", true, false),
+                "ART_PATH",
+                CubismOperation.SET_ART_PATH_ID);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeAlias("Alias1", "EyeAlias", true, false),
+                new FakeAlias("Alias2", "EyeAlias", true, false),
+                "ALIAS",
+                CubismOperation.UPDATE_ALIAS_PROPERTIES);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeWarpDeformer("Warp1", "HeadWarp", true, false),
+                new FakeWarpDeformer("Warp2", "HeadWarp", true, false),
+                "WARP_DEFORMER",
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeRotationDeformer("Rot1", "NeckRot", true, false),
+                new FakeRotationDeformer("Rot2", "NeckRot", true, false),
+                "ROTATION_DEFORMER",
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+
+        assertIdOnlyDiffs(
+                registry,
+                resolver,
+                new FakeGlue("Glue1", "JawGlue", true, false),
+                new FakeGlue("Glue2", "JawGlue", true, false),
+                "GLUE",
+                CubismOperation.UPDATE_GLUE_PROPERTIES);
+    }
+
+    @Test
+    void skipsIdDiffWhenUndoOrPostIdIsEmpty() {
+        final VerifiedMemberResolver resolver = buildResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final FakePart missingUndoId = new FakePart("", "Hair", true, false);
+        final FakePart liveTarget = new FakePart("Part2", "Hair", true, false);
+        final NativeHistoryDecodeResult result = registry.decode(
+                resolver,
+                new SimpleEntry("convert part id of model", liveTarget, missingUndoId, null),
+                "convert part id of model",
+                true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, result.outcome());
+        assertEquals("history.detail.unchanged-basic-data", result.diagnosticId());
     }
 
     @Test
@@ -219,6 +297,44 @@ class DirectControllableSourceUndoDecoderTest {
         assertEquals(
                 Optional.of(afterName.localName()), nameDetail.changes().get(0).after());
         assertEquals(nameOp, NativeHistoryOperations.resolve(nameDetail).operation());
+    }
+
+    private static void assertIdOnlyDiffs(
+            final NativeHistoryDecoderRegistry registry,
+            final VerifiedMemberResolver resolver,
+            final FakeControllable before,
+            final FakeControllable afterId,
+            final String expectedType,
+            final CubismOperation expectedOp) {
+        final String beforeId = before.id().value();
+        final String newId = afterId.id().value();
+
+        final HistoryEntryDetail redoDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Convert ID", afterId, before, afterId), "Convert ID");
+        assertEquals(HistoryAction.DetailLevel.FULL, redoDetail.detailLevel());
+        assertEquals(expectedType, redoDetail.targets().get(0).type());
+        assertEquals(Optional.of(newId), redoDetail.targets().get(0).id());
+        assertEquals(1, redoDetail.changes().size());
+        assertEquals(Optional.of("id"), redoDetail.changes().get(0).property());
+        assertEquals(Optional.of(beforeId), redoDetail.changes().get(0).before());
+        assertEquals(Optional.of(newId), redoDetail.changes().get(0).after());
+        assertEquals(expectedOp, NativeHistoryOperations.resolve(redoDetail).operation());
+
+        final NativeHistoryDecodeResult liveResult = registry.decode(
+                resolver,
+                new SimpleEntry("convert part id of model", afterId, before, null),
+                "convert part id of model",
+                true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, liveResult.outcome());
+        final HistoryEntryDetail liveDetail = liveResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, liveDetail.detailLevel());
+        assertEquals(expectedType, liveDetail.targets().get(0).type());
+        assertEquals(Optional.of(newId), liveDetail.targets().get(0).id());
+        assertEquals(1, liveDetail.changes().size());
+        assertEquals(Optional.of("id"), liveDetail.changes().get(0).property());
+        assertEquals(Optional.of(beforeId), liveDetail.changes().get(0).before());
+        assertEquals(Optional.of(newId), liveDetail.changes().get(0).after());
+        assertEquals(expectedOp, NativeHistoryOperations.resolve(liveDetail).operation());
     }
 
     private static HistoryEntryDetail decodeOk(

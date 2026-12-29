@@ -540,22 +540,47 @@ tasks.register<Exec>("formatPython") {
 }
 
 /*
- * Static typecheck gate for the Python SDK generator, runtime bridge, and turboism-plugin CLI.
- * Fails closed when mypy is absent or does not match the pinned version.
+ * Static typecheck gate for all non-test Python scripts under scripts/.
+ * Fails closed when mypy is absent or does not match the pinned version, or when any
+ * unexempted error, exceeded ceiling, or stale ratchet ceiling is detected.
  */
 tasks.register<Exec>("checkPythonTypecheck") {
     group = "verification"
     description =
-        "Typechecks scripts/generate_python_sdk.py, scripts/python_sdk_gen/, and scripts/python_sdk_template/ with pinned mypy."
+        "Typechecks all non-test Python scripts under scripts/ with pinned mypy and fail-closed ratchet baseline."
     workingDir(rootDir)
     inputs.files(
         "scripts/check_python_typecheck.py",
-        "scripts/generate_python_sdk.py",
-        fileTree("scripts/python_sdk_gen") { include("**/*.py") },
-        fileTree("scripts/python_sdk_template") { include("**/*.py") },
+        "scripts/test/python-typecheck-ratchet-allowlist.json",
+        fileTree("scripts") {
+            include("**/*.py")
+            exclude("test/**", "**/test_*.py", "**/__pycache__/**")
+        },
     )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_python_typecheck.py")
+}
+
+/*
+ * Fail-closed file and function size ratchet gate for scripts/ (.py and .sh).
+ * Blocks new oversized scripts (>1000 lines) and Python functions (>250 lines) while locking
+ * pre-existing legacy monoliths to monotonically decreasing ceilings.
+ */
+tasks.register<Exec>("checkScriptRatchets") {
+    group = "verification"
+    description =
+        "Enforces fail-closed file and Python function size ratchets across non-test scripts/ files."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/check_script_ratchets.py",
+        "scripts/boundaries/script-ratchets.json",
+        fileTree("scripts") {
+            include("**/*.py", "**/*.sh")
+            exclude("test/**", "**/__pycache__/**")
+        },
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_script_ratchets.py")
 }
 
 tasks.register<Exec>("checkFormattingCoverage") {

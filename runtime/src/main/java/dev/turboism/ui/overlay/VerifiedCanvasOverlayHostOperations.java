@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Verified Cubism Editor host realization for {@link CanvasOverlayContributionProvider}.
@@ -131,6 +132,19 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         if (view == null) {
             return;
         }
+        if (SwingUtilities.isEventDispatchThread()) {
+            invokeRepaintCanvas(view);
+        } else {
+            SwingUtilities.invokeLater(() -> {
+                final Object currentView = boundModelingView;
+                if (currentView != null) {
+                    invokeRepaintCanvas(currentView);
+                }
+            });
+        }
+    }
+
+    private void invokeRepaintCanvas(final Object view) {
         try {
             viewContextRepaintCanvas.invoke(view);
         } catch (Throwable failure) {
@@ -206,8 +220,15 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             if (modelingView == null) {
                 return;
             }
+            boolean switchedBeforeLock = false;
+            if (boundModelingView != modelingView) {
+                dispatcher.dispatchCancel();
+                switchedBeforeLock = true;
+            }
+            boolean switchedInLock = false;
             synchronized (renderLock) {
                 if (boundModelingView != modelingView) {
+                    switchedInLock = true;
                     detachSceneEntitiesLocked();
                     boundModelingView = modelingView;
                     if (!lineEntities.isEmpty()) {
@@ -218,6 +239,9 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                     }
                 }
                 renderSceneLocked(modelingView);
+            }
+            if (switchedInLock && !switchedBeforeLock) {
+                dispatcher.dispatchCancel();
             }
         }
 
@@ -231,8 +255,11 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 if (!isModelingView(viewContext)) {
                     return false;
                 }
-                if (boundModelingView == null) {
+                final Object currentView = boundModelingView;
+                if (currentView == null) {
                     boundModelingView = viewContext;
+                } else if (currentView != viewContext && dispatcher.dispatchCancel()) {
+                    requestRepaint();
                 }
                 final CanvasPointerEvent event = buildPointerEvent(actionPack);
                 if (event == null) {

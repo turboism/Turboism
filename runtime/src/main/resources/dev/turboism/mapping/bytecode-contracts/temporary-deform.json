@@ -70,6 +70,21 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShapeSha256": "35c46e0ff1b5470cc0bbb1ed3027e433c68f6fc5637827126e05fd95f0a4bf03",
+      "overrides": {
+        "5.2.00..5.2.03": {
+          "expectedShapeSha256": "39c552f6066ee2f8174c90a246e251c0a7ed04a1dfbff1778eb4ab1ba71302d8"
+        },
+        "5.3.00..5.3.01": {
+          "expectedShapeSha256": "506c899d2a3e7a3c36e1a20d6fc161b2f6feb42eac34e2fe569e51078cb6a4a1"
+        },
+        "5.3.02": {
+          "expectedShapeSha256": "84b678310e88d4704be5261f378e0e21aa1564feb6d540c9ac71854b36854448"
+        },
+        "5.3.03..5.3.05": {
+          "expectedShapeSha256": "25c8549d3f86b4456d706de9b68969b6b9f11fe5f72a18a5a28b0808ef5144d7"
+        }
       }
     },
     "toolDetailRefresh": {
@@ -81,6 +96,21 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShapeSha256": "d0239b60c62aca14c63dbe4dbbc9ace231d89f34adae07d2f4e89e5788564670",
+      "overrides": {
+        "5.2.00..5.2.03": {
+          "expectedShapeSha256": "85c6bc05d1c0168c35820cdb97fbffa3eb9dc4dc9f0f55654808f30f5e698e2d"
+        },
+        "5.3.00..5.3.01": {
+          "expectedShapeSha256": "4786dae7d75e07e018b07548f37ba87165632b28bc9b46ba27a9ce4c507c1354"
+        },
+        "5.3.02": {
+          "expectedShapeSha256": "6491310cac6b2940eb1f7969335c467dc29e2dfc91ab309204d2d0d97cf833fc"
+        },
+        "5.3.03..5.3.05": {
+          "expectedShapeSha256": "77e672d55f6dd921ff9abb4a9bce9b40958dd3b9ffe7b596845d24b4b9e9aa6a"
+        }
       }
     },
     "comboBoxSetOnSelected": {

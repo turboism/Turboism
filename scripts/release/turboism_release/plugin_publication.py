@@ -146,6 +146,10 @@ def find_staged_candidate(
                         "re-run it or publish with --plugins none"
                     )
                 validate_run(candidate, run_id, source_sha, attempt)
+                if not isinstance(attempt, int) or isinstance(attempt, bool):
+                    raise PluginPublicationError(
+                        f"Plugin candidate run {run_id} has invalid run_attempt"
+                    )
                 artifact = market_artifact_name(source_sha, run_id, attempt)
                 state = _market_artifact_state(github, run_id, artifact)
                 if state == "expired":

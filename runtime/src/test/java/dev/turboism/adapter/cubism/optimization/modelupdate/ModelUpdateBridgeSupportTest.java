@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.runtime.json.RuntimeJson;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -146,10 +147,14 @@ class ModelUpdateBridgeSupportTest {
     }
 
     @Test
-    void escapeJsonAndDescribeFailureFormatUpToFourStackFrames() {
-        assertEquals("a\\\\b\\\"c d", ModelUpdateBridgeSupport.escapeJson("a\\b\"c\nd"));
+    void escapeJsonAndDescribeFailureFormatUpToFourStackFrames() throws Exception {
+        assertEquals("a\\\\b\\\"c\\nd", ModelUpdateBridgeSupport.escapeJson("a\\b\"c\nd"));
+        assertEquals(
+                "\\b\\f\\n\\r\\t\\u0000\\u001F\\\"\\\\",
+                ModelUpdateBridgeSupport.escapeJson("\b\f\n\r\t\u0000\u001f\"\\"));
+        assertEquals("", ModelUpdateBridgeSupport.escapeJson(null));
 
-        final RuntimeException failure = new RuntimeException("bad \"input\"\nline\\2");
+        final RuntimeException failure = new RuntimeException("bad \"input\"\nline\\2\t\u0000");
         failure.setStackTrace(new StackTraceElement[] {
             new StackTraceElement("C0", "m0", "F.java", 10),
             new StackTraceElement("C1", "m1", "F.java", 20),
@@ -159,17 +164,22 @@ class ModelUpdateBridgeSupportTest {
         });
 
         final String described = ModelUpdateBridgeSupport.describeFailure(failure);
-        assertTrue(described.startsWith("java.lang.RuntimeException: bad \"input\"\nline\\2"));
+        assertTrue(described.startsWith("java.lang.RuntimeException: bad \"input\"\nline\\2\t\u0000"));
         assertTrue(described.contains(" @ C0.m0(F.java:10)"));
         assertTrue(described.contains(" @ C3.m3(F.java:40)"));
         assertFalse(described.contains("C4.m4"));
 
-        final StringBuilder json = new StringBuilder("{");
+        final StringBuilder json = new StringBuilder("{\"ok\":false");
         ModelUpdateBridgeSupport.appendPostAndError(json, new byte[] {0x0a, (byte) 0xff}, failure);
         json.append('}');
         final String rendered = json.toString();
         assertTrue(rendered.contains(",\"postDigest\":\"0aff\""));
-        assertTrue(rendered.contains(",\"error\":\"java.lang.RuntimeException: bad \\\"input\\\" line\\\\2 @ C0.m0"));
+        assertTrue(rendered.contains(
+                ",\"error\":\"java.lang.RuntimeException: bad \\\"input\\\"\\nline\\\\2\\t\\u0000 @ C0.m0"));
+
+        final var parsed = RuntimeJson.strict().readTree(rendered);
+        assertEquals("0aff", parsed.get("postDigest").asText());
+        assertEquals(described, parsed.get("error").asText());
     }
 
     @Test
