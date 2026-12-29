@@ -596,26 +596,16 @@ final class McpParameterizedCommandRegistry {
                     "change_mesh_draw_order",
                     EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER,
                     EditorChangeMeshDrawOrderRequest.class,
-                    List.of("drawOrder"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("change_mesh_draw_order")),
-                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
-                            List.of("kind", "drawOrder")),
-                    arguments -> new EditorChangeMeshDrawOrderRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "drawOrder"))),
+                    List.of("startValue", "drawOrder", "stepValue"),
+                    McpMeshDrawOrderCommandSupport.changeMeshDrawOrderSchema(),
+                    McpMeshDrawOrderCommandSupport::parseChangeMeshDrawOrder),
             new Contract(
                     "change_all_mesh_draw_order",
                     EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER,
                     EditorChangeAllMeshDrawOrderRequest.class,
-                    List.of("drawOrder"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("change_all_mesh_draw_order")),
-                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
-                            List.of("kind", "drawOrder")),
-                    arguments -> new EditorChangeAllMeshDrawOrderRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "drawOrder"))),
+                    List.of("stepMode", "stepValue"),
+                    McpMeshDrawOrderCommandSupport.changeAllMeshDrawOrderSchema(),
+                    McpMeshDrawOrderCommandSupport::parseChangeAllMeshDrawOrder),
             new Contract(
                     "fade_setting",
                     EditorParameterizedCommand.FADE_SETTING,
@@ -1158,7 +1148,7 @@ final class McpParameterizedCommandRegistry {
         return Optional.of(McpHistoryCommandDomain.requiredFloat(arguments, key));
     }
 
-    private static Optional<Integer> optionalInteger(final Map<String, Object> arguments, final String key) {
+    static Optional<Integer> optionalInteger(final Map<String, Object> arguments, final String key) {
         final Object value = arguments.get(key);
         if (value == null) {
             return Optional.empty();
@@ -1195,7 +1185,7 @@ final class McpParameterizedCommandRegistry {
                 entry("maxLength", maximum));
     }
 
-    private static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
+    static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
         return immutableMap(
                 entry("type", "integer"),
                 entry("description", description),

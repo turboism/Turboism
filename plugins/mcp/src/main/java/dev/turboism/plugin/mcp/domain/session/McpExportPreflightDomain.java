@@ -9,6 +9,8 @@ import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
+import dev.turboism.sdk.cubism.export.RuntimeExportFidelitySummary;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightIssue;
 import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
@@ -171,6 +173,12 @@ public final class McpExportPreflightDomain {
         out.put("warningCount", report.warningCount());
         out.put("truncated", report.truncated());
         out.put("maxFindings", report.maxFindings());
+        out.put(
+                "fidelityLosses",
+                report.fidelityLosses().stream()
+                        .map(McpExportPreflightDomain::projectFidelityLoss)
+                        .toList());
+        out.put("fidelitySummary", projectFidelitySummary(report.fidelitySummary()));
         return out;
     }
 
@@ -194,6 +202,7 @@ public final class McpExportPreflightDomain {
         out.put("totalIssueCount", report.totalIssueCount());
         out.put("truncated", report.truncated());
         out.put("blockingStages", blockingStages);
+        out.put("fidelitySummary", projectFidelitySummary(report.fidelitySummary()));
         return out;
     }
 
@@ -220,6 +229,32 @@ public final class McpExportPreflightDomain {
         map.put("message", issue.message());
         map.put("suggestion", issue.suggestion());
         map.put("relatedIds", issue.relatedIds());
+        return map;
+    }
+
+    private static Map<String, Object> projectFidelityLoss(final RuntimeExportFidelityLoss loss) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("stage", loss.stage().id());
+        map.put("objectId", loss.objectId());
+        map.put("objectKind", loss.objectKind());
+        map.put("objectName", loss.objectName());
+        map.put("feature", loss.feature());
+        map.put("requiredFormat", loss.requiredFormat().name());
+        map.put("targetFormat", loss.targetFormat().name());
+        map.put("handling", loss.handling().id());
+        map.put("note", loss.note());
+        map.put("suggestion", loss.suggestion());
+        return map;
+    }
+
+    private static Map<String, Object> projectFidelitySummary(final RuntimeExportFidelitySummary summary) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("lossless", summary.lossless());
+        map.put("totalLossCount", summary.totalLossCount());
+        map.put("bakedCount", summary.bakedCount());
+        map.put("approximatedCount", summary.approximatedCount());
+        map.put("droppedCount", summary.droppedCount());
+        map.put("truncated", summary.truncated());
         return map;
     }
 
