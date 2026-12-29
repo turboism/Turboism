@@ -388,7 +388,6 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "CoreShell.java": 1110,
         "FrameworkUpdatesWindow.java": 1454,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1174,

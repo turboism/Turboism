@@ -24,6 +24,7 @@ from ._plugin_cli_contracts import (
     _DYNAMIC_BUILTINS,
     _DYNAMIC_MODULES,
     _EXTRA_SENSITIVE_BUILTINS,
+    _FILESYSTEM_MODULES,
     _HIGH_RISK_CATEGORIES,
     _IO_LIKE_MODULES,
     _IO_OPEN_ATTRS,
@@ -131,6 +132,8 @@ def _classify_module_name(module_name: str) -> tuple[str, tuple[str, ...]] | Non
             return _CAT_DYNAMIC_REFLECTION, (_PERM_HOST_UNSAFE,)
         if prefix in _NETWORK_MODULES:
             return _CAT_NETWORK_IO, (_PERM_NETWORK_FETCH,)
+        if prefix in _FILESYSTEM_MODULES:
+            return _CAT_FILESYSTEM_IO, (_PERM_FILE_READ, _PERM_FILE_WRITE)
     return None
 
 
@@ -269,6 +272,8 @@ def _ast_expr_to_target(node: ast.AST) -> str:
     if isinstance(node, ast.Call):
         func_target = _ast_expr_to_target(node.func) or "<expr>"
         return f"{func_target}()"
+    if isinstance(node, ast.NamedExpr):
+        return _ast_expr_to_target(node.value)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
         left = _ast_expr_to_target(node.left)
         if left != "<expr>":
@@ -446,21 +451,85 @@ class _PythonAstCapabilityVisitor(ast.NodeVisitor):
         """Record ``from ... import`` aliases and traverse child nodes."""
         self.imports.append(node)
 
-    def visit_Assign(self, node: ast.Assign) -> None:
-        """Record assignment aliases for capability target resolution."""
-        source_target = _ast_expr_to_target(node.value)
+    def _collect_target_names(self, target: ast.AST, out: list[str]) -> None:
+        if isinstance(target, ast.Name):
+            if target.id != "_":
+                out.append(target.id)
+        elif isinstance(target, ast.Starred):
+            self._collect_target_names(target.value, out)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                self._collect_target_names(elt, out)
+
+    def _collect_value_targets(self, value: ast.AST, out: list[str]) -> None:
+        if isinstance(value, (ast.Tuple, ast.List)):
+            for elt in value.elts:
+                self._collect_value_targets(elt, out)
+            return
+        source_target = _ast_expr_to_target(value)
         if source_target != "<expr>":
-            for target in node.targets:
-                if isinstance(target, ast.Name):
+            out.append(source_target)
+
+    def _record_assign_binding(self, target: ast.AST, value: ast.AST) -> None:
+        if isinstance(target, ast.Name):
+            if target.id == "_":
+                return
+            if isinstance(value, (ast.Tuple, ast.List)):
+                sources: list[str] = []
+                self._collect_value_targets(value, sources)
+                for src in sources:
+                    self.assignments.append((target.id, src))
+            else:
+                source_target = _ast_expr_to_target(value)
+                if source_target != "<expr>":
                     self.assignments.append((target.id, source_target))
+            return
+        if isinstance(target, ast.Starred):
+            self._record_assign_binding(target.value, value)
+            return
+        if isinstance(target, (ast.Tuple, ast.List)):
+            if isinstance(value, (ast.Tuple, ast.List)):
+                t_elts = target.elts
+                v_elts = value.elts
+                star_indices = [i for i, elt in enumerate(t_elts) if isinstance(elt, ast.Starred)]
+                if not star_indices and len(t_elts) == len(v_elts):
+                    for t_elt, v_elt in zip(t_elts, v_elts, strict=True):
+                        self._record_assign_binding(t_elt, v_elt)
+                    return
+                if len(star_indices) == 1 and len(v_elts) >= len(t_elts) - 1:
+                    star_idx = star_indices[0]
+                    suffix_count = len(t_elts) - 1 - star_idx
+                    for i in range(star_idx):
+                        self._record_assign_binding(t_elts[i], v_elts[i])
+                    for i in range(suffix_count):
+                        self._record_assign_binding(t_elts[-1 - i], v_elts[-1 - i])
+                    mid_end = len(v_elts) - suffix_count
+                    for i in range(star_idx, mid_end):
+                        self._record_assign_binding(t_elts[star_idx], v_elts[i])
+                    return
+            target_names: list[str] = []
+            value_sources: list[str] = []
+            self._collect_target_names(target, target_names)
+            self._collect_value_targets(value, value_sources)
+            for name in target_names:
+                for src in value_sources:
+                    self.assignments.append((name, src))
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        """Record assignment aliases (including tuple/list unpacking) for capability resolution."""
+        for target in node.targets:
+            self._record_assign_binding(target, node.value)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         """Record annotated assignment aliases for capability target resolution."""
-        if isinstance(node.target, ast.Name) and node.value is not None:
-            source_target = _ast_expr_to_target(node.value)
-            if source_target != "<expr>":
-                self.assignments.append((node.target.id, source_target))
+        if node.value is not None:
+            self._record_assign_binding(node.target, node.value)
+        self.generic_visit(node)
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        """Record walrus operator (``:=``) aliases for capability target resolution."""
+        self._record_assign_binding(node.target, node.value)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -863,6 +932,10 @@ def _scan_python_source_ast(
             method_name = canonical.rsplit(".", 1)[1]
             if imported_os_like_modules and method_name in _OS_PROCESS_ATTRS:
                 add_finding(_CAT_PROCESS_EXECUTION, f"*.{method_name}", (_PERM_PROCESS_RUN,))
+            elif imported_os_like_modules and method_name in _OS_WRITE_ATTRS:
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
+            elif imported_os_like_modules and method_name in _OS_READ_ATTRS:
+                add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_READ,))
             elif method_name in _PATHLIB_WRITE_METHODS:
                 add_finding(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
             elif method_name in ("read_text", "read_bytes"):
