@@ -1,15 +1,18 @@
 package dev.turboism.plugin.mirrorrelation;
 
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.storage.StorageErrorCode;
 import dev.turboism.sdk.storage.StorageReadResult;
 import dev.turboism.sdk.storage.StorageWriteResult;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,6 +88,38 @@ final class MirrorRelationPersistenceCoordinator {
         } else {
             migrateOpenModelsFromArchiveToDataAsync(openModelGuidsSupplier, definitionSnapshotter);
         }
+    }
+
+    void observeArchiveLifecycleAfter(final DocumentArchiveLifecycleEvent.After event) {
+        if (closed.get() || event == null || event.succeeded()) {
+            return;
+        }
+        final DocumentArchiveLifecycleEvent.Descriptor descriptor = event.descriptor();
+        final DocumentArchiveLifecycleEvent.Operation op = descriptor.operation();
+        if (op == DocumentArchiveLifecycleEvent.Operation.LOAD
+                || op == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+            logger.warn("Document archive operation " + op + " failed for "
+                    + descriptor.targetName().orElse("<unknown>") + ": "
+                    + event.failureSummary().orElse("unknown error"));
+        }
+    }
+
+    Set<String> collectOpenModelGuids(
+            final Set<String> loadedModelGuids,
+            final Set<String> activeModelGuids,
+            final String lastKnownActiveModelGuid,
+            final CubismModel activeModel) {
+        final Set<String> guids = new LinkedHashSet<>(loadedModelGuids);
+        guids.addAll(activeModelGuids);
+        if (lastKnownActiveModelGuid != null && !lastKnownActiveModelGuid.isBlank()) {
+            guids.add(lastKnownActiveModelGuid);
+        }
+        if (activeModel != null
+                && activeModel.id() != null
+                && !activeModel.id().value().isBlank()) {
+            guids.add(activeModel.id().value());
+        }
+        return guids;
     }
 
     MirrorAxisSpec lastPreferredAxis() {
