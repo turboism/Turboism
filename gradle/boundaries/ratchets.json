@@ -448,7 +448,7 @@
       "legacyFileLimits": {
         "dev/turboism/plugin/acp/protocol/AcpClient.java": 1571,
         "dev/turboism/plugin/acp/session/AcpChatController.java": 3697,
-        "dev/turboism/plugin/acp/ui/AcpChatWindow.java": 6149,
+        "dev/turboism/plugin/acp/ui/AcpChatWindow.java": 6096,
         "dev/turboism/plugin/acp/ui/AcpMessageRenderer.java": 1701,
         "dev/turboism/plugin/acp/ui/AcpThemeControls.java": 1752
       }
@@ -520,11 +520,11 @@
         "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
         "dev/turboism/plugin/mcp/geometry/McpIntervalScanEngine.java": 1783,
-        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizer.java": 1631,
+        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizer.java": 1615,
         "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1024,
         "dev/turboism/plugin/mcp/geometry/McpPoseStageEvaluators.java": 1384,
         "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1200,
+        "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222,
         "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1798
       }
