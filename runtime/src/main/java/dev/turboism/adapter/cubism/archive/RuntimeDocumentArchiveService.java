@@ -539,7 +539,10 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         }
         final Optional<String> failureSummary = succeeded
                 ? Optional.empty()
-                : Optional.of(failure == null ? "Operation failed" : failure.getClass().getSimpleName());
+                : Optional.of(
+                        failure == null
+                                ? "Operation failed"
+                                : failure.getClass().getSimpleName());
         try {
             if (succeeded) {
                 invocation.broker().publishRuntime(new DocumentArchiveLifecycleEvent.On(invocation.descriptor()));

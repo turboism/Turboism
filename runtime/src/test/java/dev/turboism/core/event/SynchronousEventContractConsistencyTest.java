@@ -135,6 +135,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -152,6 +153,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
                 BackupLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
@@ -184,9 +186,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(72, discoveredSyncEvents.size());
+        assertEquals(74, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(44, discoveredPythonSyncEvents.size());
+        assertEquals(45, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
@@ -326,6 +328,9 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`MirrorRelationLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document MirrorRelationLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`DocumentArchiveLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document DocumentArchiveLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");

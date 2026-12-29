@@ -322,10 +322,14 @@ class DocumentArchiveExtensionTest {
                     veto.cancel("blocked by test");
                 }
             });
-            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.Before.class, before ->
-                    phases.add("Before:" + before.descriptor().operation()));
-            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.On.class, on ->
-                    phases.add("On:" + on.descriptor().operation()));
+            broker.subscribe(
+                    owner.key(),
+                    DocumentArchiveLifecycleEvent.Before.class,
+                    before -> phases.add("Before:" + before.descriptor().operation()));
+            broker.subscribe(
+                    owner.key(),
+                    DocumentArchiveLifecycleEvent.On.class,
+                    on -> phases.add("On:" + on.descriptor().operation()));
             broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.After.class, after -> {
                 phases.add("After:" + after.descriptor().operation());
                 switch (after.descriptor().operation()) {
@@ -492,8 +496,8 @@ class DocumentArchiveExtensionTest {
                     List.of());
 
             archiveService.writeUtf8("hero.cmo3", "mirror-relation", "{\"pairs\":1}");
-            final ProjectFileLifecycleCoordinator.Invocation savePending = projectCoordinator.begin(
-                    new ProjectFileOperation(
+            final ProjectFileLifecycleCoordinator.Invocation savePending =
+                    projectCoordinator.begin(new ProjectFileOperation(
                             ProjectContentKind.MODEL,
                             ProjectFileOperationType.SAVE,
                             Optional.of("hero.cmo3"),
@@ -501,8 +505,8 @@ class DocumentArchiveExtensionTest {
                             Optional.of("hero.cmo3")));
             projectCoordinator.complete(savePending, snapshot, true, null, projectPath, null);
 
-            final ProjectFileLifecycleCoordinator.Invocation closePending = projectCoordinator.begin(
-                    new ProjectFileOperation(
+            final ProjectFileLifecycleCoordinator.Invocation closePending =
+                    projectCoordinator.begin(new ProjectFileOperation(
                             ProjectContentKind.MODEL,
                             ProjectFileOperationType.CLOSE,
                             Optional.of("hero.cmo3"),
@@ -511,8 +515,8 @@ class DocumentArchiveExtensionTest {
             projectCoordinator.complete(closePending, snapshot, true, null, projectPath, null);
             assertEquals(Optional.empty(), archiveService.readUtf8("hero.cmo3", "mirror-relation"));
 
-            final ProjectFileLifecycleCoordinator.Invocation openPending = projectCoordinator.begin(
-                    new ProjectFileOperation(
+            final ProjectFileLifecycleCoordinator.Invocation openPending =
+                    projectCoordinator.begin(new ProjectFileOperation(
                             ProjectContentKind.MODEL,
                             ProjectFileOperationType.OPEN,
                             Optional.of("hero.cmo3"),
@@ -529,24 +533,24 @@ class DocumentArchiveExtensionTest {
 
             // ExportLifecycleCoordinator wiring for standalone .tmoc3 path resolution & export.
             final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
-            exportCoordinator.bindInternalArchiveHook(new ExportLifecycleCoordinator.InternalRuntimeExportArchiveHook() {
-                @Override
-                public Path resolveTargetSavePath(final Path requestedPath) {
-                    return archiveService.resolveTargetSavePath(requestedPath);
-                }
+            exportCoordinator.bindInternalArchiveHook(
+                    new ExportLifecycleCoordinator.InternalRuntimeExportArchiveHook() {
+                        @Override
+                        public Path resolveTargetSavePath(final Path requestedPath) {
+                            return archiveService.resolveTargetSavePath(requestedPath);
+                        }
 
-                @Override
-                public Path exportRuntimeModel(
-                        final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
-                        throws IOException {
-                    return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
-                }
-            });
+                        @Override
+                        public Path exportRuntimeModel(
+                                final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                                throws IOException {
+                            return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                        }
+                    });
 
             final Path requestedMoc3 = tempDir.resolve("export/hero.moc3");
             assertEquals(
-                    tempDir.resolve("export/hero.tmoc3"),
-                    exportCoordinator.resolveRuntimeExportPath(requestedMoc3));
+                    tempDir.resolve("export/hero.tmoc3"), exportCoordinator.resolveRuntimeExportPath(requestedMoc3));
             final Path exported = exportCoordinator.exportRuntimeModel(
                     "hero.cmo3", requestedMoc3, new byte[] {'M', 'O', 'C', '3', 1, 2});
             assertEquals(tempDir.resolve("export/hero.tmoc3"), exported);
@@ -566,8 +570,8 @@ class DocumentArchiveExtensionTest {
         final ClassWriter staticCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         staticCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
         for (final String m : List.of("a", "b", "c")) {
-            final MethodVisitor mv = staticCw.visitMethod(
-                    Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, m, "(Ljava/io/File;Z)Z", null, null);
+            final MethodVisitor mv =
+                    staticCw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, m, "(Ljava/io/File;Z)Z", null, null);
             mv.visitCode();
             mv.visitInsn(Opcodes.ICONST_0);
             mv.visitInsn(Opcodes.IRETURN);
@@ -588,8 +592,7 @@ class DocumentArchiveExtensionTest {
         final ClassWriter incompleteCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         incompleteCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
         for (final String m : List.of("a", "b")) {
-            final MethodVisitor mv =
-                    incompleteCw.visitMethod(Opcodes.ACC_PUBLIC, m, "(Ljava/io/File;Z)Z", null, null);
+            final MethodVisitor mv = incompleteCw.visitMethod(Opcodes.ACC_PUBLIC, m, "(Ljava/io/File;Z)Z", null, null);
             mv.visitCode();
             mv.visitInsn(Opcodes.ICONST_0);
             mv.visitInsn(Opcodes.IRETURN);

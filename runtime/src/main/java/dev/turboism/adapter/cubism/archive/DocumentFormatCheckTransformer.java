@@ -224,9 +224,11 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
         if (!CONTRACT.supportsVersion(version)) {
             return null;
         }
-        final BytecodeContractTable.MethodContract projectRaw = CONTRACT.methods().get("isProjectFile");
+        final BytecodeContractTable.MethodContract projectRaw =
+                CONTRACT.methods().get("isProjectFile");
         final BytecodeContractTable.MethodContract modelRaw = CONTRACT.methods().get("isModelFile");
-        final BytecodeContractTable.MethodContract animationRaw = CONTRACT.methods().get("isAnimationFile");
+        final BytecodeContractTable.MethodContract animationRaw =
+                CONTRACT.methods().get("isAnimationFile");
         if (projectRaw == null
                 || modelRaw == null
                 || animationRaw == null

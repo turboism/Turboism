@@ -43,7 +43,8 @@ final class DocumentArchiveReviewedArtifactsTest {
         assertEquals(21, reviewed.size(), "Expected all 21 reviewed Cubism Editor artifacts");
 
         for (final HostArtifactDigest artifact : reviewed) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
             Assumptions.assumeTrue(Files.isRegularFile(jarPath), "Missing jar for " + version + ": " + jarPath);
 
@@ -93,20 +94,21 @@ final class DocumentArchiveReviewedArtifactsTest {
 
                 // 5. Woven bytecode must parse cleanly and retain all 3 woven methods.
                 final Set<String> wovenMethods = new HashSet<>();
-                new ClassReader(woven).accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                wovenMethods.add(name + descriptor);
-                                return null;
-                            }
-                        },
-                        0);
+                new ClassReader(woven)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String descriptor,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        wovenMethods.add(name + descriptor);
+                                        return null;
+                                    }
+                                },
+                                0);
                 assertTrue(
                         wovenMethods.contains(profile.formatCheckProjectMethod() + profile.formatCheckDescriptor()),
                         version + " missing woven isProjectFile");
@@ -119,8 +121,8 @@ final class DocumentArchiveReviewedArtifactsTest {
 
                 // 6. Negative fail-closed check: wrong ClassLoader must never transform.
                 final ClassLoader wrongLoader = new ClassLoader(getClass().getClassLoader()) {};
-                final byte[] rejectedByLoader = transformer.transform(
-                        null, wrongLoader, profile.formatCheckOwner(), null, null, rawBytes);
+                final byte[] rejectedByLoader =
+                        transformer.transform(null, wrongLoader, profile.formatCheckOwner(), null, null, rawBytes);
                 assertNull(rejectedByLoader, version + " wrong ClassLoader must be rejected fail-closed");
                 assertEquals(
                         DocumentFormatCheckTransformer.Outcome.LOADER_MISMATCH,
@@ -168,20 +170,21 @@ final class DocumentArchiveReviewedArtifactsTest {
             throws Exception {
         final byte[] bytes = readEntryBytes(jar, internalName + ".class", version);
         final Set<String> result = new HashSet<>();
-        new ClassReader(bytes).accept(
-                new ClassVisitor(Opcodes.ASM9) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        result.add(name + descriptor);
-                        return null;
-                    }
-                },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                result.add(name + descriptor);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return result;
     }
 
@@ -189,20 +192,21 @@ final class DocumentArchiveReviewedArtifactsTest {
             throws Exception {
         final byte[] bytes = readEntryBytes(jar, internalName + ".class", version);
         final Set<String> result = new HashSet<>();
-        new ClassReader(bytes).accept(
-                new ClassVisitor(Opcodes.ASM9) {
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final Object value) {
-                        result.add(name + ":" + descriptor);
-                        return null;
-                    }
-                },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public FieldVisitor visitField(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final Object value) {
+                                result.add(name + ":" + descriptor);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return result;
     }
 

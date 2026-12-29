@@ -705,6 +705,25 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 25. DocumentArchiveLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("archive-vetoed");
+            final var archiveDescriptor = new dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Descriptor(
+                    dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Operation.WRITE,
+                    Optional.of("doc-1"),
+                    Optional.of("test.ns"),
+                    Optional.of("hero.cmo3"),
+                    Optional.empty(),
+                    Optional.empty());
+            try (var cb = dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.openCallback(
+                    archiveDescriptor)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("archive-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1165,7 +1184,15 @@ final class PythonSdkSyncContractDispatchTest {
                         dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Operation.SYNC_NOW,
                         "model-1",
                         Optional.of("rel-1"),
-                        Optional.of("sync")));
+                        Optional.of("sync")),
+                new dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before(
+                        new dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Descriptor(
+                                dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Operation.WRITE,
+                                Optional.of("doc-1"),
+                                Optional.of("test.ns"),
+                                Optional.of("hero.cmo3"),
+                                Optional.empty(),
+                                Optional.empty())));
     }
 
     @SuppressWarnings("unchecked")

@@ -245,9 +245,7 @@ record KernelPluginRuntimeResources(
                                 .InternalArchiveLifecycleListener() {
                             @Override
                             public void onDocumentOpened(
-                                    final String documentId,
-                                    final Path archivePath,
-                                    final ClassLoader hostLoader) {
+                                    final String documentId, final Path archivePath, final ClassLoader hostLoader) {
                                 try {
                                     documentArchiveService.onDocumentOpened(documentId, archivePath, hostLoader);
                                 } catch (java.io.IOException failure) {
@@ -292,9 +290,7 @@ record KernelPluginRuntimeResources(
 
                             @Override
                             public Path exportRuntimeModel(
-                                    final String documentId,
-                                    final Path requestedMoc3Path,
-                                    final byte[] moc3Payload)
+                                    final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
                                     throws java.io.IOException {
                                 return documentArchiveService.exportRuntimeModel(
                                         documentId, requestedMoc3Path, moc3Payload);

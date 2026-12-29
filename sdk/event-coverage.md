@@ -186,6 +186,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   sanitized, bounded failure summary without host filesystem paths; requires
   `turboism.cubism.backup.observe` (`BeforeVeto` requires
   `turboism.cubism.backup.intercept`).
+- `sdk.cubism.archive.DocumentArchiveLifecycleEvent` — four-phase lifecycle for
+  document archive extension operations (`BeforeVeto`, `Before`, `On`, `After`)
+  covering `WRITE`, `REMOVE`, `LOAD`, `PERSIST`, `EXPORT`, and
+  `APPLY_SETTINGS`; requires `turboism.cubism.archive.read` (`BeforeVeto`
+  requires `turboism.cubism.archive.intercept`).
 - `sdk.cubism.archive.DocumentArchiveSettingsChangedEvent` — immediate
   notification when document archive extension settings (`writeConfigToProjectFile`,
   `useStandaloneFormat`) change; requires `turboism.cubism.archive.read`.
@@ -212,22 +217,23 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (70 synchronous types and
-108 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (72 synchronous types and
+110 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 37 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 38 types)**:
   The thirteen object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  twenty-four pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  twenty-five pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
-  `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
+  `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
+  `ExportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
@@ -257,12 +263,13 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 27 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 28 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
   `AppearanceChangedEvent.Before`, `AuthoringTransactionLifecycleEvent.Before`,
   `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`,
+  `DocumentArchiveLifecycleEvent.Before`,
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,

@@ -60,8 +60,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
          * @param archivePath full local archive path
          * @param hostLoader optional Cubism host class loader
          */
-        default void onDocumentOpened(
-                final String documentId, final Path archivePath, final ClassLoader hostLoader) {}
+        default void onDocumentOpened(final String documentId, final Path archivePath, final ClassLoader hostLoader) {}
 
         /**
          * Called after a document archive has been saved successfully.
@@ -325,7 +324,6 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      * @param succeeded whether succeeded is enabled
      * @param failure the failure
      */
-    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
             final Invocation invocation,
             final ProjectContentSnapshot content,

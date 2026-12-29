@@ -55,7 +55,8 @@ public final class HostArchiveExtensionCodec {
 
     private static final int TMOC3_SCHEMA_VERSION = 1;
     private static final String FUNCTION2_BINARY = "kotlin.jvm.functions.Function2";
-    private static final String ADD_FILE_ENTRY_METHOD_KEY = DocumentArchiveHostProfile.ARCHIVE_WRITER_ADD_FILE_ENTRY_METHOD_KEY;
+    private static final String ADD_FILE_ENTRY_METHOD_KEY =
+            DocumentArchiveHostProfile.ARCHIVE_WRITER_ADD_FILE_ENTRY_METHOD_KEY;
     private static final String PATH_TO_FILE_INFO_MAP_FIELD_KEY =
             DocumentArchiveHostProfile.ARCHIVE_READER_PATH_TO_FILE_INFO_MAP_FIELD_KEY;
     private static final String GET_FILE_BY_FILE_PATH_METHOD_KEY =

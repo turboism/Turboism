@@ -29,11 +29,6 @@ public final class DocumentFormatCheckHookContributor implements HookContributor
     }
 
     @Override
-    public boolean requiredInSafeMode() {
-        return true;
-    }
-
-    @Override
     public boolean admitted(final HookEnvironment environment) {
         return environment.attachmentMode() == AttachmentMode.PREMAIN && environment.hookRuntimeAdmitted();
     }

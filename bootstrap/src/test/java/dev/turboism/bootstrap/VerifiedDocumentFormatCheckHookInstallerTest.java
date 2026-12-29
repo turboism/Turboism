@@ -57,8 +57,8 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
         final byte[] rawOwner = generateSyntheticFormatCheckerClass(tempDir.resolve("src1"), profile);
 
         final RecordingInstrumentation instrumentation = new RecordingInstrumentation();
-        final SyntheticHostClassLoader loader =
-                new SyntheticHostClassLoader(getClass().getClassLoader(), fakeArtifact, profile.formatCheckOwner(), rawOwner, instrumentation);
+        final SyntheticHostClassLoader loader = new SyntheticHostClassLoader(
+                getClass().getClassLoader(), fakeArtifact, profile.formatCheckOwner(), rawOwner, instrumentation);
 
         final AtomicInteger binds = new AtomicInteger();
         final AtomicInteger unbinds = new AtomicInteger();
@@ -102,15 +102,16 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
     }
 
     @Test
-    void retransformsAlreadyLoadedOwnerAndRestoresOriginalBytecodeOnClose(@TempDir final Path tempDir) throws Exception {
+    void retransformsAlreadyLoadedOwnerAndRestoresOriginalBytecodeOnClose(@TempDir final Path tempDir)
+            throws Exception {
         final DocumentArchiveHostProfile profile =
                 DocumentArchiveHostProfile.forReviewedVersion("5.3.05").orElseThrow();
         final Path fakeArtifact = Files.writeString(tempDir.resolve("Live2D_Cubism.jar"), "synthetic");
         final byte[] rawOwner = generateSyntheticFormatCheckerClass(tempDir.resolve("src2"), profile);
 
         final RecordingInstrumentation instrumentation = new RecordingInstrumentation();
-        final SyntheticHostClassLoader loader =
-                new SyntheticHostClassLoader(getClass().getClassLoader(), fakeArtifact, profile.formatCheckOwner(), rawOwner, null);
+        final SyntheticHostClassLoader loader = new SyntheticHostClassLoader(
+                getClass().getClassLoader(), fakeArtifact, profile.formatCheckOwner(), rawOwner, null);
         final Class<?> preloaded = loader.loadClass(profile.formatCheckOwner().replace('/', '.'));
 
         instrumentation.loadedClasses = new Class<?>[] {preloaded};
@@ -118,13 +119,7 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
         instrumentation.protectionDomainsByClass = Map.of(preloaded, preloaded.getProtectionDomain());
 
         final VerifiedDocumentFormatCheckHookInstaller installer = new VerifiedDocumentFormatCheckHookInstaller(
-                instrumentation.proxy(),
-                AttachmentMode.PREMAIN,
-                loader,
-                profile,
-                fakeArtifact,
-                () -> {},
-                () -> {});
+                instrumentation.proxy(), AttachmentMode.PREMAIN, loader, profile, fakeArtifact, () -> {}, () -> {});
         installer.install();
 
         assertEquals(1, instrumentation.activeTransformers.size());
@@ -148,7 +143,7 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
         assertEquals("TURBOISM_DOCUMENT_FORMAT_CHECK_HOOK", contributor.id());
         assertEquals(HookContributor.Phase.RUNTIME_STARTED, contributor.phase());
         assertTrue(contributor.closesOnProcessExit());
-        assertTrue(contributor.requiredInSafeMode());
+        assertFalse(contributor.requiredInSafeMode());
 
         final RecordingInstrumentation instrumentation = new RecordingInstrumentation();
         final HookEnvironment admittedPremain = HookEnvironment.builder()
@@ -178,14 +173,14 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
     @Test
     void staticVerificationConfirmsFormatCheckWeavingAcrossAll21ReviewedReleases() throws Exception {
         final Path refRoot = ReviewedCubismArtifactTestPaths.root();
-        Assumptions.assumeTrue(
-                Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);
+        Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);
 
         final List<HostArtifactDigest> artifacts = ReviewedHostArtifacts.all();
         assertEquals(21, artifacts.size(), "Expected all 21 reviewed Cubism Editor JARs");
 
         for (final HostArtifactDigest artifact : artifacts) {
-            final String version = ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            final String version =
+                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
             final Path jarPath = ReviewedCubismArtifactTestPaths.jar(refRoot, version);
             Assumptions.assumeTrue(jarPath != null, () -> "Missing jar for " + version + " under " + refRoot);
             final DocumentArchiveHostProfile profile = DocumentArchiveHostProfile.forReviewedVersion(version)
@@ -206,8 +201,8 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
                 installer.install();
                 assertEquals(1, instrumentation.activeTransformers.size(), version);
                 final ClassFileTransformer transformer = instrumentation.activeTransformers.get(0);
-                final byte[] woven = transformer.transform(
-                        null, hostLoader, profile.formatCheckOwner(), null, domain, rawOwner);
+                final byte[] woven =
+                        transformer.transform(null, hostLoader, profile.formatCheckOwner(), null, domain, rawOwner);
                 assertNotNull(woven, version + " expected woven formatCheckOwner bytecode");
                 assertFalse(Arrays.equals(rawOwner, woven), version + " woven bytecode must differ from raw");
                 assertEquals(
@@ -216,7 +211,8 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
                         version);
 
                 // Wrong ProtectionDomain artifact must fail closed.
-                final ProtectionDomain wrongDomain = protectionDomainFor(jarPath.getParent().resolve("wrong.jar"));
+                final ProtectionDomain wrongDomain =
+                        protectionDomainFor(jarPath.getParent().resolve("wrong.jar"));
                 assertNull(
                         transformer.transform(
                                 null, hostLoader, profile.formatCheckOwner(), null, wrongDomain, rawOwner),
@@ -301,8 +297,7 @@ final class VerifiedDocumentFormatCheckHookInstallerTest {
                 byte[] bytes = rawBytes;
                 if (instrumentation != null) {
                     for (final ClassFileTransformer transformer : List.copyOf(instrumentation.activeTransformers)) {
-                        final byte[] transformed =
-                                transformer.transform(null, this, internal, null, domain, bytes);
+                        final byte[] transformed = transformer.transform(null, this, internal, null, domain, bytes);
                         if (transformed != null) {
                             bytes = transformed;
                         }

@@ -304,8 +304,12 @@ public final class NativeProjectLifecycleBridge {
             // Same short-circuit as the open ingress: a vetoed save or close publishes nothing else.
             return false;
         }
-        files.get().push(new FileInvocation(
-                invocation, content, beforeSnapshot, fileProperty(content).map(File::toPath).orElse(null)));
+        files.get()
+                .push(new FileInvocation(
+                        invocation,
+                        content,
+                        beforeSnapshot,
+                        fileProperty(content).map(File::toPath).orElse(null)));
         return true;
     }
 
