@@ -334,7 +334,7 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
         return bounds != null && bounds.contains(point) ? index : -1;
     }
 
-    private void resetSwipeImmediate() {
+    void resetSwipeImmediate() {
         final boolean dirty =
                 swipeActive || swipeRevealed || deletingTransition || swipeTrack.value() != 0.0 || swipeIndex >= 0;
         swipeTrack.stop();

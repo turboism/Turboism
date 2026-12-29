@@ -983,29 +983,37 @@ final class ProjectedSceneTemplateSupport {
             final Map<String, BatchAttributeExpectation> expectations, final Map<String, Object> mutableSequences) {
         for (final BatchAttributeExpectation exp : expectations.values()) {
             final ProjectedAttribute pa = exp.attribute;
-            final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
+            final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(pa.nativeAttribute()));
             for (final int absent : exp.absentFrames) {
-                if (actualFrames.contains(absent)) {
+                if (actualFrameSet.contains(absent)) {
                     return false;
                 }
             }
             for (final Map.Entry<Integer, Double> entry : exp.scalarValues.entrySet()) {
-                if (!pa.matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
+                if (!pa.matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
                     return false;
                 }
             }
             for (final Map.Entry<Integer, Point2> entry : exp.pointValues.entrySet()) {
                 final Point2 pt = entry.getValue();
-                if (!pa.matchesPointKeyframe(entry.getKey(), pt.x(), pt.y())) {
+                if (!pa.matchesPointKeyframe(actualFrameSet, entry.getKey(), pt.x(), pt.y())) {
                     return false;
                 }
             }
-            for (final Map.Entry<Integer, AnimationCurveType> entry : exp.curveTypes.entrySet()) {
-                if (!pa.matchesCurveType(entry.getKey(), core.curveTypeConstant(entry.getValue()))) {
+            Object sequence = mutableSequences.get(pa.guid());
+            if (!exp.curveTypes.isEmpty()) {
+                if (sequence == null) {
+                    sequence = core.mutableSequence(pa.nativeAttribute());
+                }
+                if (sequence == null) {
                     return false;
                 }
+                for (final Map.Entry<Integer, AnimationCurveType> entry : exp.curveTypes.entrySet()) {
+                    if (!pa.matchesCurveType(sequence, entry.getKey(), core.curveTypeConstant(entry.getValue()))) {
+                        return false;
+                    }
+                }
             }
-            final Object sequence = mutableSequences.get(pa.guid());
             if (sequence != null) {
                 for (final Map.Entry<Integer, AnimationBezierHandle> entry : exp.inHandles.entrySet()) {
                     if (!pa.matchesBezierHandles(sequence, entry.getKey(), entry.getValue(), null)) {
