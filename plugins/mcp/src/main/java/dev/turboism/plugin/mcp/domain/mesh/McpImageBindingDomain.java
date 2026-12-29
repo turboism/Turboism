@@ -7,6 +7,8 @@ import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
+import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
@@ -306,6 +308,15 @@ public final class McpImageBindingDomain {
 
     /** UI-thread preflight used by the asynchronous, authorized PNG registration workflow. */
     RegistrationTarget prepareRegistration(Map<String, Object> args) {
+        return prepareImageWrite(args, false);
+    }
+
+    /** UI-thread preflight used by the asynchronous, authorized PNG replacement workflow for bound ArtMeshes. */
+    RegistrationTarget prepareReplacement(Map<String, Object> args) {
+        return prepareImageWrite(args, true);
+    }
+
+    private RegistrationTarget prepareImageWrite(Map<String, Object> args, boolean boundReplacement) {
         var current = context.get();
         scope(args, current);
         var expected = snapshots.get(
@@ -314,10 +325,14 @@ public final class McpImageBindingDomain {
                 || !expected.objectId().equals(McpDomainSupport.text(args.get("objectId"), 4096))
                 || !expected.binding().equals(current.binding())) throw new McpDomainSupport.Stale();
         var before = state(expected);
-        if (before.get("textureInput") != null
-                || Boolean.TRUE.equals(before.get("locked"))
-                || McpStoredSnapshotVerification.parentSpace(expected).get("parentDeformerId") != null)
-            throw new UnsupportedOperationException();
+        if (Boolean.TRUE.equals(before.get("locked"))) throw new UnsupportedOperationException();
+        if (boundReplacement) {
+            if (before.get("textureInput") == null) throw new UnsupportedOperationException();
+        } else {
+            if (before.get("textureInput") != null
+                    || McpStoredSnapshotVerification.parentSpace(expected).get("parentDeformerId") != null)
+                throw new UnsupportedOperationException();
+        }
         if (images(before).size() >= MAX_IMAGES || ((Number) before.get("groupCount")).intValue() >= MAX_IMAGES)
             throw new McpDomainSupport.Budget();
         verify(current, expected, before, true);
@@ -460,6 +475,224 @@ public final class McpImageBindingDomain {
                     null));
             output.put("rawImageId", rawId);
             return Collections.unmodifiableMap(output);
+        }
+    }
+
+    /**
+     * Own SDK transaction for bound ArtMesh single-image replacement; computes post-commit UV alpha
+     * coverage via {@link McpTexturePixelBatch} and {@link McpUvAlphaCoverage}.
+     */
+    Map<String, Object> replacePrepared(
+            RegistrationTarget target,
+            AuthorizedImageContent image,
+            String operationId,
+            boolean syncSourceUvs,
+            boolean removePreviousInputs,
+            McpUvAlphaCoverage.Thresholds coverageThresholds,
+            Runnable admission) {
+        boolean admitted = false;
+        String beforeHash = null, afterHash = null;
+        String rawId = null;
+        Map<String, Object> textureCoverage = null;
+        try {
+            var current = target.context();
+            var expected = target.expected();
+            if (!snapshots
+                    .get(expected.snapshotId(), McpRequestRegistry.currentSessionId())
+                    .equals(expected)) throw new McpDomainSupport.Stale();
+            verifyRegistration(target, target.before(), target.rawImages(), true);
+            beforeHash = digest(Map.of(
+                    "sourceGuid", expected.sourceGuid(), "binding", target.before(), "rawImages", target.rawImages()));
+            var transactions = cubism.authoringTransactions();
+            admission.run();
+            admitted = true;
+            var result = transactions.execute(
+                    AuthoringTransactionOptions.of("MCP register and rebind authorized PNG"), () -> {
+                        verifyRegistration(target, target.before(), target.rawImages(), true);
+                        var handle = current.model()
+                                .textures()
+                                .registerImageAndRebind(
+                                        image, new ArtMeshId(expected.objectId()), syncSourceUvs, removePreviousInputs);
+                        if (handle == null
+                                || !handle.modelId()
+                                        .value()
+                                        .equals(current.binding().get("modelId"))
+                                || !handle.artMeshId().equals(Optional.of(new ArtMeshId(expected.objectId()))))
+                            throw new McpDomainSupport.Stale();
+                        String
+                                modelImage =
+                                        McpDomainSupport.text(
+                                                handle.modelImageId().value(), 4096),
+                                rawImage =
+                                        McpDomainSupport.text(
+                                                handle.rawImageId().value(), 4096);
+                        if (images(target.before()).stream().anyMatch(r -> modelImage.equals(r.get("id")))
+                                || target.rawImages().stream().anyMatch(r -> rawImage.equals(r.get("id"))))
+                            throw new McpDomainSupport.Stale();
+                        var after = new LinkedHashMap<>(target.before());
+                        var expectedImages = new ArrayList<>(images(target.before()));
+                        expectedImages.add(Map.of(
+                                "id",
+                                modelImage,
+                                "name",
+                                image.sourceDescription(),
+                                "width",
+                                image.width(),
+                                "height",
+                                image.height(),
+                                "groupIndex",
+                                target.before().get("groupCount")));
+                        after.put("images", List.copyOf(expectedImages));
+                        after.put("groupCount", ((Number) target.before().get("groupCount")).intValue() + 1);
+                        after.put(
+                                "textureInput",
+                                project(new ArtMeshTextureInput(
+                                        new ArtMeshId(expected.objectId()),
+                                        handle.modelId(),
+                                        handle.modelGeneration(),
+                                        ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                                        Optional.of(handle.modelImageId()),
+                                        Optional.empty())));
+                        var expectedRaw = new ArrayList<>(target.rawImages());
+                        expectedRaw.add(Map.of(
+                                "id",
+                                rawImage,
+                                "name",
+                                image.sourceDescription(),
+                                "width",
+                                image.width(),
+                                "height",
+                                image.height()));
+                        var stableAfter = Collections.unmodifiableMap(after);
+                        var stableRaw = List.copyOf(expectedRaw);
+                        verifyReplacement(target, stableAfter, stableRaw, syncSourceUvs);
+                        return new Registered(stableAfter, stableRaw, rawImage);
+                    });
+            String outcome =
+                    switch (result.outcome()) {
+                        case COMMITTED -> "APPLIED";
+                        case NO_CHANGE -> "NO_CHANGE";
+                        case ROLLED_BACK -> "ROLLED_BACK";
+                        case RECOVERY_FAILED -> "OUTCOME_UNKNOWN";
+                        default -> "NOT_APPLIED";
+                    };
+            boolean verified = false;
+            Map<String, Object> finalInput = null;
+            if (result.successful())
+                try {
+                    var actual = result.value().orElseThrow(McpDomainSupport.Stale::new);
+                    rawId = actual.rawImageId();
+                    afterHash = digest(Map.of(
+                            "sourceGuid",
+                            expected.sourceGuid(),
+                            "binding",
+                            actual.binding(),
+                            "rawImages",
+                            actual.rawImages()));
+                    verifyReplacement(target, actual.binding(), actual.rawImages(), syncSourceUvs);
+                    finalInput = input(actual.binding().get("textureInput"));
+                    verified = true;
+                    textureCoverage =
+                            analyzeCoverage(current.model(), new ArtMeshId(expected.objectId()), coverageThresholds);
+                } catch (RuntimeException failure) {
+                    outcome = "APPLIED_WITH_READBACK_WARNING";
+                }
+            var output = new LinkedHashMap<>(output(
+                    operationId,
+                    outcome,
+                    result.outcome().name(),
+                    result.receipt().map(McpWriteResults::receipt).orElse(null),
+                    result.diagnosticId().orElse(null),
+                    beforeHash,
+                    afterHash,
+                    verified,
+                    finalInput));
+            output.put("rawImageId", rawId);
+            output.put("textureCoverage", textureCoverage);
+            if (result.successful()) snapshots.invalidate(expected.snapshotId());
+            return Collections.unmodifiableMap(output);
+        } catch (RuntimeException failure) {
+            var output = new LinkedHashMap<>(output(
+                    operationId,
+                    admitted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
+                    admitted ? "HOST_OUTCOME_UNKNOWN" : registrationError(failure),
+                    null,
+                    null,
+                    beforeHash,
+                    afterHash,
+                    false,
+                    null));
+            output.put("rawImageId", rawId);
+            output.put("textureCoverage", null);
+            return Collections.unmodifiableMap(output);
+        }
+    }
+
+    private void verifyReplacement(
+            RegistrationTarget target,
+            Map<String, Object> binding,
+            List<Map<String, Object>> raw,
+            boolean syncSourceUvs) {
+        if (!syncSourceUvs) {
+            verifyRegistration(target, binding, raw, false);
+            return;
+        }
+        verifySyncedReplacement(target.context(), target.expected(), binding);
+        if (!raw.equals(rawImages(target.context().model()))) throw new McpDomainSupport.Stale();
+        verifySyncedReplacement(target.context(), target.expected(), binding);
+    }
+
+    private void verifySyncedReplacement(
+            McpStoredAuthoringDomain.Context initial,
+            McpAuthoringSnapshotStore.Entry expected,
+            Map<String, Object> state) {
+        var now = context.get();
+        if (!McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new McpDomainSupport.Stale();
+        var mesh = now.model().drawables().find(new ArtMeshId(expected.objectId()));
+        var currentSnap = mesh.authoringSnapshot();
+        if (!(expected.nativeSnapshot() instanceof ArtMeshAuthoringSnapshot oldSnap))
+            throw new McpDomainSupport.Stale();
+        if (!oldSnap.artMeshId().equals(currentSnap.artMeshId())
+                || !oldSnap.sourceGuid().equals(currentSnap.sourceGuid())
+                || !oldSnap.axes().equals(currentSnap.axes())
+                || !oldSnap.cells().equals(currentSnap.cells())
+                || !oldSnap.forms().equals(currentSnap.forms())
+                || !oldSnap.morphKeys().equals(currentSnap.morphKeys())
+                || !oldSnap.sourceGeometry()
+                        .positions()
+                        .equals(currentSnap.sourceGeometry().positions())
+                || !oldSnap.sourceGeometry()
+                        .triangleIndices()
+                        .equals(currentSnap.sourceGeometry().triangleIndices())) throw new McpDomainSupport.Stale();
+        McpStoredSnapshotVerification.verifyParentSpace(
+                expected,
+                mesh.parentPartId().map(PartId::value).orElse(null),
+                mesh.parentDeformerId().map(DeformerId::value).orElse(null));
+        if (!state.equals(observe(now, expected.objectId()))) throw new McpDomainSupport.Stale();
+        if (!now.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
+    }
+
+    private static Map<String, Object> analyzeCoverage(
+            CubismModel model, ArtMeshId target, McpUvAlphaCoverage.Thresholds thresholds) {
+        try {
+            final Drawable drawable = model.drawables().find(target);
+            final McpTexturePixelBatch pixelBatch = new McpTexturePixelBatch(model);
+            final McpTexturePixelBatch.TextureSample sample = pixelBatch.sampleOf(drawable);
+            final McpUvAlphaCoverage.Report report = McpUvAlphaCoverage.analyze(
+                    drawable.geometry(), sample.pixels(), sample.textureInput(), thresholds, 16);
+            final boolean uncoveredExceeded = report.status() == McpUvAlphaCoverage.Status.ANALYZED
+                    && report.uncoveredOpaqueFraction() > thresholds.maximumUncoveredOpaqueFraction();
+            final var out = new LinkedHashMap<>(report.toSummaryMap());
+            out.put("uncoveredExceeded", uncoveredExceeded);
+            out.put("maximumUncoveredOpaqueFraction", thresholds.maximumUncoveredOpaqueFraction());
+            out.put(
+                    "recommendation",
+                    uncoveredExceeded
+                            ? "Uncovered opaque pixels detected; adjust or regenerate ArtMesh geometry to prevent clipping."
+                            : null);
+            return Collections.unmodifiableMap(out);
+        } catch (RuntimeException unavailable) {
+            return null;
         }
     }
 

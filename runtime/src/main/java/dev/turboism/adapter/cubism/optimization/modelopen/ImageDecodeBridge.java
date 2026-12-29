@@ -20,29 +20,20 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.AbstractQueue;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.ReentrantLock;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
@@ -70,14 +61,11 @@ public final class ImageDecodeBridge {
     static final int TIER_BACKGROUND_MODEL_IMAGE = 2;
     private static final long GL_UPLOAD_YIELD_SLICE_MILLIS = 50L;
     private static final int MAX_GL_UPLOAD_YIELD_SLICES = 40;
-    private static final int PRIORITY_QUEUE_INITIAL_CAPACITY = 64;
     private static final long MIN_IN_FLIGHT_PIXELS = 33_554_432L;
     private static final long MAX_IN_FLIGHT_PIXELS_CAP = 201_326_592L;
     private static final long ARGB_BYTES_PER_PIXEL = 4L;
     private static final long HEAP_BUDGET_DIVISOR = 8L;
     private static final long BYTES_PER_BUDGET_PIXEL = ARGB_BYTES_PER_PIXEL * HEAP_BUDGET_DIVISOR;
-    private static final long MAX_IN_FLIGHT_PIXELS =
-            computeMaxInFlightPixels(Runtime.getRuntime().maxMemory());
     private static final int MIN_PREDECODE_WIDTH = 1;
     private static final String PREDECODE_THREAD_NAME = "turboism-png-predecode";
 
@@ -113,9 +101,8 @@ public final class ImageDecodeBridge {
     private static final String METHOD_GET_IMAGE_OR_NULL = hostSymbol("cImageResource.getImageOrNullIfDisposed");
     private static final String METHOD_NEEDS_PREDECODE = "turboism$needsPredecode";
 
-    private static final Object BUDGET_LOCK = new Object();
-    private static long inFlightPixels;
-
+    private static final Set<PredecodeTaskQueue> ACTIVE_PREDECODE_QUEUES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Object> SCHEDULED_RESOURCES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<Object, PrepackSpec> PREPACK_SPECS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -374,12 +361,34 @@ public final class ImageDecodeBridge {
      *     bindings, {@code false} before setup
      */
     public static void scheduleModelSourcePredecode(final Object modelSource, final boolean afterSetup) {
-        scheduleModelSourcePredecode(modelSource, afterSetup, null);
+        scheduleModelSourcePredecode(modelSource, afterSetup, ModelOpenFlowBridge.NO_LOAD_SESSION, null);
+    }
+
+    /**
+     * Submits active render textures for {@code modelSource} bound to {@code loadSessionId} so
+     * tasks are aborted and purged once that load session closes.
+     *
+     * @param modelSource Cubism {@code CModelSource} instance, nullable
+     * @param afterSetup {@code true} after {@code CModelSource.setup()} has created {@code GTexture2D}
+     *     bindings, {@code false} before setup
+     * @param loadSessionId active load session generation, or {@link ModelOpenFlowBridge#NO_LOAD_SESSION}
+     */
+    public static void scheduleModelSourcePredecode(
+            final Object modelSource, final boolean afterSetup, final long loadSessionId) {
+        scheduleModelSourcePredecode(modelSource, afterSetup, loadSessionId, null);
     }
 
     static void scheduleModelSourcePredecode(
             final Object modelSource, final boolean afterSetup, final ExecutorService executorOverride) {
-        if (modelSource == null) {
+        scheduleModelSourcePredecode(modelSource, afterSetup, ModelOpenFlowBridge.NO_LOAD_SESSION, executorOverride);
+    }
+
+    static void scheduleModelSourcePredecode(
+            final Object modelSource,
+            final boolean afterSetup,
+            final long loadSessionId,
+            final ExecutorService executorOverride) {
+        if (modelSource == null || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         final ModelSourceHandles modelHandles =
@@ -411,12 +420,15 @@ public final class ImageDecodeBridge {
                 FatalErrors.rethrowIfFatal(failure);
                 return;
             }
-            if (renderCritical.isEmpty()) {
+            if (renderCritical.isEmpty() || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                 return;
             }
             final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
             for (final Object resource : renderCritical) {
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
             }
             return;
         }
@@ -434,28 +446,60 @@ public final class ImageDecodeBridge {
             FatalErrors.rethrowIfFatal(failure);
             return;
         }
-        if (renderCritical.isEmpty() && (activeTextures == null || activeTextures.isEmpty())) {
+        if ((renderCritical.isEmpty() && (activeTextures == null || activeTextures.isEmpty()))
+                || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
         for (final Object resource : renderCritical) {
-            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return;
+            }
+            enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
         }
         if (activeTextures != null) {
             final List<Map.Entry<Object, PrepackSpec>> prepackEntries = new ArrayList<>(activeTextures.size());
             for (final Map.Entry<Object, ActiveTextureSpec> entry : activeTextures.entrySet()) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
                 final Object resource = entry.getKey();
                 final ActiveTextureSpec activeSpec = entry.getValue();
                 // Schedule pure PNG decode in Tier 0 first so pre-packing never delays undecoded render textures.
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
                 if (activeSpec.premultiplied) {
                     prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
                 }
             }
             for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
-                enqueuePrepackTask(entry.getKey(), entry.getValue(), handles.resourceHandles, pool);
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
+                enqueuePrepackTask(entry.getKey(), entry.getValue(), loadSessionId, handles.resourceHandles, pool);
             }
         }
+    }
+
+    /**
+     * Purges queued pre-decode and pre-pack tasks belonging to {@code closedSessionId} (or any
+     * inactive load session) from active priority queues.
+     *
+     * @param closedSessionId session generation being closed
+     * @return number of queued tasks removed
+     */
+    static int cancelLoadSessionTasks(final long closedSessionId) {
+        final List<PredecodeTaskQueue> snapshot;
+        synchronized (ACTIVE_PREDECODE_QUEUES) {
+            if (ACTIVE_PREDECODE_QUEUES.isEmpty()) {
+                return 0;
+            }
+            snapshot = new ArrayList<>(ACTIVE_PREDECODE_QUEUES);
+        }
+        int removed = 0;
+        for (final PredecodeTaskQueue queue : snapshot) {
+            removed += queue.removeLoadSessionTasks(closedSessionId);
+        }
+        return removed;
     }
 
     static void scheduleTextureManagerPredecode(
@@ -492,10 +536,22 @@ public final class ImageDecodeBridge {
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
         for (final Object resource : renderCritical) {
-            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+            enqueueResource(
+                    resource,
+                    TIER_RENDER_CRITICAL,
+                    null,
+                    ModelOpenFlowBridge.NO_LOAD_SESSION,
+                    handles.resourceHandles,
+                    pool);
         }
         for (final Object resource : backgroundImages) {
-            enqueueResource(resource, TIER_BACKGROUND_MODEL_IMAGE, null, handles.resourceHandles, pool);
+            enqueueResource(
+                    resource,
+                    TIER_BACKGROUND_MODEL_IMAGE,
+                    null,
+                    ModelOpenFlowBridge.NO_LOAD_SESSION,
+                    handles.resourceHandles,
+                    pool);
         }
     }
 
@@ -519,7 +575,7 @@ public final class ImageDecodeBridge {
             return;
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
-        enqueueResource(imageResource, tier, null, handles, pool);
+        enqueueResource(imageResource, tier, null, ModelOpenFlowBridge.NO_LOAD_SESSION, handles, pool);
     }
 
     private static Boolean readModelImageMode(final Object textureManager, final PredecodeHandles handles) {
@@ -740,12 +796,38 @@ public final class ImageDecodeBridge {
         }
     }
 
+    static void schedulePredecodeWithPrepackForTest(
+            final Object imageResource,
+            final int mipmapLevel,
+            final long loadSessionId,
+            final ExecutorService executorOverride) {
+        if (imageResource == null || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return;
+        }
+        final ImageResourceHandles handles = resolveResourceHandles(imageResource.getClass());
+        if (handles == null) {
+            return;
+        }
+        final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+        enqueueResource(
+                imageResource,
+                TIER_RENDER_CRITICAL,
+                registerPrepackSpec(imageResource, mipmapLevel),
+                loadSessionId,
+                handles,
+                pool);
+    }
+
     private static void enqueueResource(
             final Object resource,
             final int tier,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles,
             final ExecutorService pool) {
+        if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return;
+        }
         final boolean newlyScheduled = SCHEDULED_RESOURCES.add(resource);
         if (!newlyScheduled && (prepackSpec == null || prepackSpec.prepacked.get())) {
             return;
@@ -765,10 +847,13 @@ public final class ImageDecodeBridge {
                 return;
             }
             final long pixels = (long) width * height;
-            pool.execute(new PrioritizedPredecodeTask(
+            final Runnable onCancel = newlyScheduled ? () -> SCHEDULED_RESOURCES.remove(resource) : null;
+            pool.execute(new PredecodeTaskQueue.PrioritizedPredecodeTask(
                     tier,
                     PREDECODE_SEQUENCE.getAndIncrement(),
-                    () -> runPredecodeTask(resource, pixels, tier, prepackSpec, handles)));
+                    loadSessionId,
+                    () -> runPredecodeTask(resource, pixels, tier, prepackSpec, loadSessionId, handles),
+                    onCancel));
         } catch (final RejectedExecutionException rejected) {
             if (newlyScheduled) {
                 SCHEDULED_RESOURCES.remove(resource);
@@ -781,19 +866,24 @@ public final class ImageDecodeBridge {
     private static void enqueuePrepackTask(
             final Object resource,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles,
             final ExecutorService pool) {
-        if (prepackSpec == null || prepackSpec.prepacked.get()) {
+        if (prepackSpec == null
+                || prepackSpec.prepacked.get()
+                || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         try {
             if ((boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
-            pool.execute(new PrioritizedPredecodeTask(
+            pool.execute(new PredecodeTaskQueue.PrioritizedPredecodeTask(
                     TIER_ACTIVE_PREPACK,
                     PREDECODE_SEQUENCE.getAndIncrement(),
-                    () -> runPrepackOnlyTask(resource, prepackSpec, handles)));
+                    loadSessionId,
+                    () -> runPrepackOnlyTask(resource, prepackSpec, loadSessionId, handles),
+                    null));
         } catch (final RejectedExecutionException ignored) {
             // Best-effort pre-packing falls back cleanly to on-demand packing during GL upload.
         } catch (final Throwable failure) {
@@ -802,17 +892,23 @@ public final class ImageDecodeBridge {
     }
 
     private static void runPrepackOnlyTask(
-            final Object resource, final PrepackSpec prepackSpec, final ImageResourceHandles handles) {
-        if (prepackSpec.prepacked.get()) {
+            final Object resource,
+            final PrepackSpec prepackSpec,
+            final long loadSessionId,
+            final ImageResourceHandles handles) {
+        if (prepackSpec.prepacked.get() || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         try {
-            if ((boolean) handles.isDisposed.invoke(resource)) {
+            if ((boolean) handles.isDisposed.invoke(resource)
+                    || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                 return;
             }
             final Object decoded = handles.getImageOrNullIfDisposed.invoke(resource);
-            if (decoded != null && prepackSpec.prepacked.compareAndSet(false, true)) {
-                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+            if (decoded != null
+                    && ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                    && prepackSpec.prepacked.compareAndSet(false, true)) {
+                prepackDecodedImage(decoded, prepackSpec.mipmapLevel, loadSessionId, 0L);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -824,9 +920,11 @@ public final class ImageDecodeBridge {
             final long pixels,
             final int tier,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles) {
         try {
-            if ((boolean) handles.isDisposed.invoke(resource)) {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                    || (boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
             final boolean needsPrepack = prepackSpec != null && !prepackSpec.prepacked.get();
@@ -835,7 +933,8 @@ public final class ImageDecodeBridge {
             }
             if (tier >= TIER_BACKGROUND_MODEL_IMAGE) {
                 yieldForActiveGlUploads();
-                if ((boolean) handles.isDisposed.invoke(resource)) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        || (boolean) handles.isDisposed.invoke(resource)) {
                     return;
                 }
                 if (!needsPrepack
@@ -844,20 +943,30 @@ public final class ImageDecodeBridge {
                     return;
                 }
             }
-            if (!acquirePixelBudget(pixels)) {
+            final long decodeBytes = pixels * ARGB_BYTES_PER_PIXEL;
+            final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
+            if (!budget.acquireImageDecode(decodeBytes, loadSessionId)) {
                 return;
             }
-            final Object decoded;
+            long heldDecodeBytes = decodeBytes;
             try {
-                if ((boolean) handles.isDisposed.invoke(resource)) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        || (boolean) handles.isDisposed.invoke(resource)) {
                     return;
                 }
-                decoded = handles.getImageOrNullIfDisposed.invoke(resource);
+                final Object decoded = handles.getImageOrNullIfDisposed.invoke(resource);
+                if (decoded != null
+                        && prepackSpec != null
+                        && ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        && prepackSpec.prepacked.compareAndSet(false, true)) {
+                    if (prepackDecodedImage(decoded, prepackSpec.mipmapLevel, loadSessionId, heldDecodeBytes)) {
+                        heldDecodeBytes = 0L;
+                    }
+                }
             } finally {
-                releasePixelBudget(pixels);
-            }
-            if (decoded != null && prepackSpec != null && prepackSpec.prepacked.compareAndSet(false, true)) {
-                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+                if (heldDecodeBytes > 0L) {
+                    budget.releaseImageDecode(heldDecodeBytes);
+                }
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -865,26 +974,38 @@ public final class ImageDecodeBridge {
     }
 
     static void prepackDecodedImage(final Object writableImage, final int mipmapLevel) {
+        prepackDecodedImage(writableImage, mipmapLevel, ModelOpenFlowBridge.NO_LOAD_SESSION, 0L);
+    }
+
+    static boolean prepackDecodedImage(
+            final Object writableImage, final int mipmapLevel, final long loadSessionId, final long heldDecodeBytes) {
+        if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return false;
+        }
         try {
             final MethodHandle getter =
                     BUFFERED_IMAGE_GETTERS.get(writableImage.getClass()).orElse(null);
             if (getter == null) {
-                return;
+                return false;
             }
             final Object rawImage = getter.invoke(writableImage);
-            if (!(rawImage instanceof BufferedImage buffered)) {
-                return;
+            if (!(rawImage instanceof BufferedImage buffered)
+                    || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return false;
             }
             final int w = buffered.getWidth();
             final int h = buffered.getHeight();
             final boolean validAlign = mipmapLevel > 0 && (mipmapLevel & (mipmapLevel - 1)) == 0;
             final int dstW = validAlign ? DirectTextureUploadBridge.alignDimensionUp(w, mipmapLevel) : w;
             final int dstH = validAlign ? DirectTextureUploadBridge.alignDimensionUp(h, mipmapLevel) : h;
-            DirectTextureUploadBridge.offerPrepackedRgba(buffered, dstW, dstH, false);
+            return DirectTextureUploadBridge.offerPrepackedRgba(
+                    buffered, dstW, dstH, false, loadSessionId, heldDecodeBytes);
         } catch (final OutOfMemoryError ignored) {
             DirectTextureUploadBridge.recordPrepackOomSkip();
+            return false;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 
@@ -898,28 +1019,6 @@ public final class ImageDecodeBridge {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
-        }
-    }
-
-    private static boolean acquirePixelBudget(final long pixels) {
-        synchronized (BUDGET_LOCK) {
-            while (inFlightPixels > 0L && inFlightPixels + pixels > MAX_IN_FLIGHT_PIXELS) {
-                try {
-                    BUDGET_LOCK.wait();
-                } catch (final InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
-            inFlightPixels += pixels;
-            return true;
-        }
-    }
-
-    private static void releasePixelBudget(final long pixels) {
-        synchronized (BUDGET_LOCK) {
-            inFlightPixels = Math.max(0L, inFlightPixels - pixels);
-            BUDGET_LOCK.notifyAll();
         }
     }
 
@@ -941,10 +1040,10 @@ public final class ImageDecodeBridge {
             final int workers, final int queueCapacity, final ClassLoader preferredLoader) {
         final ClassLoader contextLoader =
                 preferredLoader != null ? preferredLoader : RuntimeThreads.contextClassLoader(ImageDecodeBridge.class);
+        final PredecodeTaskQueue queue = new PredecodeTaskQueue(queueCapacity);
+        ACTIVE_PREDECODE_QUEUES.add(queue);
         return RuntimeThreads.fixedLane(
-                workers,
-                new BoundedPriorityBlockingQueue(queueCapacity),
-                RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
+                workers, queue, RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
     }
 
     static int computeWorkerCount(final int cpuCount) {
@@ -1165,275 +1264,6 @@ public final class ImageDecodeBridge {
             if (!this.closed) {
                 this.closed = true;
                 super.close();
-            }
-        }
-    }
-
-    private static final class PrioritizedPredecodeTask implements Runnable, Comparable<PrioritizedPredecodeTask> {
-
-        private final int tier;
-        private final long sequence;
-        private final Runnable delegate;
-
-        private PrioritizedPredecodeTask(final int tier, final long sequence, final Runnable delegate) {
-            this.tier = tier;
-            this.sequence = sequence;
-            this.delegate = delegate;
-        }
-
-        @Override
-        public void run() {
-            this.delegate.run();
-        }
-
-        @Override
-        public int compareTo(final PrioritizedPredecodeTask other) {
-            final int tierComparison = Integer.compare(this.tier, other.tier);
-            if (tierComparison != 0) {
-                return tierComparison;
-            }
-            return Long.compare(this.sequence, other.sequence);
-        }
-    }
-
-    /**
-     * Bounded priority queue that enforces {@code capacity} on offer while dequeuing lower-tier
-     * render-critical tasks ahead of background model-image tasks.
-     */
-    private static final class BoundedPriorityBlockingQueue extends AbstractQueue<Runnable>
-            implements BlockingQueue<Runnable> {
-
-        private final int capacity;
-        private final ReentrantLock lock = new ReentrantLock();
-        private final Condition notEmpty = this.lock.newCondition();
-        private final Condition notFull = this.lock.newCondition();
-        private final PriorityQueue<Runnable> heap;
-
-        private BoundedPriorityBlockingQueue(final int capacity) {
-            if (capacity < 1) {
-                throw new IllegalArgumentException("capacity must be positive: " + capacity);
-            }
-            this.capacity = capacity;
-            this.heap = new PriorityQueue<>(
-                    Math.min(capacity, PRIORITY_QUEUE_INITIAL_CAPACITY), BoundedPriorityBlockingQueue::compareTasks);
-        }
-
-        private static int compareTasks(final Runnable left, final Runnable right) {
-            final boolean leftPrioritized = left instanceof PrioritizedPredecodeTask;
-            final boolean rightPrioritized = right instanceof PrioritizedPredecodeTask;
-            if (leftPrioritized && rightPrioritized) {
-                return ((PrioritizedPredecodeTask) left).compareTo((PrioritizedPredecodeTask) right);
-            }
-            if (leftPrioritized) {
-                return -1;
-            }
-            if (rightPrioritized) {
-                return 1;
-            }
-            return 0;
-        }
-
-        @Override
-        public boolean offer(final Runnable task) {
-            Objects.requireNonNull(task, "task");
-            this.lock.lock();
-            try {
-                if (this.heap.size() >= this.capacity) {
-                    return false;
-                }
-                this.heap.offer(task);
-                this.notEmpty.signal();
-                return true;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public void put(final Runnable task) throws InterruptedException {
-            Objects.requireNonNull(task, "task");
-            this.lock.lockInterruptibly();
-            try {
-                while (this.heap.size() >= this.capacity) {
-                    this.notFull.await();
-                }
-                this.heap.offer(task);
-                this.notEmpty.signal();
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public boolean offer(final Runnable task, final long timeout, final TimeUnit unit) throws InterruptedException {
-            Objects.requireNonNull(task, "task");
-            long remainingNanos = unit.toNanos(timeout);
-            this.lock.lockInterruptibly();
-            try {
-                while (this.heap.size() >= this.capacity) {
-                    if (remainingNanos <= 0L) {
-                        return false;
-                    }
-                    remainingNanos = this.notFull.awaitNanos(remainingNanos);
-                }
-                this.heap.offer(task);
-                this.notEmpty.signal();
-                return true;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public Runnable take() throws InterruptedException {
-            this.lock.lockInterruptibly();
-            try {
-                while (this.heap.isEmpty()) {
-                    this.notEmpty.await();
-                }
-                final Runnable next = this.heap.poll();
-                this.notFull.signal();
-                return next;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public Runnable poll() {
-            this.lock.lock();
-            try {
-                final Runnable next = this.heap.poll();
-                if (next != null) {
-                    this.notFull.signal();
-                }
-                return next;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public Runnable poll(final long timeout, final TimeUnit unit) throws InterruptedException {
-            long remainingNanos = unit.toNanos(timeout);
-            this.lock.lockInterruptibly();
-            try {
-                while (this.heap.isEmpty()) {
-                    if (remainingNanos <= 0L) {
-                        return null;
-                    }
-                    remainingNanos = this.notEmpty.awaitNanos(remainingNanos);
-                }
-                final Runnable next = this.heap.poll();
-                this.notFull.signal();
-                return next;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public Runnable peek() {
-            this.lock.lock();
-            try {
-                return this.heap.peek();
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public int size() {
-            this.lock.lock();
-            try {
-                return this.heap.size();
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public int remainingCapacity() {
-            this.lock.lock();
-            try {
-                return Math.max(0, this.capacity - this.heap.size());
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public boolean remove(final Object item) {
-            this.lock.lock();
-            try {
-                final boolean removed = this.heap.remove(item);
-                if (removed) {
-                    this.notFull.signal();
-                }
-                return removed;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public boolean contains(final Object item) {
-            this.lock.lock();
-            try {
-                return this.heap.contains(item);
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public void clear() {
-            this.lock.lock();
-            try {
-                this.heap.clear();
-                this.notFull.signalAll();
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public int drainTo(final Collection<? super Runnable> target) {
-            return drainTo(target, Integer.MAX_VALUE);
-        }
-
-        @Override
-        public int drainTo(final Collection<? super Runnable> target, final int maxElements) {
-            Objects.requireNonNull(target, "target");
-            if (target == this) {
-                throw new IllegalArgumentException("Cannot drain queue into itself");
-            }
-            if (maxElements <= 0) {
-                return 0;
-            }
-            this.lock.lock();
-            try {
-                int moved = 0;
-                while (moved < maxElements && !this.heap.isEmpty()) {
-                    target.add(this.heap.poll());
-                    moved++;
-                }
-                if (moved > 0) {
-                    this.notFull.signalAll();
-                }
-                return moved;
-            } finally {
-                this.lock.unlock();
-            }
-        }
-
-        @Override
-        public Iterator<Runnable> iterator() {
-            this.lock.lock();
-            try {
-                return new ArrayList<>(this.heap).iterator();
-            } finally {
-                this.lock.unlock();
             }
         }
     }

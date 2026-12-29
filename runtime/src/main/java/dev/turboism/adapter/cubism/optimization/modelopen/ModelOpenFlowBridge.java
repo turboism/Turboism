@@ -9,29 +9,50 @@ import java.lang.ref.WeakReference;
  */
 public final class ModelOpenFlowBridge {
 
+    static final long NO_LOAD_SESSION = 0L;
+
+    private static final Object SESSION_LOCK = new Object();
+    private static volatile long loadSessionGeneration;
+    private static volatile boolean loadSessionActive;
     private static final ThreadLocal<WeakReference<Object>> COMPLETED_FACTORY_SETUP = new ThreadLocal<>();
 
     private ModelOpenFlowBridge() {}
 
     /**
-     * Clears any prior setup token, unconsumed precomputed extended-interpolation markers,
-     * transient >64 MiB fallback buffer, and stale pre-packed RGBA cache entries before opening a
-     * model.
+     * Opens a new load session generation, cancels any stale queued pre-decode tasks from prior
+     * sessions, and clears setup tokens, extended-interpolation markers, transient fallback buffer,
+     * and stale pre-packed RGBA cache entries before opening a model.
      */
     public static void beginFactoryOpen() {
+        final long previousGeneration;
+        synchronized (SESSION_LOCK) {
+            previousGeneration = loadSessionGeneration;
+            loadSessionGeneration = previousGeneration + 1L;
+            loadSessionActive = true;
+        }
         COMPLETED_FACTORY_SETUP.remove();
+        ImageDecodeBridge.cancelLoadSessionTasks(previousGeneration);
+        ModelOpenMemoryBudget.shared().signalAll();
         ExtendedInterpolationParallelBridge.clearPrecomputed();
         DirectTextureUploadBridge.clearTransientFallbackBuffer();
         DirectTextureUploadBridge.clearPrepackedCache();
     }
 
     /**
-     * Clears the setup token, any unconsumed precomputed extended-interpolation markers, and all
-     * retained off-heap texture buffers (pre-packed RGBA cache, direct buffer pool, and transient
-     * >64 MiB fallback buffer) after model open finishes.
+     * Marks the active load session closed, advances the session generation so late background
+     * tasks cannot write to off-heap caches, purges queued pre-decode tasks belonging to the closed
+     * session, wakes blocked budget waiters, and releases all retained off-heap texture buffers.
      */
     public static void endDocumentLoad() {
+        final long closedGeneration;
+        synchronized (SESSION_LOCK) {
+            closedGeneration = loadSessionGeneration;
+            loadSessionActive = false;
+            loadSessionGeneration = closedGeneration + 1L;
+        }
         COMPLETED_FACTORY_SETUP.remove();
+        ImageDecodeBridge.cancelLoadSessionTasks(closedGeneration);
+        ModelOpenMemoryBudget.shared().signalAll();
         ExtendedInterpolationParallelBridge.clearPrecomputed();
         DirectTextureUploadBridge.releaseRetainedState();
     }
@@ -44,7 +65,8 @@ public final class ModelOpenFlowBridge {
      */
     public static void beforeFactorySetup(final Object modelSource) {
         if (modelSource != null) {
-            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, false);
+            final long sessionId = activeOrStartLoadSession();
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, false, sessionId);
         }
     }
 
@@ -52,7 +74,7 @@ public final class ModelOpenFlowBridge {
      * Clears any unconsumed precomputed extended-interpolation markers, records that factory
      * deserialization finished invoking {@code CModelSource.setup()} cleanly on {@code modelSource},
      * and schedules mode-aware background pre-decoding and RGBA pre-packing for active render
-     * textures.
+     * textures bound to the current load session.
      *
      * @param modelSource initialized {@code CModelSource} instance
      */
@@ -60,7 +82,8 @@ public final class ModelOpenFlowBridge {
         ExtendedInterpolationParallelBridge.clearPrecomputed();
         if (modelSource != null) {
             COMPLETED_FACTORY_SETUP.set(new WeakReference<>(modelSource));
-            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, true);
+            final long sessionId = activeOrStartLoadSession();
+            ImageDecodeBridge.scheduleModelSourcePredecode(modelSource, true, sessionId);
         }
     }
 
@@ -75,5 +98,30 @@ public final class ModelOpenFlowBridge {
         final WeakReference<Object> ref = COMPLETED_FACTORY_SETUP.get();
         COMPLETED_FACTORY_SETUP.remove();
         return ref != null && modelSource != null && ref.get() == modelSource;
+    }
+
+    static long loadSessionGeneration() {
+        return loadSessionGeneration;
+    }
+
+    static boolean isLoadSessionActive() {
+        return loadSessionActive;
+    }
+
+    static boolean isLoadSessionActive(final long sessionId) {
+        if (sessionId <= NO_LOAD_SESSION) {
+            return true;
+        }
+        return loadSessionActive && loadSessionGeneration == sessionId;
+    }
+
+    static long activeOrStartLoadSession() {
+        synchronized (SESSION_LOCK) {
+            if (!loadSessionActive || loadSessionGeneration <= NO_LOAD_SESSION) {
+                loadSessionGeneration++;
+                loadSessionActive = true;
+            }
+            return loadSessionGeneration;
+        }
     }
 }

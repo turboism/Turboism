@@ -45,10 +45,12 @@ inspector.skinning.dqs
 inspector.skinning.lbs
 plugin.description
 plugin.name
+status.bake_all_default_locked
 status.bake_failed
 status.bake_no_active_model
 status.bake_no_bindings
 status.baked
+status.baked_preserved_default
 status.bind_target_none_selected
 status.bind_target_updated
 status.compile_failed

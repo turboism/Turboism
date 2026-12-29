@@ -22,7 +22,6 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,26 +102,11 @@ public final class VirtualBoneRigCompilerFacade {
                     "WARNING", i18n.format("status.bake_failed", "AuthoringTransactionService unavailable"));
             return List.of();
         }
-        final List<String> missingDeformers = new ArrayList<>();
-        final AuthoringTransactionResult<List<WarpDeformerBaker.WarpBakePlan>> txResult;
+        final AuthoringTransactionResult<SdkWarpDeformerBakeExecutor.RigBakeOutcome> txResult;
         try {
-            txResult = tx.execute(AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"), () -> {
-                final List<WarpDeformerBaker.WarpBakePlan> executedPlans = new ArrayList<>();
-                for (final WarpBindingDefinition binding : bindings) {
-                    final Optional<WarpDeformer> warpOpt = SdkWarpDeformerBakeExecutor.findWarpDeformer(model, binding);
-                    if (warpOpt.isEmpty()) {
-                        missingDeformers.add(binding.warpDeformerId());
-                        continue;
-                    }
-                    executedPlans.addAll(SdkWarpDeformerBakeExecutor.bakeBindingOnWarp(
-                            model, rig, binding, warpOpt.get(), liveParams));
-                }
-                if (executedPlans.isEmpty()) {
-                    throw new IllegalStateException(
-                            "No bound WarpDeformer found in active model: " + String.join(", ", missingDeformers));
-                }
-                return List.copyOf(executedPlans);
-            });
+            txResult = tx.execute(
+                    AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"),
+                    () -> SdkWarpDeformerBakeExecutor.bakeBindingsOnModel(model, rig, bindings, liveParams));
         } catch (final RuntimeException failure) {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
@@ -140,18 +124,27 @@ public final class VirtualBoneRigCompilerFacade {
             return List.of();
         }
 
-        final List<WarpDeformerBaker.WarpBakePlan> plans = txResult.value().orElse(List.of());
-        if (plans.isEmpty()) {
+        final SdkWarpDeformerBakeExecutor.RigBakeOutcome outcome =
+                txResult.value().orElse(null);
+        if (outcome == null || (outcome.plans().isEmpty() && outcome.skippedDefaultKeyformCount() == 0)) {
             statusNotifier.accept("WARNING", i18n.text("status.bake_no_bindings"));
             return List.of();
         }
-        if (!missingDeformers.isEmpty()) {
-            logger.warn("Skipped missing bound WarpDeformer(s) during bake: " + String.join(", ", missingDeformers));
+        if (!outcome.missingDeformers().isEmpty()) {
+            logger.warn("Skipped missing bound WarpDeformer(s) during bake: "
+                    + String.join(", ", outcome.missingDeformers()));
+        }
+        if (outcome.skippedDefaultKeyformCount() > 0) {
+            final boolean allSkipped = outcome.writtenKeyformCount() == 0;
+            final String key = allSkipped ? "status.bake_all_default_locked" : "status.baked_preserved_default";
+            final int count = allSkipped ? outcome.skippedDefaultKeyformCount() : outcome.writtenKeyformCount();
+            statusNotifier.accept("INFO", i18n.format(key, String.valueOf(count)));
+            return outcome.plans();
         }
         final int totalKeyforms =
-                plans.stream().mapToInt(p -> p.samples().size()).sum();
+                outcome.plans().stream().mapToInt(p -> p.samples().size()).sum();
         statusNotifier.accept("INFO", i18n.format("status.baked", String.valueOf(totalKeyforms)));
-        return plans;
+        return outcome.plans();
     }
 
     /**

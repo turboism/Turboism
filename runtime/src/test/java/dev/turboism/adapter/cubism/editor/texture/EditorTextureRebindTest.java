@@ -322,6 +322,119 @@ final class EditorTextureRebindTest {
         });
     }
 
+    @Test
+    void registerImageAndRebindReplacesBoundMeshUnderParentDeformerWithSingleUndoRedo() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            final ModelImageBinding initial = f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            // Put MESH under a parent deformer to confirm registerImageAndRebind allows parent deformers.
+            f.meshSource.parents.add(new Object());
+
+            final var ext = f.meshSource.textureInputExtension();
+            final Object initialInput = ext.current();
+            final Object initialTexture = f.meshSource.texture();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+            final int rawCountBefore = f.manager.rawImages.size();
+            final int groupCountBefore = f.manager.modelImageGroups.size();
+            final int historyBefore = f.history.size();
+
+            final AuthorizedImageContent replacement = png("replacement", 32, 32);
+            final ModelImageBinding rebound = f.textures().registerImageAndRebind(replacement, MESH, true, true);
+
+            assertTrue(replacement.consumed());
+            assertTrue(rebound.bound());
+            assertEquals(Optional.of(MESH), rebound.artMeshId());
+            assertNotEquals(initial.rawImageId(), rebound.rawImageId());
+            assertNotEquals(initial.modelImageId(), rebound.modelImageId());
+            assertEquals(rawCountBefore + 1, f.manager.rawImages.size());
+            assertEquals(groupCountBefore + 1, f.manager.modelImageGroups.size());
+            assertEquals(1, ext.inputs.size());
+            assertEquals(1, ext.updateUvsCalls);
+            assertEquals(historyBefore + 1, f.history.size(), "must commit in a single Undo group");
+            final Object reboundInput = ext.current();
+            final Object reboundTexture = f.meshSource.texture();
+            final float[] reboundUvs = f.meshSource.uvs().clone();
+
+            // Single Undo restores prior binding and removes the newly registered RawImage + ModelImageGroup.
+            f.undo();
+            assertEquals(rawCountBefore, f.manager.rawImages.size());
+            assertEquals(groupCountBefore, f.manager.modelImageGroups.size());
+            assertEquals(1, ext.inputs.size());
+            assertSame(initialInput, ext.current());
+            assertSame(initialTexture, f.meshSource.texture());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+
+            // Single Redo restores the registered image and rebinding.
+            f.redo();
+            assertEquals(rawCountBefore + 1, f.manager.rawImages.size());
+            assertEquals(groupCountBefore + 1, f.manager.modelImageGroups.size());
+            assertSame(reboundInput, ext.current());
+            assertEquals(reboundTexture, f.meshSource.texture());
+            assertArrayEquals(reboundUvs, f.meshSource.uvs());
+        });
+    }
+
+    @Test
+    void registerImageAndRebindPreValidationRejectsBeforeClaimingGrantOrOpeningUndoGroup() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+            final int beginsBefore = f.begins;
+            final int historyBefore = f.history.size();
+
+            // Absent ArtMesh
+            final AuthorizedImageContent g1 = png("missing", 16, 16);
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> f.textures().registerImageAndRebind(g1, new ArtMeshId("missing"), true, true));
+            assertTrue(!g1.consumed(), "absent target must not consume grant");
+
+            // Unbound ArtMesh (MESH2 has no CTextureInputExtension)
+            final AuthorizedImageContent g2 = png("unbound", 16, 16);
+            assertThrows(IllegalStateException.class, () -> f.textures().registerImageAndRebind(g2, MESH2, true, true));
+            assertTrue(!g2.consumed(), "unbound target must not consume grant");
+
+            // Locked ArtMesh
+            f.meshSource.locked = true;
+            final AuthorizedImageContent g3 = png("locked", 16, 16);
+            assertThrows(IllegalStateException.class, () -> f.textures().registerImageAndRebind(g3, MESH, true, true));
+            assertTrue(!g3.consumed(), "locked target must not consume grant");
+
+            assertEquals(beginsBefore, f.begins, "pre-validation must reject before opening an Undo group");
+            assertEquals(historyBefore, f.history.size());
+        });
+    }
+
+    @Test
+    void registerImageAndRebindRollsBackRegistrationAndBindingAtomicallyOnFailure() throws Exception {
+        onEdt(() -> {
+            final var f = new EditorTextureRegistrationFixture();
+            f.textures().registerImageAndBind(png("first", 16, 16), MESH);
+
+            final var ext = f.meshSource.textureInputExtension();
+            final Object initialInput = ext.current();
+            final Object initialTexture = f.meshSource.texture();
+            final float[] initialUvs = f.meshSource.uvs().clone();
+            final int rawCountBefore = f.manager.rawImages.size();
+            final int groupCountBefore = f.manager.modelImageGroups.size();
+            final int historyBefore = f.history.size();
+
+            // Force rebind step to fail after registration has created RawImage + ModelImage.
+            f.failCachedImage = true;
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.textures().registerImageAndRebind(png("failing", 32, 32), MESH, true, true));
+
+            assertEquals(historyBefore, f.history.size());
+            assertEquals(rawCountBefore, f.manager.rawImages.size(), "must leave no orphan RawImage");
+            assertEquals(groupCountBefore, f.manager.modelImageGroups.size(), "must leave no orphan ModelImageGroup");
+            assertEquals(1, ext.inputs.size());
+            assertSame(initialInput, ext.current());
+            assertSame(initialTexture, f.meshSource.texture());
+            assertArrayEquals(initialUvs, f.meshSource.uvs());
+        });
+    }
+
     private static AuthorizedImageContent png(final String label, final int width, final int height) {
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         final ByteArrayOutputStream out = new ByteArrayOutputStream();

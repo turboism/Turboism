@@ -155,6 +155,21 @@ public interface WarpDeformer extends Deformer {
         throw new UnsupportedOperationException("stored Warp keyform editing is unavailable");
     }
 
+    /**
+     * Compare-and-set canvas-space control points in existing ordinary forms, in one authoring operation.
+     * Inverse-maps canvas coordinates into direct-parent local space through live ancestor transforms
+     * with round-trip verification before committing the stored keyform batch.
+     * Complete GUID coordinates and matching stored form identities are required.
+     *
+     * @param expected the expected
+     * @param edits the edits containing canvas-space control points
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setOrdinaryKeyformCanvasPositions(
+            WarpAuthoringSnapshot expected, java.util.List<WarpKeyformPositions> edits) {
+        throw new UnsupportedOperationException("batch canvas-space Warp keyform editing is unavailable");
+    }
+
     /** Compare-and-set sparse control points and/or opacity in existing ordinary forms, in one authoring operation.
      * Complete GUID coordinates and matching stored form identities are required.
      *

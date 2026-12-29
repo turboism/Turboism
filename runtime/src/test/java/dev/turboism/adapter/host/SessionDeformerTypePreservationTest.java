@@ -32,8 +32,9 @@ class SessionDeformerTypePreservationTest {
         assertEquals(Check.PRESENT, rotation.ordinaryKeyformWriteSupport().selectorsFor(Operation.ROTATION_FORMS));
         assertTrue(warp.ui().partPaletteEntry().isEmpty(), "Missing appearance provider remains unavailable");
         warp.setOrdinaryKeyformPositions(f.warpState, List.of());
+        warp.setOrdinaryKeyformCanvasPositions(f.warpState, List.of());
         rotation.setOrdinaryKeyformForms(f.rotationState, List.of());
-        assertEquals(List.of("warp.write", "rotation.write"), f.writes);
+        assertEquals(List.of("warp.write", "warp.write", "rotation.write"), f.writes);
         f.collection.applyToChildren(warp);
         assertSame(f.warp, f.forwarded);
         f.collection.remove(rotation);
@@ -56,6 +57,8 @@ class SessionDeformerTypePreservationTest {
             assertThrows(IllegalStateException.class, warp::authoringSnapshot);
             assertThrows(IllegalStateException.class, rotation::ordinaryKeyformWriteSupport);
             assertThrows(IllegalStateException.class, () -> warp.setOrdinaryKeyformPositions(f.warpState, List.of()));
+            assertThrows(
+                    IllegalStateException.class, () -> warp.setOrdinaryKeyformCanvasPositions(f.warpState, List.of()));
             assertThrows(
                     IllegalStateException.class, () -> rotation.setOrdinaryKeyformForms(f.rotationState, List.of()));
             assertThrows(IllegalStateException.class, warp::ui);
@@ -122,7 +125,9 @@ class SessionDeformerTypePreservationTest {
                                                     ? Operation.WARP_CONTROL_POINTS
                                                     : Operation.ROTATION_FORMS,
                                             Check.PRESENT));
-                        case "setOrdinaryKeyformPositions", "setOrdinaryKeyformForms" -> {
+                        case "setOrdinaryKeyformPositions",
+                                "setOrdinaryKeyformCanvasPositions",
+                                "setOrdinaryKeyformForms" -> {
                             assertSame(id.equals("warp") ? warpState : rotationState, args[0]);
                             assertEquals(List.of(), args[1]);
                             writes.add(id + ".write");

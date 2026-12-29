@@ -74,6 +74,7 @@ final class ArchivePrefetchSession {
     private final FileChannel channel;
     private final int xorKey;
     private final long maxBudgetBytes;
+    private final ModelOpenMemoryBudget memoryBudget;
     private final PrefetchEntry[] orderedEntries;
     private final Map<String, PrefetchEntry> entriesByPath;
     private final AtomicInteger nextIndex = new AtomicInteger();
@@ -81,6 +82,7 @@ final class ArchivePrefetchSession {
     private final Object budgetLock = new Object();
 
     private long inFlightPrefetchedBytes;
+    private long budgetReservedBytes;
     private volatile boolean closed;
 
     private ArchivePrefetchSession() {
@@ -88,6 +90,7 @@ final class ArchivePrefetchSession {
         this.channel = null;
         this.xorKey = 0;
         this.maxBudgetBytes = 0L;
+        this.memoryBudget = null;
         this.orderedEntries = new PrefetchEntry[0];
         this.entriesByPath = Map.of();
         this.closed = true;
@@ -97,12 +100,14 @@ final class ArchivePrefetchSession {
             final FileChannel channel,
             final int xorKey,
             final long maxBudgetBytes,
+            final ModelOpenMemoryBudget memoryBudget,
             final PrefetchEntry[] orderedEntries,
             final Map<String, PrefetchEntry> entriesByPath) {
         this.active = true;
         this.channel = channel;
         this.xorKey = xorKey;
         this.maxBudgetBytes = maxBudgetBytes;
+        this.memoryBudget = memoryBudget;
         this.orderedEntries = orderedEntries;
         this.entriesByPath = entriesByPath;
     }
@@ -200,8 +205,8 @@ final class ArchivePrefetchSession {
         }
         final FileChannel channel = FileChannel.open(archivePath, StandardOpenOption.READ);
         final long effectiveBudget = Math.max(1L, maxBudgetBytes);
-        final ArchivePrefetchSession session =
-                new ArchivePrefetchSession(channel, xorKey, effectiveBudget, ordered, byPath);
+        final ArchivePrefetchSession session = new ArchivePrefetchSession(
+                channel, xorKey, effectiveBudget, ModelOpenMemoryBudget.shared(), ordered, byPath);
         session.launchWorkers(loader);
         return session;
     }
@@ -256,9 +261,18 @@ final class ArchivePrefetchSession {
             return;
         }
         this.closed = true;
+        final long releaseGlobal;
         synchronized (this.budgetLock) {
             this.inFlightPrefetchedBytes = 0L;
+            releaseGlobal = this.budgetReservedBytes;
+            this.budgetReservedBytes = 0L;
             this.budgetLock.notifyAll();
+        }
+        if (this.memoryBudget != null) {
+            if (releaseGlobal > 0L) {
+                this.memoryBudget.releaseArchivePrefetch(releaseGlobal);
+            }
+            this.memoryBudget.signalAll();
         }
         for (final PrefetchEntry entry : this.orderedEntries) {
             synchronized (entry) {
@@ -325,13 +339,24 @@ final class ArchivePrefetchSession {
                     return;
                 }
                 final PrefetchEntry entry = this.orderedEntries[idx];
+                final long estimatedBytes = Math.max(0L, entry.compressedSize);
+                long heldGlobalBytes = 0L;
+                if (estimatedBytes > 0L) {
+                    if (!acquireGlobalBudget(estimatedBytes)) {
+                        continue;
+                    }
+                    heldGlobalBytes = estimatedBytes;
+                }
                 synchronized (entry) {
                     if (entry.state != STATE_QUEUED) {
+                        if (heldGlobalBytes > 0L) {
+                            releaseGlobalBudget(heldGlobalBytes);
+                        }
                         continue;
                     }
                     entry.state = STATE_IN_PROGRESS;
                 }
-                prefetchSingleEntry(entry);
+                prefetchSingleEntry(entry, heldGlobalBytes);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -342,7 +367,8 @@ final class ArchivePrefetchSession {
         }
     }
 
-    private void prefetchSingleEntry(final PrefetchEntry entry) {
+    private void prefetchSingleEntry(final PrefetchEntry entry, final long initialGlobalBytes) {
+        long heldGlobalBytes = initialGlobalBytes;
         byte[] payload = null;
         try {
             if (!this.closed) {
@@ -358,6 +384,20 @@ final class ArchivePrefetchSession {
                     } else {
                         payload = raw;
                     }
+                }
+            }
+            if (payload != null && !this.closed) {
+                final long actualBytes = payload.length;
+                if (actualBytes > heldGlobalBytes) {
+                    final long extraBytes = actualBytes - heldGlobalBytes;
+                    if (tryExpandGlobalBudget(extraBytes)) {
+                        heldGlobalBytes += extraBytes;
+                    } else {
+                        payload = null;
+                    }
+                } else if (actualBytes < heldGlobalBytes) {
+                    releaseGlobalBudget(heldGlobalBytes - actualBytes);
+                    heldGlobalBytes = actualBytes;
                 }
             }
         } catch (final IOException ignored) {
@@ -379,7 +419,18 @@ final class ArchivePrefetchSession {
             entry.notifyAll();
         }
         if (stored) {
-            addBudget(payload.length);
+            if (!addLocalBudget(payload.length)) {
+                synchronized (entry) {
+                    if (entry.state == STATE_READY) {
+                        entry.payload = null;
+                        entry.state = STATE_FAILED;
+                    }
+                    entry.notifyAll();
+                }
+                releaseGlobalBudget(heldGlobalBytes);
+            }
+        } else if (heldGlobalBytes > 0L) {
+            releaseGlobalBudget(heldGlobalBytes);
         }
     }
 
@@ -425,14 +476,63 @@ final class ArchivePrefetchSession {
         }
     }
 
-    private void addBudget(final int bytes) {
-        if (bytes <= 0) {
-            return;
-        }
+    private boolean addLocalBudget(final int bytes) {
         synchronized (this.budgetLock) {
-            if (!this.closed) {
+            if (this.closed) {
+                return false;
+            }
+            if (bytes > 0) {
                 this.inFlightPrefetchedBytes += bytes;
             }
+            return true;
+        }
+    }
+
+    private boolean acquireGlobalBudget(final long bytes) {
+        if (bytes <= 0L || this.memoryBudget == null) {
+            return !this.closed;
+        }
+        if (!this.memoryBudget.acquireArchivePrefetch(bytes, () -> this.closed)) {
+            return false;
+        }
+        synchronized (this.budgetLock) {
+            if (this.closed) {
+                this.memoryBudget.releaseArchivePrefetch(bytes);
+                return false;
+            }
+            this.budgetReservedBytes += bytes;
+        }
+        return true;
+    }
+
+    private boolean tryExpandGlobalBudget(final long extraBytes) {
+        if (extraBytes <= 0L || this.memoryBudget == null) {
+            return !this.closed;
+        }
+        if (!this.memoryBudget.tryExpandArchivePrefetch(extraBytes)) {
+            return false;
+        }
+        synchronized (this.budgetLock) {
+            if (this.closed) {
+                this.memoryBudget.releaseArchivePrefetch(extraBytes);
+                return false;
+            }
+            this.budgetReservedBytes += extraBytes;
+        }
+        return true;
+    }
+
+    private void releaseGlobalBudget(final long bytes) {
+        if (bytes <= 0L || this.memoryBudget == null) {
+            return;
+        }
+        final long toRelease;
+        synchronized (this.budgetLock) {
+            toRelease = Math.min(bytes, this.budgetReservedBytes);
+            this.budgetReservedBytes -= toRelease;
+        }
+        if (toRelease > 0L) {
+            this.memoryBudget.releaseArchivePrefetch(toRelease);
         }
     }
 
@@ -440,9 +540,15 @@ final class ArchivePrefetchSession {
         if (bytes <= 0) {
             return;
         }
+        final long releaseGlobal;
         synchronized (this.budgetLock) {
             this.inFlightPrefetchedBytes = Math.max(0L, this.inFlightPrefetchedBytes - bytes);
+            releaseGlobal = Math.min(bytes, this.budgetReservedBytes);
+            this.budgetReservedBytes -= releaseGlobal;
             this.budgetLock.notifyAll();
+        }
+        if (this.memoryBudget != null && releaseGlobal > 0L) {
+            this.memoryBudget.releaseArchivePrefetch(releaseGlobal);
         }
     }
 

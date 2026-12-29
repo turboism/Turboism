@@ -1,0 +1,172 @@
+package dev.turboism.adapter.cubism.editor.texture;
+
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
+
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
+import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
+import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
+import dev.turboism.sdk.cubism.model.ModelImageBinding;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Package-private orchestration for single-transaction image registration + ArtMesh rebinding and shared rebind
+ * member construction.
+ */
+final class EditorTextureRegistrationRebindSupport {
+    private EditorTextureRegistrationRebindSupport() {}
+
+    static ModelImageBinding registerImageAndRebind(
+            final EditorTextureRegistrationBindingAccess access,
+            final String identity,
+            final Object source,
+            final Object model,
+            final AuthorizedImageContent image,
+            final ArtMeshId target,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        access.requireRegisterBindAuthorization();
+        access.requireRebindAuthorization();
+        Objects.requireNonNull(image, "image");
+        Objects.requireNonNull(target, "target");
+        access.modelGuard.requireCurrent(identity, model);
+        return EditorHostThread.dispatch("Model image registration and rebinding", () -> {
+            access.modelGuard.requireCurrent(identity, model);
+            access.resolveBoundDocument(source, model);
+            final long generation = access.generationOf(identity);
+            final VerifiedEditorAuthoringTransactionHost host = access.selfHost(identity, source, model, generation);
+            final EditorAuthoringTransactionCoordinator active = access.authoringCoordinator != null
+                    ? access.authoringCoordinator
+                    : new EditorAuthoringTransactionCoordinator(host);
+            final EditorAuthoringTransactionCoordinator.Binding binding = access.bindingSupplier != null
+                    ? access.bindingSupplier.get()
+                    : host.binding(EditorTextureRegistrationBindingAccess.REGISTER_PLUGIN_ID)
+                            .orElseThrow(() -> new IllegalStateException("Editor authoring binding is unavailable."));
+            final Object meshSource = access.resolveArtMeshSource(source, target);
+            final Object extension = access.requireRebindableExtension(meshSource);
+            final List<Object> oldInputs = List.copyOf(list(
+                    access.callSites,
+                    EditorTextureRegistrationBindingAccess.EXTENSION_INPUTS,
+                    extension,
+                    "texture input"));
+            try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(access.resolver)) {
+                final VerifiedFieldHandle modelImageStateHandle =
+                        bundle.bindStaticField(EditorTextureRegistrationBindingAccess.TEXTURE_STATE_MODEL_IMAGE);
+                final VerifiedConstructorCallSite inputCreateHandle =
+                        bundle.bindConstructor(EditorTextureRegistrationBindingAccess.INPUT_CREATE);
+                final Object targetState = modelImageStateHandle.readStatic();
+                image.claim();
+                return access.participateOrExecute(active, binding, "Turboism: Register and Rebind Model Image", () -> {
+                    final EditorTextureRegistrationBindingAccess.RegistrationMembers registration =
+                            access.buildRegistration(source, model, image);
+                    active.mutate(
+                            binding,
+                            access.registrationContribution(
+                                    binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
+                    final Object targetInput = inputCreateHandle.construct(extension, registration.modelImage);
+                    final EditorTextureRegistrationBindingAccess.RebindMembers members = buildRebindMembers(
+                            access,
+                            target,
+                            meshSource,
+                            extension,
+                            oldInputs,
+                            targetInput,
+                            targetState,
+                            syncSourceUvs,
+                            removePreviousInputs,
+                            "model-image:" + registration.modelImageGuidValue);
+                    active.mutate(
+                            binding,
+                            access.rebindContribution(
+                                    binding,
+                                    CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
+                                    meshSource,
+                                    "Turboism: Register and Rebind Model Image",
+                                    members));
+                    return access.handle(
+                            identity,
+                            binding,
+                            registration.rawImageGuidValue,
+                            registration.modelImageGuidValue,
+                            target);
+                });
+            }
+        });
+    }
+
+    static EditorTextureRegistrationBindingAccess.RebindMembers buildRebindMembers(
+            final EditorTextureRegistrationBindingAccess access,
+            final ArtMeshId target,
+            final Object meshSource,
+            final Object extension,
+            final List<Object> oldInputs,
+            final Object targetInput,
+            final Object targetState,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs,
+            final String targetSummary) {
+        final List<Object> inputsToRemove = removePreviousInputs
+                ? oldInputs.stream().filter(input -> input != targetInput).toList()
+                : List.of();
+        return access
+        .new RebindMembers(
+                target.value(),
+                extension,
+                oldInputs,
+                targetInput,
+                inputsToRemove,
+                access.callSites.invoke(EditorTextureRegistrationBindingAccess.EXTENSION_CURRENT_INPUT, extension),
+                access.callSites.invoke(EditorTextureRegistrationBindingAccess.MESH_TEXTURE, meshSource),
+                access.callSites.invoke(EditorTextureRegistrationBindingAccess.MESH_TEXTURE_STATE, meshSource),
+                targetState,
+                access.copyUvs(meshSource),
+                syncSourceUvs,
+                targetSummary);
+    }
+
+    static ArtMeshTextureInputs executeRebind(
+            final EditorTextureRegistrationBindingAccess access,
+            final EditorAuthoringTransactionCoordinator active,
+            final EditorAuthoringTransactionCoordinator.Binding binding,
+            final Object source,
+            final ArtMeshId target,
+            final Object meshSource,
+            final Object extension,
+            final List<Object> oldInputs,
+            final Object targetInput,
+            final Object targetState,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs,
+            final String transactionLabel,
+            final String targetSummary) {
+        final EditorTextureRegistrationBindingAccess.RebindMembers members = buildRebindMembers(
+                access,
+                target,
+                meshSource,
+                extension,
+                oldInputs,
+                targetInput,
+                targetState,
+                syncSourceUvs,
+                removePreviousInputs,
+                targetSummary);
+        return access.participateOrExecute(active, binding, transactionLabel, () -> {
+            active.mutate(
+                    binding,
+                    access.rebindContribution(
+                            binding,
+                            CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
+                            meshSource,
+                            transactionLabel,
+                            members));
+            return access.snapshotArtMeshTextureInputs(source, target, extension);
+        });
+    }
+}

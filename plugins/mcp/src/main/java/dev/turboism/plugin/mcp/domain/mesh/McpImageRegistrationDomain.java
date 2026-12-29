@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain.mesh;
 
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
@@ -29,6 +30,8 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
     /** Constant or field for cancel. */
     /** Constant or field for start. */
     public static final String START = "turboism.assets.images.register", CANCEL = "turboism.assets.images.cancel";
+    /** Tool name for replacing the texture of an already-bound ArtMesh with an authorized PNG. */
+    public static final String REPLACE = "turboism.assets.images.replace";
     /** Tool name for fetching the result of a registered image job. */
     public static final String RESULT = "turboism.assets.images.result";
 
@@ -134,6 +137,24 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
                         execution,
                         this::start),
                 McpRegisteredTool.typed(
+                        McpImageRegistrationSchemas.definition(REPLACE),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.texture.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "authorized_png_replacement",
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Session READ grant consumption plus bounded asynchronous PNG validation, single-transaction registerImageAndRebind for bound/parent-deformed ArtMeshes, and post-commit UV alpha coverage report."))),
+                        execution,
+                        this::startReplace),
+                McpRegisteredTool.typed(
                         McpImageRegistrationSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
@@ -170,6 +191,21 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
     }
 
     private synchronized Map<String, Object> start(Map<String, Object> args) {
+        return startInternal(args, false);
+    }
+
+    private synchronized Map<String, Object> startReplace(Map<String, Object> args) {
+        if (args.containsKey("textureCoverageThresholds") && args.get("textureCoverageThresholds") != null) {
+            try {
+                McpUvAlphaCoverage.Thresholds.parse(args.get("textureCoverageThresholds"));
+            } catch (RuntimeException invalid) {
+                return error("INVALID_ARGUMENT");
+            }
+        }
+        return startInternal(args, true);
+    }
+
+    private synchronized Map<String, Object> startInternal(Map<String, Object> args, boolean replace) {
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return error("SESSION_REQUIRED");
         if (coordinator.isClosed()) return error("UNAVAILABLE");
@@ -177,13 +213,15 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
                 && (label.isBlank() || label.chars().anyMatch(Character::isISOControl)))
             return error("INVALID_ARGUMENT");
         var key = new McpAsyncJobCoordinator.JobKey(session, (String) args.get("operationId"));
-        String fingerprint = McpWriteResults.digest(args);
+        var fingerprintInput = new LinkedHashMap<>(args);
+        fingerprintInput.put("__mode", replace ? "replace" : "register");
+        String fingerprint = McpWriteResults.digest(fingerprintInput);
         var previous = coordinator.get(key);
         if (previous != null)
             return previous.fingerprint.equals(fingerprint) ? output(previous) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("REGISTRATION_BUSY");
         if (coordinator.sessionJobCount(session) >= MAX_JOBS) return error("RESULT_STORE_FULL");
-        var job = new Job(key, fingerprint, Map.copyOf(args));
+        var job = new Job(key, fingerprint, Map.copyOf(args), replace);
         coordinator.put(key, job);
         active = job;
         try {
@@ -198,7 +236,9 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
         try {
             if (stop(job)) return;
             phase(job, "PREFLIGHT");
-            var target = ui(job, () -> bindings.prepareRegistration(job.args));
+            var target = ui(
+                    job,
+                    () -> job.replace ? bindings.prepareReplacement(job.args) : bindings.prepareRegistration(job.args));
             synchronized (this) {
                 if (stop(job)) return;
                 job.lease =
@@ -295,15 +335,39 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
             }
             if (stop(job)) return;
             phase(job, "HOST_PENDING");
-            var write = ui(
-                    job,
-                    () -> bindings.registerPrepared(target, content, job.key.id(), () -> {
-                        synchronized (this) {
-                            if (coordinator.isStopped(job.key, job)) throw new CancellationException();
-                            job.hostAdmitted = true;
-                            job.phase = "HOST_RUNNING";
-                        }
-                    }));
+            final Map<String, Object> write;
+            if (job.replace) {
+                final boolean syncSourceUvs = Boolean.TRUE.equals(job.args.get("syncSourceUvs"));
+                final boolean removePreviousInputs = !Boolean.FALSE.equals(job.args.get("removePreviousInputs"));
+                final McpUvAlphaCoverage.Thresholds coverageThresholds =
+                        McpUvAlphaCoverage.Thresholds.parse(job.args.get("textureCoverageThresholds"));
+                write = ui(
+                        job,
+                        () -> bindings.replacePrepared(
+                                target,
+                                content,
+                                job.key.id(),
+                                syncSourceUvs,
+                                removePreviousInputs,
+                                coverageThresholds,
+                                () -> {
+                                    synchronized (this) {
+                                        if (coordinator.isStopped(job.key, job)) throw new CancellationException();
+                                        job.hostAdmitted = true;
+                                        job.phase = "HOST_RUNNING";
+                                    }
+                                }));
+            } else {
+                write = ui(
+                        job,
+                        () -> bindings.registerPrepared(target, content, job.key.id(), () -> {
+                            synchronized (this) {
+                                if (coordinator.isStopped(job.key, job)) throw new CancellationException();
+                                job.hostAdmitted = true;
+                                job.phase = "HOST_RUNNING";
+                            }
+                        }));
+            }
             finish(job, (String) write.get("outcome"), (String) write.get("code"), write);
         } catch (RuntimeException failure) {
             finish(
@@ -355,7 +419,12 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
             final boolean ok = Set.of("APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING")
                     .contains(job.outcome);
             event = new McpJobEvent(
-                    job.key.session(), "assets.images.register", job.key.id(), job.outcome, job.code, ok);
+                    job.key.session(),
+                    job.replace ? "assets.images.replace" : "assets.images.register",
+                    job.key.id(),
+                    job.outcome,
+                    job.code,
+                    ok);
         }
         coordinator.emitJobEvent(event);
     }
@@ -418,6 +487,7 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
         final McpAsyncJobCoordinator.JobKey key;
         final String fingerprint;
         final Map<String, Object> args;
+        final boolean replace;
         final String startedAt = Instant.now().toString();
         final CompletableFuture<Void> completed = new CompletableFuture<>();
         String phase = "QUEUED", outcome = "RUNNING", code = "QUEUED", completedAt;
@@ -425,10 +495,11 @@ public final class McpImageRegistrationDomain implements AutoCloseable {
         Map<String, Object> fileEvidence, writeResult;
         McpFileGrantDomain.Lease lease;
 
-        Job(McpAsyncJobCoordinator.JobKey key, String fingerprint, Map<String, Object> args) {
+        Job(McpAsyncJobCoordinator.JobKey key, String fingerprint, Map<String, Object> args, boolean replace) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.args = args;
+            this.replace = replace;
         }
 
         @Override
