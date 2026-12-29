@@ -76,8 +76,6 @@ public final class ImageDecodeBridge {
     private static final long ARGB_BYTES_PER_PIXEL = 4L;
     private static final long HEAP_BUDGET_DIVISOR = 8L;
     private static final long BYTES_PER_BUDGET_PIXEL = ARGB_BYTES_PER_PIXEL * HEAP_BUDGET_DIVISOR;
-    private static final long MAX_IN_FLIGHT_PIXELS =
-            computeMaxInFlightPixels(Runtime.getRuntime().maxMemory());
     private static final int MIN_PREDECODE_WIDTH = 1;
     private static final String PREDECODE_THREAD_NAME = "turboism-png-predecode";
 
@@ -113,9 +111,8 @@ public final class ImageDecodeBridge {
     private static final String METHOD_GET_IMAGE_OR_NULL = hostSymbol("cImageResource.getImageOrNullIfDisposed");
     private static final String METHOD_NEEDS_PREDECODE = "turboism$needsPredecode";
 
-    private static final Object BUDGET_LOCK = new Object();
-    private static long inFlightPixels;
-
+    private static final Set<BoundedPriorityBlockingQueue> ACTIVE_PREDECODE_QUEUES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Object> SCHEDULED_RESOURCES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<Object, PrepackSpec> PREPACK_SPECS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -374,12 +371,34 @@ public final class ImageDecodeBridge {
      *     bindings, {@code false} before setup
      */
     public static void scheduleModelSourcePredecode(final Object modelSource, final boolean afterSetup) {
-        scheduleModelSourcePredecode(modelSource, afterSetup, null);
+        scheduleModelSourcePredecode(modelSource, afterSetup, ModelOpenFlowBridge.NO_LOAD_SESSION, null);
+    }
+
+    /**
+     * Submits active render textures for {@code modelSource} bound to {@code loadSessionId} so
+     * tasks are aborted and purged once that load session closes.
+     *
+     * @param modelSource Cubism {@code CModelSource} instance, nullable
+     * @param afterSetup {@code true} after {@code CModelSource.setup()} has created {@code GTexture2D}
+     *     bindings, {@code false} before setup
+     * @param loadSessionId active load session generation, or {@link ModelOpenFlowBridge#NO_LOAD_SESSION}
+     */
+    public static void scheduleModelSourcePredecode(
+            final Object modelSource, final boolean afterSetup, final long loadSessionId) {
+        scheduleModelSourcePredecode(modelSource, afterSetup, loadSessionId, null);
     }
 
     static void scheduleModelSourcePredecode(
             final Object modelSource, final boolean afterSetup, final ExecutorService executorOverride) {
-        if (modelSource == null) {
+        scheduleModelSourcePredecode(modelSource, afterSetup, ModelOpenFlowBridge.NO_LOAD_SESSION, executorOverride);
+    }
+
+    static void scheduleModelSourcePredecode(
+            final Object modelSource,
+            final boolean afterSetup,
+            final long loadSessionId,
+            final ExecutorService executorOverride) {
+        if (modelSource == null || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         final ModelSourceHandles modelHandles =
@@ -411,12 +430,15 @@ public final class ImageDecodeBridge {
                 FatalErrors.rethrowIfFatal(failure);
                 return;
             }
-            if (renderCritical.isEmpty()) {
+            if (renderCritical.isEmpty() || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                 return;
             }
             final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
             for (final Object resource : renderCritical) {
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
             }
             return;
         }
@@ -434,28 +456,60 @@ public final class ImageDecodeBridge {
             FatalErrors.rethrowIfFatal(failure);
             return;
         }
-        if (renderCritical.isEmpty() && (activeTextures == null || activeTextures.isEmpty())) {
+        if ((renderCritical.isEmpty() && (activeTextures == null || activeTextures.isEmpty()))
+                || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
         for (final Object resource : renderCritical) {
-            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return;
+            }
+            enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
         }
         if (activeTextures != null) {
             final List<Map.Entry<Object, PrepackSpec>> prepackEntries = new ArrayList<>(activeTextures.size());
             for (final Map.Entry<Object, ActiveTextureSpec> entry : activeTextures.entrySet()) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
                 final Object resource = entry.getKey();
                 final ActiveTextureSpec activeSpec = entry.getValue();
                 // Schedule pure PNG decode in Tier 0 first so pre-packing never delays undecoded render textures.
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
                 if (activeSpec.premultiplied) {
                     prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
                 }
             }
             for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
-                enqueuePrepackTask(entry.getKey(), entry.getValue(), handles.resourceHandles, pool);
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                    return;
+                }
+                enqueuePrepackTask(entry.getKey(), entry.getValue(), loadSessionId, handles.resourceHandles, pool);
             }
         }
+    }
+
+    /**
+     * Purges queued pre-decode and pre-pack tasks belonging to {@code closedSessionId} (or any
+     * inactive load session) from active priority queues.
+     *
+     * @param closedSessionId session generation being closed
+     * @return number of queued tasks removed
+     */
+    static int cancelLoadSessionTasks(final long closedSessionId) {
+        final List<BoundedPriorityBlockingQueue> snapshot;
+        synchronized (ACTIVE_PREDECODE_QUEUES) {
+            if (ACTIVE_PREDECODE_QUEUES.isEmpty()) {
+                return 0;
+            }
+            snapshot = new ArrayList<>(ACTIVE_PREDECODE_QUEUES);
+        }
+        int removed = 0;
+        for (final BoundedPriorityBlockingQueue queue : snapshot) {
+            removed += queue.removeLoadSessionTasks(closedSessionId);
+        }
+        return removed;
     }
 
     static void scheduleTextureManagerPredecode(
@@ -492,10 +546,22 @@ public final class ImageDecodeBridge {
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
         for (final Object resource : renderCritical) {
-            enqueueResource(resource, TIER_RENDER_CRITICAL, null, handles.resourceHandles, pool);
+            enqueueResource(
+                    resource,
+                    TIER_RENDER_CRITICAL,
+                    null,
+                    ModelOpenFlowBridge.NO_LOAD_SESSION,
+                    handles.resourceHandles,
+                    pool);
         }
         for (final Object resource : backgroundImages) {
-            enqueueResource(resource, TIER_BACKGROUND_MODEL_IMAGE, null, handles.resourceHandles, pool);
+            enqueueResource(
+                    resource,
+                    TIER_BACKGROUND_MODEL_IMAGE,
+                    null,
+                    ModelOpenFlowBridge.NO_LOAD_SESSION,
+                    handles.resourceHandles,
+                    pool);
         }
     }
 
@@ -519,7 +585,7 @@ public final class ImageDecodeBridge {
             return;
         }
         final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
-        enqueueResource(imageResource, tier, null, handles, pool);
+        enqueueResource(imageResource, tier, null, ModelOpenFlowBridge.NO_LOAD_SESSION, handles, pool);
     }
 
     private static Boolean readModelImageMode(final Object textureManager, final PredecodeHandles handles) {
@@ -740,12 +806,38 @@ public final class ImageDecodeBridge {
         }
     }
 
+    static void schedulePredecodeWithPrepackForTest(
+            final Object imageResource,
+            final int mipmapLevel,
+            final long loadSessionId,
+            final ExecutorService executorOverride) {
+        if (imageResource == null || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return;
+        }
+        final ImageResourceHandles handles = resolveResourceHandles(imageResource.getClass());
+        if (handles == null) {
+            return;
+        }
+        final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
+        enqueueResource(
+                imageResource,
+                TIER_RENDER_CRITICAL,
+                registerPrepackSpec(imageResource, mipmapLevel),
+                loadSessionId,
+                handles,
+                pool);
+    }
+
     private static void enqueueResource(
             final Object resource,
             final int tier,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles,
             final ExecutorService pool) {
+        if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return;
+        }
         final boolean newlyScheduled = SCHEDULED_RESOURCES.add(resource);
         if (!newlyScheduled && (prepackSpec == null || prepackSpec.prepacked.get())) {
             return;
@@ -765,10 +857,13 @@ public final class ImageDecodeBridge {
                 return;
             }
             final long pixels = (long) width * height;
+            final Runnable onCancel = newlyScheduled ? () -> SCHEDULED_RESOURCES.remove(resource) : null;
             pool.execute(new PrioritizedPredecodeTask(
                     tier,
                     PREDECODE_SEQUENCE.getAndIncrement(),
-                    () -> runPredecodeTask(resource, pixels, tier, prepackSpec, handles)));
+                    loadSessionId,
+                    () -> runPredecodeTask(resource, pixels, tier, prepackSpec, loadSessionId, handles),
+                    onCancel));
         } catch (final RejectedExecutionException rejected) {
             if (newlyScheduled) {
                 SCHEDULED_RESOURCES.remove(resource);
@@ -781,9 +876,12 @@ public final class ImageDecodeBridge {
     private static void enqueuePrepackTask(
             final Object resource,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles,
             final ExecutorService pool) {
-        if (prepackSpec == null || prepackSpec.prepacked.get()) {
+        if (prepackSpec == null
+                || prepackSpec.prepacked.get()
+                || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         try {
@@ -793,7 +891,9 @@ public final class ImageDecodeBridge {
             pool.execute(new PrioritizedPredecodeTask(
                     TIER_ACTIVE_PREPACK,
                     PREDECODE_SEQUENCE.getAndIncrement(),
-                    () -> runPrepackOnlyTask(resource, prepackSpec, handles)));
+                    loadSessionId,
+                    () -> runPrepackOnlyTask(resource, prepackSpec, loadSessionId, handles),
+                    null));
         } catch (final RejectedExecutionException ignored) {
             // Best-effort pre-packing falls back cleanly to on-demand packing during GL upload.
         } catch (final Throwable failure) {
@@ -802,17 +902,23 @@ public final class ImageDecodeBridge {
     }
 
     private static void runPrepackOnlyTask(
-            final Object resource, final PrepackSpec prepackSpec, final ImageResourceHandles handles) {
-        if (prepackSpec.prepacked.get()) {
+            final Object resource,
+            final PrepackSpec prepackSpec,
+            final long loadSessionId,
+            final ImageResourceHandles handles) {
+        if (prepackSpec.prepacked.get() || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
             return;
         }
         try {
-            if ((boolean) handles.isDisposed.invoke(resource)) {
+            if ((boolean) handles.isDisposed.invoke(resource)
+                    || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                 return;
             }
             final Object decoded = handles.getImageOrNullIfDisposed.invoke(resource);
-            if (decoded != null && prepackSpec.prepacked.compareAndSet(false, true)) {
-                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+            if (decoded != null
+                    && ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                    && prepackSpec.prepacked.compareAndSet(false, true)) {
+                prepackDecodedImage(decoded, prepackSpec.mipmapLevel, loadSessionId, 0L);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -824,9 +930,11 @@ public final class ImageDecodeBridge {
             final long pixels,
             final int tier,
             final PrepackSpec prepackSpec,
+            final long loadSessionId,
             final ImageResourceHandles handles) {
         try {
-            if ((boolean) handles.isDisposed.invoke(resource)) {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                    || (boolean) handles.isDisposed.invoke(resource)) {
                 return;
             }
             final boolean needsPrepack = prepackSpec != null && !prepackSpec.prepacked.get();
@@ -835,7 +943,8 @@ public final class ImageDecodeBridge {
             }
             if (tier >= TIER_BACKGROUND_MODEL_IMAGE) {
                 yieldForActiveGlUploads();
-                if ((boolean) handles.isDisposed.invoke(resource)) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        || (boolean) handles.isDisposed.invoke(resource)) {
                     return;
                 }
                 if (!needsPrepack
@@ -844,20 +953,30 @@ public final class ImageDecodeBridge {
                     return;
                 }
             }
-            if (!acquirePixelBudget(pixels)) {
+            final long decodeBytes = pixels * ARGB_BYTES_PER_PIXEL;
+            final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
+            if (!budget.acquireImageDecode(decodeBytes, loadSessionId)) {
                 return;
             }
-            final Object decoded;
+            long heldDecodeBytes = decodeBytes;
             try {
-                if ((boolean) handles.isDisposed.invoke(resource)) {
+                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        || (boolean) handles.isDisposed.invoke(resource)) {
                     return;
                 }
-                decoded = handles.getImageOrNullIfDisposed.invoke(resource);
+                final Object decoded = handles.getImageOrNullIfDisposed.invoke(resource);
+                if (decoded != null
+                        && prepackSpec != null
+                        && ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        && prepackSpec.prepacked.compareAndSet(false, true)) {
+                    if (prepackDecodedImage(decoded, prepackSpec.mipmapLevel, loadSessionId, heldDecodeBytes)) {
+                        heldDecodeBytes = 0L;
+                    }
+                }
             } finally {
-                releasePixelBudget(pixels);
-            }
-            if (decoded != null && prepackSpec != null && prepackSpec.prepacked.compareAndSet(false, true)) {
-                prepackDecodedImage(decoded, prepackSpec.mipmapLevel);
+                if (heldDecodeBytes > 0L) {
+                    budget.releaseImageDecode(heldDecodeBytes);
+                }
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -865,26 +984,38 @@ public final class ImageDecodeBridge {
     }
 
     static void prepackDecodedImage(final Object writableImage, final int mipmapLevel) {
+        prepackDecodedImage(writableImage, mipmapLevel, ModelOpenFlowBridge.NO_LOAD_SESSION, 0L);
+    }
+
+    static boolean prepackDecodedImage(
+            final Object writableImage, final int mipmapLevel, final long loadSessionId, final long heldDecodeBytes) {
+        if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return false;
+        }
         try {
             final MethodHandle getter =
                     BUFFERED_IMAGE_GETTERS.get(writableImage.getClass()).orElse(null);
             if (getter == null) {
-                return;
+                return false;
             }
             final Object rawImage = getter.invoke(writableImage);
-            if (!(rawImage instanceof BufferedImage buffered)) {
-                return;
+            if (!(rawImage instanceof BufferedImage buffered)
+                    || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return false;
             }
             final int w = buffered.getWidth();
             final int h = buffered.getHeight();
             final boolean validAlign = mipmapLevel > 0 && (mipmapLevel & (mipmapLevel - 1)) == 0;
             final int dstW = validAlign ? DirectTextureUploadBridge.alignDimensionUp(w, mipmapLevel) : w;
             final int dstH = validAlign ? DirectTextureUploadBridge.alignDimensionUp(h, mipmapLevel) : h;
-            DirectTextureUploadBridge.offerPrepackedRgba(buffered, dstW, dstH, false);
+            return DirectTextureUploadBridge.offerPrepackedRgba(
+                    buffered, dstW, dstH, false, loadSessionId, heldDecodeBytes);
         } catch (final OutOfMemoryError ignored) {
             DirectTextureUploadBridge.recordPrepackOomSkip();
+            return false;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 
@@ -898,28 +1029,6 @@ public final class ImageDecodeBridge {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
-        }
-    }
-
-    private static boolean acquirePixelBudget(final long pixels) {
-        synchronized (BUDGET_LOCK) {
-            while (inFlightPixels > 0L && inFlightPixels + pixels > MAX_IN_FLIGHT_PIXELS) {
-                try {
-                    BUDGET_LOCK.wait();
-                } catch (final InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
-            inFlightPixels += pixels;
-            return true;
-        }
-    }
-
-    private static void releasePixelBudget(final long pixels) {
-        synchronized (BUDGET_LOCK) {
-            inFlightPixels = Math.max(0L, inFlightPixels - pixels);
-            BUDGET_LOCK.notifyAll();
         }
     }
 
@@ -941,10 +1050,10 @@ public final class ImageDecodeBridge {
             final int workers, final int queueCapacity, final ClassLoader preferredLoader) {
         final ClassLoader contextLoader =
                 preferredLoader != null ? preferredLoader : RuntimeThreads.contextClassLoader(ImageDecodeBridge.class);
+        final BoundedPriorityBlockingQueue queue = new BoundedPriorityBlockingQueue(queueCapacity);
+        ACTIVE_PREDECODE_QUEUES.add(queue);
         return RuntimeThreads.fixedLane(
-                workers,
-                new BoundedPriorityBlockingQueue(queueCapacity),
-                RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
+                workers, queue, RuntimeThreads.daemonThreads(PREDECODE_THREAD_NAME, contextLoader));
     }
 
     static int computeWorkerCount(final int cpuCount) {
@@ -1174,16 +1283,43 @@ public final class ImageDecodeBridge {
 
         private final int tier;
         private final long sequence;
+        private final long loadSessionId;
         private final Runnable delegate;
+        private final Runnable onCancel;
 
-        private PrioritizedPredecodeTask(final int tier, final long sequence, final Runnable delegate) {
+        private PrioritizedPredecodeTask(
+                final int tier,
+                final long sequence,
+                final long loadSessionId,
+                final Runnable delegate,
+                final Runnable onCancel) {
             this.tier = tier;
             this.sequence = sequence;
+            this.loadSessionId = loadSessionId;
             this.delegate = delegate;
+            this.onCancel = onCancel;
+        }
+
+        private boolean belongsToClosedSession(final long closedSessionId) {
+            if (this.loadSessionId <= ModelOpenFlowBridge.NO_LOAD_SESSION) {
+                return false;
+            }
+            return this.loadSessionId == closedSessionId
+                    || !ModelOpenFlowBridge.isLoadSessionActive(this.loadSessionId);
+        }
+
+        private void cancel() {
+            if (this.onCancel != null) {
+                this.onCancel.run();
+            }
         }
 
         @Override
         public void run() {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(this.loadSessionId)) {
+                cancel();
+                return;
+            }
             this.delegate.run();
         }
 
@@ -1436,6 +1572,39 @@ public final class ImageDecodeBridge {
             } finally {
                 this.lock.unlock();
             }
+        }
+
+        private int removeLoadSessionTasks(final long closedSessionId) {
+            List<PrioritizedPredecodeTask> cancelled = null;
+            this.lock.lock();
+            try {
+                if (this.heap.isEmpty()) {
+                    return 0;
+                }
+                final Iterator<Runnable> iterator = this.heap.iterator();
+                while (iterator.hasNext()) {
+                    final Runnable item = iterator.next();
+                    if (item instanceof PrioritizedPredecodeTask task && task.belongsToClosedSession(closedSessionId)) {
+                        iterator.remove();
+                        if (cancelled == null) {
+                            cancelled = new ArrayList<>();
+                        }
+                        cancelled.add(task);
+                    }
+                }
+                if (cancelled != null) {
+                    this.notFull.signalAll();
+                }
+            } finally {
+                this.lock.unlock();
+            }
+            if (cancelled == null) {
+                return 0;
+            }
+            for (final PrioritizedPredecodeTask task : cancelled) {
+                task.cancel();
+            }
+            return cancelled.size();
         }
     }
 

@@ -157,6 +157,7 @@ public final class DirectTextureUploadBridge {
     private static final byte[][] PREMUL_LUT = buildPremulLut();
     private static final Object POOL_LOCK = new Object();
     private static final ArrayDeque<ByteBuffer> DIRECT_BUFFER_POOL = new ArrayDeque<>(MAX_POOLED_BUFFERS);
+    private static long pooledDirectBytes;
     private static final AtomicLong POOL_RELEASE_GENERATION = new AtomicLong();
     private static final Object FALLBACK_LOCK = new Object();
     private static SoftReference<ByteBuffer> transientFallbackBuffer;
@@ -1257,7 +1258,46 @@ public final class DirectTextureUploadBridge {
      */
     public static void offerPrepackedRgba(
             final BufferedImage image, final int dstW, final int dstH, final boolean flipY) {
-        offerPrepackedRgba(image, dstW, dstH, flipY, DirectTextureUploadBridge::borrowDirectBuffer);
+        offerPrepackedRgba(
+                image,
+                dstW,
+                dstH,
+                flipY,
+                ModelOpenFlowBridge.NO_LOAD_SESSION,
+                0L,
+                DirectTextureUploadBridge::borrowDirectBuffer);
+    }
+
+    /**
+     * Packs an active texture image into premultiplied RGBA bytes off the GL thread while verifying
+     * that {@code loadSessionId} remains active at entry, reservation, and cache commit checkpoints.
+     *
+     * @param image decoded source image
+     * @param dstW target texture width including mipmap padding
+     * @param dstH target texture height including mipmap padding
+     * @param flipY whether rows must be vertically inverted
+     * @param loadSessionId active load session generation, or {@link ModelOpenFlowBridge#NO_LOAD_SESSION}
+     */
+    public static void offerPrepackedRgba(
+            final BufferedImage image, final int dstW, final int dstH, final boolean flipY, final long loadSessionId) {
+        offerPrepackedRgba(image, dstW, dstH, flipY, loadSessionId, 0L, DirectTextureUploadBridge::borrowDirectBuffer);
+    }
+
+    static boolean offerPrepackedRgba(
+            final BufferedImage image,
+            final int dstW,
+            final int dstH,
+            final boolean flipY,
+            final long loadSessionId,
+            final long inheritedDecodeBytes) {
+        return offerPrepackedRgba(
+                image,
+                dstW,
+                dstH,
+                flipY,
+                loadSessionId,
+                inheritedDecodeBytes,
+                DirectTextureUploadBridge::borrowDirectBuffer);
     }
 
     static void offerPrepackedRgba(
@@ -1266,57 +1306,87 @@ public final class DirectTextureUploadBridge {
             final int dstH,
             final boolean flipY,
             final IntFunction<ByteBuffer> bufferSupplier) {
-        if (image == null || dstW <= 0 || dstH <= 0 || bufferSupplier == null) {
-            return;
+        offerPrepackedRgba(image, dstW, dstH, flipY, ModelOpenFlowBridge.NO_LOAD_SESSION, 0L, bufferSupplier);
+    }
+
+    static boolean offerPrepackedRgba(
+            final BufferedImage image,
+            final int dstW,
+            final int dstH,
+            final boolean flipY,
+            final long loadSessionId,
+            final long inheritedDecodeBytes,
+            final IntFunction<ByteBuffer> bufferSupplier) {
+        if (image == null
+                || dstW <= 0
+                || dstH <= 0
+                || bufferSupplier == null
+                || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+            return false;
         }
         final int srcW = image.getWidth();
         final int srcH = image.getHeight();
         if (!isPackableLayout(image, srcW, srcH, dstW, dstH)) {
-            return;
+            return false;
         }
         final long requiredLong = (long) dstW * dstH * BYTES_PER_PIXEL;
         if (requiredLong <= 0L || requiredLong > MAX_SINGLE_PREPACK_BYTES) {
-            return;
+            return false;
         }
         final int requiredBytes = (int) requiredLong;
         final PrepackKey lookupKey = new PrepackKey(image, dstW, dstH, flipY, null);
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         final List<ByteBuffer> staleBeforeReserve;
         final long reservedGeneration;
         final long poolGeneration;
         boolean reserved = false;
+        boolean transferredDecodeBudget = false;
         synchronized (PREPACK_CACHE_LOCK) {
-            staleBeforeReserve = expungeStalePrepackEntries();
+            staleBeforeReserve = expungeStalePrepackEntries(budget);
             poolGeneration = POOL_RELEASE_GENERATION.get();
-            if (!PREPACK_CACHE.containsKey(lookupKey)
+            if (ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                    && !PREPACK_CACHE.containsKey(lookupKey)
                     && prepackedCacheBytes + requiredBytes <= MAX_PREPACKED_CACHE_BYTES) {
-                prepackedCacheBytes += requiredBytes;
-                reservedGeneration = prepackCacheGeneration;
-                reserved = true;
+                final boolean budgetAcquired = inheritedDecodeBytes > 0L
+                        ? budget.transferDecodeToPrepack(inheritedDecodeBytes, requiredBytes, loadSessionId)
+                        : budget.tryReserveTexturePrepack(requiredBytes, loadSessionId);
+                if (budgetAcquired) {
+                    prepackedCacheBytes += requiredBytes;
+                    reservedGeneration = prepackCacheGeneration;
+                    reserved = true;
+                    transferredDecodeBudget = inheritedDecodeBytes > 0L;
+                } else {
+                    reservedGeneration = 0L;
+                }
             } else {
                 reservedGeneration = 0L;
             }
         }
         returnDirectBuffers(staleBeforeReserve, poolGeneration);
         if (!reserved) {
-            return;
+            return false;
         }
 
         ByteBuffer buffer = null;
         boolean committed = false;
         try {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return transferredDecodeBudget;
+            }
             buffer = bufferSupplier.apply(requiredBytes);
-            if (buffer == null) {
-                return;
+            if (buffer == null || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return transferredDecodeBudget;
             }
             if (!packRgbaPremultipliedBand(image, dstW, dstH, ZERO_OFFSET, dstH, flipY, buffer, null, false)) {
-                return;
+                return transferredDecodeBudget;
             }
             List<ByteBuffer> staleOnCommit = null;
             final long commitPoolGeneration;
             synchronized (PREPACK_CACHE_LOCK) {
                 commitPoolGeneration = POOL_RELEASE_GENERATION.get();
-                if (prepackCacheGeneration == reservedGeneration) {
-                    staleOnCommit = expungeStalePrepackEntries();
+                if (ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)
+                        && prepackCacheGeneration == reservedGeneration) {
+                    staleOnCommit = expungeStalePrepackEntries(budget);
                     if (!PREPACK_CACHE.containsKey(lookupKey)) {
                         PREPACK_CACHE.put(
                                 new PrepackKey(image, dstW, dstH, flipY, PREPACK_REF_QUEUE),
@@ -1326,18 +1396,26 @@ public final class DirectTextureUploadBridge {
                 }
             }
             returnDirectBuffers(staleOnCommit, commitPoolGeneration);
+            return transferredDecodeBudget;
         } catch (final OutOfMemoryError ignored) {
             PREPACK_OOM_SKIPS.incrementAndGet();
+            return transferredDecodeBudget;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            return transferredDecodeBudget;
         } finally {
             if (!committed) {
+                long releaseBudgetBytes = 0L;
                 synchronized (PREPACK_CACHE_LOCK) {
                     if (prepackCacheGeneration == reservedGeneration) {
                         prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - requiredBytes);
+                        releaseBudgetBytes = requiredBytes;
                     }
                 }
-                if (buffer != null && buffer.isDirect()) {
+                if (releaseBudgetBytes > 0L) {
+                    budget.releaseTexturePrepack(releaseBudgetBytes);
+                }
+                if (buffer != null && buffer.isDirect() && ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
                     returnDirectBuffer(buffer, poolGeneration);
                 }
             }
@@ -1360,11 +1438,12 @@ public final class DirectTextureUploadBridge {
         if (image == null || dstW <= 0 || dstH <= 0) {
             return null;
         }
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         final PrepackEntry entry;
         final List<ByteBuffer> staleBuffers;
         final long poolGeneration;
         synchronized (PREPACK_CACHE_LOCK) {
-            staleBuffers = expungeStalePrepackEntries();
+            staleBuffers = expungeStalePrepackEntries(budget);
             poolGeneration = POOL_RELEASE_GENERATION.get();
             if (PREPACK_CACHE.isEmpty()) {
                 entry = null;
@@ -1374,6 +1453,9 @@ public final class DirectTextureUploadBridge {
                     prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - entry.requiredBytes());
                 }
             }
+        }
+        if (entry != null) {
+            budget.releaseTexturePrepack(entry.requiredBytes());
         }
         returnDirectBuffers(staleBuffers, poolGeneration);
         if (entry == null) {
@@ -1405,8 +1487,10 @@ public final class DirectTextureUploadBridge {
     }
 
     private static void clearPrepackedCache(final boolean recycleToPool) {
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         final List<ByteBuffer> evictedBuffers;
         final long poolGeneration;
+        final long releasedBytes;
         synchronized (PREPACK_CACHE_LOCK) {
             poolGeneration = POOL_RELEASE_GENERATION.get();
             if (PREPACK_CACHE.isEmpty()) {
@@ -1427,21 +1511,27 @@ public final class DirectTextureUploadBridge {
             while (PREPACK_REF_QUEUE.poll() != null) {
                 // Drain stale weak keys.
             }
+            releasedBytes = prepackedCacheBytes;
             prepackedCacheBytes = 0L;
             prepackCacheGeneration++;
+        }
+        if (releasedBytes > 0L) {
+            budget.releaseTexturePrepack(releasedBytes);
         }
         if (recycleToPool) {
             returnDirectBuffers(evictedBuffers, poolGeneration);
         }
     }
 
-    private static List<ByteBuffer> expungeStalePrepackEntries() {
+    private static List<ByteBuffer> expungeStalePrepackEntries(final ModelOpenMemoryBudget budget) {
         List<ByteBuffer> removedBuffers = null;
+        long expungedBytes = 0L;
         PrepackKey stale;
         while ((stale = (PrepackKey) PREPACK_REF_QUEUE.poll()) != null) {
             final PrepackEntry removed = PREPACK_CACHE.remove(stale);
             if (removed != null) {
                 prepackedCacheBytes = Math.max(0L, prepackedCacheBytes - removed.requiredBytes());
+                expungedBytes += removed.requiredBytes();
                 if (removed.buffer().isDirect()) {
                     if (removedBuffers == null) {
                         removedBuffers = new ArrayList<>();
@@ -1449,6 +1539,9 @@ public final class DirectTextureUploadBridge {
                     removedBuffers.add(removed.buffer());
                 }
             }
+        }
+        if (expungedBytes > 0L) {
+            budget.releaseTexturePrepack(expungedBytes);
         }
         return removedBuffers;
     }
@@ -1477,9 +1570,15 @@ public final class DirectTextureUploadBridge {
      * the release generation so concurrent uploads or pre-packs do not repopulate the pool.
      */
     public static void clearDirectBufferPool() {
+        final long releasedBytes;
         synchronized (POOL_LOCK) {
             POOL_RELEASE_GENERATION.incrementAndGet();
             DIRECT_BUFFER_POOL.clear();
+            releasedBytes = pooledDirectBytes;
+            pooledDirectBytes = 0L;
+        }
+        if (releasedBytes > 0L) {
+            ModelOpenMemoryBudget.shared().releaseDirectPool(releasedBytes);
         }
     }
 
@@ -1504,16 +1603,23 @@ public final class DirectTextureUploadBridge {
     }
 
     static long prepackedCacheBytes() {
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         final List<ByteBuffer> staleBuffers;
         final long bytes;
         final long poolGeneration;
         synchronized (PREPACK_CACHE_LOCK) {
-            staleBuffers = expungeStalePrepackEntries();
+            staleBuffers = expungeStalePrepackEntries(budget);
             poolGeneration = POOL_RELEASE_GENERATION.get();
             bytes = prepackedCacheBytes;
         }
         returnDirectBuffers(staleBuffers, poolGeneration);
         return bytes;
+    }
+
+    static int prepackedCacheEntryCount() {
+        synchronized (PREPACK_CACHE_LOCK) {
+            return PREPACK_CACHE.size();
+        }
     }
 
     static long oversizedDirectAllocationCount() {
@@ -1542,6 +1648,8 @@ public final class DirectTextureUploadBridge {
 
     private static ByteBuffer borrowDirectBuffer(final int requiredBytes) {
         if (requiredBytes <= MAX_POOLED_BUFFER_BYTES) {
+            ByteBuffer reused = null;
+            long releasedBytes = 0L;
             synchronized (POOL_LOCK) {
                 ByteBuffer best = null;
                 for (final ByteBuffer candidate : DIRECT_BUFFER_POOL) {
@@ -1552,11 +1660,22 @@ public final class DirectTextureUploadBridge {
                 }
                 if (best != null) {
                     DIRECT_BUFFER_POOL.remove(best);
-                    return best;
+                    releasedBytes = best.capacity();
+                    pooledDirectBytes = Math.max(0L, pooledDirectBytes - releasedBytes);
+                    reused = best;
+                } else if (!DIRECT_BUFFER_POOL.isEmpty()) {
+                    final ByteBuffer evicted = DIRECT_BUFFER_POOL.pollFirst();
+                    if (evicted != null) {
+                        releasedBytes = evicted.capacity();
+                        pooledDirectBytes = Math.max(0L, pooledDirectBytes - releasedBytes);
+                    }
                 }
-                if (!DIRECT_BUFFER_POOL.isEmpty()) {
-                    DIRECT_BUFFER_POOL.pollFirst();
-                }
+            }
+            if (releasedBytes > 0L) {
+                ModelOpenMemoryBudget.shared().releaseDirectPool(releasedBytes);
+            }
+            if (reused != null) {
+                return reused;
             }
             return ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
         }
@@ -1597,18 +1716,26 @@ public final class DirectTextureUploadBridge {
             }
             return;
         }
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         synchronized (POOL_LOCK) {
             if (POOL_RELEASE_GENERATION.get() != expectedPoolGeneration) {
                 return;
             }
+            final int capacity = buffer.capacity();
             if (DIRECT_BUFFER_POOL.size() < MAX_POOLED_BUFFERS) {
-                DIRECT_BUFFER_POOL.offerLast(buffer);
+                if (budget.tryReserveDirectPool(capacity)) {
+                    DIRECT_BUFFER_POOL.offerLast(buffer);
+                    pooledDirectBytes += capacity;
+                }
             } else {
                 // Keep larger reusable buffer slots bounded by count and byte limit.
                 final ByteBuffer smallest = findSmallestPooled();
-                if (smallest != null && smallest.capacity() < buffer.capacity()) {
+                if (smallest != null
+                        && smallest.capacity() < capacity
+                        && budget.trySwapDirectPool(smallest.capacity(), capacity)) {
                     DIRECT_BUFFER_POOL.remove(smallest);
                     DIRECT_BUFFER_POOL.offerLast(buffer);
+                    pooledDirectBytes = Math.max(0L, pooledDirectBytes - smallest.capacity()) + capacity;
                 }
             }
         }
