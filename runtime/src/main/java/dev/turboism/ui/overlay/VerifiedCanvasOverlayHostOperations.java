@@ -17,7 +17,6 @@ import dev.turboism.sdk.ui.appearance.UiColor;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,35 +52,6 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     private static final String UNIFORM_OUTER_COLOR = "u_outerColor";
     private static final String UNIFORM_POINT_STEPS = "u_pointSteps";
 
-    private static final MethodType MT_OBJ_VOID = MethodType.methodType(void.class, Object.class);
-    private static final MethodType MT_OBJ_OBJ = MethodType.methodType(Object.class, Object.class);
-    private static final MethodType MT_OBJ_BOOL = MethodType.methodType(boolean.class, Object.class);
-    private static final MethodType MT_OBJ_FLOAT = MethodType.methodType(float.class, Object.class);
-    private static final MethodType MT_OBJ_INT_VOID = MethodType.methodType(void.class, Object.class, int.class);
-    private static final MethodType MT_OBJ_FLOAT_VOID = MethodType.methodType(void.class, Object.class, float.class);
-    private static final MethodType MT_OBJ_OBJ_VOID = MethodType.methodType(void.class, Object.class, Object.class);
-    private static final MethodType MT_OBJ_FLOATARRAY_VOID =
-            MethodType.methodType(void.class, Object.class, float[].class);
-    private static final MethodType MT_OBJ_INTARRAY_VOID = MethodType.methodType(void.class, Object.class, int[].class);
-    private static final MethodType MT_OBJ_INT_FLOAT_VOID =
-            MethodType.methodType(void.class, Object.class, int.class, float.class);
-    private static final MethodType MT_FLOAT2_OBJ = MethodType.methodType(Object.class, float.class, float.class);
-    private static final MethodType MT_FLOAT4_OBJ =
-            MethodType.methodType(Object.class, float.class, float.class, float.class, float.class);
-    private static final MethodType MT_ZERO_OBJ = MethodType.methodType(Object.class);
-    private static final MethodType MT_STR_OBJ_OBJ = MethodType.methodType(Object.class, String.class, Object.class);
-    private static final MethodType MT_SETUP_LINES = MethodType.methodType(
-            void.class, Object.class, ArrayList.class, Object.class, float.class, Object.class, int.class);
-    private static final MethodType MT_ADD_DEFAULT =
-            MethodType.methodType(void.class, Object.class, Object.class, int.class, int.class, Object.class);
-    private static final MethodType MT_PREMULTIPLY = MethodType.methodType(
-            Object.class, Object.class, float.class, float.class, float.class, float.class, int.class, Object.class);
-    private static final MethodType MT_MATERIAL_SET_3 =
-            MethodType.methodType(void.class, Object.class, String.class, Object.class, Integer.class);
-    private static final MethodType MT_MATERIAL_SET_2 =
-            MethodType.methodType(void.class, Object.class, String.class, Object.class);
-
-    private final VerifiedMemberResolver resolver;
     private final ClassLoader hostLoader;
     private final Map<String, String> table;
     private final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
@@ -100,7 +70,7 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     private final VerifiedMethodCallSite viewContextRepaintCanvas;
     private final VerifiedMethodCallSite viewContextGetSceneGraph;
     private final VerifiedMethodCallSite actionManagerGetViewContext;
-    private final OverlayHostHandles handles;
+    private final CanvasOverlayHostHandles handles;
 
     private volatile Object cachedLineShaderHolder;
     private volatile Object cachedPointShaderHolder;
@@ -112,15 +82,16 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
      * @param resolver verified {@code ui-canvas-overlay} member resolver
      */
     public VerifiedCanvasOverlayHostOperations(final VerifiedMemberResolver resolver) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.hostLoader = resolver.hostClassLoader();
-        final String cubismVersion = resolver.cubismVersion();
+        final VerifiedMemberResolver verifiedResolver = Objects.requireNonNull(resolver, "resolver");
+        this.hostLoader = verifiedResolver.hostClassLoader();
+        final String cubismVersion = verifiedResolver.cubismVersion();
         this.table = ReviewedResourceTable.values(TABLE_NAME, cubismVersion);
-        this.modelingViewGetModel = resolver.bind(UiCanvasOverlayAliases.MODELING_VIEW_GET_MODEL);
-        this.viewContextRepaintCanvas = resolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_REPAINT_CANVAS);
-        this.viewContextGetSceneGraph = resolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_GET_SCENE_GRAPH);
-        this.actionManagerGetViewContext = resolver.bind(UiCanvasOverlayAliases.ACTION_MANAGER_GET_VIEW_CONTEXT);
-        this.handles = bindHotHandles();
+        this.modelingViewGetModel = verifiedResolver.bind(UiCanvasOverlayAliases.MODELING_VIEW_GET_MODEL);
+        this.viewContextRepaintCanvas = verifiedResolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_REPAINT_CANVAS);
+        this.viewContextGetSceneGraph = verifiedResolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_GET_SCENE_GRAPH);
+        this.actionManagerGetViewContext =
+                verifiedResolver.bind(UiCanvasOverlayAliases.ACTION_MANAGER_GET_VIEW_CONTEXT);
+        this.handles = CanvasOverlayHostHandles.bind(verifiedResolver, hostLoader, table);
     }
 
     /** Returns the underlying event-driven dispatcher (package-private for verification). */
@@ -286,16 +257,16 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                     return false;
                 }
                 final boolean pressed =
-                        (boolean) requireHandle(handles.actionPackIsMousePressed, "actionPackIsMousePressedMethod")
+                        (boolean) requireHandle(handles.actionPackIsMousePressed(), "actionPackIsMousePressedMethod")
                                 .invokeExact(actionPack);
                 final boolean dragged =
-                        (boolean) requireHandle(handles.actionPackIsMouseDragged, "actionPackIsMouseDraggedMethod")
+                        (boolean) requireHandle(handles.actionPackIsMouseDragged(), "actionPackIsMouseDraggedMethod")
                                 .invokeExact(actionPack);
                 final boolean moved =
-                        (boolean) requireHandle(handles.actionPackIsMouseMoved, "actionPackIsMouseMovedMethod")
+                        (boolean) requireHandle(handles.actionPackIsMouseMoved(), "actionPackIsMouseMovedMethod")
                                 .invokeExact(actionPack);
                 final boolean released =
-                        (boolean) requireHandle(handles.actionPackIsMouseReleased, "actionPackIsMouseReleasedMethod")
+                        (boolean) requireHandle(handles.actionPackIsMouseReleased(), "actionPackIsMouseReleasedMethod")
                                 .invokeExact(actionPack);
 
                 final boolean consumed;
@@ -328,13 +299,13 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 return false;
             }
             try {
-                final Object keyWrapper = requireHandle(handles.actionPackKey, "actionPackKeyMethod")
+                final Object keyWrapper = requireHandle(handles.actionPackKey(), "actionPackKeyMethod")
                         .invokeExact(actionPack);
                 if (keyWrapper == null) {
                     return false;
                 }
-                final Object awtKeyObj =
-                        requireHandle(handles.keyEventAwt, "keyEventAwtMethod").invokeExact(keyWrapper);
+                final Object awtKeyObj = requireHandle(handles.keyEventAwt(), "keyEventAwtMethod")
+                        .invokeExact(keyWrapper);
                 if (!(awtKeyObj instanceof KeyEvent keyEvent) || keyEvent.getKeyCode() != KeyEvent.VK_ESCAPE) {
                     return false;
                 }
@@ -358,39 +329,41 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         if (viewContext == null) {
             return false;
         }
-        final Class<?> modelingViewClass = handles.modelingViewClass;
+        final Class<?> modelingViewClass = handles.modelingViewClass();
         if (modelingViewClass != null) {
             return modelingViewClass.isInstance(viewContext);
         }
-        return handles.modelingViewBinaryName.equals(viewContext.getClass().getName());
+        return handles.modelingViewBinaryName().equals(viewContext.getClass().getName());
     }
 
     private CanvasPointerEvent buildPointerEvent(final Object actionPack) throws Throwable {
-        final Object posVec = requireHandle(handles.actionPackPosOnCanvas, "actionPackPosOnCanvasMethod")
+        final Object posVec = requireHandle(handles.actionPackPosOnCanvas(), "actionPackPosOnCanvasMethod")
                 .invokeExact(actionPack);
         if (posVec == null) {
             return null;
         }
-        final float x = (float) requireHandle(handles.posVecGetX, "posVec.getX").invokeExact(posVec);
-        final float y = (float) requireHandle(handles.posVecGetY, "posVec.getY").invokeExact(posVec);
-        final boolean shiftDown = (boolean)
-                requireHandle(handles.actionPackShift, "actionPackShiftMethod").invokeExact(actionPack);
+        final float x =
+                (float) requireHandle(handles.posVecGetX(), "posVec.getX").invokeExact(posVec);
+        final float y =
+                (float) requireHandle(handles.posVecGetY(), "posVec.getY").invokeExact(posVec);
+        final boolean shiftDown = (boolean) requireHandle(handles.actionPackShift(), "actionPackShiftMethod")
+                .invokeExact(actionPack);
         final boolean controlDown = (boolean)
-                requireHandle(handles.actionPackCtrl, "actionPackCtrlMethod").invokeExact(actionPack);
+                requireHandle(handles.actionPackCtrl(), "actionPackCtrlMethod").invokeExact(actionPack);
         final boolean altDown = (boolean)
-                requireHandle(handles.actionPackAlt, "actionPackAltMethod").invokeExact(actionPack);
+                requireHandle(handles.actionPackAlt(), "actionPackAltMethod").invokeExact(actionPack);
         final CanvasPointerButton button = readPointerButton(actionPack);
         return new CanvasPointerEvent(new Point2(x, y), button, shiftDown, controlDown, altDown);
     }
 
     private CanvasPointerButton readPointerButton(final Object actionPack) throws Throwable {
-        final Object mouseWrapper =
-                requireHandle(handles.actionPackMouse, "actionPackMouseMethod").invokeExact(actionPack);
+        final Object mouseWrapper = requireHandle(handles.actionPackMouse(), "actionPackMouseMethod")
+                .invokeExact(actionPack);
         if (mouseWrapper == null) {
             return CanvasPointerButton.PRIMARY;
         }
         final Object awtMouseObj =
-                requireHandle(handles.mouseEventAwt, "mouseEventAwtMethod").invokeExact(mouseWrapper);
+                requireHandle(handles.mouseEventAwt(), "mouseEventAwtMethod").invokeExact(mouseWrapper);
         if (awtMouseObj instanceof MouseEvent mouseEvent) {
             final int button = mouseEvent.getButton();
             if (button == MouseEvent.BUTTON3) {
@@ -456,27 +429,27 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     private void ensureSceneEntitiesLocked(final int lineCount, final int pointCount) throws Throwable {
         if (lineEntities.size() < lineCount) {
             final Object shader = resolveLineShader();
-            final MethodHandle ctor = requireHandle(handles.simpleLinesCtor, "simpleLinesEntityClassName.<init>");
-            final MethodHandle getRenderer = requireHandle(handles.simpleLinesGetRenderer, "getRenderer");
-            final MethodHandle setOrder = requireHandle(handles.lineRendererSetOrderInLayer, "setOrderInLayer");
+            final MethodHandle ctor = requireHandle(handles.simpleLinesCtor(), "simpleLinesEntityClassName.<init>");
+            final MethodHandle getRenderer = requireHandle(handles.simpleLinesGetRenderer(), "getRenderer");
+            final MethodHandle setOrder = requireHandle(handles.lineRendererSetOrderInLayer(), "setOrderInLayer");
             while (lineEntities.size() < lineCount) {
                 final Object entity = ctor.invokeExact(LINE_ENTITY_NAME, shader);
                 final Object renderer = getRenderer.invokeExact(entity);
-                applyOverlaySortingLayer(renderer, handles.lineRendererSetSortingLayer);
+                applyOverlaySortingLayer(renderer, handles.lineRendererSetSortingLayer());
                 setOrder.invokeExact(renderer, LINE_RENDER_ORDER + lineEntities.size());
                 lineEntities.add(entity);
             }
         }
         if (pointEntities.size() < pointCount) {
             final Object shader = resolvePointShader();
-            final MethodHandle ctor = requireHandle(handles.simplePointsCtor, "simplePointsEntityClassName.<init>");
+            final MethodHandle ctor = requireHandle(handles.simplePointsCtor(), "simplePointsEntityClassName.<init>");
             final MethodHandle getPointRenderer =
-                    requireHandle(handles.simplePointsGetPointRenderer, "getPointRenderer");
-            final MethodHandle setOrder = requireHandle(handles.pointRendererSetOrderInLayer, "setOrderInLayer");
+                    requireHandle(handles.simplePointsGetPointRenderer(), "getPointRenderer");
+            final MethodHandle setOrder = requireHandle(handles.pointRendererSetOrderInLayer(), "setOrderInLayer");
             while (pointEntities.size() < pointCount) {
                 final Object entity = ctor.invokeExact(POINT_ENTITY_NAME, shader);
                 final Object renderer = getPointRenderer.invokeExact(entity);
-                applyOverlaySortingLayer(renderer, handles.pointRendererSetSortingLayer);
+                applyOverlaySortingLayer(renderer, handles.pointRendererSetSortingLayer());
                 setOrder.invokeExact(renderer, LINE_RENDER_ORDER + lineCount + pointEntities.size() + 1);
                 pointEntities.add(entity);
             }
@@ -495,12 +468,12 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             if (model == null) {
                 return false;
             }
-            final Object children =
-                    requireHandle(handles.modelGetChildren, "model.getChildren").invokeExact(model);
+            final Object children = requireHandle(handles.modelGetChildren(), "model.getChildren")
+                    .invokeExact(model);
             final Object sceneGraph = viewContextGetSceneGraph.invoke(modelingView);
-            final MethodHandle addDefault = requireHandle(handles.entitiesAddDefault, "entities.addDefault");
+            final MethodHandle addDefault = requireHandle(handles.entitiesAddDefault(), "entities.addDefault");
             final MethodHandle setVolatile =
-                    requireHandle(handles.sceneGraphSetVolatile, "sceneGraphSetVolatileMethod");
+                    requireHandle(handles.sceneGraphSetVolatile(), "sceneGraphSetVolatileMethod");
             for (final Object entity : entities) {
                 addDefault.invokeExact(children, entity, 0, ADD_ENTITY_DEFAULT_MASK, (Object) null);
                 setVolatile.invokeExact(sceneGraph, entity);
@@ -526,8 +499,8 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             if (model == null) {
                 return;
             }
-            final Object children =
-                    requireHandle(handles.modelGetChildren, "model.getChildren").invokeExact(model);
+            final Object children = requireHandle(handles.modelGetChildren(), "model.getChildren")
+                    .invokeExact(model);
             if (children instanceof java.util.Collection<?> collection) {
                 for (final Object entity : lineEntities) {
                     collection.remove(entity);
@@ -542,7 +515,7 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     }
 
     private void uploadLineLayer(final Object entity, final CanvasOverlayScene.LineLayer layer) throws Throwable {
-        final MethodHandle vecCtor = requireHandle(handles.vec2Ctor, "vec2ClassName.<init>");
+        final MethodHandle vecCtor = requireHandle(handles.vec2Ctor(), "vec2ClassName.<init>");
         final ArrayList<ArrayList<Object>> nativeLines =
                 new ArrayList<>(layer.polylines().size());
         for (final List<Point2> polyline : layer.polylines()) {
@@ -554,19 +527,19 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         }
         final Object color = toNativeColor(layer.color());
         final Object shader = resolveLineShader();
-        requireHandle(handles.simpleLinesSetup, "simpleLinesSetupMethod")
+        requireHandle(handles.simpleLinesSetup(), "simpleLinesSetupMethod")
                 .invokeExact(entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
     }
 
     private void clearLineEntity(final Object entity) throws Throwable {
         final Object color = toNativeColor(new UiColor(0.0F, 0.0F, 0.0F, 0.0F));
         final Object shader = resolveLineShader();
-        requireHandle(handles.simpleLinesSetup, "simpleLinesSetupMethod")
+        requireHandle(handles.simpleLinesSetup(), "simpleLinesSetupMethod")
                 .invokeExact(entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
     }
 
     private void uploadPointLayer(final Object entity, final CanvasOverlayScene.PointLayer layer) throws Throwable {
-        final Object renderer = requireHandle(handles.simplePointsGetPointRenderer, "getPointRenderer")
+        final Object renderer = requireHandle(handles.simplePointsGetPointRenderer(), "getPointRenderer")
                 .invokeExact(entity);
         final List<Point2> pts = layer.points();
         final int count = pts.size();
@@ -578,43 +551,43 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             positions[i * POINT_STEP_2D + 1] = p.y();
             indices[i] = i;
         }
-        requireHandle(handles.pointRendererSetStep, "setStep").invokeExact(renderer, POINT_STEP_2D);
-        requireHandle(handles.pointRendererSetPointCount, "setPointCount").invokeExact(renderer, count);
-        requireHandle(handles.pointRendererSetPointSize, "pointRendererSetPointSizeMethod")
+        requireHandle(handles.pointRendererSetStep(), "setStep").invokeExact(renderer, POINT_STEP_2D);
+        requireHandle(handles.pointRendererSetPointCount(), "setPointCount").invokeExact(renderer, count);
+        requireHandle(handles.pointRendererSetPointSize(), "pointRendererSetPointSizeMethod")
                 .invokeExact(renderer, (float) layer.pixelSize());
-        requireHandle(handles.pointRendererSetPositions, "pointRendererSetPositionsMethod")
+        requireHandle(handles.pointRendererSetPositions(), "pointRendererSetPositionsMethod")
                 .invokeExact(renderer, positions);
-        requireHandle(handles.pointRendererSetIndices, "pointRendererSetIndicesMethod")
+        requireHandle(handles.pointRendererSetIndices(), "pointRendererSetIndicesMethod")
                 .invokeExact(renderer, indices);
-        applyOverlaySortingLayer(renderer, handles.pointRendererSetSortingLayer);
+        applyOverlaySortingLayer(renderer, handles.pointRendererSetSortingLayer());
         refreshPointMeshAndBuffers(renderer);
         applyPointMaterial(renderer, layer.fillColor(), layer.borderColor());
     }
 
     private void clearPointEntity(final Object entity) throws Throwable {
-        final Object renderer = requireHandle(handles.simplePointsGetPointRenderer, "getPointRenderer")
+        final Object renderer = requireHandle(handles.simplePointsGetPointRenderer(), "getPointRenderer")
                 .invokeExact(entity);
-        requireHandle(handles.pointRendererSetPointCount, "setPointCount").invokeExact(renderer, 0);
-        requireHandle(handles.pointRendererSetPositions, "pointRendererSetPositionsMethod")
+        requireHandle(handles.pointRendererSetPointCount(), "setPointCount").invokeExact(renderer, 0);
+        requireHandle(handles.pointRendererSetPositions(), "pointRendererSetPositionsMethod")
                 .invokeExact(renderer, new float[0]);
-        requireHandle(handles.pointRendererSetIndices, "pointRendererSetIndicesMethod")
+        requireHandle(handles.pointRendererSetIndices(), "pointRendererSetIndicesMethod")
                 .invokeExact(renderer, new int[0]);
         refreshPointMeshAndBuffers(renderer);
     }
 
     private void refreshPointMeshAndBuffers(final Object renderer) throws Throwable {
-        if (handles.pointRendererUpdateMeshData != null) {
-            handles.pointRendererUpdateMeshData.invokeExact(renderer);
-        } else if (handles.pointRendererGetMeshUpdated != null && handles.meshUpdatedInvoke != null) {
-            final Object meshUpdated = handles.pointRendererGetMeshUpdated.invokeExact(renderer);
+        if (handles.pointRendererUpdateMeshData() != null) {
+            handles.pointRendererUpdateMeshData().invokeExact(renderer);
+        } else if (handles.pointRendererGetMeshUpdated() != null && handles.meshUpdatedInvoke() != null) {
+            final Object meshUpdated = handles.pointRendererGetMeshUpdated().invokeExact(renderer);
             if (meshUpdated != null) {
-                handles.meshUpdatedInvoke.invokeExact(meshUpdated);
+                handles.meshUpdatedInvoke().invokeExact(meshUpdated);
             }
         }
-        if (handles.pointRendererGetPositionsBuffer != null && handles.floatBufferUpload != null) {
-            final Object posBuf = handles.pointRendererGetPositionsBuffer.invokeExact(renderer);
+        if (handles.pointRendererGetPositionsBuffer() != null && handles.floatBufferUpload() != null) {
+            final Object posBuf = handles.pointRendererGetPositionsBuffer().invokeExact(renderer);
             if (posBuf != null) {
-                handles.floatBufferUpload.invokeExact(posBuf);
+                handles.floatBufferUpload().invokeExact(posBuf);
             }
         }
     }
@@ -648,13 +621,13 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
 
     private void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
             throws Throwable {
-        final Object material = requireHandle(handles.pointRendererGetMaterial, "aGRenderer.getMaterial")
+        final Object material = requireHandle(handles.pointRendererGetMaterial(), "aGRenderer.getMaterial")
                 .invokeExact(renderer);
         if (material == null) {
             return;
         }
         final MethodHandle premultiply =
-                requireHandle(handles.colorToPremultipliedDefault, "color.toPremultipliedDefault");
+                requireHandle(handles.colorToPremultipliedDefault(), "color.toPremultipliedDefault");
         final Object inner = premultiply.invokeExact(
                 toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, (Object) null);
         final Object outer = premultiply.invokeExact(
@@ -663,8 +636,8 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         writeMaterialColor(material, UNIFORM_OUTER_COLOR, outer);
 
         final Object steps =
-                requireHandle(handles.vec4Ctor, "vec4ClassName.<init>").invokeExact();
-        final MethodHandle setComp = requireHandle(handles.vec4Set, "vec4SetMethod");
+                requireHandle(handles.vec4Ctor(), "vec4ClassName.<init>").invokeExact();
+        final MethodHandle setComp = requireHandle(handles.vec4Set(), "vec4SetMethod");
         setComp.invokeExact(steps, 0, POINT_STEP_0);
         setComp.invokeExact(steps, 1, POINT_STEP_1);
         setComp.invokeExact(steps, 2, POINT_STEP_2);
@@ -674,20 +647,20 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
 
     private void writeMaterialColor(final Object material, final String uniformName, final Object color)
             throws Throwable {
-        if (handles.materialSetColor3Arg != null) {
-            handles.materialSetColor3Arg.invokeExact(material, uniformName, color, (Integer) null);
+        if (handles.materialSetColor3Arg() != null) {
+            handles.materialSetColor3Arg().invokeExact(material, uniformName, color, (Integer) null);
             return;
         }
-        requireHandle(handles.materialSetColor2Arg, "gMaterial.setColor").invokeExact(material, uniformName, color);
+        requireHandle(handles.materialSetColor2Arg(), "gMaterial.setColor").invokeExact(material, uniformName, color);
     }
 
     private void writeMaterialVector4(final Object material, final String uniformName, final Object vector4)
             throws Throwable {
-        if (handles.materialSetVector43Arg != null) {
-            handles.materialSetVector43Arg.invokeExact(material, uniformName, vector4, (Integer) null);
+        if (handles.materialSetVector43Arg() != null) {
+            handles.materialSetVector43Arg().invokeExact(material, uniformName, vector4, (Integer) null);
             return;
         }
-        requireHandle(handles.materialSetVector42Arg, "gMaterial.setVector4")
+        requireHandle(handles.materialSetVector42Arg(), "gMaterial.setVector4")
                 .invokeExact(material, uniformName, vector4);
     }
 
@@ -698,7 +671,7 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             holder = readStaticField(holderClass, tableValue("lineShaderFieldName"));
             cachedLineShaderHolder = holder;
         }
-        return requireHandle(handles.lineShaderMethod, "linesShaderMethod").invokeExact(holder);
+        return requireHandle(handles.lineShaderMethod(), "linesShaderMethod").invokeExact(holder);
     }
 
     private Object resolvePointShader() throws Throwable {
@@ -708,395 +681,30 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             holder = readStaticField(holderClass, symbolValue("defaultColorName"));
             cachedPointShaderHolder = holder;
         }
-        return requireHandle(handles.pointShaderMethod, "pointShaderMethodName").invokeExact(holder);
+        return requireHandle(handles.pointShaderMethod(), "pointShaderMethodName")
+                .invokeExact(holder);
     }
 
     private Object toNativeColor(final UiColor color) throws Throwable {
-        return requireHandle(handles.colorCtor, "colorClassName.<init>")
+        return requireHandle(handles.colorCtor(), "colorClassName.<init>")
                 .invokeExact(color.red(), color.green(), color.blue(), color.alpha());
-    }
-
-    private OverlayHostHandles bindHotHandles() {
-        final String modelingViewBinaryName =
-                tableValue("modelingViewInternalName").replace('/', '.');
-        final Class<?> modelingViewClass = loadHostClassOrNull(modelingViewBinaryName);
-        final Class<?> actionPackClass =
-                loadHostClassOrNull(tableValue("actionPackInternalName").replace('/', '.'));
-        final Class<?> entityClass = loadHostClassOrNull(tableValue("entityClassName"));
-        final Class<?> entitiesClass = loadHostClassOrNull(tableValue("entitiesClassName"));
-        final Class<?> vec2Class = loadHostClassOrNull(tableValue("vec2ClassName"));
-        final Class<?> vec4Class = loadHostClassOrNull(tableValue("vec4ClassName"));
-        final Class<?> colorClass = loadHostClassOrNull(tableValue("colorClassName"));
-        final Class<?> shaderClass = loadHostClassOrNull(tableValue("shaderClassName"));
-        final Class<?> materialClass = loadHostClassOrNull(tableValue("materialClassName"));
-        final Class<?> simpleLinesClass = loadHostClassOrNull(tableValue("simpleLinesEntityClassName"));
-        final Class<?> simplePointsClass = loadHostClassOrNull(tableValue("simplePointsEntityClassName"));
-        final Class<?> sortingLayerBaseClass = loadHostClassOrNull(symbolValue("sortingLayerClass"));
-        final Class<?> lineShaderClass = loadHostClassOrNull(tableValue("lineShaderClassName"));
-        final Class<?> pointShaderClass = loadHostClassOrNull(tableValue("pointShaderClassName"));
-
-        final Class<?> modelClass = loadReturnTypeFromSelector(UiCanvasOverlayAliases.MODELING_VIEW_GET_MODEL);
-        final MethodHandle modelGetChildren = bindMethod(modelClass, symbolValue("gEntity.getChildren"), MT_OBJ_OBJ);
-        final MethodHandle entitiesAddDefault = (entitiesClass != null && entityClass != null)
-                ? bindMethod(
-                        entitiesClass,
-                        symbolValue("entities.addDefault"),
-                        MT_ADD_DEFAULT,
-                        entitiesClass,
-                        entityClass,
-                        int.class,
-                        int.class,
-                        Object.class)
-                : null;
-        final Class<?> sceneGraphClass =
-                loadReturnTypeFromSelector(UiCanvasOverlayAliases.VIEW_CONTEXT_GET_SCENE_GRAPH);
-        final MethodHandle sceneGraphSetVolatile = (sceneGraphClass != null && entityClass != null)
-                ? bindMethod(sceneGraphClass, tableValue("sceneGraphSetVolatileMethod"), MT_OBJ_OBJ_VOID, entityClass)
-                : null;
-
-        final MethodHandle posOnCanvasRaw = actionPackClass != null
-                ? HostHandleBinder.optionalMethod(actionPackClass, tableValue("actionPackPosOnCanvasMethod"))
-                        .orElse(null)
-                : null;
-        final MethodHandle actionPackPosOnCanvas = adapt(posOnCanvasRaw, MT_OBJ_OBJ);
-        final Class<?> posVecClass =
-                posOnCanvasRaw != null ? posOnCanvasRaw.type().returnType() : vec2Class;
-        final MethodHandle posVecGetX = bindMethod(posVecClass, "getX", MT_OBJ_FLOAT);
-        final MethodHandle posVecGetY = bindMethod(posVecClass, "getY", MT_OBJ_FLOAT);
-        final MethodHandle actionPackShift =
-                bindMethod(actionPackClass, tableValue("actionPackShiftMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackCtrl =
-                bindMethod(actionPackClass, tableValue("actionPackCtrlMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackAlt = bindMethod(actionPackClass, tableValue("actionPackAltMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackIsMousePressed =
-                bindMethod(actionPackClass, tableValue("actionPackIsMousePressedMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackIsMouseDragged =
-                bindMethod(actionPackClass, tableValue("actionPackIsMouseDraggedMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackIsMouseMoved =
-                bindMethod(actionPackClass, tableValue("actionPackIsMouseMovedMethod"), MT_OBJ_BOOL);
-        final MethodHandle actionPackIsMouseReleased =
-                bindMethod(actionPackClass, tableValue("actionPackIsMouseReleasedMethod"), MT_OBJ_BOOL);
-        final MethodHandle mouseRaw = actionPackClass != null
-                ? HostHandleBinder.optionalMethod(actionPackClass, tableValue("actionPackMouseMethod"))
-                        .orElse(null)
-                : null;
-        final MethodHandle actionPackMouse = adapt(mouseRaw, MT_OBJ_OBJ);
-        final MethodHandle mouseEventAwt = mouseRaw != null
-                ? bindMethod(mouseRaw.type().returnType(), tableValue("mouseEventAwtMethod"), MT_OBJ_OBJ)
-                : null;
-        final MethodHandle keyRaw = actionPackClass != null
-                ? HostHandleBinder.optionalMethod(actionPackClass, tableValue("actionPackKeyMethod"))
-                        .orElse(null)
-                : null;
-        final MethodHandle actionPackKey = adapt(keyRaw, MT_OBJ_OBJ);
-        final MethodHandle keyEventAwt = keyRaw != null
-                ? bindMethod(keyRaw.type().returnType(), tableValue("keyEventAwtMethod"), MT_OBJ_OBJ)
-                : null;
-
-        final MethodHandle vec2Ctor = bindConstructor(vec2Class, MT_FLOAT2_OBJ, float.class, float.class);
-        final MethodHandle colorCtor =
-                bindConstructor(colorClass, MT_FLOAT4_OBJ, float.class, float.class, float.class, float.class);
-        final MethodHandle simpleLinesCtor = (simpleLinesClass != null && shaderClass != null)
-                ? bindConstructor(simpleLinesClass, MT_STR_OBJ_OBJ, String.class, shaderClass)
-                : null;
-        final MethodHandle linesGetRendererRaw = bindRawMethod(simpleLinesClass, "getRenderer");
-        final MethodHandle simpleLinesGetRenderer = adapt(linesGetRendererRaw, MT_OBJ_OBJ);
-        final Class<?> lineRendererClass =
-                linesGetRendererRaw != null ? linesGetRendererRaw.type().returnType() : null;
-        final MethodHandle lineRendererSetOrderInLayer =
-                bindMethod(lineRendererClass, "setOrderInLayer", MT_OBJ_INT_VOID, int.class);
-        final MethodHandle lineRendererSetSortingLayer = (lineRendererClass != null && sortingLayerBaseClass != null)
-                ? bindMethod(
-                        lineRendererClass,
-                        symbolValue("agRenderer.setSortingLayer"),
-                        MT_OBJ_OBJ_VOID,
-                        sortingLayerBaseClass)
-                : null;
-        final MethodHandle simpleLinesSetup = (simpleLinesClass != null && colorClass != null && shaderClass != null)
-                ? bindMethod(
-                        simpleLinesClass,
-                        tableValue("simpleLinesSetupMethod"),
-                        MT_SETUP_LINES,
-                        ArrayList.class,
-                        colorClass,
-                        float.class,
-                        shaderClass,
-                        int.class)
-                : null;
-
-        final MethodHandle simplePointsCtor = (simplePointsClass != null && shaderClass != null)
-                ? bindConstructor(simplePointsClass, MT_STR_OBJ_OBJ, String.class, shaderClass)
-                : null;
-        final MethodHandle pointsGetRendererRaw = bindRawMethod(simplePointsClass, "getPointRenderer");
-        final MethodHandle simplePointsGetPointRenderer = adapt(pointsGetRendererRaw, MT_OBJ_OBJ);
-        final Class<?> pointRendererClass =
-                pointsGetRendererRaw != null ? pointsGetRendererRaw.type().returnType() : null;
-        final MethodHandle pointRendererSetOrderInLayer =
-                bindMethod(pointRendererClass, "setOrderInLayer", MT_OBJ_INT_VOID, int.class);
-        final MethodHandle pointRendererSetSortingLayer = (pointRendererClass != null && sortingLayerBaseClass != null)
-                ? bindMethod(
-                        pointRendererClass,
-                        symbolValue("agRenderer.setSortingLayer"),
-                        MT_OBJ_OBJ_VOID,
-                        sortingLayerBaseClass)
-                : null;
-        final MethodHandle pointRendererSetStep = bindMethod(pointRendererClass, "setStep", MT_OBJ_INT_VOID, int.class);
-        final MethodHandle pointRendererSetPointCount =
-                bindMethod(pointRendererClass, "setPointCount", MT_OBJ_INT_VOID, int.class);
-        final MethodHandle pointRendererSetPointSize = bindMethod(
-                pointRendererClass, tableValue("pointRendererSetPointSizeMethod"), MT_OBJ_FLOAT_VOID, float.class);
-        final MethodHandle pointRendererSetPositions = bindMethod(
-                pointRendererClass,
-                tableValue("pointRendererSetPositionsMethod"),
-                MT_OBJ_FLOATARRAY_VOID,
-                float[].class);
-        final MethodHandle pointRendererSetIndices = bindMethod(
-                pointRendererClass, tableValue("pointRendererSetIndicesMethod"), MT_OBJ_INTARRAY_VOID, int[].class);
-        final MethodHandle pointRendererUpdateMeshData =
-                bindMethod(pointRendererClass, tableValue("pointRendererUpdateMeshDataMethod"), MT_OBJ_VOID);
-        final MethodHandle getMeshUpdatedRaw = bindRawMethod(pointRendererClass, "getMeshUpdated");
-        final MethodHandle pointRendererGetMeshUpdated = adapt(getMeshUpdatedRaw, MT_OBJ_OBJ);
-        final MethodHandle meshUpdatedInvoke = getMeshUpdatedRaw != null
-                ? bindMethod(getMeshUpdatedRaw.type().returnType(), "invoke", MT_OBJ_VOID)
-                : null;
-        final MethodHandle getPosBufRaw =
-                bindRawMethod(pointRendererClass, tableValue("pointRendererGetPositionsBufferMethod"));
-        final MethodHandle pointRendererGetPositionsBuffer = adapt(getPosBufRaw, MT_OBJ_OBJ);
-        final MethodHandle floatBufferUpload = getPosBufRaw != null
-                ? bindMethod(getPosBufRaw.type().returnType(), tableValue("floatBufferUploadMethod"), MT_OBJ_VOID)
-                : null;
-        final MethodHandle pointRendererGetMaterial =
-                bindMethod(pointRendererClass, symbolValue("aGRenderer.getMaterial"), MT_OBJ_OBJ);
-
-        final MethodHandle colorToPremultipliedDefault = colorClass != null
-                ? bindMethod(
-                        colorClass,
-                        symbolValue("color.toPremultipliedDefault"),
-                        MT_PREMULTIPLY,
-                        colorClass,
-                        float.class,
-                        float.class,
-                        float.class,
-                        float.class,
-                        int.class,
-                        Object.class)
-                : null;
-        final MethodHandle vec4Ctor = bindConstructor(vec4Class, MT_ZERO_OBJ);
-        final MethodHandle vec4Set =
-                bindMethod(vec4Class, tableValue("vec4SetMethod"), MT_OBJ_INT_FLOAT_VOID, int.class, float.class);
-        final MethodHandle materialSetColor3Arg = (materialClass != null && colorClass != null)
-                ? bindMethod(
-                        materialClass,
-                        symbolValue("gMaterial.setColor"),
-                        MT_MATERIAL_SET_3,
-                        String.class,
-                        colorClass,
-                        Integer.class)
-                : null;
-        final MethodHandle materialSetColor2Arg = (materialClass != null && colorClass != null)
-                ? bindMethod(
-                        materialClass, symbolValue("gMaterial.setColor"), MT_MATERIAL_SET_2, String.class, colorClass)
-                : null;
-        final MethodHandle materialSetVector43Arg = (materialClass != null && vec4Class != null)
-                ? bindMethod(
-                        materialClass,
-                        symbolValue("gMaterial.setVector4"),
-                        MT_MATERIAL_SET_3,
-                        String.class,
-                        vec4Class,
-                        Integer.class)
-                : null;
-        final MethodHandle materialSetVector42Arg = (materialClass != null && vec4Class != null)
-                ? bindMethod(
-                        materialClass, symbolValue("gMaterial.setVector4"), MT_MATERIAL_SET_2, String.class, vec4Class)
-                : null;
-        final MethodHandle lineShaderMethod = bindMethod(lineShaderClass, symbolValue("linesShaderMethod"), MT_OBJ_OBJ);
-        final MethodHandle pointShaderMethod =
-                bindMethod(pointShaderClass, tableValue("pointShaderMethodName"), MT_OBJ_OBJ);
-
-        return new OverlayHostHandles(
-                modelingViewBinaryName,
-                modelingViewClass,
-                modelGetChildren,
-                entitiesAddDefault,
-                sceneGraphSetVolatile,
-                actionPackPosOnCanvas,
-                posVecGetX,
-                posVecGetY,
-                actionPackShift,
-                actionPackCtrl,
-                actionPackAlt,
-                actionPackIsMousePressed,
-                actionPackIsMouseDragged,
-                actionPackIsMouseMoved,
-                actionPackIsMouseReleased,
-                actionPackMouse,
-                mouseEventAwt,
-                actionPackKey,
-                keyEventAwt,
-                vec2Ctor,
-                colorCtor,
-                simpleLinesCtor,
-                simpleLinesGetRenderer,
-                lineRendererSetOrderInLayer,
-                lineRendererSetSortingLayer,
-                simpleLinesSetup,
-                simplePointsCtor,
-                simplePointsGetPointRenderer,
-                pointRendererSetOrderInLayer,
-                pointRendererSetSortingLayer,
-                pointRendererSetStep,
-                pointRendererSetPointCount,
-                pointRendererSetPointSize,
-                pointRendererSetPositions,
-                pointRendererSetIndices,
-                pointRendererUpdateMeshData,
-                pointRendererGetMeshUpdated,
-                meshUpdatedInvoke,
-                pointRendererGetPositionsBuffer,
-                floatBufferUpload,
-                pointRendererGetMaterial,
-                colorToPremultipliedDefault,
-                vec4Ctor,
-                vec4Set,
-                materialSetColor3Arg,
-                materialSetColor2Arg,
-                materialSetVector43Arg,
-                materialSetVector42Arg,
-                lineShaderMethod,
-                pointShaderMethod);
-    }
-
-    private Class<?> loadReturnTypeFromSelector(final String alias) {
-        final String descriptor = resolver.verifiedSelector(alias).descriptor();
-        final int closeParen = descriptor.indexOf(')');
-        if (closeParen < 0 || closeParen + 2 >= descriptor.length()) {
-            return null;
-        }
-        final String returnDesc = descriptor.substring(closeParen + 1);
-        if (!returnDesc.startsWith("L") || !returnDesc.endsWith(";")) {
-            return null;
-        }
-        return loadHostClassOrNull(
-                returnDesc.substring(1, returnDesc.length() - 1).replace('/', '.'));
-    }
-
-    private Class<?> loadHostClassOrNull(final String binaryName) {
-        try {
-            return HostClassCache.load(hostLoader, binaryName, false);
-        } catch (ClassNotFoundException ignored) {
-            return null;
-        }
-    }
-
-    private static MethodHandle bindRawMethod(
-            final Class<?> owner, final String name, final Class<?>... parameterTypes) {
-        if (owner == null || name == null) {
-            return null;
-        }
-        return HostHandleBinder.optionalMethod(owner, name, parameterTypes).orElse(null);
-    }
-
-    private static MethodHandle bindMethod(
-            final Class<?> owner, final String name, final MethodType exactType, final Class<?>... parameterTypes) {
-        return adapt(bindRawMethod(owner, name, parameterTypes), exactType);
-    }
-
-    private static MethodHandle bindConstructor(
-            final Class<?> owner, final MethodType exactType, final Class<?>... parameterTypes) {
-        if (owner == null) {
-            return null;
-        }
-        return HostHandleBinder.optionalConstructor(owner, parameterTypes)
-                .map(handle -> adapt(handle, exactType))
-                .orElse(null);
-    }
-
-    private static MethodHandle adapt(final MethodHandle handle, final MethodType exactType) {
-        if (handle == null) {
-            return null;
-        }
-        try {
-            return handle.asType(exactType);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 
     private static MethodHandle requireHandle(final MethodHandle handle, final String label)
             throws NoSuchMethodException {
-        if (handle == null) {
-            throw new NoSuchMethodException("Unbound canvas overlay host handle: " + label);
-        }
-        return handle;
+        return CanvasOverlayHostHandles.requireHandle(handle, label);
     }
 
     private String tableValue(final String key) {
-        final String value = table.get(key);
-        if (value == null) {
-            throw new IllegalStateException("Missing canvas-overlay table key: " + key);
-        }
-        return value;
+        return CanvasOverlayHostHandles.tableValue(table, key);
     }
 
     private String symbolValue(final String key) {
-        return ReviewedResourceTable.hostSymbol(key);
+        return CanvasOverlayHostHandles.symbolValue(key);
     }
 
     private static Object readStaticField(final Class<?> owner, final String fieldName)
             throws ReflectiveOperationException {
         return HostHandleBinder.readStaticField(owner, fieldName);
     }
-
-    private record OverlayHostHandles(
-            String modelingViewBinaryName,
-            Class<?> modelingViewClass,
-            MethodHandle modelGetChildren,
-            MethodHandle entitiesAddDefault,
-            MethodHandle sceneGraphSetVolatile,
-            MethodHandle actionPackPosOnCanvas,
-            MethodHandle posVecGetX,
-            MethodHandle posVecGetY,
-            MethodHandle actionPackShift,
-            MethodHandle actionPackCtrl,
-            MethodHandle actionPackAlt,
-            MethodHandle actionPackIsMousePressed,
-            MethodHandle actionPackIsMouseDragged,
-            MethodHandle actionPackIsMouseMoved,
-            MethodHandle actionPackIsMouseReleased,
-            MethodHandle actionPackMouse,
-            MethodHandle mouseEventAwt,
-            MethodHandle actionPackKey,
-            MethodHandle keyEventAwt,
-            MethodHandle vec2Ctor,
-            MethodHandle colorCtor,
-            MethodHandle simpleLinesCtor,
-            MethodHandle simpleLinesGetRenderer,
-            MethodHandle lineRendererSetOrderInLayer,
-            MethodHandle lineRendererSetSortingLayer,
-            MethodHandle simpleLinesSetup,
-            MethodHandle simplePointsCtor,
-            MethodHandle simplePointsGetPointRenderer,
-            MethodHandle pointRendererSetOrderInLayer,
-            MethodHandle pointRendererSetSortingLayer,
-            MethodHandle pointRendererSetStep,
-            MethodHandle pointRendererSetPointCount,
-            MethodHandle pointRendererSetPointSize,
-            MethodHandle pointRendererSetPositions,
-            MethodHandle pointRendererSetIndices,
-            MethodHandle pointRendererUpdateMeshData,
-            MethodHandle pointRendererGetMeshUpdated,
-            MethodHandle meshUpdatedInvoke,
-            MethodHandle pointRendererGetPositionsBuffer,
-            MethodHandle floatBufferUpload,
-            MethodHandle pointRendererGetMaterial,
-            MethodHandle colorToPremultipliedDefault,
-            MethodHandle vec4Ctor,
-            MethodHandle vec4Set,
-            MethodHandle materialSetColor3Arg,
-            MethodHandle materialSetColor2Arg,
-            MethodHandle materialSetVector43Arg,
-            MethodHandle materialSetVector42Arg,
-            MethodHandle lineShaderMethod,
-            MethodHandle pointShaderMethod) {}
 }
