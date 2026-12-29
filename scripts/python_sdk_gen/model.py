@@ -273,6 +273,286 @@ def sanitize_param_names(
     return result
 
 
+_RECORD_OBJECT_METHODS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("equals", "(Ljava/lang/Object;)Z"),
+        ("hashCode", "()I"),
+        ("toString", "()Ljava/lang/String;"),
+    }
+)
+
+
+def _collect_class_methods(
+    cls: ClassInfo,
+    *,
+    by_name: dict[str, ClassInfo],
+    active_manifest: ReadOnlyManifest,
+    javadoc_catalog: dict[str, Any] | None,
+    next_id: int,
+    members: list[AdmittedMember],
+    matched_manifest_keys: set[tuple[str, str, str | None]],
+    unclassified_cubism: list[str],
+) -> int:
+    """Collect all admitted public constructors and methods for one SDK class."""
+    owner_binary = cls.name.replace("/", ".")
+    owner_java = owner_binary.replace("$", ".")
+    is_iface = bool(cls.access & ACC_INTERFACE)
+    is_abstract_cls = bool(cls.access & ACC_ABSTRACT) and not is_iface
+    owner_is_pure_builder = _is_pure_memory_builder_class(cls, by_name)
+    class_type_env = resolve_class_type_env(cls, by_name)
+    class_type_params = parse_class_type_params(cls.attributes.signature)
+
+    for m in sorted(cls.methods, key=lambda item: (item.name, item.descriptor)):
+        if not (m.access & ACC_PUBLIC):
+            continue
+        if m.access & (ACC_BRIDGE | ACC_SYNTHETIC):
+            continue
+        if m.name == "<clinit>":
+            continue
+        is_ctor = m.name == "<init>"
+        if is_ctor and (is_iface or is_abstract_cls or (cls.access & ACC_ENUM)):
+            continue
+        if (m.name, m.descriptor) in _RECORD_OBJECT_METHODS and cls.is_record:
+            continue
+        if not descriptor_allowed(m.descriptor, by_name):
+            continue
+        params, ret = parse_method_descriptor(m.descriptor)
+        if m.attributes.signature:
+            m_tparams, sig_params, sig_ret, sig_throws = parse_strict_method_signature(
+                m.attributes.signature
+            )
+            if len(sig_params) != len(params):
+                raise ValueError(
+                    f"Signature parameter count mismatch on {cls.name}.{m.name}{m.descriptor}: "
+                    f"signature '{m.attributes.signature}' has {len(sig_params)} params"
+                )
+            if not signature_types_allowed(
+                [*sig_params, sig_ret, *sig_throws],
+                m_tparams,
+                by_name,
+            ):
+                continue
+            if any(_sig_contains_forbidden_param_type(sp, by_name, set()) for sp in sig_params):
+                continue
+            method_type_env = {**class_type_env, **m_tparams}
+            param_type_descriptors = [
+                resolve_sig_type(sp, method_type_env, by_name=by_name) for sp in sig_params
+            ]
+        else:
+            param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
+        method_sig = parse_method_signature(
+            m.attributes.signature, expected_param_count=len(params)
+        )
+        merged_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None
+        if class_type_params or (method_sig is not None and method_sig.type_params):
+            merged_bounds = {
+                **class_type_params,
+                **(method_sig.type_params if method_sig else {}),
+            }
+        is_static = bool(m.access & ACC_STATIC)
+        fallback_param_names: list[str] | None = None
+        if params and javadoc_catalog is not None:
+            has_all_bytecode_names = len(m.attributes.method_parameters) >= len(params) and all(
+                name for name, _acc in m.attributes.method_parameters[: len(params)]
+            )
+            if not has_all_bytecode_names:
+                doc_entry = _lookup_method_doc_for_sig(
+                    owner_internal=cls.name,
+                    java_name="<init>" if is_ctor else m.name,
+                    params=params,
+                    param_names=[],
+                    is_constructor=is_ctor,
+                    class_by_name=by_name,
+                    javadoc_catalog=javadoc_catalog,
+                )
+                if doc_entry is not None:
+                    doc_pnames = doc_entry.get("paramNames")
+                    if isinstance(doc_pnames, list) and len(doc_pnames) == len(params):
+                        fallback_param_names = [str(n) for n in doc_pnames]
+        p_names = sanitize_param_names(m, len(params), fallback_names=fallback_param_names)
+        snake = "__init__" if is_ctor else to_snake_case(m.name)
+        owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
+        forbids_ui_thread = (
+            False
+            if owner_is_value
+            else method_forbids_ui_thread(cls.name, m.name, is_static, is_ctor)
+        )
+        ui_thread = (
+            False
+            if (owner_is_value or forbids_ui_thread)
+            else method_requires_ui_thread(cls.name, m.name, is_static, is_ctor)
+        )
+        read_only, explicitly_classified, matched_key = classify_method_read_only(
+            cls.name,
+            m.name,
+            is_static,
+            is_ctor,
+            ret,
+            owner_is_value,
+            descriptor=m.descriptor,
+            params=params,
+            owner_is_pure_builder=owner_is_pure_builder,
+            manifest=active_manifest,
+        )
+        if matched_key is not None:
+            matched_manifest_keys.add(matched_key)
+        if not explicitly_classified:
+            unclassified_cubism.append(f"{cls.name}#{m.name}{m.descriptor}")
+        m_dep, m_dep_since, m_dep_for_removal = _extract_deprecation(m.attributes)
+        members.append(
+            AdmittedMember(
+                method_id=next_id,
+                owner_internal=cls.name,
+                owner_binary=owner_binary,
+                owner_java=owner_java,
+                owner_is_interface=is_iface,
+                name=m.name,
+                snake_name=snake,
+                descriptor=m.descriptor,
+                is_static=is_static,
+                is_constructor=is_ctor,
+                params=params,
+                param_names=p_names,
+                return_type=ret,
+                requires_ui_thread=ui_thread,
+                forbids_ui_thread=forbids_ui_thread,
+                is_read_only=read_only,
+                param_type_descriptors=param_type_descriptors,
+                generic_params=method_sig.params if method_sig is not None else None,
+                generic_return_type=method_sig.return_type if method_sig is not None else None,
+                type_var_bounds=merged_bounds,
+                deprecated=m_dep,
+                deprecated_since=m_dep_since,
+                deprecated_for_removal=m_dep_for_removal,
+            )
+        )
+        next_id += 1
+    return next_id
+
+
+def _collect_class_constants(
+    cls: ClassInfo,
+    *,
+    cp: Any,
+    by_name: dict[str, ClassInfo],
+    next_id: int,
+    members: list[AdmittedMember],
+    constants_by_owner: dict[str, list[AdmittedConstant]],
+) -> int:
+    """Collect all admitted ``public static final`` constants and field getters for one SDK class."""
+    owner_binary = cls.name.replace("/", ".")
+    owner_java = owner_binary.replace("$", ".")
+    is_iface = bool(cls.access & ACC_INTERFACE)
+    class_type_params = parse_class_type_params(cls.attributes.signature)
+
+    for f in sorted(cls.fields, key=lambda item: (item.declaration_index, item.name)):
+        if not ((f.access & ACC_PUBLIC) and (f.access & ACC_STATIC) and (f.access & ACC_FINAL)):
+            continue
+        if f.access & (ACC_ENUM | ACC_SYNTHETIC):
+            continue
+        if not descriptor_allowed(f.descriptor, by_name):
+            continue
+        py_name = f.name + "_" if f.name in PYTHON_RESERVED else f.name
+        ftype, _ = parse_type(f.descriptor)
+        f_generic = parse_field_signature(f.attributes.signature)
+        f_bounds = class_type_params or None
+        f_dep, f_dep_since, f_dep_for_removal = _extract_deprecation(f.attributes)
+        if f.attributes.constant_index is not None:
+            literal_expr = decode_constant_value(cp, f.attributes.constant_index, f.descriptor)
+            constants_by_owner[cls.name].append(
+                AdmittedConstant(
+                    owner_internal=cls.name,
+                    name=f.name,
+                    python_name=py_name,
+                    descriptor=f.descriptor,
+                    jvm_type=ftype,
+                    literal_expr=literal_expr,
+                    method_id=None,
+                    generic_type=f_generic,
+                    type_var_bounds=f_bounds,
+                    deprecated=f_dep,
+                    deprecated_since=f_dep_since,
+                    deprecated_for_removal=f_dep_for_removal,
+                )
+            )
+        else:
+            field_method_id = next_id
+            next_id += 1
+            members.append(
+                AdmittedMember(
+                    method_id=field_method_id,
+                    owner_internal=cls.name,
+                    owner_binary=owner_binary,
+                    owner_java=owner_java,
+                    owner_is_interface=is_iface,
+                    name=f.name,
+                    snake_name=py_name,
+                    descriptor=f.descriptor,
+                    is_static=True,
+                    is_constructor=False,
+                    params=[],
+                    param_names=[],
+                    return_type=ftype,
+                    requires_ui_thread=False,
+                    is_field_getter=True,
+                    is_read_only=True,
+                    generic_return_type=f_generic,
+                    type_var_bounds=f_bounds,
+                    deprecated=f_dep,
+                    deprecated_since=f_dep_since,
+                    deprecated_for_removal=f_dep_for_removal,
+                )
+            )
+            constants_by_owner[cls.name].append(
+                AdmittedConstant(
+                    owner_internal=cls.name,
+                    name=f.name,
+                    python_name=py_name,
+                    descriptor=f.descriptor,
+                    jvm_type=ftype,
+                    literal_expr=None,
+                    method_id=field_method_id,
+                    generic_type=f_generic,
+                    type_var_bounds=f_bounds,
+                    deprecated=f_dep,
+                    deprecated_since=f_dep_since,
+                    deprecated_for_removal=f_dep_for_removal,
+                )
+            )
+    return next_id
+
+
+def _validate_read_only_manifest_coverage(
+    active_manifest: ReadOnlyManifest,
+    matched_manifest_keys: set[tuple[str, str, str | None]],
+    unclassified_cubism: list[str],
+) -> None:
+    """Fail closed when the read-only manifest has stale keys or unclassified Cubism methods."""
+    errors: list[str] = []
+    stale_keys = sorted(
+        active_manifest.all_keys() - matched_manifest_keys,
+        key=lambda item: (item[0], item[1], item[2] or ""),
+    )
+    if stale_keys:
+        formatted_stale = "\n".join(
+            f"  - {owner}#{method}{desc or ''}" for owner, method, desc in stale_keys
+        )
+        errors.append(
+            f"Stale entries in read-only manifest ({len(stale_keys)}):\n{formatted_stale}"
+        )
+    if unclassified_cubism:
+        formatted_unclassified = "\n".join(f"  - {sig}" for sig in sorted(unclassified_cubism))
+        errors.append(
+            "Unclassified non-void dev.turboism.sdk.cubism.* methods not covered by "
+            f"safe default rules or read-only manifest ({len(unclassified_cubism)}):\n"
+            f"{formatted_unclassified}\n"
+            "Verify Java runtime permission checks (require*Read vs require*Write) and "
+            "register each method in scripts/python-sdk-read-only-manifest.json."
+        )
+    if errors:
+        raise ValueError("\n\n".join(errors))
+
+
 def collect_sdk_model(
     sdk_input: Path,
     *,
@@ -306,247 +586,31 @@ def collect_sdk_model(
     matched_manifest_keys: set[tuple[str, str, str | None]] = set()
     unclassified_cubism: list[str] = []
     next_id = 0
-    object_methods = {
-        ("equals", "(Ljava/lang/Object;)Z"),
-        ("hashCode", "()I"),
-        ("toString", "()Ljava/lang/String;"),
-    }
 
     for cls in admitted_classes:
-        owner_binary = cls.name.replace("/", ".")
-        owner_java = owner_binary.replace("$", ".")
-        is_iface = bool(cls.access & ACC_INTERFACE)
-        is_abstract_cls = bool(cls.access & ACC_ABSTRACT) and not is_iface
-        owner_is_pure_builder = _is_pure_memory_builder_class(cls, by_name)
-        class_type_env = resolve_class_type_env(cls, by_name)
-        class_type_params = parse_class_type_params(cls.attributes.signature)
-
-        for m in sorted(cls.methods, key=lambda item: (item.name, item.descriptor)):
-            if not (m.access & ACC_PUBLIC):
-                continue
-            if m.access & (ACC_BRIDGE | ACC_SYNTHETIC):
-                continue
-            if m.name == "<clinit>":
-                continue
-            is_ctor = m.name == "<init>"
-            if is_ctor and (is_iface or is_abstract_cls or (cls.access & ACC_ENUM)):
-                continue
-            if (m.name, m.descriptor) in object_methods and cls.is_record:
-                continue
-            if not descriptor_allowed(m.descriptor, by_name):
-                continue
-            params, ret = parse_method_descriptor(m.descriptor)
-            if m.attributes.signature:
-                m_tparams, sig_params, sig_ret, sig_throws = parse_strict_method_signature(
-                    m.attributes.signature
-                )
-                if len(sig_params) != len(params):
-                    raise ValueError(
-                        f"Signature parameter count mismatch on {cls.name}.{m.name}{m.descriptor}: "
-                        f"signature '{m.attributes.signature}' has {len(sig_params)} params"
-                    )
-                if not signature_types_allowed(
-                    [*sig_params, sig_ret, *sig_throws],
-                    m_tparams,
-                    by_name,
-                ):
-                    continue
-                if any(_sig_contains_forbidden_param_type(sp, by_name, set()) for sp in sig_params):
-                    continue
-                method_type_env = {**class_type_env, **m_tparams}
-                param_type_descriptors = [
-                    resolve_sig_type(sp, method_type_env, by_name=by_name) for sp in sig_params
-                ]
-            else:
-                param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
-            method_sig = parse_method_signature(
-                m.attributes.signature, expected_param_count=len(params)
-            )
-            merged_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None
-            if class_type_params or (method_sig is not None and method_sig.type_params):
-                merged_bounds = {
-                    **class_type_params,
-                    **(method_sig.type_params if method_sig else {}),
-                }
-            is_static = bool(m.access & ACC_STATIC)
-            fallback_param_names: list[str] | None = None
-            if params and javadoc_catalog is not None:
-                has_all_bytecode_names = len(m.attributes.method_parameters) >= len(params) and all(
-                    name for name, _acc in m.attributes.method_parameters[: len(params)]
-                )
-                if not has_all_bytecode_names:
-                    doc_entry = _lookup_method_doc_for_sig(
-                        owner_internal=cls.name,
-                        java_name="<init>" if is_ctor else m.name,
-                        params=params,
-                        param_names=[],
-                        is_constructor=is_ctor,
-                        class_by_name=by_name,
-                        javadoc_catalog=javadoc_catalog,
-                    )
-                    if doc_entry is not None:
-                        doc_pnames = doc_entry.get("paramNames")
-                        if isinstance(doc_pnames, list) and len(doc_pnames) == len(params):
-                            fallback_param_names = [str(n) for n in doc_pnames]
-            p_names = sanitize_param_names(m, len(params), fallback_names=fallback_param_names)
-            snake = "__init__" if is_ctor else to_snake_case(m.name)
-            owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
-            forbids_ui_thread = (
-                False
-                if owner_is_value
-                else method_forbids_ui_thread(cls.name, m.name, is_static, is_ctor)
-            )
-            ui_thread = (
-                False
-                if (owner_is_value or forbids_ui_thread)
-                else method_requires_ui_thread(cls.name, m.name, is_static, is_ctor)
-            )
-            read_only, explicitly_classified, matched_key = classify_method_read_only(
-                cls.name,
-                m.name,
-                is_static,
-                is_ctor,
-                ret,
-                owner_is_value,
-                descriptor=m.descriptor,
-                params=params,
-                owner_is_pure_builder=owner_is_pure_builder,
-                manifest=active_manifest,
-            )
-            if matched_key is not None:
-                matched_manifest_keys.add(matched_key)
-            if not explicitly_classified:
-                unclassified_cubism.append(f"{cls.name}#{m.name}{m.descriptor}")
-            m_dep, m_dep_since, m_dep_for_removal = _extract_deprecation(m.attributes)
-            members.append(
-                AdmittedMember(
-                    method_id=next_id,
-                    owner_internal=cls.name,
-                    owner_binary=owner_binary,
-                    owner_java=owner_java,
-                    owner_is_interface=is_iface,
-                    name=m.name,
-                    snake_name=snake,
-                    descriptor=m.descriptor,
-                    is_static=is_static,
-                    is_constructor=is_ctor,
-                    params=params,
-                    param_names=p_names,
-                    return_type=ret,
-                    requires_ui_thread=ui_thread,
-                    forbids_ui_thread=forbids_ui_thread,
-                    is_read_only=read_only,
-                    param_type_descriptors=param_type_descriptors,
-                    generic_params=method_sig.params if method_sig is not None else None,
-                    generic_return_type=method_sig.return_type if method_sig is not None else None,
-                    type_var_bounds=merged_bounds,
-                    deprecated=m_dep,
-                    deprecated_since=m_dep_since,
-                    deprecated_for_removal=m_dep_for_removal,
-                )
-            )
-            next_id += 1
-
-        cp = parsed_by_name[cls.name].cp
-        for f in sorted(cls.fields, key=lambda item: (item.declaration_index, item.name)):
-            if not ((f.access & ACC_PUBLIC) and (f.access & ACC_STATIC) and (f.access & ACC_FINAL)):
-                continue
-            if f.access & (ACC_ENUM | ACC_SYNTHETIC):
-                continue
-            if not descriptor_allowed(f.descriptor, by_name):
-                continue
-            py_name = f.name + "_" if f.name in PYTHON_RESERVED else f.name
-            ftype, _ = parse_type(f.descriptor)
-            f_generic = parse_field_signature(f.attributes.signature)
-            f_bounds = class_type_params or None
-            f_dep, f_dep_since, f_dep_for_removal = _extract_deprecation(f.attributes)
-            if f.attributes.constant_index is not None:
-                literal_expr = decode_constant_value(cp, f.attributes.constant_index, f.descriptor)
-                constants_by_owner[cls.name].append(
-                    AdmittedConstant(
-                        owner_internal=cls.name,
-                        name=f.name,
-                        python_name=py_name,
-                        descriptor=f.descriptor,
-                        jvm_type=ftype,
-                        literal_expr=literal_expr,
-                        method_id=None,
-                        generic_type=f_generic,
-                        type_var_bounds=f_bounds,
-                        deprecated=f_dep,
-                        deprecated_since=f_dep_since,
-                        deprecated_for_removal=f_dep_for_removal,
-                    )
-                )
-            else:
-                field_method_id = next_id
-                next_id += 1
-                members.append(
-                    AdmittedMember(
-                        method_id=field_method_id,
-                        owner_internal=cls.name,
-                        owner_binary=owner_binary,
-                        owner_java=owner_java,
-                        owner_is_interface=is_iface,
-                        name=f.name,
-                        snake_name=py_name,
-                        descriptor=f.descriptor,
-                        is_static=True,
-                        is_constructor=False,
-                        params=[],
-                        param_names=[],
-                        return_type=ftype,
-                        requires_ui_thread=False,
-                        is_field_getter=True,
-                        is_read_only=True,
-                        generic_return_type=f_generic,
-                        type_var_bounds=f_bounds,
-                        deprecated=f_dep,
-                        deprecated_since=f_dep_since,
-                        deprecated_for_removal=f_dep_for_removal,
-                    )
-                )
-                constants_by_owner[cls.name].append(
-                    AdmittedConstant(
-                        owner_internal=cls.name,
-                        name=f.name,
-                        python_name=py_name,
-                        descriptor=f.descriptor,
-                        jvm_type=ftype,
-                        literal_expr=None,
-                        method_id=field_method_id,
-                        generic_type=f_generic,
-                        type_var_bounds=f_bounds,
-                        deprecated=f_dep,
-                        deprecated_since=f_dep_since,
-                        deprecated_for_removal=f_dep_for_removal,
-                    )
-                )
+        next_id = _collect_class_methods(
+            cls,
+            by_name=by_name,
+            active_manifest=active_manifest,
+            javadoc_catalog=javadoc_catalog,
+            next_id=next_id,
+            members=members,
+            matched_manifest_keys=matched_manifest_keys,
+            unclassified_cubism=unclassified_cubism,
+        )
+        next_id = _collect_class_constants(
+            cls,
+            cp=parsed_by_name[cls.name].cp,
+            by_name=by_name,
+            next_id=next_id,
+            members=members,
+            constants_by_owner=constants_by_owner,
+        )
 
     if validate_manifest:
-        errors: list[str] = []
-        stale_keys = sorted(
-            active_manifest.all_keys() - matched_manifest_keys,
-            key=lambda item: (item[0], item[1], item[2] or ""),
+        _validate_read_only_manifest_coverage(
+            active_manifest, matched_manifest_keys, unclassified_cubism
         )
-        if stale_keys:
-            formatted_stale = "\n".join(
-                f"  - {owner}#{method}{desc or ''}" for owner, method, desc in stale_keys
-            )
-            errors.append(
-                f"Stale entries in read-only manifest ({len(stale_keys)}):\n{formatted_stale}"
-            )
-        if unclassified_cubism:
-            formatted_unclassified = "\n".join(f"  - {sig}" for sig in sorted(unclassified_cubism))
-            errors.append(
-                "Unclassified non-void dev.turboism.sdk.cubism.* methods not covered by "
-                f"safe default rules or read-only manifest ({len(unclassified_cubism)}):\n"
-                f"{formatted_unclassified}\n"
-                "Verify Java runtime permission checks (require*Read vs require*Write) and "
-                "register each method in scripts/python-sdk-read-only-manifest.json."
-            )
-        if errors:
-            raise ValueError("\n\n".join(errors))
 
     return admitted_classes, members, constants_by_owner, by_name
 

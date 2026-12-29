@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import javax.swing.SwingUtilities;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
@@ -363,6 +364,195 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
                 assertEquals(0, probe.actionPackCalls.get());
             } finally {
                 registration.close();
+            }
+        }
+    }
+
+    @Test
+    void switchingModelingViewInOnUpdateSceneCancelsActiveDrag(@TempDir final Path tempDir) throws Exception {
+        final HostProbe probe = new HostProbe();
+        HostProbe.current = probe;
+        try (SyntheticHost host = SyntheticHost.compile(tempDir)) {
+            final VerifiedCanvasOverlayHostOperations ops = new VerifiedCanvasOverlayHostOperations(host.resolver);
+            final AtomicInteger cancels = new AtomicInteger();
+
+            final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+            entry.setPointerListener(new CanvasOverlayPointerListener() {
+                @Override
+                public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                    return CanvasPointerDisposition.CONSUMED;
+                }
+
+                @Override
+                public boolean onDragCancel() {
+                    cancels.incrementAndGet();
+                    entry.requestRepaint();
+                    return true;
+                }
+            });
+
+            try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                    Registration reg = ops.install(List.of(entry))) {
+                final BiConsumer<Object, Object> updateScene = updateSceneSlot();
+                final BiPredicate<Object, Object> mouseAction = mouseActionSlot();
+
+                final Object view1 = host.newModelingView();
+                final Object view2 = host.newModelingView();
+                final Object actionManager = host.newActionManager(view1);
+
+                // First bind on view1 with no active drag has no cancel side effects.
+                updateScene.accept(view1, "gl");
+                assertEquals(0, cancels.get());
+
+                // Start drag on view1.
+                assertTrue(mouseAction.test(
+                        actionManager,
+                        host.newActionPack(
+                                12.0F, 34.0F, true, false, false, false, false, false, false, MouseEvent.BUTTON1, 0)));
+                assertTrue(ops.dispatcher().hasActiveDragCapture());
+
+                // Updating the same view keeps active drag intact.
+                updateScene.accept(view1, "gl");
+                assertTrue(ops.dispatcher().hasActiveDragCapture());
+                assertEquals(0, cancels.get());
+
+                // Switching to view2 cancels active drag once and clears capture.
+                updateScene.accept(view2, "gl");
+                assertFalse(ops.dispatcher().hasActiveDragCapture());
+                assertEquals(1, cancels.get());
+
+                // Subsequent updates on view2 do not emit duplicate cancels.
+                updateScene.accept(view2, "gl");
+                assertEquals(1, cancels.get());
+            }
+        }
+    }
+
+    @Test
+    void mouseActionOnDifferentModelingViewCancelsStaleDragBeforeDispatching(@TempDir final Path tempDir)
+            throws Exception {
+        final HostProbe probe = new HostProbe();
+        HostProbe.current = probe;
+        try (SyntheticHost host = SyntheticHost.compile(tempDir)) {
+            final VerifiedCanvasOverlayHostOperations ops = new VerifiedCanvasOverlayHostOperations(host.resolver);
+            final AtomicInteger cancels = new AtomicInteger();
+            final AtomicInteger moves = new AtomicInteger();
+
+            final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+            entry.setPointerListener(new CanvasOverlayPointerListener() {
+                @Override
+                public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                    return CanvasPointerDisposition.CONSUMED;
+                }
+
+                @Override
+                public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
+                    moves.incrementAndGet();
+                    return CanvasPointerDisposition.IGNORED;
+                }
+
+                @Override
+                public boolean onDragCancel() {
+                    cancels.incrementAndGet();
+                    return true;
+                }
+            });
+
+            try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                    Registration reg = ops.install(List.of(entry))) {
+                final BiConsumer<Object, Object> updateScene = updateSceneSlot();
+                final BiPredicate<Object, Object> mouseAction = mouseActionSlot();
+
+                final Object view1 = host.newModelingView();
+                final Object view2 = host.newModelingView();
+
+                updateScene.accept(view1, "gl");
+                assertTrue(mouseAction.test(
+                        host.newActionManager(view1),
+                        host.newActionPack(
+                                12.0F, 34.0F, true, false, false, false, false, false, false, MouseEvent.BUTTON1, 0)));
+                assertTrue(ops.dispatcher().hasActiveDragCapture());
+                probe.repaintCalls.set(0);
+
+                // Pointer move arrives on view2 before onUpdateScene(view2) fires.
+                final boolean consumed = mouseAction.test(
+                        host.newActionManager(view2),
+                        host.newActionPack(
+                                12.0F, 34.0F, false, false, true, false, false, false, false, MouseEvent.BUTTON1, 0));
+                SwingUtilities.invokeAndWait(() -> {});
+                assertFalse(consumed, "new view pointer move must not be swallowed by stale drag capture");
+                assertFalse(ops.dispatcher().hasActiveDragCapture());
+                assertEquals(1, cancels.get());
+                assertEquals(1, moves.get());
+                assertTrue(probe.repaintCalls.get() > 0);
+            }
+        }
+    }
+
+    @Test
+    void setPointerListenerReplaceAndDetachThroughHostCancelPreviousListenerOnly(@TempDir final Path tempDir)
+            throws Exception {
+        final HostProbe probe = new HostProbe();
+        HostProbe.current = probe;
+        try (SyntheticHost host = SyntheticHost.compile(tempDir)) {
+            final VerifiedCanvasOverlayHostOperations ops = new VerifiedCanvasOverlayHostOperations(host.resolver);
+            final AtomicInteger cancelsA = new AtomicInteger();
+            final AtomicInteger cancelsB = new AtomicInteger();
+
+            final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {
+                @Override
+                public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                    return CanvasPointerDisposition.CONSUMED;
+                }
+
+                @Override
+                public boolean onDragCancel() {
+                    cancelsA.incrementAndGet();
+                    return true;
+                }
+            };
+            final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {
+                @Override
+                public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                    return CanvasPointerDisposition.CONSUMED;
+                }
+
+                @Override
+                public boolean onDragCancel() {
+                    cancelsB.incrementAndGet();
+                    return true;
+                }
+            };
+
+            final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+            entry.setPointerListener(listenerA);
+
+            try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                    Registration reg = ops.install(List.of(entry))) {
+                final BiPredicate<Object, Object> mouseAction = mouseActionSlot();
+
+                final Object manager = host.newActionManager(host.newModelingView());
+                assertTrue(mouseAction.test(
+                        manager,
+                        host.newActionPack(
+                                12.0F, 34.0F, true, false, false, false, false, false, false, MouseEvent.BUTTON1, 0)));
+                assertTrue(ops.dispatcher().hasActiveDragCapture());
+
+                // Replace A -> B cancels A once and does not notify B.
+                entry.setPointerListener(listenerB);
+                assertFalse(ops.dispatcher().hasActiveDragCapture());
+                assertEquals(1, cancelsA.get());
+                assertEquals(0, cancelsB.get());
+
+                // Start drag on B, then detach to null cancels B once.
+                assertTrue(mouseAction.test(
+                        manager,
+                        host.newActionPack(
+                                12.0F, 34.0F, true, false, false, false, false, false, false, MouseEvent.BUTTON1, 0)));
+                assertTrue(ops.dispatcher().hasActiveDragCapture());
+                entry.setPointerListener(null);
+                assertFalse(ops.dispatcher().hasActiveDragCapture());
+                assertEquals(1, cancelsB.get());
             }
         }
     }
