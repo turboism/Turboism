@@ -105,5 +105,62 @@ class ParameterLockStateTest {
         state.clearAll();
         assertFalse(state.isLocked("m1", "p1"));
         assertNull(state.activeModel());
+        assertFalse(state.hasAnyLocks());
+        assertFalse(state.hasLocks("m1"));
+    }
+
+    @Test
+    void hasAnyLocksAndHasLocksTrackSingleBatchToggleMergeAndClear() {
+        final ParameterLockState state = new ParameterLockState();
+        assertFalse(state.hasAnyLocks());
+        assertFalse(state.hasLocks(null));
+        assertFalse(state.hasLocks("m1"));
+
+        // Idempotent lock/unlock must not drift counters
+        state.setLocked("m1", "P1", true);
+        state.setLocked("m1", "P1", true);
+        assertTrue(state.hasAnyLocks());
+        assertTrue(state.hasLocks("m1"));
+        assertFalse(state.hasLocks("m2"));
+
+        state.setLocked("m1", "P1", false);
+        state.setLocked("m1", "P1", false);
+        assertFalse(state.hasAnyLocks());
+        assertFalse(state.hasLocks("m1"));
+
+        // Toggle lock and unlock
+        assertTrue(state.toggleLock("m1", "P1"));
+        assertTrue(state.hasAnyLocks());
+        assertTrue(state.hasLocks("m1"));
+        assertFalse(state.toggleLock("m1", "P1"));
+        assertFalse(state.hasAnyLocks());
+        assertFalse(state.hasLocks("m1"));
+
+        // Batch lock/unlock across multiple models
+        state.lockAll("m1", List.of("P1", "P2", "P2"));
+        state.lockAll("m2", List.of("P3"));
+        assertTrue(state.hasAnyLocks());
+        assertTrue(state.hasLocks("m1"));
+        assertTrue(state.hasLocks("m2"));
+
+        state.unlockAll("m1", List.of("P1", "P2", "P_UNKNOWN"));
+        assertTrue(state.hasAnyLocks());
+        assertFalse(state.hasLocks("m1"));
+        assertTrue(state.hasLocks("m2"));
+
+        // Merge loaded locks with user deltas
+        state.setLocked("m3", "P_REMOVED", false);
+        state.mergeLoadedLocks("m3", List.of("P_REMOVED", "P4", "P4"));
+        assertTrue(state.hasLocks("m3"));
+        assertTrue(state.hasAnyLocks());
+
+        state.unlockAll("m3", List.of("P4"));
+        assertFalse(state.hasLocks("m3"));
+        assertTrue(state.hasAnyLocks());
+
+        // Clear all resets counts
+        state.clearAll();
+        assertFalse(state.hasAnyLocks());
+        assertFalse(state.hasLocks("m2"));
     }
 }
