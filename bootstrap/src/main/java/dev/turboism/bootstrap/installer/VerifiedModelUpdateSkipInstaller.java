@@ -102,12 +102,15 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
         this.projectFileLifecycle = projectFileLifecycle;
     }
 
+    static final WeavePlan<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> PLAN =
+            WeavePlan.parallelPrepare(VerifiedModelUpdateSkipInstaller::targets, WeavePlan.PostCheck.NONE);
+
     private WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 "model-update skip",
                 VerifiedModelUpdateSkipInstaller::resolve,
-                new WeavePlan<>(VerifiedModelUpdateSkipInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (contract, launch) -> {
                     final ModelUpdateSkipBridge created =
                             new ModelUpdateSkipBridge(contract.contract(), launch.hostLoader(), projectFileLifecycle);
@@ -172,12 +175,13 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
         final ModelUpdateSkipTarget target = contract.contract();
         final Class<?> entry = source.load(target.owner());
         final Class<?> colorChooser = source.load(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER);
+        final byte[] entryReference = source.referenceBytes(entry);
+        final byte[] colorChooserReference = source.referenceBytes(colorChooser);
+        final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
+        referenceBytesByType.put(entry, entryReference);
+        referenceBytesByType.put(colorChooser, colorChooserReference);
         final ModelUpdateSkipTransformer transformer = new ModelUpdateSkipTransformer(
-                source.loader(),
-                source.artifact(),
-                source.referenceBytes(entry),
-                source.referenceBytes(colorChooser),
-                target);
+                source.loader(), source.artifact(), entryReference, colorChooserReference, target);
         final Map<Class<?>, byte[]> observed = new HashMap<>();
         final List<Class<?>> dependencyOwners =
                 new java.util.ArrayList<>(target.dependencies().size());
@@ -192,9 +196,19 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
                 "model-update dependency unmodifiable",
                 "model-update dependency inspection absent",
                 null));
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
         for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
             final Class<?> owner = source.load(dep.owner());
-            verifyMethod(source, owner, dep.name(), dep.descriptor(), observed);
+            verifyMethod(
+                    source,
+                    owner,
+                    dep.name(),
+                    dep.descriptor(),
+                    observed,
+                    referenceBytesByType,
+                    referenceShapesByType,
+                    observedShapesByType);
         }
         contract.requireUnchanged(source.artifact());
         return List.of(
@@ -208,7 +222,10 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
             final Class<?> type,
             final String name,
             final String descriptor,
-            final Map<Class<?>, byte[]> observed)
+            final Map<Class<?>, byte[]> observed,
+            final Map<Class<?>, byte[]> referenceBytesByType,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
             throws Exception {
         byte[] actual = observed.get(type);
         if (actual == null) {
@@ -220,14 +237,29 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
             observed.put(type, actual);
         }
         final String owner = WeaveTarget.internalName(type);
-        final var expected = ReviewedMethodShape.read(source.referenceBytes(type), owner, name, descriptor);
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        if (referenceShapes == null) {
+            byte[] referenceBytes = referenceBytesByType.get(type);
+            if (referenceBytes == null) {
+                referenceBytes = source.referenceBytes(type);
+                referenceBytesByType.put(type, referenceBytes);
+            }
+            referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+            referenceShapesByType.put(type, referenceShapes);
+        }
+        final var expected = referenceShapes.read(name, descriptor);
         if (expected == null) {
             // Abstract dependencies have no body to compare; the reviewed table pins the
             // signature and the loaded declaration must still be abstract on the attested class.
             verifyAbstract(type, name, descriptor);
             return;
         }
-        if (!expected.equals(ReviewedMethodShape.read(actual, owner, name, descriptor))) {
+        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
+        if (observedShapes == null) {
+            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+            observedShapesByType.put(type, observedShapes);
+        }
+        if (!expected.equals(observedShapes.read(name, descriptor))) {
             throw new IllegalStateException("model-update dependency body changed: " + owner + "." + name);
         }
     }

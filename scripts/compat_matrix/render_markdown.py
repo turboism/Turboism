@@ -369,7 +369,7 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
     group_rows: dict[str, dict[str, str]] = {}
     for task, versions in matrix["hostValidation"].items():
         group = TASK_GROUP_ALIASES.get(task_base(task), task_base(task))
-        cells = group_rows.setdefault(group, {})
+        group_cells = group_rows.setdefault(group, {})
         for version, result in versions.items():
             status = result.get("validationStatus") or ""
             category = result.get("triageCategory") or ""
@@ -381,10 +381,10 @@ def render_capabilities_doc(matrix: dict, locale: str) -> str:
                 mark = "?"
             else:
                 continue
-            if cells.get(version) != "✓":
-                cells[version] = mark
+            if group_cells.get(version) != "✓":
+                group_cells[version] = mark
     for group in sorted(group_rows):
-        cells = [group_rows[group].get(v, "") for v in reviewed]
-        lines.append(f"| `{group}` | " + " | ".join(cells) + " |")
+        row_cells = [group_rows[group].get(v, "") for v in reviewed]
+        lines.append(f"| `{group}` | " + " | ".join(row_cells) + " |")
     lines.append("")
     return "\n".join(lines)

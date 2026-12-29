@@ -27,7 +27,6 @@ import java.util.stream.Stream;
  */
 public final class BytecodeContractShapeMaterializer {
 
-    private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     private BytecodeContractShapeMaterializer() {}
@@ -382,12 +381,7 @@ public final class BytecodeContractShapeMaterializer {
     }
 
     private static boolean isHostOwner(final String owner) {
-        for (final String prefix : HOST_OWNER_PREFIXES) {
-            if (owner.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return HostClassClassifier.defaultPolicy().isHostOwner(owner);
     }
 
     private static Path resolveDefaultRefRoot() {

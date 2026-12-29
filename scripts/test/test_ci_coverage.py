@@ -1382,6 +1382,13 @@ def check_gates(
     )
     assert "checkPythonLint" in dev_check, "Python lint and formatting must run in devCheck"
     assert "checkPythonTypecheck" in dev_check, "Python static typecheck must run in devCheck"
+    typecheck_body = bodies.get("checkPythonTypecheck", [])
+    assert '"scripts/test/python-typecheck-ratchet-allowlist.json"' in typecheck_body, (
+        "checkPythonTypecheck must declare scripts/test/python-typecheck-ratchet-allowlist.json as an input"
+    )
+    assert '"scripts"' in typecheck_body, (
+        "checkPythonTypecheck must track all non-test Python scripts under scripts/ as inputs"
+    )
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
         "devCheck must cover update and UI regressions"
@@ -1648,6 +1655,7 @@ scripts/test/test_check_commit_hygiene_sync.py
 scripts/test/test_check_cubism_version_coverage.py
 scripts/test/test_check_doc_language.py
 scripts/test/test_check_golden_snapshots.py
+scripts/test/test_check_python_typecheck.py
 scripts/test/test_check_remote_hygiene.py
 scripts/test/test_check_suppress_warnings.py
 scripts/test/test_reusable_commit_hygiene.py
