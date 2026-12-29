@@ -135,7 +135,9 @@ from code_quality.ratchet import (  # noqa: E402, F401
 from code_quality.source_rules import (  # noqa: E402, F401
     CONTROL_CHAR_JAVA_ROOTS,
     CONTROL_CHAR_PATTERN,
+    DELEGATING_RECURSIVE_DELETE_PATTERN,
     FORBIDDEN_ATOMIC_MOVE_PATTERN,
+    FORBIDDEN_DELETE_RECURSIVELY_DECL_PATTERN,
     FORBIDDEN_JSON_PARSER_METHOD_PATTERNS,
     FORBIDDEN_JSON_PARSER_TYPE_PATTERN,
     FORBIDDEN_SHA256_PATTERN,
@@ -160,6 +162,7 @@ from code_quality.source_rules import (  # noqa: E402, F401
     _PYTHON_SHARED_STRIP_NAMES,
     _ast_calls_attr,
     _check_python_shared_utils,
+    _extract_java_brace_block,
     _find_python_timer_violations,
     _has_wait_timeout_argument,
     _is_none_literal,
