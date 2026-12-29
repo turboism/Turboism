@@ -235,7 +235,6 @@
         "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1144,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
-        "cubism/editor/timeline/TimelineTrackCurveCallSites.java": 1393,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1748,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,

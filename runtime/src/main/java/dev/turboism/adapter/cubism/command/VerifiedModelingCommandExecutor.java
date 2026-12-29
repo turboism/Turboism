@@ -252,7 +252,8 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         if (document == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object editMode = modeling.invoke(Aliases.MODELING_EDIT_MODE, document);
+        final Object editMode =
+                support.domainCallSites(modeling).modelingEditMode().invoke(document);
         if (editMode == null || support.isCanvasEditing(editMode)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -266,10 +267,11 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                     case VERTICAL -> Aliases.MODELING_REFLECT_AXIS_VERTICAL;
                     case BOTH -> Aliases.MODELING_REFLECT_AXIS_BOTH;
                 };
-        final Object axisValue = modeling.readStaticField(axisAlias);
+        final Object axisValue =
+                support.domainCallSites(modeling).staticFieldByAlias(axisAlias).readStatic();
         final int undoPosBefore = support.undoPosition(editMode);
         try {
-            modeling.invoke(Aliases.MODELING_REFLECT, editMode, axisValue);
+            support.domainCallSites(modeling).modelingReflect().invoke(editMode, axisValue);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
             throw support.rollbackOrThrow(editMode, undoPosBefore, failure);

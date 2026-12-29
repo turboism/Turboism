@@ -1,0 +1,1075 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelineTrackCurveCallSites",
+  "description": "Prebound track, attribute, keyframe, Bezier curve, effect, and form call sites for EditorTimelineCallSites.",
+  "strictAccessors": true,
+  "entries": {
+    "attrFSetValueCurve": {
+      "alias": "cubism.editor-model.attr-f.set-value-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetValueAuto": {
+      "alias": "cubism.editor-model.attr.set-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetCurveType": {
+      "alias": "cubism.editor-model.mutable-sequence.set-curve-type",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFValueData": {
+      "alias": "cubism.editor-model.attr-f.value-data",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceClass": {
+      "alias": "cubism.editor-model.mutable-sequence.class",
+      "kind": "class",
+      "optional": true
+    },
+    "attrKeyFrames": {
+      "alias": "cubism.editor-model.attr.key-frames",
+      "kind": "method",
+      "optional": true
+    },
+    "attrValue": {
+      "alias": "cubism.editor-model.attr.value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointPos": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointValue": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointCorner": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.corner",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSmoothCurveLegacyMode": {
+      "alias": "cubism.editor-model.animation.smooth-curve-legacy-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupChildren": {
+      "alias": "cubism.editor-model.track-group.children",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupAddChild": {
+      "alias": "cubism.editor-model.track-group.add-child",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceParent": {
+      "alias": "cubism.editor-model.track-source.parent",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupRemoveChild": {
+      "alias": "cubism.editor-model.track-group.remove-child",
+      "kind": "method",
+      "optional": true
+    },
+    "attrRemoveValueAuto": {
+      "alias": "cubism.editor-model.attr.remove-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "attrPtSetValueAuto": {
+      "alias": "cubism.editor-model.attr-pt.set-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "attrISetValueAuto": {
+      "alias": "cubism.editor-model.attr-i.set-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceForceUpdate": {
+      "alias": "cubism.editor-model.mutable-sequence.force-update",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceCurveType": {
+      "alias": "cubism.editor-model.mutable-sequence.curve-type",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoint": {
+      "alias": "cubism.editor-model.mutable-sequence.point",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointPrev": {
+      "alias": "cubism.editor-model.bezier-point.prev",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointNext": {
+      "alias": "cubism.editor-model.bezier-point.next",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointForceFixSmoothHandle": {
+      "alias": "cubism.editor-model.bezier-point.force-fix-smooth-handle",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointSetForceFixSmoothHandle": {
+      "alias": "cubism.editor-model.bezier-point.set-force-fix-smooth-handle",
+      "kind": "method",
+      "optional": true
+    },
+    "trackTextTextLayer": {
+      "alias": "cubism.editor-model.track-text.text-layer",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetDirty": {
+      "alias": "cubism.editor-model.track-source.set-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelClass": {
+      "alias": "cubism.editor-model.track-model.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackModelFormAnimationSet": {
+      "alias": "cubism.editor-model.track-model.form-animation-set",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetUserData": {
+      "alias": "cubism.editor-model.track-source.set-user-data",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetName": {
+      "alias": "cubism.editor-model.track-source.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceName": {
+      "alias": "cubism.editor-model.track-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetStart": {
+      "alias": "cubism.editor-model.track-source.set-start",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceStart": {
+      "alias": "cubism.editor-model.track-source.start",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetDuration": {
+      "alias": "cubism.editor-model.track-source.set-duration",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceDuration": {
+      "alias": "cubism.editor-model.track-source.duration",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetVisible": {
+      "alias": "cubism.editor-model.track-source.set-visible",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceVisible": {
+      "alias": "cubism.editor-model.track-source.visible",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetEditable": {
+      "alias": "cubism.editor-model.track-source.set-editable",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceEditable": {
+      "alias": "cubism.editor-model.track-source.editable",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetMute": {
+      "alias": "cubism.editor-model.track-source.set-mute",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceMute": {
+      "alias": "cubism.editor-model.track-source.mute",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetRepeat": {
+      "alias": "cubism.editor-model.track-source.set-repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceRepeat": {
+      "alias": "cubism.editor-model.track-source.repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceGuide": {
+      "alias": "cubism.editor-model.track-source.guide",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetGuide": {
+      "alias": "cubism.editor-model.track-source.set-guide",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSoloSwitch": {
+      "alias": "cubism.editor-model.track-source.solo-switch",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetSoloSwitch": {
+      "alias": "cubism.editor-model.track-source.set-solo-switch",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSoloOrVisible": {
+      "alias": "cubism.editor-model.track-source.solo-or-visible",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceInternalOffset": {
+      "alias": "cubism.editor-model.track-source.internal-offset",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetInternalOffset": {
+      "alias": "cubism.editor-model.track-source.set-internal-offset",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceOriginPoint": {
+      "alias": "cubism.editor-model.track-source.origin-point",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetOriginPoint": {
+      "alias": "cubism.editor-model.track-source.set-origin-point",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceUserData": {
+      "alias": "cubism.editor-model.track-source.user-data",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupClass": {
+      "alias": "cubism.editor-model.track-group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackModelEyeBlink": {
+      "alias": "cubism.editor-model.track-model.eye-blink",
+      "kind": "method",
+      "optional": true
+    },
+    "effectActive": {
+      "alias": "cubism.editor-model.effect.active",
+      "kind": "method",
+      "optional": true
+    },
+    "effectEyeBlinkName": {
+      "alias": "cubism.editor-model.effect-eye-blink.name",
+      "kind": "method",
+      "optional": true
+    },
+    "effectEyeBlinkParamAttrIds": {
+      "alias": "cubism.editor-model.effect-eye-blink.param-attr-ids",
+      "kind": "method",
+      "optional": true
+    },
+    "effectEyeBlinkInvert": {
+      "alias": "cubism.editor-model.effect-eye-blink.invert",
+      "kind": "writableField",
+      "optional": true
+    },
+    "effectEyeBlinkRelative": {
+      "alias": "cubism.editor-model.effect-eye-blink.relative",
+      "kind": "writableField",
+      "optional": true
+    },
+    "effectSetActive": {
+      "alias": "cubism.editor-model.effect.set-active",
+      "kind": "method",
+      "optional": true
+    },
+    "effectEyeBlinkSetName": {
+      "alias": "cubism.editor-model.effect-eye-blink.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "effectEyeBlinkSetParamAttrIds": {
+      "alias": "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelLipSync": {
+      "alias": "cubism.editor-model.track-model.lip-sync",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncName": {
+      "alias": "cubism.editor-model.effect-lip-sync.name",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncParamAttrIds": {
+      "alias": "cubism.editor-model.effect-lip-sync.param-attr-ids",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncInvert": {
+      "alias": "cubism.editor-model.effect-lip-sync.invert",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncRelative": {
+      "alias": "cubism.editor-model.effect-lip-sync.relative",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncSyncTrackGuid": {
+      "alias": "cubism.editor-model.effect-lip-sync.sync-track-guid",
+      "kind": "writableField",
+      "optional": true
+    },
+    "effectLipSyncSetName": {
+      "alias": "cubism.editor-model.effect-lip-sync.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncSetParamAttrIds": {
+      "alias": "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncSetInvert": {
+      "alias": "cubism.editor-model.effect-lip-sync.set-invert",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncSetRelative": {
+      "alias": "cubism.editor-model.effect-lip-sync.set-relative",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelFormEdit": {
+      "alias": "cubism.editor-model.track-model.form-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditApplyEditResult": {
+      "alias": "cubism.editor-model.effect-form-edit.apply-edit-result",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditLocalFormAnimation": {
+      "alias": "cubism.editor-model.effect-form-edit.local-form-animation",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditFlattenView": {
+      "alias": "cubism.editor-model.effect-form-edit.flatten-view",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditSetApplyEditResult": {
+      "alias": "cubism.editor-model.effect-form-edit.set-apply-edit-result",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditSetLocalFormAnimation": {
+      "alias": "cubism.editor-model.effect-form-edit.set-local-form-animation",
+      "kind": "method",
+      "optional": true
+    },
+    "effectFormEditSetFlattenView": {
+      "alias": "cubism.editor-model.effect-form-edit.set-flatten-view",
+      "kind": "method",
+      "optional": true
+    },
+    "trackMotionExportableClass": {
+      "alias": "cubism.editor-model.track-motion-exportable.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSceneSetWorkAreaReferenced": {
+      "alias": "cubism.editor-model.track-scene.set-work-area-referenced",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneWorkAreaReferenced": {
+      "alias": "cubism.editor-model.track-scene.work-area-referenced",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneAddTimeRemapEffect": {
+      "alias": "cubism.editor-model.track-scene.add-time-remap-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneRemoveTimeRemapEffect": {
+      "alias": "cubism.editor-model.track-scene.remove-time-remap-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneTimeRemapped": {
+      "alias": "cubism.editor-model.track-scene.time-remapped",
+      "kind": "method",
+      "optional": true
+    },
+    "trackTextClass": {
+      "alias": "cubism.editor-model.track-text.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSceneClass": {
+      "alias": "cubism.editor-model.track-scene.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationSetFormMap": {
+      "alias": "cubism.editor-model.form-animation-set.form-map",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsGuid": {
+      "alias": "cubism.editor-model.form-key-forms.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsName": {
+      "alias": "cubism.editor-model.form-key-forms.name",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsKeyframes": {
+      "alias": "cubism.editor-model.form-key-forms.keyframes",
+      "kind": "method",
+      "optional": true
+    },
+    "formFramePos": {
+      "alias": "cubism.editor-model.form-frame.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "formFrameTargetForm": {
+      "alias": "cubism.editor-model.form-frame.target-form",
+      "kind": "method",
+      "optional": true
+    },
+    "formFrameOriginalForm": {
+      "alias": "cubism.editor-model.form-frame.original-form",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsParentDeformerGuid": {
+      "alias": "cubism.editor-model.form-key-forms.parent-deformer-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetIsSameTopology": {
+      "alias": "cubism.editor-model.form-animation-set.is-same-topology",
+      "kind": "method",
+      "optional": true
+    },
+    "formAllPointRef": {
+      "alias": "cubism.editor-model.form.all-point-ref",
+      "kind": "method",
+      "optional": true
+    },
+    "pointRefPos": {
+      "alias": "cubism.editor-model.point-ref.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetPrepareUndo": {
+      "alias": "cubism.editor-model.form-animation-set.prepare-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetCreateKeyframe": {
+      "alias": "cubism.editor-model.form-animation-set.create-keyframe",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetUpdateTrackInstance": {
+      "alias": "cubism.editor-model.form-animation-set.update-track-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "pointRefMoveToLocal": {
+      "alias": "cubism.editor-model.point-ref.move-to-local",
+      "kind": "method",
+      "optional": true
+    },
+    "formSetUpdated": {
+      "alias": "cubism.editor-model.form.set-updated",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetRemoveKeyframe": {
+      "alias": "cubism.editor-model.form-animation-set.remove-keyframe",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetResetKeyframe": {
+      "alias": "cubism.editor-model.form-animation-set.reset-keyframe",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsTimeRemapping": {
+      "alias": "cubism.editor-model.form-key-forms.time-remapping",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsInterpolatedForm": {
+      "alias": "cubism.editor-model.form-key-forms.interpolated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSoundEffect": {
+      "alias": "cubism.editor-model.track-source.sound-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSoundSetMovie": {
+      "alias": "cubism.editor-model.track-sound.set-movie",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSoundReplaceResource": {
+      "alias": "cubism.editor-model.track-sound.replace-resource",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSoundResourceDuration": {
+      "alias": "cubism.editor-model.track-sound.resource-duration",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceVisualEffect": {
+      "alias": "cubism.editor-model.track-source.visual-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackImageSetImage": {
+      "alias": "cubism.editor-model.track-image.set-image",
+      "kind": "method",
+      "optional": true
+    },
+    "trackImageReplaceResource": {
+      "alias": "cubism.editor-model.track-image.replace-resource",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGuideImageSetGuideImages": {
+      "alias": "cubism.editor-model.track-guide-image.set-guide-images",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGuideImageReplaceResource": {
+      "alias": "cubism.editor-model.track-guide-image.replace-resource",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelSetModel": {
+      "alias": "cubism.editor-model.track-model.set-model",
+      "kind": "method",
+      "optional": true
+    },
+    "trackMoc3SetMoc3": {
+      "alias": "cubism.editor-model.track-moc3.set-moc3",
+      "kind": "method",
+      "optional": true
+    },
+    "trackTextSetTextLayer": {
+      "alias": "cubism.editor-model.track-text.set-text-layer",
+      "kind": "method",
+      "optional": true
+    },
+    "trackTextSetLayout": {
+      "alias": "cubism.editor-model.track-text.set-layout",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneReplaceScene": {
+      "alias": "cubism.editor-model.track-scene.replace-scene",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneResourceSceneGuid": {
+      "alias": "cubism.editor-model.track-scene.resource-scene-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelModel": {
+      "alias": "cubism.editor-model.track-model.model",
+      "kind": "method",
+      "optional": true
+    },
+    "trackMoc3Class": {
+      "alias": "cubism.editor-model.track-moc3.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSourceGuid": {
+      "alias": "cubism.editor-model.track-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSoundClass": {
+      "alias": "cubism.editor-model.track-sound.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackImageClass": {
+      "alias": "cubism.editor-model.track-image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackGuideImageClass": {
+      "alias": "cubism.editor-model.track-guide-image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackGuideImageGuideImageEffect": {
+      "alias": "cubism.editor-model.track-guide-image.guide-image-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetupVisualHandler": {
+      "alias": "cubism.editor-model.track-source.setup-visual-handler",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGuideImageSetGuideImageEffect": {
+      "alias": "cubism.editor-model.track-guide-image.set-guide-image-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceEffectManager": {
+      "alias": "cubism.editor-model.track-source.effect-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "effectManagerAddEffect": {
+      "alias": "cubism.editor-model.effect-manager.add-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetupSoundHandler": {
+      "alias": "cubism.editor-model.track-source.setup-sound-handler",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetGuid": {
+      "alias": "cubism.editor-model.track-source.set-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceSetup": {
+      "alias": "cubism.editor-model.track-source.setup",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetActive": {
+      "alias": "cubism.editor-model.attr.set-active",
+      "kind": "method",
+      "optional": true
+    },
+    "attrActive": {
+      "alias": "cubism.editor-model.attr.active",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetFreezeMode": {
+      "alias": "cubism.editor-model.attr.set-freeze-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "attrEditable": {
+      "alias": "cubism.editor-model.attr.editable",
+      "kind": "method",
+      "optional": true
+    },
+    "trackInstanceUpdate": {
+      "alias": "cubism.editor-model.track-instance.update",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelInstanceClass": {
+      "alias": "cubism.editor-model.track-model-instance.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackInstanceSource": {
+      "alias": "cubism.editor-model.track-instance.source",
+      "kind": "method",
+      "optional": true
+    },
+    "trackModelInstanceModelInstance": {
+      "alias": "cubism.editor-model.track-model-instance.model-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetPos": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetValue": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetCorner": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "attrGetOptionParam": {
+      "alias": "cubism.editor-model.attr.get-option-param",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetOptionParam": {
+      "alias": "cubism.editor-model.attr.set-option-param",
+      "kind": "method",
+      "optional": true
+    },
+    "attrOptionParam": {
+      "alias": "cubism.editor-model.attr.option-param",
+      "kind": "field",
+      "optional": true
+    },
+    "attrTrack": {
+      "alias": "cubism.editor-model.attr.track",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFReadOnly": {
+      "alias": "cubism.editor-model.attr-f.read-only",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointClass": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "bezierPointClass": {
+      "alias": "cubism.editor-model.bezier-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectEyeBlinkClass": {
+      "alias": "cubism.editor-model.effect-eye-blink.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectLipSyncClass": {
+      "alias": "cubism.editor-model.effect-lip-sync.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectFormEditClass": {
+      "alias": "cubism.editor-model.effect-form-edit.class",
+      "kind": "class",
+      "optional": true
+    },
+    "attrClass": {
+      "alias": "cubism.editor-model.attr.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSourceClass": {
+      "alias": "cubism.editor-model.track-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectSceneTrackClass": {
+      "alias": "cubism.editor-model.effect-scene-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectManagerClass": {
+      "alias": "cubism.editor-model.effect-manager.class",
+      "kind": "class",
+      "optional": true
+    },
+    "effectClass": {
+      "alias": "cubism.editor-model.effect.class",
+      "kind": "class",
+      "optional": true
+    },
+    "curveTypeLinear": {
+      "alias": "cubism.editor-model.curve-type.linear",
+      "kind": "staticField",
+      "optional": true
+    },
+    "curveTypeBezier": {
+      "alias": "cubism.editor-model.curve-type.bezier",
+      "kind": "staticField",
+      "optional": true
+    },
+    "curveTypeSmooth": {
+      "alias": "cubism.editor-model.curve-type.smooth",
+      "kind": "staticField",
+      "optional": true
+    },
+    "curveTypeStep": {
+      "alias": "cubism.editor-model.curve-type.step",
+      "kind": "staticField",
+      "optional": true
+    },
+    "curveTypeInverseStep": {
+      "alias": "cubism.editor-model.curve-type.inverse-step",
+      "kind": "staticField",
+      "optional": true
+    },
+    "attrOptionKeyFadeInMsec": {
+      "alias": "cubism.editor-model.attr.option-key-fade-in-msec",
+      "kind": "staticField",
+      "optional": true
+    },
+    "attrOptionKeyFadeOutMsec": {
+      "alias": "cubism.editor-model.attr.option-key-fade-out-msec",
+      "kind": "staticField",
+      "optional": true
+    },
+    "drawableFormClass": {
+      "alias": "cubism.editor-model.drawable-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "deformerFormClass": {
+      "alias": "cubism.editor-model.deformer-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "rotationFormClass": {
+      "alias": "cubism.editor-model.rotation-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathFormClass": {
+      "alias": "cubism.editor-model.art-path-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathPointClass": {
+      "alias": "cubism.editor-model.art-path-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableFormDrawOrder": {
+      "alias": "cubism.editor-model.drawable-form.draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormSetDrawOrder": {
+      "alias": "cubism.editor-model.drawable-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormOpacity": {
+      "alias": "cubism.editor-model.drawable-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormSetOpacity": {
+      "alias": "cubism.editor-model.drawable-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormMultiplyColor": {
+      "alias": "cubism.editor-model.drawable-form.multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormScreenColor": {
+      "alias": "cubism.editor-model.drawable-form.screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormOpacity": {
+      "alias": "cubism.editor-model.deformer-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormSetOpacity": {
+      "alias": "cubism.editor-model.deformer-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormMultiplyColor": {
+      "alias": "cubism.editor-model.deformer-form.multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormScreenColor": {
+      "alias": "cubism.editor-model.deformer-form.screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormAngle": {
+      "alias": "cubism.editor-model.rotation-form.angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginX": {
+      "alias": "cubism.editor-model.rotation-form.origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginY": {
+      "alias": "cubism.editor-model.rotation-form.origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormScale": {
+      "alias": "cubism.editor-model.rotation-form.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectX": {
+      "alias": "cubism.editor-model.rotation-form.reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectY": {
+      "alias": "cubism.editor-model.rotation-form.reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetAngle": {
+      "alias": "cubism.editor-model.rotation-form.set-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetOriginX": {
+      "alias": "cubism.editor-model.rotation-form.set-origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetOriginY": {
+      "alias": "cubism.editor-model.rotation-form.set-origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetScale": {
+      "alias": "cubism.editor-model.rotation-form.set-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetReflectX": {
+      "alias": "cubism.editor-model.rotation-form.set-reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetReflectY": {
+      "alias": "cubism.editor-model.rotation-form.set-reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathFormPositions": {
+      "alias": "cubism.editor-model.art-path-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointId": {
+      "alias": "cubism.editor-model.art-path-point.id",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointCurvePosition": {
+      "alias": "cubism.editor-model.art-path-point.curve-position",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointWidth": {
+      "alias": "cubism.editor-model.art-path-point.width",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointOpacity": {
+      "alias": "cubism.editor-model.art-path-point.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointColor": {
+      "alias": "cubism.editor-model.art-path-point.color",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointCorner": {
+      "alias": "cubism.editor-model.art-path-point.corner",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetWidth": {
+      "alias": "cubism.editor-model.art-path-point.set-width",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetOpacity": {
+      "alias": "cubism.editor-model.art-path-point.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetCorner": {
+      "alias": "cubism.editor-model.art-path-point.set-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "splineCurvePointPoint": {
+      "alias": "cubism.editor-model.spline-curve-point.point",
+      "kind": "method",
+      "optional": true
+    },
+    "splineCurvePointSetPoint": {
+      "alias": "cubism.editor-model.spline-curve-point.set-point",
+      "kind": "method",
+      "optional": true
+    },
+    "effectId": {
+      "alias": "cubism.editor-model.effect.id",
+      "kind": "method",
+      "optional": true
+    },
+    "effectAttrs": {
+      "alias": "cubism.editor-model.effect.attrs",
+      "kind": "method",
+      "optional": true
+    },
+    "attrId": {
+      "alias": "cubism.editor-model.attr.id",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.command.multikey;
 
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.ArtPathTargetKeyform;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.MultiKeyFormKind;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -18,10 +17,11 @@ import java.util.Set;
 /**
  * Verified command executor handling {@code EDIT_MULTIKEY} and {@code EDIT_MULTIKEY_FOR_ARTPATH}.
  */
-public final class VerifiedModelingMultiKeyCommandExecutor {
+public final class VerifiedModelingMultiKeyCommandExecutor implements AutoCloseable {
 
     private final MultiKeyCommandHost host;
     private final VerifiedMemberResolver modelingCommandResolver;
+    private GeneratedCommandMultiKeyCallSites cachedCallSites;
 
     /**
      * Creates a new multi-key command executor backed by the given host bridge and selector resolver.
@@ -33,6 +33,25 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
             final MultiKeyCommandHost host, final VerifiedMemberResolver modelingCommandResolver) {
         this.host = Objects.requireNonNull(host, "host");
         this.modelingCommandResolver = modelingCommandResolver;
+    }
+
+    private synchronized GeneratedCommandMultiKeyCallSites callSites() {
+        if (cachedCallSites != null && !cachedCallSites.isClosed()) {
+            return cachedCallSites;
+        }
+        final GeneratedCommandMultiKeyCallSites opened =
+                GeneratedCommandMultiKeyCallSites.bind(modelingCommandResolver);
+        cachedCallSites = opened;
+        return opened;
+    }
+
+    @Override
+    public synchronized void close() {
+        final GeneratedCommandMultiKeyCallSites previous = cachedCallSites;
+        cachedCallSites = null;
+        if (previous != null) {
+            previous.close();
+        }
     }
 
     /**
@@ -116,7 +135,8 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
         final List<Object> targets = new ArrayList<>(selected.size());
         final Map<Object, List<Float>> normalFilterByGuid;
         final Map<Object, List<Float>> morphFilterByGuid;
-        try (VerifiedCallSiteBundle preBundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
+        final GeneratedCommandMultiKeyCallSites preBundle = callSites();
+        {
             for (Object obj : selected) {
                 if (MultiKeyFormSupport.isSupportedMultiKeyTarget(preBundle, obj, offscreenPartSupported)) {
                     targets.add(obj);
@@ -140,20 +160,17 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
 
         return host.executeModelingEditTransaction(
                 modelingCommandResolver, context, targets, commandId, undoLabel, (ctx, filteredTargets, groupUndo) -> {
-                    try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
-                        final VerifiedClassCheck drawableFormClass =
-                                bundle.bindClass(MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_CLASS);
-                        final VerifiedClassCheck deformerFormClass =
-                                bundle.bindClass(MultiKeyCommandAliases.MODELING_DEFORMER_FORM_CLASS);
-                        final VerifiedClassCheck partFormClass =
-                                bundle.bindClass(MultiKeyCommandAliases.MODELING_PART_FORM_CLASS);
+                    final GeneratedCommandMultiKeyCallSites bundle = callSites();
+                    {
+                        final VerifiedClassCheck drawableFormClass = bundle.modelingDrawableFormClass();
+                        final VerifiedClassCheck deformerFormClass = bundle.modelingDeformerFormClass();
+                        final VerifiedClassCheck partFormClass = bundle.modelingPartFormClass();
                         final boolean hasFilter = !normalFilterByGuid.isEmpty() || !morphFilterByGuid.isEmpty();
                         final Object currentParamSet = (!hasFilter
                                         && request.unfilteredKeyScope()
                                                 == EditorEditMultiKeyRequest.UnfilteredKeyScope.CURRENT_KEYFORM
                                         && ctx.model() != null)
-                                ? bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_PARAMETER_SET)
-                                        .invoke(ctx.model())
+                                ? bundle.modelingModelParameterSet().invoke(ctx.model())
                                 : null;
 
                         int updatedForms = 0;
@@ -312,11 +329,10 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
         final List<Object> refMeshes = new ArrayList<>();
         final Map<Object, List<Float>> normalFilterByGuid;
         final Map<Object, List<Float>> morphFilterByGuid;
-        try (VerifiedCallSiteBundle preBundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
-            final VerifiedClassCheck artPathClass =
-                    preBundle.bindClass(MultiKeyCommandAliases.MODELING_ART_PATH_SOURCE_CLASS);
-            final VerifiedClassCheck artMeshClass =
-                    preBundle.bindClass(MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_CLASS);
+        final GeneratedCommandMultiKeyCallSites preBundle = callSites();
+        {
+            final VerifiedClassCheck artPathClass = preBundle.modelingArtPathSourceClass();
+            final VerifiedClassCheck artMeshClass = preBundle.modelingArtMeshSourceClass();
             for (Object obj : selected) {
                 if (obj == null) {
                     continue;
@@ -348,37 +364,29 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
                     if (groupUndo == null) {
                         throw new IllegalStateException("Active GroupUndo is required before ArtPath multi-key edit");
                     }
-                    try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver);
-                            VerifiedCallSiteBundle supportBundle = new VerifiedCallSiteBundle(host.supportResolver())) {
-                        final VerifiedMethodCallSite canvasGroupAdd =
-                                supportBundle.bind(MultiKeyCommandAliases.CANVAS_GROUP_ADD);
-                        final VerifiedMethodCallSite getHandler =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_GET_HANDLER);
+                    final GeneratedCommandMultiKeyCallSites bundle = callSites();
+                    {
+                        final VerifiedMethodCallSite getHandler = bundle.modelingControllableGetHandler();
                         final VerifiedMethodCallSite createGridUndo =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT);
-                        final VerifiedMethodCallSite createMorphUndo = bundle.bind(
-                                MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_MORPH_EDIT);
-                        final VerifiedMethodCallSite changeTargetDeformer = bundle.bind(
-                                MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CHANGE_TARGET_DEFORMER);
+                                bundle.modelingControllableHandlerCreateUndoGridEdit();
+                        final VerifiedMethodCallSite createMorphUndo =
+                                bundle.modelingControllableHandlerCreateUndoMorphEdit();
+                        final VerifiedMethodCallSite changeTargetDeformer =
+                                bundle.modelingControllableHandlerChangeTargetDeformer();
                         final VerifiedMethodCallSite getTargetDeformerGuid =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_DRAWABLE_SOURCE_TARGET_DEFORMER_GUID);
-                        final Object deformerCompanion = bundle.bindStaticField(
-                                        MultiKeyCommandAliases.MODELING_DEFORMER_GUID_COMPANION)
-                                .readStatic();
-                        final Object rootDeformerGuid = bundle.bind(MultiKeyCommandAliases.MODELING_DEFORMER_GUID_ROOT)
-                                .invoke(deformerCompanion);
+                                bundle.modelingDrawableSourceTargetDeformerGuid();
+                        final Object deformerCompanion =
+                                bundle.modelingDeformerGuidCompanion().readStatic();
+                        final Object rootDeformerGuid =
+                                bundle.modelingDeformerGuidRoot().invoke(deformerCompanion);
 
-                        final Object paramSet = bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_PARAMETER_SET)
-                                .invoke(ctx.model());
-                        final Object savedParamSet = bundle.bind(
-                                        MultiKeyCommandAliases.MODELING_PARAMETER_SET_DEEP_COPY)
-                                .invoke(paramSet, (Object) null);
-                        final VerifiedMethodCallSite setDefaultValues =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES);
-                        final VerifiedMethodCallSite setParamValue =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUE);
-                        final VerifiedMethodCallSite setValuesById =
-                                bundle.bind(MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUES_BY_ID);
+                        final Object paramSet =
+                                bundle.modelingModelParameterSet().invoke(ctx.model());
+                        final Object savedParamSet =
+                                bundle.modelingParameterSetDeepCopy().invoke(paramSet, (Object) null);
+                        final VerifiedMethodCallSite setDefaultValues = bundle.modelingParameterSetSetDefaultValues();
+                        final VerifiedMethodCallSite setParamValue = bundle.modelingParameterSetSetValue();
+                        final VerifiedMethodCallSite setValuesById = bundle.modelingParameterSetSetValuesById();
 
                         final List<Object> originalDeformerGuids = new ArrayList<>(targetArtPaths.size());
                         for (Object artPath : targetArtPaths) {
@@ -389,18 +397,18 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
                             }
                             final Object gridUndo = createGridUndo.invoke(handler, undoLabel);
                             if (gridUndo != null) {
-                                canvasGroupAdd.invoke(groupUndo, gridUndo);
+                                host.addToCanvasGroupUndo(groupUndo, gridUndo);
                             }
                             final Object morphUndo = createMorphUndo.invoke(handler, undoLabel);
                             if (morphUndo != null) {
-                                canvasGroupAdd.invoke(groupUndo, morphUndo);
+                                host.addToCanvasGroupUndo(groupUndo, morphUndo);
                             }
                             final Object origDeformerGuid = getTargetDeformerGuid.invoke(artPath);
                             originalDeformerGuids.add(origDeformerGuid);
                             final Object detachUndo =
                                     changeTargetDeformer.invoke(handler, ctx.model(), rootDeformerGuid, false);
                             if (detachUndo != null) {
-                                canvasGroupAdd.invoke(groupUndo, detachUndo);
+                                host.addToCanvasGroupUndo(groupUndo, detachUndo);
                             }
                         }
 
@@ -443,18 +451,13 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
                                                 : Set.of());
                             }
 
-                            final VerifiedMethodCallSite getKeyform =
-                                    bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORM);
-                            final VerifiedMethodCallSite getAllPointRef =
-                                    bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_FORM_ALL_POINT_REF);
-                            final VerifiedMethodCallSite getSourcePoint =
-                                    bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_POINT_REF_SOURCE_POINT);
-                            final VerifiedMethodCallSite getCurvePosition =
-                                    bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_POINT_CURVE_POSITION);
-                            final VerifiedMethodCallSite setCurvePoint =
-                                    bundle.bind(MultiKeyCommandAliases.MODELING_SPLINE_CURVE_POINT_SET_POINT);
+                            final VerifiedMethodCallSite getKeyform = bundle.modelingControllableKeyform();
+                            final VerifiedMethodCallSite getAllPointRef = bundle.modelingArtPathFormAllPointRef();
+                            final VerifiedMethodCallSite getSourcePoint = bundle.modelingArtPathPointRefSourcePoint();
+                            final VerifiedMethodCallSite getCurvePosition = bundle.modelingArtPathPointCurvePosition();
+                            final VerifiedMethodCallSite setCurvePoint = bundle.modelingSplineCurvePointSetPoint();
                             final VerifiedMethodCallSite transformPoints =
-                                    bundle.bindStatic(MultiKeyCommandAliases.MODELING_MESH_PROJECTOR_TRANSFORM_POINTS);
+                                    bundle.modelingMeshProjectorTransformPoints();
 
                             int projectedKeyforms = 0;
                             for (int artPathIdx = 0; artPathIdx < targetArtPaths.size(); artPathIdx++) {
@@ -486,8 +489,7 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
                                                 + " deformed="
                                                 + deformedVerts.length);
                                     }
-                                    final Object projector = bundle.bindConstructor(
-                                                    MultiKeyCommandAliases.MODELING_MESH_PROJECTOR_CTOR)
+                                    final Object projector = bundle.modelingMeshProjectorCtor()
                                             .construct(baseVerts, deformedVerts, combinedIndices, 2);
                                     final Object rawProjected =
                                             transformPoints.invokeStatic(projector, initialPoints, null, 2, null);
@@ -535,7 +537,7 @@ public final class VerifiedModelingMultiKeyCommandExecutor {
                                     final Object restoreUndo =
                                             changeTargetDeformer.invoke(handler, ctx.model(), origDeformerGuid, false);
                                     if (restoreUndo != null) {
-                                        canvasGroupAdd.invoke(groupUndo, restoreUndo);
+                                        host.addToCanvasGroupUndo(groupUndo, restoreUndo);
                                     }
                                 }
                             }

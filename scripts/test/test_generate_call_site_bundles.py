@@ -13,7 +13,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import generate_call_site_bundles as gen  # noqa: E402
+import generate_call_site_bundles as gen
 
 
 class GenerateCallSiteBundlesTest(unittest.TestCase):
@@ -134,6 +134,160 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             with self.assertRaises(gen.CallSiteBundleError) as ctx:
                 gen.validate_bundles_against_records([spec], selector_index)
             self.assertIn("declares instance kind", str(ctx.exception))
+
+    def test_strict_accessors_and_alias_indexes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = self._write_json(
+                Path(tmp) / "strict.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "GeneratedStrictCallSites",
+                    "description": "Strict optional accessors with alias index.",
+                    "strictAccessors": True,
+                    "aliasIndexes": ["method", "staticField"],
+                    "entries": {
+                        "strictMethod": {
+                            "alias": "cubism.sample.strict-method",
+                            "kind": "method",
+                            "optional": True,
+                        },
+                        "nullableMethod": {
+                            "alias": "cubism.sample.nullable-method",
+                            "kind": "method",
+                            "optional": True,
+                            "strict": False,
+                        },
+                        "modeField": {
+                            "alias": "cubism.sample.mode",
+                            "kind": "staticField",
+                            "optional": True,
+                        },
+                    },
+                },
+            )
+            spec = gen.parse_bundle_manifest(manifest, "strict.json")
+            rendered = gen.render_bundle_java(spec)
+            self.assertIn("import dev.turboism.mapping.verification.VerifiedAccessException;", rendered)
+            self.assertIn('return require(strictMethod, "cubism.sample.strict-method");', rendered)
+            self.assertIn("public boolean hasStrictMethod()", rendered)
+            self.assertIn("return strictMethod != null;", rendered)
+            self.assertIn("return nullableMethod;", rendered)
+            self.assertIn("public VerifiedMethodCallSite methodByAlias(final String alias)", rendered)
+            self.assertIn("public VerifiedFieldHandle staticFieldByAlias(final String alias)", rendered)
+            self.assertIn(
+                'case "cubism.sample.strict-method" -> require(strictMethod, alias);', rendered
+            )
+            self.assertIn(
+                "public static GeneratedStrictCallSites bind(final VerifiedCallSiteBundle bundle)",
+                rendered,
+            )
+
+    def test_validate_bundles_accepts_init_method_selector_for_constructor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = self._write_json(
+                Path(tmp) / "ctor.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "GeneratedCtorCallSites",
+                    "description": "Constructor selector stored as method/<init>.",
+                    "entries": {
+                        "colorCtor": {
+                            "alias": "cubism.sample.color.ctor",
+                            "kind": "constructor",
+                        }
+                    },
+                },
+            )
+            spec = gen.parse_bundle_manifest(manifest, "ctor.json")
+            selector_index = {
+                "cubism.sample.color.ctor": [
+                    (
+                        "5.3.05",
+                        {
+                            "alias": "cubism.sample.color.ctor",
+                            "kind": "method",
+                            "memberName": "<init>",
+                            "requiredAccessFlags": 1,
+                        },
+                    )
+                ]
+            }
+            gen.validate_bundles_against_records([spec], selector_index)
+
+    def test_sub_table_composition_and_cycle_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            child_path = self._write_json(
+                root / "child.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample.sub",
+                    "className": "GeneratedChildCallSites",
+                    "description": "Child slice.",
+                    "entries": {
+                        "leaf": {"alias": "cubism.sample.leaf", "kind": "method", "optional": True}
+                    },
+                },
+            )
+            parent_path = self._write_json(
+                root / "parent.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "GeneratedParentCallSites",
+                    "description": "Parent composed table.",
+                    "subTables": {"child": "child.json"},
+                    "entries": {
+                        "rootOp": {"alias": "cubism.sample.root", "kind": "method"}
+                    },
+                },
+            )
+            child_spec = gen.parse_bundle_manifest(child_path, "child.json")
+            parent_spec = gen.parse_bundle_manifest(parent_path, "parent.json")
+            by_resource = gen.validate_sub_table_graph([child_spec, parent_spec])
+            rendered = gen.render_bundle_java(parent_spec, by_resource)
+            self.assertIn("import dev.turboism.sample.sub.GeneratedChildCallSites;", rendered)
+            self.assertIn("private final GeneratedChildCallSites child;", rendered)
+            self.assertIn("this.child = GeneratedChildCallSites.bind(bundle);", rendered)
+            self.assertIn("public GeneratedChildCallSites child()", rendered)
+
+            # Circular subTables reference must fail closed.
+            cyc_a = self._write_json(
+                root / "cyc-a.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "GeneratedCycA",
+                    "description": "Cycle A.",
+                    "subTables": {"b": "cyc-b.json"},
+                },
+            )
+            cyc_b = self._write_json(
+                root / "cyc-b.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "GeneratedCycB",
+                    "description": "Cycle B.",
+                    "subTables": {"a": "cyc-a.json"},
+                },
+            )
+            with self.assertRaises(gen.CallSiteBundleError) as ctx:
+                gen.validate_sub_table_graph(
+                    [
+                        gen.parse_bundle_manifest(cyc_a, "cyc-a.json"),
+                        gen.parse_bundle_manifest(cyc_b, "cyc-b.json"),
+                    ]
+                )
+            self.assertIn("circular subTables", str(ctx.exception))
 
 
 if __name__ == "__main__":

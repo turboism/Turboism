@@ -55,8 +55,10 @@ RESERVED_ENTRY_NAMES = frozenset(
         "catch",
         "char",
         "class",
+        "classByAlias",
         "close",
         "const",
+        "constructorByAlias",
         "continue",
         "default",
         "do",
@@ -66,6 +68,7 @@ RESERVED_ENTRY_NAMES = frozenset(
         "equals",
         "extends",
         "false",
+        "fieldByAlias",
         "final",
         "finally",
         "float",
@@ -79,7 +82,9 @@ RESERVED_ENTRY_NAMES = frozenset(
         "instanceof",
         "int",
         "interface",
+        "isClosed",
         "long",
+        "methodByAlias",
         "native",
         "new",
         "notify",
@@ -89,9 +94,12 @@ RESERVED_ENTRY_NAMES = frozenset(
         "private",
         "protected",
         "public",
+        "require",
         "return",
         "short",
         "static",
+        "staticFieldByAlias",
+        "staticMethodByAlias",
         "strictfp",
         "super",
         "switch",
@@ -107,8 +115,11 @@ RESERVED_ENTRY_NAMES = frozenset(
         "volatile",
         "wait",
         "while",
+        "writableFieldByAlias",
     }
 )
+
+MISSING_HANDLE_MESSAGE = "Verified host selector is unavailable in the access plan."
 
 
 @dataclass(frozen=True)
@@ -120,6 +131,7 @@ class KindSpec:
     java_type: str
     bind_method: str
     bind_optional_method: str
+    alias_lookup_method: str
     selector_kind: str
     expect_static: bool | None
 
@@ -133,6 +145,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedMethodCallSite",
             bind_method="bind",
             bind_optional_method="bindOptional",
+            alias_lookup_method="methodByAlias",
             selector_kind="method",
             expect_static=False,
         ),
@@ -142,6 +155,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedMethodCallSite",
             bind_method="bindStatic",
             bind_optional_method="bindStaticOptional",
+            alias_lookup_method="staticMethodByAlias",
             selector_kind="method",
             expect_static=True,
         ),
@@ -151,6 +165,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedConstructorCallSite",
             bind_method="bindConstructor",
             bind_optional_method="bindConstructorOptional",
+            alias_lookup_method="constructorByAlias",
             selector_kind="constructor",
             expect_static=None,
         ),
@@ -160,6 +175,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindField",
             bind_optional_method="bindFieldOptional",
+            alias_lookup_method="fieldByAlias",
             selector_kind="field",
             expect_static=False,
         ),
@@ -169,6 +185,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindWritableField",
             bind_optional_method="bindWritableFieldOptional",
+            alias_lookup_method="writableFieldByAlias",
             selector_kind="field",
             expect_static=False,
         ),
@@ -178,6 +195,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindStaticField",
             bind_optional_method="bindStaticFieldOptional",
+            alias_lookup_method="staticFieldByAlias",
             selector_kind="field",
             expect_static=True,
         ),
@@ -187,6 +205,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedClassCheck",
             bind_method="bindClass",
             bind_optional_method="bindClassOptional",
+            alias_lookup_method="classByAlias",
             selector_kind="class",
             expect_static=None,
         ),
@@ -202,6 +221,15 @@ class BundleEntry:
     alias: str
     kind: KindSpec
     optional: bool
+    strict: bool = False
+
+
+@dataclass(frozen=True)
+class SubTableRef:
+    """One composed sub-table reference inside a declarative call-site bundle."""
+
+    name: str
+    resource_name: str
 
 
 @dataclass(frozen=True)
@@ -213,6 +241,13 @@ class BundleSpec:
     class_name: str
     description: str
     entries: tuple[BundleEntry, ...]
+    strict_accessors: bool = False
+    sub_tables: tuple[SubTableRef, ...] = ()
+    alias_indexes: tuple[str, ...] = ()
+
+    @property
+    def qualified_class_name(self) -> str:
+        return f"{self.package_name}.{self.class_name}"
 
     @property
     def relative_java_path(self) -> Path:
@@ -277,9 +312,39 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
     if not isinstance(description, str) or not description.strip():
         raise CallSiteBundleError(f"{resource_name}: description must be a non-empty string")
 
-    raw_entries = doc.get("entries")
-    if not isinstance(raw_entries, dict) or not raw_entries:
-        raise CallSiteBundleError(f"{resource_name}: entries must be a non-empty JSON object")
+    raw_strict_accessors = doc.get("strictAccessors", False)
+    if not isinstance(raw_strict_accessors, bool):
+        raise CallSiteBundleError(f"{resource_name}: strictAccessors must be a boolean")
+
+    raw_sub_tables = doc.get("subTables", {})
+    if not isinstance(raw_sub_tables, dict):
+        raise CallSiteBundleError(f"{resource_name}: subTables must be a JSON object")
+
+    sub_tables: list[SubTableRef] = []
+    sub_table_names: set[str] = set()
+    for sub_name, target_resource in raw_sub_tables.items():
+        if not isinstance(sub_name, str) or not ENTRY_NAME_RE.fullmatch(sub_name):
+            raise CallSiteBundleError(
+                f"{resource_name}: subTables key {sub_name!r} is not a valid Java field/method name"
+            )
+        if sub_name in RESERVED_ENTRY_NAMES:
+            raise CallSiteBundleError(
+                f"{resource_name}: subTables key '{sub_name}' is reserved in generated bundle classes"
+            )
+        if not isinstance(target_resource, str) or not target_resource.strip():
+            raise CallSiteBundleError(
+                f"{resource_name}: subTables.{sub_name} must be a non-empty manifest filename"
+            )
+        sub_table_names.add(sub_name)
+        sub_tables.append(SubTableRef(name=sub_name, resource_name=target_resource.strip()))
+
+    raw_entries = doc.get("entries", {})
+    if not isinstance(raw_entries, dict):
+        raise CallSiteBundleError(f"{resource_name}: entries must be a JSON object")
+    if not raw_entries and not sub_tables:
+        raise CallSiteBundleError(
+            f"{resource_name}: entries must be a non-empty JSON object unless subTables is declared"
+        )
 
     entries: list[BundleEntry] = []
     for entry_name, raw_entry in raw_entries.items():
@@ -290,6 +355,10 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
         if entry_name in RESERVED_ENTRY_NAMES:
             raise CallSiteBundleError(
                 f"{resource_name}: entry name '{entry_name}' is reserved in generated bundle classes"
+            )
+        if entry_name in sub_table_names:
+            raise CallSiteBundleError(
+                f"{resource_name}: entry name '{entry_name}' collides with subTables.{entry_name}"
             )
         if not isinstance(raw_entry, dict):
             raise CallSiteBundleError(f"{resource_name}: entries.{entry_name} must be an object")
@@ -314,14 +383,70 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
                 f"{resource_name}: entries.{entry_name}.optional must be a boolean"
             )
 
+        if "strict" in raw_entry:
+            raw_strict = raw_entry["strict"]
+            if not isinstance(raw_strict, bool):
+                raise CallSiteBundleError(
+                    f"{resource_name}: entries.{entry_name}.strict must be a boolean"
+                )
+        else:
+            raw_strict = raw_strict_accessors if raw_optional else False
+
         entries.append(
             BundleEntry(
                 name=entry_name,
                 alias=alias.strip(),
                 kind=KIND_SPECS[raw_kind],
                 optional=raw_optional,
+                strict=raw_strict,
             )
         )
+
+    raw_alias_index = doc.get("aliasIndex", False)
+    if not isinstance(raw_alias_index, bool):
+        raise CallSiteBundleError(f"{resource_name}: aliasIndex must be a boolean")
+    raw_alias_indexes = doc.get("aliasIndexes")
+    if raw_alias_index and raw_alias_indexes is not None:
+        raise CallSiteBundleError(
+            f"{resource_name}: declare either 'aliasIndex' or 'aliasIndexes', not both"
+        )
+    alias_indexes: list[str] = []
+    if raw_alias_index:
+        present_kinds = {entry.kind.json_name for entry in entries}
+        alias_indexes = [k for k in KIND_SPECS if k in present_kinds]
+    elif raw_alias_indexes is not None:
+        if not isinstance(raw_alias_indexes, list) or not all(
+            isinstance(item, str) for item in raw_alias_indexes
+        ):
+            raise CallSiteBundleError(
+                f"{resource_name}: aliasIndexes must be a list of handle kind strings"
+            )
+        seen_kinds: set[str] = set()
+        for kind_name in raw_alias_indexes:
+            if kind_name not in KIND_SPECS:
+                allowed = ", ".join(sorted(KIND_SPECS))
+                raise CallSiteBundleError(
+                    f"{resource_name}: aliasIndexes contains unknown kind {kind_name!r} "
+                    f"(allowed: [{allowed}])"
+                )
+            if kind_name in seen_kinds:
+                raise CallSiteBundleError(
+                    f"{resource_name}: duplicate kind '{kind_name}' in aliasIndexes"
+                )
+            seen_kinds.add(kind_name)
+            alias_indexes.append(kind_name)
+
+    for kind_name in alias_indexes:
+        seen_aliases: dict[str, str] = {}
+        for entry in entries:
+            if entry.kind.json_name != kind_name:
+                continue
+            if entry.alias in seen_aliases:
+                raise CallSiteBundleError(
+                    f"{resource_name}: duplicate alias '{entry.alias}' for indexed kind "
+                    f"'{kind_name}' (entries '{seen_aliases[entry.alias]}' and '{entry.name}')"
+                )
+            seen_aliases[entry.alias] = entry.name
 
     return BundleSpec(
         resource_name=resource_name,
@@ -329,7 +454,57 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
         class_name=class_name,
         description=description.strip(),
         entries=tuple(entries),
+        strict_accessors=raw_strict_accessors,
+        sub_tables=tuple(sub_tables),
+        alias_indexes=tuple(alias_indexes),
     )
+
+
+def validate_sub_table_graph(bundles: list[BundleSpec]) -> dict[str, BundleSpec]:
+    """Validate that all subTables references resolve and form an acyclic graph."""
+    by_resource = {bundle.resource_name: bundle for bundle in bundles}
+    errors: list[str] = []
+    for bundle in bundles:
+        for ref in bundle.sub_tables:
+            if ref.resource_name == bundle.resource_name:
+                errors.append(
+                    f"{bundle.resource_name}: subTables.{ref.name} cannot reference itself"
+                )
+            elif ref.resource_name not in by_resource:
+                errors.append(
+                    f"{bundle.resource_name}: subTables.{ref.name} references unknown manifest "
+                    f"'{ref.resource_name}'"
+                )
+
+    if not errors:
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def dfs(resource_name: str, trail: list[str]) -> None:
+            if resource_name in visited:
+                return
+            visiting.add(resource_name)
+            for ref in by_resource[resource_name].sub_tables:
+                target = ref.resource_name
+                if target in visiting:
+                    cycle = " -> ".join([*trail, target])
+                    errors.append(f"circular subTables reference detected: {cycle}")
+                    continue
+                if target not in visited:
+                    dfs(target, [*trail, target])
+            visiting.remove(resource_name)
+            visited.add(resource_name)
+
+        for bundle in bundles:
+            if bundle.resource_name not in visited:
+                dfs(bundle.resource_name, [bundle.resource_name])
+
+    if errors:
+        raise CallSiteBundleError(
+            f"call-site bundle subTables validation failed ({len(errors)} error(s)):\n  "
+            + "\n  ".join(errors)
+        )
+    return by_resource
 
 
 def load_selector_index(repo_root: Path) -> dict[str, list[tuple[str, dict[str, object]]]]:
@@ -358,11 +533,12 @@ def validate_bundles_against_records(
     bundles: list[BundleSpec],
     selector_index: dict[str, list[tuple[str, dict[str, object]]]],
 ) -> None:
-    """Verify every bundle entry alias and kind matches materialized verification records."""
+    """Verify every bundle entry alias, kind, and subTable graph against verification records."""
+    validate_sub_table_graph(bundles)
     errors: list[str] = []
     seen_fqcn: dict[str, str] = {}
     for bundle in bundles:
-        fqcn = f"{bundle.package_name}.{bundle.class_name}"
+        fqcn = bundle.qualified_class_name
         if fqcn in seen_fqcn:
             errors.append(
                 f"{bundle.resource_name}: duplicate generated class {fqcn} "
@@ -381,7 +557,12 @@ def validate_bundles_against_records(
                 continue
             for version, selector in matches:
                 actual_kind = selector.get("kind")
-                if actual_kind != entry.kind.selector_kind:
+                effective_kind = (
+                    "constructor"
+                    if actual_kind == "method" and selector.get("memberName") == "<init>"
+                    else actual_kind
+                )
+                if effective_kind != entry.kind.selector_kind:
                     errors.append(
                         f"{bundle.resource_name}: entries.{entry.name} ('{entry.alias}') declares "
                         f"kind '{entry.kind.json_name}' (expects selector kind "
@@ -409,15 +590,44 @@ def validate_bundles_against_records(
         )
 
 
-def render_bundle_java(bundle: BundleSpec) -> str:
+def render_bundle_java(
+    bundle: BundleSpec,
+    bundles_by_resource: dict[str, BundleSpec] | None = None,
+) -> str:
     """Render one strongly-typed AutoCloseable VerifiedCallSiteBundle Java class."""
-    used_types = sorted({entry.kind.java_type for entry in bundle.entries})
+    resolved_sub_tables: list[tuple[SubTableRef, BundleSpec]] = []
+    if bundle.sub_tables:
+        if bundles_by_resource is None:
+            raise CallSiteBundleError(
+                f"{bundle.resource_name}: bundles_by_resource is required when rendering subTables"
+            )
+        for ref in bundle.sub_tables:
+            child = bundles_by_resource.get(ref.resource_name)
+            if child is None:
+                raise CallSiteBundleError(
+                    f"{bundle.resource_name}: subTables.{ref.name} references unknown manifest "
+                    f"'{ref.resource_name}'"
+                )
+            resolved_sub_tables.append((ref, child))
+
+    needs_require = any(entry.optional and entry.strict for entry in bundle.entries) or bool(
+        bundle.alias_indexes
+    )
+    used_types = {entry.kind.java_type for entry in bundle.entries}
+    for kind_name in bundle.alias_indexes:
+        used_types.add(KIND_SPECS[kind_name].java_type)
+
     imports = [
         "dev.turboism.mapping.verification.VerifiedCallSiteBundle",
         "dev.turboism.mapping.verification.VerifiedMemberResolver",
+        "java.util.Objects",
     ]
-    for java_type in used_types:
+    if needs_require:
+        imports.append("dev.turboism.mapping.verification.VerifiedAccessException")
+    for java_type in sorted(used_types):
         imports.append(f"dev.turboism.mapping.verification.{java_type}")
+    for _, child in resolved_sub_tables:
+        imports.append(child.qualified_class_name)
     imports = sorted(set(imports))
 
     lines: list[str] = [
@@ -442,10 +652,17 @@ def render_bundle_java(bundle: BundleSpec) -> str:
             " */",
             f"public final class {bundle.class_name} implements AutoCloseable {{",
             "",
-            "    private final VerifiedCallSiteBundle bundle;",
         ]
     )
+    if needs_require:
+        lines.append(
+            f'    private static final String MISSING_HANDLE_MESSAGE = "{_escape_java(MISSING_HANDLE_MESSAGE)}";'
+        )
+        lines.append("")
+    lines.append("    private final VerifiedCallSiteBundle bundle;")
 
+    for ref, child in resolved_sub_tables:
+        lines.append(f"    private final {child.class_name} {ref.name};")
     for entry in bundle.entries:
         lines.append(f"    private final {entry.kind.java_type} {entry.name};")
 
@@ -453,10 +670,12 @@ def render_bundle_java(bundle: BundleSpec) -> str:
         [
             "",
             f"    private {bundle.class_name}(final VerifiedCallSiteBundle bundle) {{",
-            "        this.bundle = bundle;",
+            '        this.bundle = Objects.requireNonNull(bundle, "bundle");',
         ]
     )
 
+    for ref, child in resolved_sub_tables:
+        lines.append(f"        this.{ref.name} = {child.class_name}.bind(bundle);")
     for entry in bundle.entries:
         bind_fn = entry.kind.bind_optional_method if entry.optional else entry.kind.bind_method
         escaped_alias = _escape_java(entry.alias)
@@ -476,20 +695,117 @@ def render_bundle_java(bundle: BundleSpec) -> str:
             f"        return VerifiedCallSiteBundle.build(resolver, {bundle.class_name}::new);",
             "    }",
             "",
+            "    /**",
+            f"     * Prebinds all call-site handles declared by {{@code {bundle.resource_name}}} into an",
+            "     * existing {@link VerifiedCallSiteBundle} so composed tables share one reverse-order",
+            "     * close lifecycle.",
+            "     *",
+            "     * @param bundle parent call-site bundle",
+            "     * @return prebound handle table sharing {@code bundle}'s lifecycle",
+            "     */",
+            f"    public static {bundle.class_name} bind(final VerifiedCallSiteBundle bundle) {{",
+            f"        return new {bundle.class_name}(bundle);",
+            "    }",
+            "",
         ]
     )
 
-    for entry in bundle.entries:
-        optional_note = (
-            " (may be {@code null} when absent on the active Cubism version)"
-            if entry.optional
-            else ""
-        )
+    for ref, child in resolved_sub_tables:
         lines.extend(
             [
-                f"    /** @return prebound handle for {{@code {_escape_javadoc(entry.alias)}}}{optional_note} */",
-                f"    public {entry.kind.java_type} {entry.name}() {{",
-                f"        return {entry.name};",
+                f"    /** @return composed sub-table from {{@code {_escape_javadoc(ref.resource_name)}}} */",
+                f"    public {child.class_name} {ref.name}() {{",
+                f"        return {ref.name};",
+                "    }",
+                "",
+            ]
+        )
+
+    for entry in bundle.entries:
+        if entry.optional and entry.strict:
+            escaped_alias = _escape_java(entry.alias)
+            lines.extend(
+                [
+                    f"    /** @return non-null prebound handle for {{@code {_escape_javadoc(entry.alias)}}} */",
+                    f"    public {entry.kind.java_type} {entry.name}() {{",
+                    f'        return require({entry.name}, "{escaped_alias}");',
+                    "    }",
+                    "",
+                    f"    /** @return whether optional handle {{@code {_escape_javadoc(entry.alias)}}} is bound */",
+                    f"    public boolean has{entry.name[0].upper()}{entry.name[1:]}() {{",
+                    f"        return {entry.name} != null;",
+                    "    }",
+                    "",
+                ]
+            )
+        else:
+            optional_note = (
+                " (may be {@code null} when absent on the active Cubism version)"
+                if entry.optional
+                else ""
+            )
+            lines.extend(
+                [
+                    f"    /** @return prebound handle for {{@code {_escape_javadoc(entry.alias)}}}{optional_note} */",
+                    f"    public {entry.kind.java_type} {entry.name}() {{",
+                    f"        return {entry.name};",
+                    "    }",
+                    "",
+                ]
+            )
+
+    for kind_name in bundle.alias_indexes:
+        kind = KIND_SPECS[kind_name]
+        matching = [entry for entry in bundle.entries if entry.kind.json_name == kind_name]
+        lines.extend(
+            [
+                "    /**",
+                f"     * Looks up a prebound {{@link {kind.java_type}}} by verified selector alias.",
+                "     *",
+                "     * @param alias verified selector alias",
+                "     * @return non-null prebound handle",
+                "     * @throws VerifiedAccessException if {@code alias} is unknown or unavailable",
+                "     */",
+                f"    public {kind.java_type} {kind.alias_lookup_method}(final String alias) {{",
+                '        Objects.requireNonNull(alias, "alias");',
+            ]
+        )
+        if not matching:
+            lines.extend(
+                [
+                    "        throw new VerifiedAccessException(",
+                    "                alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
+                ]
+            )
+        else:
+            lines.append("        return switch (alias) {")
+            for entry in matching:
+                escaped_alias = _escape_java(entry.alias)
+                if entry.optional:
+                    lines.append(
+                        f'            case "{escaped_alias}" -> require({entry.name}, alias);'
+                    )
+                else:
+                    lines.append(f'            case "{escaped_alias}" -> {entry.name};')
+            lines.extend(
+                [
+                    "            default ->",
+                    "                throw new VerifiedAccessException(",
+                    "                        alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
+                    "        };",
+                ]
+            )
+        lines.extend(["    }", ""])
+
+    if needs_require:
+        lines.extend(
+            [
+                "    private static <T> T require(final T handle, final String alias) {",
+                "        if (handle == null) {",
+                "            throw new VerifiedAccessException(",
+                "                    alias, VerifiedAccessException.FailureKind.RESOLUTION, MISSING_HANDLE_MESSAGE, null);",
+                "        }",
+                "        return handle;",
                 "    }",
                 "",
             ]
@@ -497,6 +813,11 @@ def render_bundle_java(bundle: BundleSpec) -> str:
 
     lines.extend(
         [
+            "    /** @return whether the underlying handle bundle has been closed */",
+            "    public boolean isClosed() {",
+            "        return bundle.isClosed();",
+            "    }",
+            "",
             "    @Override",
             "    public void close() {",
             "        bundle.close();",
@@ -558,15 +879,18 @@ def render_registry_java(bundles: list[BundleSpec]) -> str:
             lines.append(f'                    "{_escape_java(bundle.resource_name)}",')
             lines.append(f'                    "{_escape_java(bundle.package_name)}",')
             lines.append(f'                    "{_escape_java(bundle.class_name)}",')
-            lines.append("                    List.of(")
-            for e_idx, entry in enumerate(bundle.entries):
-                e_comma = "," if e_idx + 1 < len(bundle.entries) else ""
-                opt_lit = "true" if entry.optional else "false"
-                lines.append(
-                    f'                            new EntryDescriptor("{_escape_java(entry.name)}", '
-                    f'"{_escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
-                )
-            lines.append(f"                    )){b_comma}")
+            if not bundle.entries:
+                lines.append(f"                    List.of()){b_comma}")
+            else:
+                lines.append("                    List.of(")
+                for e_idx, entry in enumerate(bundle.entries):
+                    e_comma = "," if e_idx + 1 < len(bundle.entries) else ""
+                    opt_lit = "true" if entry.optional else "false"
+                    lines.append(
+                        f'                            new EntryDescriptor("{_escape_java(entry.name)}", '
+                        f'"{_escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
+                    )
+                lines.append(f"                    )){b_comma}")
         lines.append("    );")
 
     lines.extend(
@@ -599,13 +923,17 @@ def collect_bundles(repo_root: Path) -> list[BundleSpec]:
 def render_all(repo_root: Path, out_dir: Path) -> int:
     """Validate all manifests and render deterministic Java sources under ``out_dir``."""
     bundles = collect_bundles(repo_root)
+    bundles_by_resource: dict[str, BundleSpec] = {}
     if bundles:
         selector_index = load_selector_index(repo_root)
         validate_bundles_against_records(bundles, selector_index)
+        bundles_by_resource = {bundle.resource_name: bundle for bundle in bundles}
 
     rendered: dict[Path, str] = {}
     for bundle in bundles:
-        rendered[out_dir / bundle.relative_java_path] = render_bundle_java(bundle)
+        rendered[out_dir / bundle.relative_java_path] = render_bundle_java(
+            bundle, bundles_by_resource
+        )
     rendered[out_dir / REGISTRY_REL] = render_registry_java(bundles)
 
     # Remove stale generated Java files no longer produced by any manifest.
@@ -627,24 +955,38 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate declarative call-site bundle JSON manifests and render Java handle tables."
     )
-    parser.add_argument("repo_root", type=Path, help="Repository root directory")
+    parser.add_argument(
+        "repo_root",
+        nargs="?",
+        type=Path,
+        default=SCRIPTS_DIR.parent,
+        help="Repository root directory (defaults to repo root)",
+    )
     parser.add_argument(
         "mode",
-        choices=("render", "--check"),
-        help="'render' generates Java sources under --out; '--check' validates manifests only",
+        nargs="?",
+        choices=("render",),
+        help="'render' generates Java sources under --out",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate declarative call-site bundle manifests without writing files",
     )
     parser.add_argument("--out", type=Path, help="Output root directory for rendered Java sources")
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
     try:
-        if args.mode == "--check":
+        if args.check:
             bundles = collect_bundles(repo_root)
             if bundles:
                 selector_index = load_selector_index(repo_root)
                 validate_bundles_against_records(bundles, selector_index)
             print(f"validated {len(bundles)} declarative call-site bundle manifest(s)")
             return 0
+        if args.mode != "render":
+            parser.error("specify either '--check' or 'render --out DIR'")
         if args.out is None:
             parser.error("render mode requires --out DIR")
         count = render_all(repo_root, args.out.resolve())

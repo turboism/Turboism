@@ -116,7 +116,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_PARAMETER_GET_GUID,
             Aliases.EXTENDED_ID_GET_ID_STRING);
 
-    private static final String PARAMETER_GROUP_UNDO_LABEL = "Edit Parameter Group";
+    private final String PARAMETER_GROUP_UNDO_LABEL = "Edit Parameter Group";
     private static final String PARAMETER_UNDO_LABEL = "Edit Parameter";
     private static final String MORPH_CONSTRAINT_UNDO_LABEL = "Edit Morph Target Constraint";
 
@@ -131,6 +131,10 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         this.support = Objects.requireNonNull(support, "support");
         this.extendedCommandResolver = extendedCommandResolver;
         this.modelingCommandResolver = modelingCommandResolver;
+    }
+
+    private GeneratedCommandExtendedCallSites ext(final VerifiedMemberResolver extended) {
+        return support.extendedCallSites(extended);
     }
 
     @Override
@@ -171,21 +175,23 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 MULTI_PASTE_ALIASES)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        final Object holder = extended.readStaticField(Aliases.EXTENDED_MULTI_PASTE_INSTANCE);
+        final Object holder = ext(extended).extendedMultiPasteInstance().readStatic();
         if (holder == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final boolean previous = (Boolean) extended.invoke(Aliases.EXTENDED_MULTI_PASTE_GET_ENABLED, holder);
+        final boolean previous =
+                (Boolean) ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
         try {
-            extended.invoke(Aliases.EXTENDED_MULTI_PASTE_SET_ENABLED, holder, request.enabled());
-            final boolean actual = (Boolean) extended.invoke(Aliases.EXTENDED_MULTI_PASTE_GET_ENABLED, holder);
+            ext(extended).extendedMultiPasteSetEnabled().invoke(holder, request.enabled());
+            final boolean actual =
+                    (Boolean) ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
             if (actual != request.enabled()) {
                 throw new IllegalStateException("Multi-paste shape dialog preference readback mismatch: " + actual);
             }
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: restore previous preference value on failure
             try {
-                extended.invoke(Aliases.EXTENDED_MULTI_PASTE_SET_ENABLED, holder, previous);
+                ext(extended).extendedMultiPasteSetEnabled().invoke(holder, previous);
             } catch (RuntimeException | Error rollbackFailure) {
                 // @containment-exempt: fatal prioritized before rethrow
                 throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
@@ -253,33 +259,38 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
 
     private EditorCommandResult applyPasteBlendSettingV52(
             final VerifiedMemberResolver extended, final EditorPasteBlendSettingRequest request) {
-        final Object manager = extended.readStaticField(Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE);
+        final Object manager =
+                ext(extended).extendedPasteBlendV52ManagerInstance().readStatic();
         if (manager == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object data = extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA, manager);
-        final Object state = extended.readStaticField(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_FIELD);
+        final Object data = ext(extended).extendedPasteBlendV52ManagerGetData().invoke(manager);
+        final Object state = ext(extended).extendedPasteBlendV52StateField().readStatic();
         if (data == null || state == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final float prevWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT, data);
+        final float prevWeight =
+                (Float) ext(extended).extendedPasteBlendV52DataGetWeight().invoke(data);
         final boolean prevOverwrite =
-                (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE, data);
-        final float prevStateWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT, state);
-        final boolean prevStateFlag = (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG, state);
+                (Boolean) ext(extended).extendedPasteBlendV52DataGetOverwrite().invoke(data);
+        final float prevStateWeight =
+                (Float) ext(extended).extendedPasteBlendV52StateGetWeight().invoke(state);
+        final boolean prevStateFlag =
+                (Boolean) ext(extended).extendedPasteBlendV52StateGetFlag().invoke(state);
         try {
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT, data, request.blendWeight());
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE, data, request.overwriteKeyform());
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT, state, request.blendWeight());
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG, state, request.overwriteKeyform());
+            ext(extended).extendedPasteBlendV52DataSetWeight().invoke(data, request.blendWeight());
+            ext(extended).extendedPasteBlendV52DataSetOverwrite().invoke(data, request.overwriteKeyform());
+            ext(extended).extendedPasteBlendV52StateSetWeight().invoke(state, request.blendWeight());
+            ext(extended).extendedPasteBlendV52StateSetFlag().invoke(state, request.overwriteKeyform());
 
-            final float actualWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT, data);
-            final boolean actualOverwrite =
-                    (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE, data);
+            final float actualWeight =
+                    (Float) ext(extended).extendedPasteBlendV52DataGetWeight().invoke(data);
+            final boolean actualOverwrite = (Boolean)
+                    ext(extended).extendedPasteBlendV52DataGetOverwrite().invoke(data);
             final float actualStateWeight =
-                    (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT, state);
+                    (Float) ext(extended).extendedPasteBlendV52StateGetWeight().invoke(state);
             final boolean actualStateFlag =
-                    (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG, state);
+                    (Boolean) ext(extended).extendedPasteBlendV52StateGetFlag().invoke(state);
             if (Math.abs(actualWeight - request.blendWeight()) > WEIGHT_EPSILON
                     || actualOverwrite != request.overwriteKeyform()
                     || Math.abs(actualStateWeight - request.blendWeight()) > WEIGHT_EPSILON
@@ -291,10 +302,10 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: restore previous paste-blend state on failure
             try {
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT, data, prevWeight);
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE, data, prevOverwrite);
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT, state, prevStateWeight);
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG, state, prevStateFlag);
+                ext(extended).extendedPasteBlendV52DataSetWeight().invoke(data, prevWeight);
+                ext(extended).extendedPasteBlendV52DataSetOverwrite().invoke(data, prevOverwrite);
+                ext(extended).extendedPasteBlendV52StateSetWeight().invoke(state, prevStateWeight);
+                ext(extended).extendedPasteBlendV52StateSetFlag().invoke(state, prevStateFlag);
             } catch (RuntimeException | Error rollbackFailure) {
                 // @containment-exempt: fatal prioritized before rethrow
                 throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
@@ -309,36 +320,38 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (request.overwriteKeyform()) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
-        final Object setting = extended.construct(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR);
-        extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, setting);
-        final Object blendSetting = extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING, setting);
+        final Object setting = ext(extended).extendedPasteBlendV50SettingCtor().construct();
+        ext(extended).extendedPasteBlendV50SettingLoad().invoke(setting);
+        final Object blendSetting =
+                ext(extended).extendedPasteBlendV50GetBlendSetting().invoke(setting);
         if (blendSetting == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final float prevWeight100 =
-                (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, blendSetting);
+                (Float) ext(extended).extendedPasteBlendV50GetWeight100().invoke(blendSetting);
         final float targetWeight100 = request.blendWeight() * 100.0f;
         try {
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blendSetting, targetWeight100);
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting);
+            ext(extended).extendedPasteBlendV50SetWeight100().invoke(blendSetting, targetWeight100);
+            ext(extended).extendedPasteBlendV50SettingSave().invoke(setting);
 
-            final Object readbackSetting = extended.construct(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR);
-            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, readbackSetting);
+            final Object readbackSetting =
+                    ext(extended).extendedPasteBlendV50SettingCtor().construct();
+            ext(extended).extendedPasteBlendV50SettingLoad().invoke(readbackSetting);
             final Object readbackBlend =
-                    extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING, readbackSetting);
+                    ext(extended).extendedPasteBlendV50GetBlendSetting().invoke(readbackSetting);
             if (readbackBlend == null) {
                 throw new IllegalStateException("Paste-blend setting readback returned null blendSetting");
             }
             final float actualWeight100 =
-                    (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, readbackBlend);
+                    (Float) ext(extended).extendedPasteBlendV50GetWeight100().invoke(readbackBlend);
             if (Math.abs(actualWeight100 - targetWeight100) > WEIGHT100_EPSILON) {
                 throw new IllegalStateException("Paste-blend setting readback mismatch: weight100=" + actualWeight100);
             }
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: restore previous paste-blend config on failure
             try {
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blendSetting, prevWeight100);
-                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting);
+                ext(extended).extendedPasteBlendV50SetWeight100().invoke(blendSetting, prevWeight100);
+                ext(extended).extendedPasteBlendV50SettingSave().invoke(setting);
             } catch (RuntimeException | Error rollbackFailure) {
                 // @containment-exempt: fatal prioritized before rethrow
                 throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
@@ -360,64 +373,78 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
-        final Object appSetting = extended.readStaticField(Aliases.EXTENDED_APP_SETTING_INSTANCE);
+        final Object appSetting = ext(extended).extendedAppSettingInstance().readStatic();
         if (appSetting == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object animation = extended.invoke(Aliases.EXTENDED_APP_SETTING_ANIMATION, appSetting);
+        final Object animation = ext(extended).extendedAppSettingAnimation().invoke(appSetting);
         if (animation == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object bookmark = extended.invoke(Aliases.EXTENDED_ANIMATION_PARAMETER_BOOKMARK, animation);
+        final Object bookmark =
+                ext(extended).extendedAnimationParameterBookmark().invoke(animation);
         if (bookmark == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final boolean oldRecall =
-                (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_WINDOW_POSITION_RECALL, bookmark);
-        final boolean oldLock = (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_DEFAULT_LOCK_PIN, bookmark);
+        final boolean oldRecall = (Boolean)
+                ext(extended).extendedBookmarkGetWindowPositionRecall().invoke(bookmark);
+        final boolean oldLock =
+                (Boolean) ext(extended).extendedBookmarkGetDefaultLockPin().invoke(bookmark);
         final boolean oldCopy =
-                (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_COPY_WITH_TRACK, bookmark);
-        final int oldWinOpacity = (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_WINDOW_OPACITY, bookmark);
-        final int oldLblOpacity = (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_OPACITY, bookmark);
-        final int oldLblSize = (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_SIZE_EFFECT, bookmark);
-        final boolean oldHide = (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_HIDE_LABEL, bookmark);
+                (Boolean) ext(extended).extendedBookmarkGetLabelCopyWithTrack().invoke(bookmark);
+        final int oldWinOpacity =
+                (Integer) ext(extended).extendedBookmarkGetWindowOpacity().invoke(bookmark);
+        final int oldLblOpacity =
+                (Integer) ext(extended).extendedBookmarkGetLabelOpacity().invoke(bookmark);
+        final int oldLblSize =
+                (Integer) ext(extended).extendedBookmarkGetLabelSizeEffect().invoke(bookmark);
+        final boolean oldHide =
+                (Boolean) ext(extended).extendedBookmarkGetHideLabel().invoke(bookmark);
         try {
-            extended.invoke(
-                    Aliases.EXTENDED_BOOKMARK_SET_WINDOW_POSITION_RECALL, bookmark, request.windowPositionRecall());
-            extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_DEFAULT_LOCK_PIN, bookmark, request.defaultLockPin());
-            extended.invoke(
-                    Aliases.EXTENDED_BOOKMARK_SET_LABEL_COPY_WITH_TRACK, bookmark, request.labelCopyWithTrack());
-            extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_WINDOW_OPACITY, bookmark, request.windowOpacity());
-            extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_LABEL_OPACITY, bookmark, request.labelOpacity());
-            extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_LABEL_SIZE_EFFECT, bookmark, request.labelSizeEffect());
-            extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_HIDE_LABEL, bookmark, request.hideParameterBookmarkLabel());
+            ext(extended).extendedBookmarkSetWindowPositionRecall().invoke(bookmark, request.windowPositionRecall());
+            ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, request.defaultLockPin());
+            ext(extended).extendedBookmarkSetLabelCopyWithTrack().invoke(bookmark, request.labelCopyWithTrack());
+            ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, request.windowOpacity());
+            ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, request.labelOpacity());
+            ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, request.labelSizeEffect());
+            ext(extended).extendedBookmarkSetHideLabel().invoke(bookmark, request.hideParameterBookmarkLabel());
 
-            if ((Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_WINDOW_POSITION_RECALL, bookmark)
+            if ((Boolean) ext(extended)
+                                    .extendedBookmarkGetWindowPositionRecall()
+                                    .invoke(bookmark)
                             != request.windowPositionRecall()
-                    || (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_DEFAULT_LOCK_PIN, bookmark)
+                    || (Boolean) ext(extended)
+                                    .extendedBookmarkGetDefaultLockPin()
+                                    .invoke(bookmark)
                             != request.defaultLockPin()
-                    || (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_COPY_WITH_TRACK, bookmark)
+                    || (Boolean) ext(extended)
+                                    .extendedBookmarkGetLabelCopyWithTrack()
+                                    .invoke(bookmark)
                             != request.labelCopyWithTrack()
-                    || (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_WINDOW_OPACITY, bookmark)
+                    || (Integer) ext(extended)
+                                    .extendedBookmarkGetWindowOpacity()
+                                    .invoke(bookmark)
                             != request.windowOpacity()
-                    || (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_OPACITY, bookmark)
+                    || (Integer) ext(extended).extendedBookmarkGetLabelOpacity().invoke(bookmark)
                             != request.labelOpacity()
-                    || (Integer) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_LABEL_SIZE_EFFECT, bookmark)
+                    || (Integer) ext(extended)
+                                    .extendedBookmarkGetLabelSizeEffect()
+                                    .invoke(bookmark)
                             != request.labelSizeEffect()
-                    || (Boolean) extended.invoke(Aliases.EXTENDED_BOOKMARK_GET_HIDE_LABEL, bookmark)
+                    || (Boolean) ext(extended).extendedBookmarkGetHideLabel().invoke(bookmark)
                             != request.hideParameterBookmarkLabel()) {
                 throw new IllegalStateException("Parameter bookmark setting readback mismatch");
             }
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: restore previous bookmark settings on failure
             try {
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_WINDOW_POSITION_RECALL, bookmark, oldRecall);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_DEFAULT_LOCK_PIN, bookmark, oldLock);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_LABEL_COPY_WITH_TRACK, bookmark, oldCopy);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_WINDOW_OPACITY, bookmark, oldWinOpacity);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_LABEL_OPACITY, bookmark, oldLblOpacity);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_LABEL_SIZE_EFFECT, bookmark, oldLblSize);
-                extended.invoke(Aliases.EXTENDED_BOOKMARK_SET_HIDE_LABEL, bookmark, oldHide);
+                ext(extended).extendedBookmarkSetWindowPositionRecall().invoke(bookmark, oldRecall);
+                ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, oldLock);
+                ext(extended).extendedBookmarkSetLabelCopyWithTrack().invoke(bookmark, oldCopy);
+                ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, oldWinOpacity);
+                ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, oldLblOpacity);
+                ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, oldLblSize);
+                ext(extended).extendedBookmarkSetHideLabel().invoke(bookmark, oldHide);
             } catch (RuntimeException | Error rollbackFailure) {
                 // @containment-exempt: fatal prioritized before rethrow
                 throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
@@ -452,17 +479,20 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (group == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME, group);
-        final String oldDescription = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION, group);
+        final String oldName =
+                (String) ext(extended).extendedParameterGroupGetName().invoke(group);
+        final String oldDescription =
+                (String) ext(extended).extendedParameterGroupGetDescription().invoke(group);
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
             final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_GROUP_UNDO_LABEL);
             support.admitSimpleUndo(groupUndo, PARAMETER_GROUP_UNDO_LABEL, group);
-            extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_NAME, group, request.name());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_DESCRIPTION, group, request.description());
-            final String actualName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME, group);
-            final String actualDescription =
-                    (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION, group);
+            ext(extended).extendedParameterGroupSetName().invoke(group, request.name());
+            ext(extended).extendedParameterGroupSetDescription().invoke(group, request.description());
+            final String actualName =
+                    (String) ext(extended).extendedParameterGroupGetName().invoke(group);
+            final String actualDescription = (String)
+                    ext(extended).extendedParameterGroupGetDescription().invoke(group);
             if (!request.name().equals(actualName) || !request.description().equals(actualDescription)) {
                 throw new IllegalStateException(
                         "Parameter group readback mismatch: name=" + actualName + " description=" + actualDescription);
@@ -471,9 +501,10 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                final String nameAfter = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME, group);
-                final String descriptionAfter =
-                        (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION, group);
+                final String nameAfter =
+                        (String) ext(extended).extendedParameterGroupGetName().invoke(group);
+                final String descriptionAfter = (String)
+                        ext(extended).extendedParameterGroupGetDescription().invoke(group);
                 if (!Objects.equals(oldName, nameAfter) || !Objects.equals(oldDescription, descriptionAfter)) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                             "parameter group rollback unverified: name=" + nameAfter + " description="
@@ -509,20 +540,22 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (target == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target);
-        final float oldMin = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target);
-        final float oldDefault = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target);
-        final float oldMax = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target);
-        final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
+        final String oldName = (String) ext(extended).extendedParameterGetName().invoke(target);
+        final float oldMin = (Float) ext(extended).extendedParameterGetMin().invoke(target);
+        final float oldDefault =
+                (Float) ext(extended).extendedParameterGetDefault().invoke(target);
+        final float oldMax = (Float) ext(extended).extendedParameterGetMax().invoke(target);
+        final boolean oldRepeat =
+                (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target);
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
             final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
             support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DEFAULT, target, request.defaultValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_REPEAT, target, request.repeat());
+            ext(extended).extendedParameterSetName().invoke(target, request.name());
+            ext(extended).extendedParameterSetMin().invoke(target, request.minValue());
+            ext(extended).extendedParameterSetMax().invoke(target, request.maxValue());
+            ext(extended).extendedParameterSetDefault().invoke(target, request.defaultValue());
+            ext(extended).extendedParameterSetRepeat().invoke(target, request.repeat());
             if (!matches(target, extended, request)) {
                 throw new IllegalStateException("Parameter setting readback mismatch");
             }
@@ -530,16 +563,28 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                if (!Objects.equals(oldName, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), oldMin)
-                                != 0
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), oldMax)
+                if (!Objects.equals(
+                                oldName,
+                                ext(extended).extendedParameterGetName().invoke(target))
+                        || Float.compare(
+                                        (Float) ext(extended)
+                                                .extendedParameterGetMin()
+                                                .invoke(target),
+                                        oldMin)
                                 != 0
                         || Float.compare(
-                                        (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                        (Float) ext(extended)
+                                                .extendedParameterGetMax()
+                                                .invoke(target),
+                                        oldMax)
+                                != 0
+                        || Float.compare(
+                                        (Float) ext(extended)
+                                                .extendedParameterGetDefault()
+                                                .invoke(target),
                                         oldDefault)
                                 != 0
-                        || (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) != oldRepeat) {
+                        || (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target) != oldRepeat) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                             "parameter setting rollback unverified for " + request.parameterId(), null);
                 }
@@ -571,24 +616,28 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (target == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target);
-        final float oldMin = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target);
-        final float oldDefault = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target);
-        final float oldMax = (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target);
-        final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
-        final int oldDecimalPlaces = (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target);
-        final String oldDescription = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target);
+        final String oldName = (String) ext(extended).extendedParameterGetName().invoke(target);
+        final float oldMin = (Float) ext(extended).extendedParameterGetMin().invoke(target);
+        final float oldDefault =
+                (Float) ext(extended).extendedParameterGetDefault().invoke(target);
+        final float oldMax = (Float) ext(extended).extendedParameterGetMax().invoke(target);
+        final boolean oldRepeat =
+                (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target);
+        final int oldDecimalPlaces =
+                (Integer) ext(extended).extendedParameterGetDecimalPlaces().invoke(target);
+        final String oldDescription =
+                (String) ext(extended).extendedParameterGetDescription().invoke(target);
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
             final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
             support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DEFAULT, target, request.defaultValue());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_REPEAT, target, request.repeat());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DECIMAL_PLACES, target, request.decimalPlaces());
-            extended.invoke(Aliases.EXTENDED_PARAMETER_SET_DESCRIPTION, target, request.description());
+            ext(extended).extendedParameterSetName().invoke(target, request.name());
+            ext(extended).extendedParameterSetMin().invoke(target, request.minValue());
+            ext(extended).extendedParameterSetMax().invoke(target, request.maxValue());
+            ext(extended).extendedParameterSetDefault().invoke(target, request.defaultValue());
+            ext(extended).extendedParameterSetRepeat().invoke(target, request.repeat());
+            ext(extended).extendedParameterSetDecimalPlaces().invoke(target, request.decimalPlaces());
+            ext(extended).extendedParameterSetDescription().invoke(target, request.description());
             if (!matchesDetailed(target, extended, request)) {
                 throw new IllegalStateException("Parameter detailed setting readback mismatch");
             }
@@ -596,20 +645,35 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                if (!Objects.equals(oldName, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), oldMin)
-                                != 0
-                        || Float.compare((Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), oldMax)
+                if (!Objects.equals(
+                                oldName,
+                                ext(extended).extendedParameterGetName().invoke(target))
+                        || Float.compare(
+                                        (Float) ext(extended)
+                                                .extendedParameterGetMin()
+                                                .invoke(target),
+                                        oldMin)
                                 != 0
                         || Float.compare(
-                                        (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                        (Float) ext(extended)
+                                                .extendedParameterGetMax()
+                                                .invoke(target),
+                                        oldMax)
+                                != 0
+                        || Float.compare(
+                                        (Float) ext(extended)
+                                                .extendedParameterGetDefault()
+                                                .invoke(target),
                                         oldDefault)
                                 != 0
-                        || (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) != oldRepeat
-                        || (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
+                        || (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target) != oldRepeat
+                        || (Integer) ext(extended)
+                                        .extendedParameterGetDecimalPlaces()
+                                        .invoke(target)
                                 != oldDecimalPlaces
                         || !Objects.equals(
-                                oldDescription, extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target))) {
+                                oldDescription,
+                                ext(extended).extendedParameterGetDescription().invoke(target))) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                             "parameter detailed setting rollback unverified for " + request.parameterId(), null);
                 }
@@ -646,12 +710,12 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object morphTargetSet =
-                extended.invoke(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_GET_MORPH_TARGET_SET, source);
+                ext(extended).extendedParameterControllableGetMorphTargetSet().invoke(source);
         if (morphTargetSet == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object constraints =
-                extended.invoke(Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET, morphTargetSet);
+                ext(extended).extendedMorphTargetSetGetConstraintSet().invoke(morphTargetSet);
         if (constraints == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -671,15 +735,16 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             final Object groupUndo = support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
             support.admitSimpleUndo(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, constraints);
             switch (request.action()) {
-                case CLEAR -> extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_CLEAR, constraints);
+                case CLEAR -> ext(extended).extendedMorphConstraintClear().invoke(constraints);
                 case ADD -> {
-                    if (!Boolean.TRUE.equals(extended.invoke(
-                            Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
-                            constraints,
-                            resolvedMorphTargetGuid,
-                            resolvedConstraintGuid,
-                            Float.valueOf(request.constraintParameterValue()),
-                            Float.valueOf(request.blendWeight())))) {
+                    if (!Boolean.TRUE.equals(ext(extended)
+                            .extendedMorphConstraintTryAdd()
+                            .invoke(
+                                    constraints,
+                                    resolvedMorphTargetGuid,
+                                    resolvedConstraintGuid,
+                                    Float.valueOf(request.constraintParameterValue()),
+                                    Float.valueOf(request.blendWeight())))) {
                         throw new VerifiedTypedEditorCommandOperations.InvalidState();
                     }
                     if (!hasMatchingConstraint(
@@ -688,16 +753,14 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                     }
                 }
                 case REMOVE -> {
-                    final Object matched = extended.invoke(
-                            Aliases.EXTENDED_MORPH_CONSTRAINT_FIND,
-                            constraints,
-                            resolvedMorphTargetGuid,
-                            resolvedConstraintGuid);
+                    final Object matched = ext(extended)
+                            .extendedMorphConstraintFind()
+                            .invoke(constraints, resolvedMorphTargetGuid, resolvedConstraintGuid);
                     if (!(matched instanceof Iterable<?> matchedConstraints)
                             || !matchedConstraints.iterator().hasNext()) {
                         throw new VerifiedTypedEditorCommandOperations.InvalidState();
                     }
-                    extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE, constraints, matchedConstraints);
+                    ext(extended).extendedMorphConstraintRemove().invoke(constraints, matchedConstraints);
                     if (hasMatchingConstraint(extended, constraints, resolvedMorphTargetGuid, resolvedConstraintGuid)) {
                         throw new IllegalStateException("Morph target constraint remove readback mismatch");
                     }
@@ -717,18 +780,20 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (modelSource == null || groupId == null) {
             return null;
         }
-        final Object groupSet = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET, modelSource);
+        final Object groupSet =
+                ext(extended).extendedModelSourceGetParameterGroupSet().invoke(modelSource);
         if (groupSet == null) {
             return null;
         }
-        final Object groups = extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS, groupSet);
+        final Object groups = ext(extended).extendedParameterGroupSetGetGroups().invoke(groupSet);
         if (!(groups instanceof List<?> candidates)) {
             return null;
         }
         for (Object group : candidates) {
             if (group == null) continue;
-            final Object id = extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_ID, group);
-            if (id != null && groupId.equals(extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, id))) {
+            final Object id = ext(extended).extendedParameterGroupGetId().invoke(group);
+            if (id != null
+                    && groupId.equals(ext(extended).extendedIdGetIdString().invoke(id))) {
                 return group;
             }
         }
@@ -741,14 +806,16 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (modelSource == null || parameterId == null) {
             return null;
         }
-        final Object parameters = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, modelSource);
+        final Object parameters =
+                ext(extended).extendedModelSourceGetAllParameters().invoke(modelSource);
         if (!(parameters instanceof List<?> candidates)) {
             return null;
         }
         for (Object candidate : candidates) {
             if (candidate == null) continue;
-            final Object id = extended.invoke(Aliases.EXTENDED_PARAMETER_GET_ID, candidate);
-            if (id != null && parameterId.equals(extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, id))) {
+            final Object id = ext(extended).extendedParameterGetId().invoke(candidate);
+            if (id != null
+                    && parameterId.equals(ext(extended).extendedIdGetIdString().invoke(id))) {
                 return candidate;
             }
         }
@@ -759,17 +826,17 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     private Object parameterGuid(
             final VerifiedMemberResolver extended, final Object modelSource, final String parameterId) {
         final Object target = parameter(extended, modelSource, parameterId);
-        return target == null ? null : extended.invoke(Aliases.EXTENDED_PARAMETER_GET_GUID, target);
+        return target == null ? null : ext(extended).extendedParameterGetGuid().invoke(target);
     }
 
     /** Reports whether the constraint set currently contains a matching parameter-pair entry. */
-    private static boolean hasMatchingConstraint(
+    private boolean hasMatchingConstraint(
             final VerifiedMemberResolver extended,
             final Object constraints,
             final Object morphTargetGuid,
             final Object constraintGuid) {
         final Object matched =
-                extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_FIND, constraints, morphTargetGuid, constraintGuid);
+                ext(extended).extendedMorphConstraintFind().invoke(constraints, morphTargetGuid, constraintGuid);
         return matched instanceof Iterable<?> entries && entries.iterator().hasNext();
     }
 
@@ -779,7 +846,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             final VerifiedMemberResolver modeling,
             final VerifiedCommandSupport.ModelingContext context) {
         for (Object candidate : support.selectedObjects(modeling, context.editMode())) {
-            if (extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, candidate)) {
+            if (ext(extended).extendedParameterControllableSourceClass().isInstance(candidate)) {
                 return candidate;
             }
         }
@@ -787,41 +854,41 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     }
 
     /** Reads back the parameter fields the request claims to have written. */
-    private static boolean matches(
+    private boolean matches(
             final Object target, final VerifiedMemberResolver extended, final EditorParameterSettingRequest request) {
-        return request.name().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), request.minValue())
+        return request.name().equals(ext(extended).extendedParameterGetName().invoke(target))
+                && Float.compare((Float) ext(extended).extendedParameterGetMin().invoke(target), request.minValue())
+                        == 0
+                && Float.compare((Float) ext(extended).extendedParameterGetMax().invoke(target), request.maxValue())
                         == 0
                 && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), request.maxValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                (Float) ext(extended)
+                                        .extendedParameterGetDefault()
+                                        .invoke(target),
                                 request.defaultValue())
                         == 0
-                && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat();
+                && (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target) == request.repeat();
     }
 
     /** Reads back the parameter fields including decimalPlaces and description. */
-    private static boolean matchesDetailed(
+    private boolean matchesDetailed(
             final Object target,
             final VerifiedMemberResolver extended,
             final EditorParameterDetailedSettingRequest request) {
-        return request.name().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_NAME, target))
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MIN, target), request.minValue())
+        return request.name().equals(ext(extended).extendedParameterGetName().invoke(target))
+                && Float.compare((Float) ext(extended).extendedParameterGetMin().invoke(target), request.minValue())
+                        == 0
+                && Float.compare((Float) ext(extended).extendedParameterGetMax().invoke(target), request.maxValue())
                         == 0
                 && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_MAX, target), request.maxValue())
-                        == 0
-                && Float.compare(
-                                (Float) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DEFAULT, target),
+                                (Float) ext(extended)
+                                        .extendedParameterGetDefault()
+                                        .invoke(target),
                                 request.defaultValue())
                         == 0
-                && (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target) == request.repeat()
-                && (Integer) extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DECIMAL_PLACES, target)
-                        == request.decimalPlaces()
-                && request.description().equals(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_DESCRIPTION, target));
+                && (Boolean) ext(extended).extendedParameterIsRepeat().invoke(target) == request.repeat()
+                && (Integer) ext(extended).extendedParameterGetDecimalPlaces().invoke(target) == request.decimalPlaces()
+                && request.description()
+                        .equals(ext(extended).extendedParameterGetDescription().invoke(target));
     }
 }

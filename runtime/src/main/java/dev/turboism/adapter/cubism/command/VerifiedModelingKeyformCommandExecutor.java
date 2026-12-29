@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -80,6 +79,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         this.autoDeformerCreator = autoDeformerCreator;
         this.multiKeyExecutor =
                 new VerifiedModelingMultiKeyCommandExecutor(this.support.asMultiKeyHost(), modelingCommandResolver);
+        this.support.registerCloseable(this.multiKeyExecutor);
     }
 
     @Override
@@ -176,9 +176,10 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER));
         }
         final VerifiedCommandSupport.ModelingEditAction action = (context, selected, groupUndo) -> {
-            try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
-                final Object rawParameters = bundle.bind(Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS)
-                        .invoke(context.modelSource());
+            final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modelingCommandResolver);
+            {
+                final Object rawParameters =
+                        bundle.modelingModelSourceAllParameters().invoke(context.modelSource());
                 if (!(rawParameters instanceof List<?> availableParams) || availableParams.size() < 2) {
                     return false;
                 }
@@ -190,32 +191,28 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 final Object resolvedParam1 = resolvedParams[0];
                 final Object resolvedParam2 = resolvedParams[1];
 
-                final Object setting = bundle.bindConstructor(Aliases.MODELING_AUTO_BLEND_SETTING_CTOR)
-                        .construct(context.editMode(), availableParams);
-                final Object paramGroup = bundle.bind(Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP)
-                        .invoke(setting);
-                final Object param1 = bundle.bind(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1)
-                        .invoke(paramGroup);
-                final Object param2 = bundle.bind(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2)
-                        .invoke(paramGroup);
-                final VerifiedMethodCallSite setParamSelection =
-                        bundle.bind(Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET);
+                final Object setting =
+                        bundle.modelingAutoBlendSettingCtor().construct(context.editMode(), availableParams);
+                final Object paramGroup =
+                        bundle.modelingAutoBlendSettingParamGroup().invoke(setting);
+                final Object param1 = bundle.modelingAutoBlendParamGroupParam1().invoke(paramGroup);
+                final Object param2 = bundle.modelingAutoBlendParamGroupParam2().invoke(paramGroup);
+                final VerifiedMethodCallSite setParamSelection = bundle.modelingAutoBlendParamSelectionSet();
                 setParamSelection.invoke(param1, resolvedParam1);
                 setParamSelection.invoke(param2, resolvedParam2);
 
-                final Object baseGroup = bundle.bind(Aliases.MODELING_AUTO_BLEND_SETTING_BASE_GROUP)
-                        .invoke(setting);
+                final Object baseGroup =
+                        bundle.modelingAutoBlendSettingBaseGroup().invoke(setting);
                 final String baseTypeAlias =
                         switch (request.baseType()) {
                             case USE_DEFAULT_VALUE_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE;
                             case USE_CENTER_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER;
                         };
-                final Object baseType = bundle.bindStaticField(baseTypeAlias).readStatic();
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_BASE_GROUP_SET_BASE_SELECTION)
-                        .invoke(baseGroup, baseType);
+                final Object baseType = bundle.staticFieldByAlias(baseTypeAlias).readStatic();
+                bundle.modelingAutoBlendBaseGroupSetBaseSelection().invoke(baseGroup, baseType);
 
-                final Object optionGroup = bundle.bind(Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP)
-                        .invoke(setting);
+                final Object optionGroup =
+                        bundle.modelingAutoBlendSettingOptionGroup().invoke(setting);
                 final String targetTypeAlias =
                         switch (request.targetScope()) {
                             case SELECTED_OBJECT -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT;
@@ -224,34 +221,27 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                             case ALL_DEFORMER -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER;
                         };
                 final Object targetType =
-                        bundle.bindStaticField(targetTypeAlias).readStatic();
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE)
-                        .invoke(optionGroup, targetType);
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_LOCKED)
-                        .invoke(optionGroup, request.ignoreLocked());
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_IGNORE_INVISIBLE)
-                        .invoke(optionGroup, request.ignoreInvisible());
+                        bundle.staticFieldByAlias(targetTypeAlias).readStatic();
+                bundle.modelingAutoBlendOptionGroupSetTargetType().invoke(optionGroup, targetType);
+                bundle.modelingAutoBlendOptionGroupSetIgnoreLocked().invoke(optionGroup, request.ignoreLocked());
+                bundle.modelingAutoBlendOptionGroupSetIgnoreInvisible().invoke(optionGroup, request.ignoreInvisible());
 
-                final Object targetKeyGroup = bundle.bind(Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP)
-                        .invoke(setting);
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT)
-                        .invoke(targetKeyGroup, request.applyTopLeft());
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT)
-                        .invoke(targetKeyGroup, request.applyTopRight());
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT)
-                        .invoke(targetKeyGroup, request.applyBottomLeft());
-                bundle.bind(Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT)
+                final Object targetKeyGroup =
+                        bundle.modelingAutoBlendSettingTargetKeyGroup().invoke(setting);
+                bundle.modelingAutoBlendTargetKeyGroupSetTopLeft().invoke(targetKeyGroup, request.applyTopLeft());
+                bundle.modelingAutoBlendTargetKeyGroupSetTopRight().invoke(targetKeyGroup, request.applyTopRight());
+                bundle.modelingAutoBlendTargetKeyGroupSetBottomLeft().invoke(targetKeyGroup, request.applyBottomLeft());
+                bundle.modelingAutoBlendTargetKeyGroupSetBottomRight()
                         .invoke(targetKeyGroup, request.applyBottomRight());
 
-                final Object instance = bundle.bindStaticField(Aliases.MODELING_AUTO_BLEND_INSTANCE)
-                        .readStatic();
-                final Object editData = bundle.bind(Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA)
-                        .invoke(instance, setting, context.editMode(), null);
+                final Object instance = bundle.modelingAutoBlendInstance().readStatic();
+                final Object editData =
+                        bundle.modelingAutoBlendSetupEditData().invoke(instance, setting, context.editMode(), null);
                 if (editData == null) {
                     return false;
                 }
-                final Object rawTargetObjects = bundle.bind(Aliases.MODELING_AUTO_BLEND_EDIT_DATA_TARGET_OBJECTS)
-                        .invoke(editData);
+                final Object rawTargetObjects =
+                        bundle.modelingAutoBlendEditDataTargetObjects().invoke(editData);
                 if (!(rawTargetObjects instanceof List<?> targetObjects) || targetObjects.isEmpty()) {
                     return false;
                 }
@@ -259,8 +249,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
                 boolean geometryApplied = false;
                 if (blendGeometry) {
-                    final VerifiedClassCheck drawableClass = bundle.bindClass(Aliases.MODELING_DRAWABLE_SOURCE_CLASS);
-                    final VerifiedClassCheck deformerClass = bundle.bindClass(Aliases.MODELING_DEFORMER_SOURCE_CLASS);
+                    final VerifiedClassCheck drawableClass = bundle.modelingDrawableSourceClass();
+                    final VerifiedClassCheck deformerClass = bundle.modelingDeformerSourceClass();
                     for (Iterator<?> it = targetObjects.iterator(); it.hasNext(); ) {
                         final Object target = it.next();
                         if (target == null) {
@@ -275,12 +265,12 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         if (groupUndo == null) {
                             throw new IllegalStateException("Active GroupUndo is required before Auto Blend 4 Corner");
                         }
-                        final VerifiedMethodCallSite getHandler =
-                                bundle.bind(Aliases.MODELING_CONTROLLABLE_GET_HANDLER);
+                        final VerifiedMethodCallSite getHandler = bundle.modelingControllableGetHandler();
                         final VerifiedMethodCallSite createUndoKeyformEdit =
-                                bundle.bind(Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT);
-                        try (VerifiedCallSiteBundle supportBundle = new VerifiedCallSiteBundle(support.resolver())) {
-                            final VerifiedMethodCallSite canvasGroupAdd = supportBundle.bind(Aliases.CANVAS_GROUP_ADD);
+                                bundle.modelingControllableHandlerCreateUndoKeyformEdit();
+                        {
+                            final VerifiedMethodCallSite canvasGroupAdd =
+                                    support.callSites(support.resolver()).canvasGroupAdd();
                             for (Object target : targetObjects) {
                                 final Object handler = getHandler.invoke(target);
                                 if (handler == null) {
@@ -295,7 +285,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                                 canvasGroupAdd.invoke(groupUndo, keyformUndo);
                             }
                         }
-                        bundle.bind(Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER)
+                        bundle.modelingAutoBlendApply4Corner()
                                 .invoke(instance, setting, context.editMode(), editData, groupUndo);
                         geometryApplied = true;
                     }
@@ -319,15 +309,15 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private Object[] resolveAutoBlendParameters(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandKeyformCallSites bundle,
             final List<?> availableParams,
             final String parameter1Id,
             final String parameter2Id) {
         final Object param1;
         final Object param2;
         if (parameter1Id != null || parameter2Id != null) {
-            final VerifiedMethodCallSite getParamId = bundle.bind(Aliases.MODELING_PARAMETER_ID);
-            final VerifiedMethodCallSite idString = bundle.bind(Aliases.MODELING_ID_STRING);
+            final VerifiedMethodCallSite getParamId = bundle.modelingParameterId();
+            final VerifiedMethodCallSite idString = bundle.modelingIdString();
             if (parameter1Id != null) {
                 param1 = findParameterInList(getParamId, idString, availableParams, parameter1Id);
                 if (param1 == null) {
@@ -390,21 +380,21 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private int applyDrawableProperty4CornerBlend(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandKeyformCallSites bundle,
             final List<?> targetObjects,
             final Object param1,
             final Object param2,
             final EditorAutoBlend4CornerRequest request,
             final Object groupUndo) {
-        final VerifiedMethodCallSite getParamGuid = bundle.bind(Aliases.MODELING_PARAMETER_GUID);
+        final VerifiedMethodCallSite getParamGuid = bundle.modelingParameterGuid();
         final Object guid1 = getParamGuid.invoke(param1);
         final Object guid2 = getParamGuid.invoke(param2);
         if (guid1 == null || guid2 == null) {
             return 0;
         }
-        final VerifiedMethodCallSite getMinValue = bundle.bind(Aliases.MODELING_PARAMETER_MIN_VALUE);
-        final VerifiedMethodCallSite getMaxValue = bundle.bind(Aliases.MODELING_PARAMETER_MAX_VALUE);
-        final VerifiedMethodCallSite getDefaultValue = bundle.bind(Aliases.MODELING_PARAMETER_DEFAULT_VALUE);
+        final VerifiedMethodCallSite getMinValue = bundle.modelingParameterMinValue();
+        final VerifiedMethodCallSite getMaxValue = bundle.modelingParameterMaxValue();
+        final VerifiedMethodCallSite getDefaultValue = bundle.modelingParameterDefaultValue();
         final float min1 = (Float) getMinValue.invoke(param1);
         final float max1 = (Float) getMaxValue.invoke(param1);
         final float def1 = (Float) getDefaultValue.invoke(param1);
@@ -425,19 +415,19 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             {request.applyBottomRight() ? 1f : 0f, max1, min2}
         };
 
-        final VerifiedClassCheck drawableClass = bundle.bindClass(Aliases.MODELING_DRAWABLE_SOURCE_CLASS);
-        final VerifiedMethodCallSite getKeyformGrid = bundle.bind(Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID);
-        final VerifiedMethodCallSite getKeyform = bundle.bind(Aliases.MODELING_CONTROLLABLE_KEYFORM);
-        final VerifiedMethodCallSite getKeyformsOnGrid = bundle.bind(Aliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID);
-        final VerifiedMethodCallSite getAccessKey = bundle.bind(Aliases.MODELING_KEYFORM_ON_GRID_ACCESS_KEY);
-        final VerifiedMethodCallSite getFormGuid = bundle.bind(Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID);
-        final VerifiedMethodCallSite getAccessKeyKeys = bundle.bind(Aliases.MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS);
-        final VerifiedMethodCallSite getKeyParamGuid = bundle.bind(Aliases.MODELING_KEY_ON_PARAMETER_GUID);
-        final VerifiedMethodCallSite getKeyParamValue = bundle.bind(Aliases.MODELING_KEY_ON_PARAMETER_VALUE);
-        final VerifiedMethodCallSite getOpacity = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY);
-        final VerifiedMethodCallSite setOpacity = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY);
-        final VerifiedMethodCallSite getDrawOrder = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER);
-        final VerifiedMethodCallSite setDrawOrder = bundle.bind(Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER);
+        final VerifiedClassCheck drawableClass = bundle.modelingDrawableSourceClass();
+        final VerifiedMethodCallSite getKeyformGrid = bundle.modelingControllableKeyformGrid();
+        final VerifiedMethodCallSite getKeyform = bundle.modelingControllableKeyform();
+        final VerifiedMethodCallSite getKeyformsOnGrid = bundle.modelingKeyformGridKeyformsOnGrid();
+        final VerifiedMethodCallSite getAccessKey = bundle.modelingKeyformOnGridAccessKey();
+        final VerifiedMethodCallSite getFormGuid = bundle.modelingKeyformOnGridFormGuid();
+        final VerifiedMethodCallSite getAccessKeyKeys = bundle.modelingKeyformGridAccessKeyKeys();
+        final VerifiedMethodCallSite getKeyParamGuid = bundle.modelingKeyOnParameterGuid();
+        final VerifiedMethodCallSite getKeyParamValue = bundle.modelingKeyOnParameterValue();
+        final VerifiedMethodCallSite getOpacity = bundle.modelingDrawableFormGetOpacity();
+        final VerifiedMethodCallSite setOpacity = bundle.modelingDrawableFormSetOpacity();
+        final VerifiedMethodCallSite getDrawOrder = bundle.modelingDrawableFormGetDrawOrder();
+        final VerifiedMethodCallSite setDrawOrder = bundle.modelingDrawableFormSetDrawOrder();
 
         int updated = 0;
         for (Object obj : targetObjects) {
@@ -599,13 +589,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (controllables.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object parameter = VerifiedCommandSupport.findParameter(
-                modelingCommandResolver,
-                context.modelSource(),
-                request.parameterId(),
-                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                Aliases.MODELING_PARAMETER_ID,
-                Aliases.MODELING_ID_STRING);
+        final Object parameter =
+                support.findParameter(modelingCommandResolver, context.modelSource(), request.parameterId());
         if (parameter == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -667,20 +652,16 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     final List<String> parameterIds = request.parameterIds();
                     final List<Object> parameters = new ArrayList<>(parameterIds.size());
                     for (String parameterId : parameterIds) {
-                        final Object parameter = VerifiedCommandSupport.findParameter(
-                                modelingCommandResolver,
-                                context.modelSource(),
-                                parameterId,
-                                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                                Aliases.MODELING_PARAMETER_ID,
-                                Aliases.MODELING_ID_STRING);
+                        final Object parameter =
+                                support.findParameter(modelingCommandResolver, context.modelSource(), parameterId);
                         if (parameter == null) {
                             return false;
                         }
                         parameters.add(parameter);
                     }
-                    try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
-                        final VerifiedMethodCallSite controllableGuid = bundle.bind(Aliases.MODELING_CONTROLLABLE_GUID);
+                    final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modelingCommandResolver);
+                    {
+                        final VerifiedMethodCallSite controllableGuid = bundle.modelingControllableGuid();
                         final List<Object> targetGuids = new ArrayList<>(selected.size());
                         for (Object obj : selected) {
                             final Object guid = controllableGuid.invoke(obj);
@@ -691,43 +672,41 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         if (targetGuids.isEmpty()) {
                             return false;
                         }
-                        final Object reflectData = bundle.bindConstructor(Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR)
-                                .construct(context.model());
-                        final Object setting = bundle.bindConstructor(Aliases.MODELING_REFLECTION_SETTING_CTOR)
-                                .construct(context.editMode());
-                        final Object mainSetting = bundle.bind(Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING)
-                                .invoke(setting);
-                        bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H)
+                        final Object reflectData =
+                                bundle.modelingReflectionReflectDataCtor().construct(context.model());
+                        final Object setting =
+                                bundle.modelingReflectionSettingCtor().construct(context.editMode());
+                        final Object mainSetting =
+                                bundle.modelingReflectionSettingMainSetting().invoke(setting);
+                        bundle.modelingReflectionMainSettingSetReflectH()
                                 .invoke(mainSetting, request.invertHorizontal());
-                        bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V)
-                                .invoke(mainSetting, request.invertVertical());
-                        final Object paramSelector = bundle.bind(Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS)
-                                .invoke(mainSetting);
-                        final Object rawSelectedParams = bundle.bind(
-                                        Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED)
-                                .invoke(paramSelector);
+                        bundle.modelingReflectionMainSettingSetReflectV().invoke(mainSetting, request.invertVertical());
+                        final Object paramSelector =
+                                bundle.modelingReflectionMainSettingParams().invoke(mainSetting);
+                        final Object rawSelectedParams =
+                                bundle.modelingReflectionParamSelectorSelected().invoke(paramSelector);
                         if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
                             return false;
                         }
                         for (Object parameter : parameters) {
                             addToCollection(selectedParams, parameter);
                         }
-                        final Object optionSetting = bundle.bind(Aliases.MODELING_REFLECTION_SETTING_OPTION_SETTING)
-                                .invoke(setting);
+                        final Object optionSetting =
+                                bundle.modelingReflectionSettingOptionSetting().invoke(setting);
                         if (optionSetting == null) {
                             return false;
                         }
-                        bundle.bind(Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_SKIP_SETUP_CULLING)
+                        bundle.modelingReflectionOptionSettingSetSkipSetupCulling()
                                 .invoke(optionSetting, request.skipSetupCulling());
                         if (request.reflectRotDeformerPosition().isPresent()) {
-                            bundle.bind(Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION)
+                            bundle.modelingReflectionOptionSettingSetReflectRotDeformerPosition()
                                     .invoke(
                                             optionSetting,
                                             request.reflectRotDeformerPosition().get());
                         }
-                        final Object reflection = bundle.bindStaticField(Aliases.MODELING_REFLECTION_INSTANCE)
-                                .readStatic();
-                        bundle.bind(Aliases.MODELING_REFLECTION_APPLY)
+                        final Object reflection =
+                                bundle.modelingReflectionInstance().readStatic();
+                        bundle.modelingReflectionApply()
                                 .invoke(reflection, reflectData, setting, targetGuids, groupUndo);
                         return true;
                     }
@@ -756,13 +735,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Reverse All Keys",
                 (context, selected, groupUndo) -> {
-                    final Object parameter = VerifiedCommandSupport.findParameter(
-                            modelingCommandResolver,
-                            context.modelSource(),
-                            request.parameterId(),
-                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                            Aliases.MODELING_PARAMETER_ID,
-                            Aliases.MODELING_ID_STRING);
+                    final Object parameter = support.findParameter(
+                            modelingCommandResolver, context.modelSource(), request.parameterId());
                     if (parameter == null) {
                         return false;
                     }

@@ -21,7 +21,7 @@ final class ProjectedTrackParameterGroupSupport {
         return EditorHostThread.dispatch("Cubism animation parameter groups read", () -> {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
             final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object effectManager = tc.trackSourceEffectManager().invoke(track.trackSource);
             if (effectManager == null) {
@@ -79,7 +79,7 @@ final class ProjectedTrackParameterGroupSupport {
         return EditorHostThread.dispatch("Cubism animation track visual frame-step read", () -> {
             final EditorTimelineAccessCore core = track.core;
             core.requireCurrent();
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
             final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
             if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {
@@ -102,7 +102,7 @@ final class ProjectedTrackParameterGroupSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             final Object replacement = attribute == null ? null : unwrapIntegerAttribute(core, attribute);
-            final TimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
             final TimelineParameterGroupCallSites pg = core.handles().parameterGroup();
             final Object visualEffect = tc.trackSourceVisualEffect().invoke(track.trackSource);
             if (visualEffect == null || !pg.effectVisualDefaultClass().isInstance(visualEffect)) {

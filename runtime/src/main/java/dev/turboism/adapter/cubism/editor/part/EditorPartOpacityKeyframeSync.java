@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.part;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
@@ -33,6 +34,17 @@ import java.util.function.BooleanSupplier;
 
 /** Part keyform, binding lookup, and opacity keyframe sync helpers for {@link EditorPartOpacityAccess}. */
 abstract class EditorPartOpacityKeyframeSync {
+
+    static final EditorCallSiteScope<GeneratedEditorPartCallSites> PART_CALL_SITES = new EditorCallSiteScope<>(
+            GeneratedEditorPartCallSites::bind,
+            GeneratedEditorPartCallSites::isClosed,
+            GeneratedEditorPartCallSites::close);
+
+    static <T> T withPartCallSites(
+            final dev.turboism.mapping.verification.VerifiedMemberResolver targetResolver,
+            final java.util.function.Function<GeneratedEditorPartCallSites, T> action) {
+        return PART_CALL_SITES.withHandles(targetResolver, action);
+    }
 
     static final String ACTION_NAME = "Turboism: Set Part Opacity";
 
@@ -354,7 +366,8 @@ abstract class EditorPartOpacityKeyframeSync {
             final PartBinding value = current();
             requireTreeAuthorization();
             try {
-                final Object raw = resolver.invoke("cubism.editor-model.part-source.children", value.source());
+                final Object raw = EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver, sites -> sites.partSourceChildren().invoke(value.source()));
                 if (!(raw instanceof List<?> rawChildren) || rawChildren.isEmpty()) {
                     return List.of();
                 }
@@ -375,15 +388,18 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private String resolveMixedChildId(final Object child) {
-            if (resolver.isInstance("cubism.editor-model.part-source.class", child)) {
+            if (EditorPartOpacityKeyframeSync.withPartCallSites(
+                    resolver, sites -> sites.partSourceClass().isInstance(child))) {
                 return partId(child).value();
             }
             try {
-                final Object idObject = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", child);
+                final Object idObject = EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver, sites -> sites.parameterControllableSourceId().invoke(child));
                 if (idObject == null) {
                     return null;
                 }
-                final Object value = resolver.invoke("cubism.editor-model.id.value", idObject);
+                final Object value = EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver, sites -> sites.idValue().invoke(idObject));
                 return value instanceof String id && !id.isBlank() ? id : null;
             } catch (final RuntimeException ignored) {
                 return null;
@@ -426,8 +442,9 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     SHORT_NAME_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-local-name", current.source(), requested.orElse(null)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.partSourceSetLocalName().invoke(current.source(), requested.orElse(null))),
                     () -> EditorPartOpacityKeyframeSync.this.shortName(current).equals(requested));
             current();
         }
@@ -456,10 +473,10 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     VISIBILITY_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.set-visible",
-                            current.source(),
-                            Boolean.valueOf(value)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.parameterControllableSourceSetVisible()
+                                    .invoke(current.source(), Boolean.valueOf(value))),
                     () -> booleanSetting(
                                     current,
                                     "cubism.editor-model.parameter-controllable-source.visible",
@@ -500,10 +517,10 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     LOCK_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.set-locked",
-                            current.source(),
-                            Boolean.valueOf(value)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.parameterControllableSourceSetLocked()
+                                    .invoke(current.source(), Boolean.valueOf(value))),
                     () -> booleanSetting(
                                     current,
                                     "cubism.editor-model.parameter-controllable-source.locked",
@@ -539,19 +556,21 @@ abstract class EditorPartOpacityKeyframeSync {
             final PartBinding current = current();
             if (EditorPartOpacityKeyframeSync.this.editColor(current).equals(requested)) return;
             final Object hostColor = requested
-                    .map(color -> resolver.construct(
-                            "cubism.editor-model.color.create",
-                            Float.valueOf(color.red()),
-                            Float.valueOf(color.green()),
-                            Float.valueOf(color.blue()),
-                            Float.valueOf(color.alpha())))
+                    .map(color -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.colorCreate()
+                                    .construct(
+                                            Float.valueOf(color.red()),
+                                            Float.valueOf(color.green()),
+                                            Float.valueOf(color.blue()),
+                                            Float.valueOf(color.alpha()))))
                     .orElse(null);
             writePartSource(
                     source,
                     current,
                     COLOR_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-edit-color", current.source(), hostColor),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.partSourceSetEditColor().invoke(current.source(), hostColor)),
                     () -> EditorPartOpacityKeyframeSync.this.editColor(current).equals(requested));
             current();
         }
@@ -578,8 +597,9 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     SKETCH_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-sketch", current.source(), Boolean.valueOf(value)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.partSourceSetSketch().invoke(current.source(), Boolean.valueOf(value))),
                     () -> booleanSetting(
                                     current,
                                     "cubism.editor-model.part-source.sketch",
@@ -609,10 +629,10 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     ORDER_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-default-order",
-                            current.source(),
-                            Integer.valueOf(value)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites ->
+                                    sites.partSourceSetDefaultOrder().invoke(current.source(), Integer.valueOf(value))),
                     () -> EditorPartOpacityKeyframeSync.this.defaultOrder(current) == value);
             current();
         }
@@ -769,10 +789,10 @@ abstract class EditorPartOpacityKeyframeSync {
                     source,
                     current,
                     ENABLE_DRAW_ORDER_GROUP_ACTION_NAME,
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-enable-draw-order-group",
-                            current.source(),
-                            Boolean.valueOf(value)),
+                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.partSourceSetEnableDrawOrderGroup()
+                                    .invoke(current.source(), Boolean.valueOf(value))),
                     () -> booleanSetting(
                                     current,
                                     "cubism.editor-model.part-source.enable-draw-order-group",

@@ -25,7 +25,11 @@ AST_GREP_RULES_DIR = "tooling/ast-grep/rules"
 IGNORE_ALLOWLIST_PATH = "tooling/ast-grep/ignore-allowlist.json"
 TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
 STRING_ALIAS_DISPATCH_RATCHET_PATH = "tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json"
+HANDWRITTEN_CALLSITES_RATCHET_PATH = "tooling/ast-grep/handwritten-callsites-ratchet.json"
 RUNTIME_MAIN_JAVA_ROOT = "runtime/src/main/java"
+VERIFIED_CALL_SITE_BUNDLE_FACTORY_FILE = (
+    "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedCallSiteBundle.java"
+)
 TIMER_RULE_IDS = frozenset(
     {
         "no-fixed-delay-polling",
@@ -53,12 +57,18 @@ _STRING_ALIAS_OPS = (
     r"(?:invoke|invokeStatic|readField|writeField|readStaticField"
     r"|isInstance|isExactInstance|construct|newInstance)"
 )
+VERIFIED_RESOLVER_DECL_RE = re.compile(
+    r"\b(?:dev\.turboism\.mapping\.verification\.)?VerifiedMemberResolver\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
 STRING_ALIAS_DISPATCH_RE = re.compile(
-    r"\b[A-Za-z0-9_]*[Rr]esolver\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
+    r"\b[A-Za-z0-9_]*[Rr]esolver(?:\s*\(\s*\))?\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
 )
 WRAPPER_STRING_ALIAS_DISPATCH_RE = re.compile(
     r"\b(?:[a-z][A-Za-z0-9_]*(?:CallSites|Handles)|callSites|handles|dynamic|constructors)"
     r"(?:\s*\(\s*\))?\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
+)
+NEW_VERIFIED_CALL_SITE_BUNDLE_RE = re.compile(
+    r"\bnew\s+(?:[A-Za-z0-9_.]+\.)?VerifiedCallSiteBundle\s*\("
 )
 VERSION_LINE = re.compile(r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE)
 IGNORE_TOKEN_RE = re.compile(r"\bast-grep-ignore\b")
@@ -470,8 +480,10 @@ def _load_string_alias_dispatch_ratchet(root: Path) -> tuple[dict[str, int], lis
         payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         return {}, [
-            f"invalid string-alias dispatch ratchet manifest "
-            f"{STRING_ALIAS_DISPATCH_RATCHET_PATH}: {error}"
+            (
+                f"invalid string-alias dispatch ratchet manifest "
+                f"{STRING_ALIAS_DISPATCH_RATCHET_PATH}: {error}"
+            )
         ]
     if not isinstance(payload, dict) or payload.get("schemaVersion") != 1:
         return {}, [f"{STRING_ALIAS_DISPATCH_RATCHET_PATH}: schemaVersion must be 1"]
@@ -496,6 +508,38 @@ def _load_string_alias_dispatch_ratchet(root: Path) -> tuple[dict[str, int], lis
     return allowed, errors
 
 
+def _count_file_string_alias_dispatches(stripped: str, is_callsites_file: bool) -> int:
+    """Count string-alias dispatches in comment/literal-stripped Java source.
+
+    Tracks all local/field/parameter identifiers declared with type
+    ``VerifiedMemberResolver`` (regardless of variable name) in addition to
+    ``*resolver`` / ``*resolver()`` receiver patterns and legacy wrapper
+    ``*CallSites``/``handles`` dispatchers.
+    """
+    typed_receivers = sorted(
+        {
+            name
+            for name in VERIFIED_RESOLVER_DECL_RE.findall(stripped)
+            if not re.fullmatch(r"[A-Za-z0-9_]*[Rr]esolver", name)
+        }
+    )
+    if typed_receivers:
+        alt = "|".join(re.escape(name) for name in typed_receivers)
+        combined = re.compile(
+            r"\b(?:[A-Za-z0-9_]*[Rr]esolver(?:\s*\(\s*\))?|"
+            + alt
+            + r")\s*\.\s*"
+            + _STRING_ALIAS_OPS
+            + r"\s*\("
+        )
+        hits = len(combined.findall(stripped))
+    else:
+        hits = len(STRING_ALIAS_DISPATCH_RE.findall(stripped))
+    if not is_callsites_file:
+        hits += len(WRAPPER_STRING_ALIAS_DISPATCH_RE.findall(stripped))
+    return hits
+
+
 def count_runtime_string_alias_dispatches(root: Path = ROOT) -> dict[str, int]:
     """Count per-package string-alias dispatches (direct and wrapper *CallSites) in runtime."""
     runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
@@ -505,13 +549,143 @@ def count_runtime_string_alias_dispatches(root: Path = ROOT) -> dict[str, int]:
     for java_file in sorted(runtime_root.rglob("*.java")):
         text = java_file.read_text(encoding="utf-8")
         stripped = _strip_java_comments_and_literals(text)
-        hits = len(STRING_ALIAS_DISPATCH_RE.findall(stripped))
-        if not java_file.name.endswith("CallSites.java"):
-            hits += len(WRAPPER_STRING_ALIAS_DISPATCH_RE.findall(stripped))
+        hits = _count_file_string_alias_dispatches(
+            stripped, is_callsites_file=java_file.name.endswith("CallSites.java")
+        )
         if hits:
             pkg = java_file.parent.relative_to(runtime_root).as_posix().replace("/", ".")
             counts[pkg] += hits
     return dict(sorted(counts.items()))
+
+
+def check_no_per_call_bundle_construction(root: Path = ROOT) -> list[str]:
+    """Ban direct ``new VerifiedCallSiteBundle(...)`` construction outside its factory."""
+    errors: list[str] = []
+    for java_file in _iter_production_java_files(root):
+        relative = java_file.relative_to(root).as_posix()
+        if relative == VERIFIED_CALL_SITE_BUNDLE_FACTORY_FILE:
+            continue
+        text = java_file.read_text(encoding="utf-8")
+        if "VerifiedCallSiteBundle" not in text:
+            continue
+        stripped = _strip_java_comments_and_literals(text)
+        for match in NEW_VERIFIED_CALL_SITE_BUNDLE_RE.finditer(stripped):
+            line_no = stripped.count("\n", 0, match.start()) + 1
+            errors.append(
+                f"forbidden direct 'new VerifiedCallSiteBundle(...)' construction in "
+                f"{relative}:{line_no}; declare a JSON call-site bundle manifest in "
+                f"runtime/src/main/resources/dev/turboism/mapping/call-site-bundles/ "
+                f"and reuse a lifecycle-bound table via Generated*CallSites.bind(...) "
+                f"or VerifiedCallSiteBundle.build(...)"
+            )
+    return errors
+
+
+def _load_handwritten_callsites_ratchet(
+    root: Path,
+) -> tuple[int, int, dict[str, int], list[str]]:
+    manifest_path = root / HANDWRITTEN_CALLSITES_RATCHET_PATH
+    if not manifest_path.is_file():
+        return (
+            0,
+            0,
+            {},
+            [f"missing handwritten *CallSites.java ratchet manifest: {HANDWRITTEN_CALLSITES_RATCHET_PATH}"],
+        )
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return (
+            0,
+            0,
+            {},
+            [
+                (
+                    f"invalid handwritten *CallSites.java ratchet manifest "
+                    f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: {error}"
+                )
+            ],
+        )
+    if not isinstance(payload, dict) or payload.get("schemaVersion") != 1:
+        return 0, 0, {}, [f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: schemaVersion must be 1"]
+    max_file_count = payload.get("maxFileCount")
+    max_total_lines = payload.get("maxTotalLines")
+    files_obj = payload.get("files")
+    errors: list[str] = []
+    if not isinstance(max_file_count, int) or isinstance(max_file_count, bool) or max_file_count < 0:
+        errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: maxFileCount must be an integer >= 0")
+    if not isinstance(max_total_lines, int) or isinstance(max_total_lines, bool) or max_total_lines < 0:
+        errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: maxTotalLines must be an integer >= 0")
+    if not isinstance(files_obj, dict):
+        errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: files must be an object")
+        return 0, 0, {}, errors
+
+    allowed_files: dict[str, int] = {}
+    for rel_path, max_lines in files_obj.items():
+        if not isinstance(rel_path, str) or not rel_path.strip():
+            errors.append(f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: file key must be a non-empty string")
+            continue
+        if not isinstance(max_lines, int) or isinstance(max_lines, bool) or max_lines < 1:
+            errors.append(
+                f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}: files[{rel_path!r}] must be an integer >= 1"
+            )
+            continue
+        allowed_files[rel_path.strip()] = max_lines
+    return int(max_file_count or 0), int(max_total_lines or 0), allowed_files, errors
+
+
+def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
+    """Enforce strictly non-increasing count and line limits on handwritten *CallSites.java files."""
+    max_file_count, max_total_lines, allowed_files, errors = _load_handwritten_callsites_ratchet(root)
+    if errors:
+        return errors
+
+    runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
+    observed: dict[str, int] = {}
+    if runtime_root.is_dir():
+        for java_file in sorted(runtime_root.rglob("*CallSites.java")):
+            rel = java_file.relative_to(root).as_posix()
+            observed[rel] = len(java_file.read_text(encoding="utf-8").splitlines())
+
+    for rel in sorted(set(observed) | set(allowed_files)):
+        actual = observed.get(rel)
+        limit = allowed_files.get(rel)
+        if limit is None:
+            errors.append(
+                f"new handwritten *CallSites.java file is forbidden: {rel} ({actual} lines); "
+                f"declare a declarative JSON manifest in "
+                f"runtime/src/main/resources/dev/turboism/mapping/call-site-bundles/ instead"
+            )
+        elif actual is None:
+            errors.append(
+                f"stale handwritten *CallSites.java ratchet entry points to deleted file {rel}; "
+                f"remove it and tighten maxFileCount/maxTotalLines in {HANDWRITTEN_CALLSITES_RATCHET_PATH}"
+            )
+        elif actual > limit:
+            errors.append(
+                f"handwritten *CallSites.java line count exceeded in {rel}: "
+                f"observed={actual}, allowed={limit} ({HANDWRITTEN_CALLSITES_RATCHET_PATH})"
+            )
+
+    total_files = len(observed)
+    total_lines = sum(observed.values())
+    if total_files > max_file_count:
+        errors.append(
+            f"handwritten *CallSites.java file count exceeded: "
+            f"observed={total_files}, maxFileCount={max_file_count} ({HANDWRITTEN_CALLSITES_RATCHET_PATH})"
+        )
+    elif total_files < max_file_count:
+        errors.append(
+            f"handwritten *CallSites.java file count dropped below ratchet: "
+            f"observed={total_files}, maxFileCount={max_file_count}; tighten "
+            f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}"
+        )
+    if total_lines > max_total_lines:
+        errors.append(
+            f"handwritten *CallSites.java total lines exceeded: "
+            f"observed={total_lines}, maxTotalLines={max_total_lines} ({HANDWRITTEN_CALLSITES_RATCHET_PATH})"
+        )
+    return errors
 
 
 def check_string_alias_dispatch_ratchet(root: Path = ROOT) -> list[str]:
@@ -558,6 +732,8 @@ def main() -> int:
         + check_ignore_ratchet(ROOT)
         + check_timer_allowlist_consistency(ROOT)
         + check_string_alias_dispatch_ratchet(ROOT)
+        + check_no_per_call_bundle_construction(ROOT)
+        + check_handwritten_callsites_ratchet(ROOT)
     )
     if ratchet_errors:
         for error in ratchet_errors:
