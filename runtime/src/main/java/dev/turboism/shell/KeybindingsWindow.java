@@ -200,6 +200,39 @@ final class KeybindingsWindow implements AutoCloseable {
         });
     }
 
+    /** Opens or brings forward the keybindings window targeting a specific row or fallback query. */
+    void show(final String targetRowId, final String fallbackQuery) {
+        CoreDialogs.onEdt(() -> {
+            if (closed.get()) return;
+            if (dialog == null) dialog = createDialog();
+            stopRecordKeys();
+            recordedStroke = null;
+            if (conflictsOnly != null && conflictsOnly.isSelected()) {
+                conflictsOnly.setSelected(false);
+            }
+            refresh();
+            final boolean matched = dev.turboism.shell.service.KeybindingsTargetSelector.selectOrFallback(
+                    targetRowId,
+                    fallbackQuery,
+                    model == null ? 0 : model.getRowCount(),
+                    model::row,
+                    filterField,
+                    table,
+                    this::applyFilter,
+                    this::updateButtons,
+                    feedback != null && !transferInProgress.get(),
+                    this::text,
+                    (key, args) -> i18n.format(key, args),
+                    hint -> feedback.showIdle(hint));
+            CoreDialogs.show(dialog);
+            if (matched && table != null) {
+                table.requestFocusInWindow();
+            } else if (filterField != null) {
+                filterField.requestFocusInWindow();
+            }
+        });
+    }
+
     @Override
     public void close() {
         closed.set(true);

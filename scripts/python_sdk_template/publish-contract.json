@@ -12,6 +12,16 @@
       "runtimeVersion": ">= 0.70.19-beta.1"
     }
   },
+  "desktopCatalogVerifierMaxCubismVersionsByChannel": {
+    "stable": {
+      "maxCubismVersions": 100,
+      "runtimeVersion": "<= 0.70.19-beta.1"
+    },
+    "beta": {
+      "maxCubismVersions": 256,
+      "runtimeVersion": ">= 0.70.19-beta.2"
+    }
+  },
   "rawChunkedUploadMaxBytes": 134217728,
   "artifacts": {
     "java": {

@@ -38,22 +38,6 @@ public final class McpMeshRasterizer {
     static final int GREEN_SHIFT = 8;
     static final int CHANNEL_MASK = 0xFF;
     static final int OPAQUE_ALPHA = 255;
-    private static final float OVERLAY_STROKE_WIDTH = 1.5F;
-    private static final int OVERLAY_FONT_SIZE = 11;
-    private static final int OVERLAY_LABEL_PAD_X = 3;
-    private static final int OVERLAY_LABEL_PAD_Y = 2;
-    private static final int OVERLAY_BG_ALPHA = 185;
-    private static final int OVERLAY_BORDER_ALPHA = 220;
-    private static final int[] OVERLAY_PALETTE = {
-        0xE53935, 0x1E88E5, 0x43A047, 0xFB8C00, 0x8E24AA, 0x00ACC1, 0xD81B60, 0xF4511E
-    };
-    private static final float WIREFRAME_TARGET_STROKE = 1.15F;
-    private static final float WIREFRAME_CONTEXT_STROKE = 0.75F;
-    private static final float DEFORMER_GRID_STROKE = 1.25F;
-    private static final float DEFORMER_AXIS_STROKE = 2.0F;
-    private static final double DEFORMER_PIVOT_RADIUS_PX = 5.0;
-    private static final double DEFORMER_AXIS_BASE_PX = 24.0;
-    private static final double DEFORMER_CONTROL_DOT_RADIUS_PX = 2.5;
 
     private McpMeshRasterizer() {}
 

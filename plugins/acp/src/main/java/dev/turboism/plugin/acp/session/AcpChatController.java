@@ -11,6 +11,7 @@ import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
+import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuestion;
@@ -560,6 +561,40 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
     public void deleteSession(final String sessionId) {
         if (sessionId == null || sessionId.isBlank()) return;
         submit(() -> deleteSessionNow(sessionId));
+    }
+
+    /**
+     * Renames a saved session without mutating its activity timestamp.
+     *
+     * @param sessionId the session id
+     * @param title the new title
+     */
+    public void renameSession(final String sessionId, final String title) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        submit(() -> renameSessionNow(sessionId, title));
+    }
+
+    /**
+     * Updates the pinned state of a saved session and refreshes sidebar ordering.
+     *
+     * @param sessionId the session id
+     * @param pinned whether the session should be pinned at the top
+     */
+    public void setSessionPinned(final String sessionId, final boolean pinned) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        submit(() -> setSessionPinnedNow(sessionId, pinned));
+    }
+
+    /**
+     * Exports a conversation's persisted transcript as Markdown and delivers it on the UI thread.
+     *
+     * @param sessionId the target session id (or blank to export the active conversation)
+     * @param onReady callback receiving the exported Markdown payload, or {@code null} when empty
+     */
+    public void exportSessionMarkdown(
+            final String sessionId, final java.util.function.Consumer<AcpMarkdownExporter.ExportedMarkdown> onReady) {
+        Objects.requireNonNull(onReady, "onReady");
+        submit(() -> exportSessionMarkdownNow(sessionId, onReady));
     }
 
     /** Handles reload session. */
@@ -1609,6 +1644,110 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
         }
     }
 
+    private void renameSessionNow(final String sessionId, final String title) {
+        if (prompting || sessionId == null || sessionId.isBlank()) return;
+        final String normalized = ConversationHistory.normalizeTitle(title);
+        if (normalized.isEmpty()) return;
+        if (history != null) {
+            if (!history.contains(sessionId)) return;
+            try {
+                history.rename(sessionId, normalized);
+            } catch (IOException | RuntimeException failure) {
+                historyFailure(failure);
+                return;
+            }
+            final String remoteId = history.nativeId(sessionId);
+            if (remoteId != null && !remoteId.isBlank() && launchSpec != null) {
+                try {
+                    sessionIndex().rename(remoteId, normalized);
+                } catch (IOException | RuntimeException failure) {
+                    context.logger().warn("Could not rename local index entry: " + failure.getMessage());
+                }
+            }
+            refreshSessionsNow();
+            return;
+        }
+        if (launchSpec == null) return;
+        try {
+            if (sessionIndex().rename(sessionId, normalized)) {
+                refreshSessionsNow();
+            }
+        } catch (IOException | RuntimeException failure) {
+            context.logger().error("Could not rename session in local index", failure);
+            ui(() -> view.showSessionFailure("status.history-failed"));
+        }
+    }
+
+    private void setSessionPinnedNow(final String sessionId, final boolean pinned) {
+        if (prompting || sessionId == null || sessionId.isBlank()) return;
+        if (history != null) {
+            if (!history.contains(sessionId)) return;
+            try {
+                history.setPinned(sessionId, pinned);
+            } catch (IOException | RuntimeException failure) {
+                historyFailure(failure);
+                return;
+            }
+            final String remoteId = history.nativeId(sessionId);
+            if (remoteId != null && !remoteId.isBlank() && launchSpec != null) {
+                try {
+                    sessionIndex().setPinned(remoteId, pinned);
+                } catch (IOException | RuntimeException failure) {
+                    context.logger().warn("Could not update pinned flag in local index: " + failure.getMessage());
+                }
+            }
+            refreshSessionsNow();
+            return;
+        }
+        if (launchSpec == null) return;
+        try {
+            if (sessionIndex().setPinned(sessionId, pinned)) {
+                refreshSessionsNow();
+            }
+        } catch (IOException | RuntimeException failure) {
+            context.logger().error("Could not update pinned session in local index", failure);
+            ui(() -> view.showSessionFailure("status.history-failed"));
+        }
+    }
+
+    private void exportSessionMarkdownNow(
+            final String sessionId, final java.util.function.Consumer<AcpMarkdownExporter.ExportedMarkdown> onReady) {
+        if (history == null) {
+            ui(() -> onReady.accept(null));
+            return;
+        }
+        final String targetId = sessionId == null || sessionId.isBlank() ? history.id() : sessionId;
+        if (targetId == null || targetId.isBlank() || !history.contains(targetId)) {
+            ui(() -> onReady.accept(null));
+            return;
+        }
+        try {
+            final List<ConversationHistory.Message> rows = history.messages(targetId);
+            if (rows.isEmpty()) {
+                ui(() -> onReady.accept(null));
+                return;
+            }
+            final AcpSessionSummary summary = history.summary(targetId);
+            final List<AcpMarkdownExporter.Entry> entries = rows.stream()
+                    .map(row -> new AcpMarkdownExporter.Entry(
+                            row.role(),
+                            row.agent(),
+                            row.time(),
+                            row.text(),
+                            row.call(),
+                            row.kind(),
+                            row.status(),
+                            row.checkpointSteps(),
+                            row.checkpointLabels()))
+                    .toList();
+            final AcpMarkdownExporter.ExportedMarkdown exported = AcpMarkdownExporter.export(summary, entries);
+            ui(() -> onReady.accept(exported));
+        } catch (IOException | RuntimeException failure) {
+            historyFailure(failure);
+            ui(() -> onReady.accept(null));
+        }
+    }
+
     private void refreshSessionsNow() {
         if (history != null && !prompting) {
             final var sessions = history.sessions();
@@ -1628,7 +1767,16 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
                 for (var summary : active.listSessions(REQUEST_TIMEOUT)) remote.put(summary.sessionId(), summary);
             }
             final List<AcpSessionSummary> visible = owned.stream()
-                    .map(summary -> remote.getOrDefault(summary.sessionId(), summary))
+                    .map(summary -> {
+                        final AcpSessionSummary fromRemote = remote.get(summary.sessionId());
+                        if (fromRemote == null) return summary;
+                        return new AcpSessionSummary(
+                                fromRemote.sessionId(),
+                                fromRemote.title().isBlank() ? summary.title() : fromRemote.title(),
+                                fromRemote.updatedAt().isBlank() ? summary.updatedAt() : fromRemote.updatedAt(),
+                                fromRemote.model().isBlank() ? summary.model() : fromRemote.model(),
+                                summary.pinned());
+                    })
                     .toList();
             ui(() -> view.showSessions(visible, current.sessionId(), current.durableSessionsAvailable()));
         } catch (AcpException | IOException failure) {

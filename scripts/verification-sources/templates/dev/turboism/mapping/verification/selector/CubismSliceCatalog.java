@@ -39,6 +39,16 @@ public final class CubismSliceCatalog {
             String verificationId,
             String adapterSliceId,
             String profileId) {
+        /**
+         * Validates that all candidate identity fields are non-null.
+         *
+         * @param sliceId stable slice key such as {@code "editor-model"}
+         * @param cubismVersion reviewed Cubism version the record was authored against
+         * @param recordFileName embedded record resource under {@code META-INF/turboism/verification/}
+         * @param verificationId the record's stable verification identity
+         * @param adapterSliceId the record's adapter-slice identity
+         * @param profileId the record's mapping profile identity
+         */
         public Candidate {
             Objects.requireNonNull(sliceId, "sliceId");
             Objects.requireNonNull(cubismVersion, "cubismVersion");
