@@ -313,6 +313,9 @@ public final class ConversationHistory {
     /**
      * Normalizes a user-supplied session title by stripping control characters, collapsing
      * whitespace, and safely clipping at {@link #MAX_TITLE} on a surrogate-pair boundary.
+     *
+     * @param raw user-supplied session title, possibly {@code null} or containing control characters
+     * @return the normalized title, or an empty string if {@code raw} is {@code null} or blank
      */
     public static String normalizeTitle(final String raw) {
         if (raw == null) return BLANK;
