@@ -139,4 +139,40 @@ final class LocalSessionIndexTest {
         assertThrows(java.io.IOException.class, () -> index.remember("two", "New"));
         assertEquals("not json", Files.readString(file));
     }
+
+    @Test
+    void renamePinAndLegacyEntriesWithoutPinnedFieldWorkConsistently() throws Exception {
+        final var index = index("codex", "codex");
+        index.remember("first", "First");
+        index.remember("second", "Second");
+
+        assertTrue(index.rename("first", "  Renamed First \n"));
+        assertTrue(index.setPinned("second", true));
+
+        final List<AcpSessionSummary> ordered = index("codex", "codex").sessions();
+        assertEquals(
+                List.of("second", "first"),
+                ordered.stream().map(AcpSessionSummary::sessionId).toList());
+        assertEquals(
+                List.of(true, false),
+                ordered.stream().map(AcpSessionSummary::pinned).toList());
+        assertEquals("Renamed First", ordered.get(1).title());
+
+        // remember() preserves pinned state.
+        index.remember("second", "");
+        assertTrue(index("codex", "codex").sessions().get(0).pinned());
+
+        // Legacy index without "pinned" field parses cleanly as false.
+        final Path file;
+        try (var files = Files.list(directory.resolve("session-index"))) {
+            file = files.findFirst().orElseThrow();
+        }
+        Files.writeString(
+                file,
+                "{\"version\":1,\"sessions\":[{\"id\":\"legacy\",\"title\":\"Legacy\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}]}");
+        final List<AcpSessionSummary> legacy = index("codex", "codex").sessions();
+        assertEquals(1, legacy.size());
+        assertEquals("legacy", legacy.get(0).sessionId());
+        assertFalse(legacy.get(0).pinned());
+    }
 }
