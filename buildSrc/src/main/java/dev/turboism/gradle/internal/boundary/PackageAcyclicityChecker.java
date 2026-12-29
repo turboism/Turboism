@@ -44,6 +44,168 @@ public final class PackageAcyclicityChecker {
      * @return formatted violation messages, or an empty list when the package graph is acyclic
      */
     public static List<String> checkPluginSources(String pluginPath, List<JavaSourceScan.SourceFile> sources) {
+        List<List<String>> cycles = findCyclesInSources(sources);
+        List<String> violations = new ArrayList<>(cycles.size());
+        for (List<String> cycle : cycles) {
+            violations.add("Plugin package cycle detected in "
+                    + pluginPath
+                    + ": "
+                    + String.join(" <-> ", cycle)
+                    + " (all multi-package plugins must maintain an acyclic package graph)");
+        }
+        return violations;
+    }
+
+    /**
+     * Checks all production sources of a module for package-level dependency cycles with a strict
+     * zero-cycle requirement.
+     *
+     * @param modulePath Gradle project path of the module (e.g. {@code :runtime})
+     * @param sources production Java source files belonging to the module
+     * @return formatted violation messages, or an empty list when the package graph is acyclic
+     */
+    public static List<String> checkModuleSources(String modulePath, List<JavaSourceScan.SourceFile> sources) {
+        return checkModuleSources(modulePath, sources, List.of(), true);
+    }
+
+    /**
+     * Checks all production sources of a module against a monotonic package-cycle ratchet baseline.
+     *
+     * <p>When {@code baselineCycles} is empty, any detected multi-package strongly connected
+     * component is rejected. When {@code baselineCycles} is non-empty, every detected component
+     * must be a subset of a recorded baseline component (preventing new cycles or expansion of
+     * existing cycles). When {@code enforceExactBaseline} is {@code true}, any baseline component
+     * that has been eliminated, shrunk, or split is also reported so the baseline is tightened and
+     * architectural debt never ratchets back up.
+     *
+     * @param modulePath Gradle project path of the module (e.g. {@code :sdk})
+     * @param sources production Java source files belonging to the module
+     * @param baselineCycles recorded strongly connected components allowed as legacy baseline
+     * @param enforceExactBaseline whether to require tightening when actual cycles are strictly
+     *     smaller than the baseline (disabled in minimal fixture builds)
+     * @return deterministic violation messages, or an empty list when the ratchet is satisfied
+     */
+    public static List<String> checkModuleSources(
+            String modulePath,
+            List<JavaSourceScan.SourceFile> sources,
+            List<List<String>> baselineCycles,
+            boolean enforceExactBaseline) {
+        List<List<String>> actualCycles = findCyclesInSources(sources);
+        return checkCyclesAgainstBaseline(modulePath, actualCycles, baselineCycles, enforceExactBaseline);
+    }
+
+    /**
+     * Compares detected strongly connected components for a module against a recorded ratchet
+     * baseline.
+     *
+     * @param modulePath Gradle project path of the module
+     * @param actualCycles strongly connected components detected in the current sources
+     * @param baselineCycles recorded baseline strongly connected components
+     * @param enforceExactBaseline whether to report stale baselines that can now be tightened
+     * @return deterministic violation messages, or an empty list when the ratchet is satisfied
+     */
+    public static List<String> checkCyclesAgainstBaseline(
+            String modulePath,
+            List<List<String>> actualCycles,
+            List<List<String>> baselineCycles,
+            boolean enforceExactBaseline) {
+        List<List<String>> normalizedActual = normalizeCycles(actualCycles);
+        List<List<String>> normalizedBaseline = normalizeCycles(baselineCycles);
+
+        if (normalizedBaseline.isEmpty()) {
+            List<String> violations = new ArrayList<>(normalizedActual.size());
+            for (List<String> cycle : normalizedActual) {
+                violations.add("Module package cycle detected in "
+                        + modulePath
+                        + ": "
+                        + String.join(" <-> ", cycle)
+                        + " (module must maintain an acyclic package graph)");
+            }
+            return violations;
+        }
+
+        List<Set<String>> baselineSets = new ArrayList<>(normalizedBaseline.size());
+        for (List<String> baselineCycle : normalizedBaseline) {
+            baselineSets.add(new TreeSet<>(baselineCycle));
+        }
+
+        List<String> violations = new ArrayList<>();
+        for (List<String> actual : normalizedActual) {
+            boolean containedInBaseline = false;
+            for (Set<String> baselineSet : baselineSets) {
+                if (baselineSet.containsAll(actual)) {
+                    containedInBaseline = true;
+                    break;
+                }
+            }
+            if (containedInBaseline) {
+                continue;
+            }
+            Set<String> overlappingBaselineMembers = new TreeSet<>();
+            for (Set<String> baselineSet : baselineSets) {
+                for (String pkg : actual) {
+                    if (baselineSet.contains(pkg)) {
+                        overlappingBaselineMembers.addAll(baselineSet);
+                        break;
+                    }
+                }
+            }
+            if (overlappingBaselineMembers.isEmpty()) {
+                violations.add("New module package cycle detected in "
+                        + modulePath
+                        + ": "
+                        + String.join(" <-> ", actual)
+                        + " (not in packageCycleBaselines in gradle/boundaries/ratchets.json)");
+            } else {
+                List<String> addedMembers = new ArrayList<>();
+                for (String pkg : actual) {
+                    if (!overlappingBaselineMembers.contains(pkg)) {
+                        addedMembers.add(pkg);
+                    }
+                }
+                if (addedMembers.isEmpty()) {
+                    violations.add("Module package cycle merged across baselines in "
+                            + modulePath
+                            + ": "
+                            + String.join(" <-> ", actual)
+                            + " (merges previously separate packageCycleBaselines in gradle/boundaries/ratchets.json)");
+                } else {
+                    violations.add("Module package cycle expanded in "
+                            + modulePath
+                            + ": "
+                            + String.join(" <-> ", actual)
+                            + " (new member(s) outside baseline: "
+                            + String.join(", ", addedMembers)
+                            + ")");
+                }
+            }
+        }
+
+        if (enforceExactBaseline && violations.isEmpty() && !normalizedActual.equals(normalizedBaseline)) {
+            Set<List<String>> actualSet = new LinkedHashSet<>(normalizedActual);
+            for (List<String> baseline : normalizedBaseline) {
+                if (!actualSet.contains(baseline)) {
+                    violations.add("Stale package cycle baseline in "
+                            + modulePath
+                            + ": recorded "
+                            + String.join(" <-> ", baseline)
+                            + " no longer matches actual cycles; tighten packageCycleBaselines in"
+                            + " gradle/boundaries/ratchets.json");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /**
+     * Extracts the intra-module package dependency graph from production sources and returns all
+     * multi-package strongly connected components in deterministic order.
+     *
+     * @param sources production Java source files belonging to a single module
+     * @return deterministic list of multi-package strongly connected components
+     */
+    public static List<List<String>> findCyclesInSources(List<JavaSourceScan.SourceFile> sources) {
         Map<String, List<JavaSourceScan.SourceFile>> filesByPackage = new LinkedHashMap<>();
         for (JavaSourceScan.SourceFile source : sources) {
             String declaredPackage = extractDeclaredPackage(source.lines());
@@ -73,16 +235,24 @@ public final class PackageAcyclicityChecker {
                 }
             }
         }
-        List<List<String>> cycles = findCycles(adjacency);
-        List<String> violations = new ArrayList<>(cycles.size());
-        for (List<String> cycle : cycles) {
-            violations.add("Plugin package cycle detected in "
-                    + pluginPath
-                    + ": "
-                    + String.join(" <-> ", cycle)
-                    + " (all multi-package plugins must maintain an acyclic package graph)");
+        return findCycles(adjacency);
+    }
+
+    private static List<List<String>> normalizeCycles(List<List<String>> rawCycles) {
+        if (rawCycles == null || rawCycles.isEmpty()) {
+            return List.of();
         }
-        return violations;
+        List<List<String>> normalized = new ArrayList<>(rawCycles.size());
+        for (List<String> cycle : rawCycles) {
+            TreeSet<String> sorted = new TreeSet<>(cycle);
+            if (sorted.size() > 1) {
+                normalized.add(List.copyOf(sorted));
+            }
+        }
+        normalized.sort(Comparator.<List<String>>comparingInt(List::size)
+                .reversed()
+                .thenComparing(cycle -> String.join(",", cycle)));
+        return List.copyOf(normalized);
     }
 
     /**

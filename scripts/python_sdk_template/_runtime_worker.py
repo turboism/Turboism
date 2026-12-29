@@ -106,9 +106,18 @@ def _load_dispatch_table_metadata() -> tuple[str, tuple[str, ...]]:
         return "", ()
 
 
-def run_worker_main(endpoint: str, auth_token: str) -> int:
-    # Pop sandbox policy environment variables before any user code runs.
-    """Connect to the host bridge endpoint, enforce the sandbox, and run the worker dispatch loop."""
+def _pop_sandbox_env(
+    endpoint: str,
+) -> tuple[
+    str,
+    tuple[Path, ...],
+    tuple[Path, ...],
+    str,
+    bool,
+    frozenset[str],
+    Path | None,
+    tuple[int, ...],
+]:
     sandbox_mode = os.environ.pop(ENV_SANDBOX_MODE, "enforced").strip().lower()
     raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
     raw_read_only_roots = os.environ.pop(_ENV_READ_ONLY_ROOTS, "")
@@ -130,6 +139,507 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
     workers_root = Path(os.path.realpath(raw_workers_root)) if raw_workers_root else None
     loopback_port = _parse_loopback_tcp_port(endpoint)
     allowed_tcp_connect_ports = (loopback_port,) if loopback_port is not None else ()
+    return (
+        sandbox_mode,
+        allowed_write_roots,
+        read_only_roots,
+        os_backend,
+        fail_closed,
+        worker_perms,
+        workers_root,
+        allowed_tcp_connect_ports,
+    )
+
+
+def execute_run(
+    conn: BridgeConnection,
+    frame: dict[str, Any],
+    active_exec_threads: dict[str, int],
+    active_exec_lock: threading.Lock,
+) -> None:
+    """Execute a script run frame with isolated thread-local state and report its outcome to the host."""
+    exec_id = str(frame["execId"])
+    owner_id = str(frame.get("owner") or "")
+    source = str(frame["src"])
+    script_path = str(frame.get("path") or f"<turboism:{frame.get('scriptId', 'script')}>")
+    ctx_handle = int(frame["ctx"])
+    args_map = dict(frame.get("args") or {})
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    _THREAD_STATE.connection = conn
+    _THREAD_STATE.exec_id = exec_id
+    _THREAD_STATE.owner_id = owner_id or None
+    _THREAD_STATE.script_args = args_map
+    _THREAD_STATE.stdout_buf = out_buf
+    _THREAD_STATE.stderr_buf = err_buf
+    tid = threading.get_ident()
+    with active_exec_lock:
+        active_exec_threads[exec_id] = tid
+    ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
+    _THREAD_STATE.context = ctx_obj
+    script_dir = (
+        str(Path(script_path).parent) if script_path and not script_path.startswith("<") else ""
+    )
+    if script_dir and script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    env: dict[str, Any] = {
+        "__name__": "__main__",
+        "__file__": script_path,
+        "context": ctx_obj,
+        "ctx": ctx_obj,
+        "args": args_map,
+        "authoring_transaction": authoring_transaction,
+        "subscribe_event": subscribe_event,
+        "register_event_subscribers": register_event_subscribers,
+    }
+    try:
+        compiled = compile(source, script_path, "exec")
+        exec(compiled, env, env)  # noqa: S102
+        combined_out = out_buf.getvalue()
+        if err_buf.getvalue():
+            combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
+        conn.send_frame(
+            {
+                "t": "DONE",
+                "execId": exec_id,
+                "ok": True,
+                "out": combined_out[:262144],
+            }
+        )
+    except ScriptCancelledError as cancelled:
+        combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
+        with contextlib.suppress(Exception):
+            conn.send_frame(
+                {
+                    "t": "DONE",
+                    "execId": exec_id,
+                    "ok": False,
+                    "code": "SCRIPT_CANCELLED",
+                    "msg": str(cancelled)[:2048],
+                    "out": combined_out[:262144],
+                }
+            )
+    except SdkException as sdk_err:
+        combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
+        conn.send_frame(
+            {
+                "t": "DONE",
+                "execId": exec_id,
+                "ok": False,
+                "code": sdk_err.code,
+                "msg": str(sdk_err)[:2048],
+                "out": combined_out[:262144],
+            }
+        )
+    except BaseException as err:  # noqa: BLE001
+        tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
+        combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue() + "\n" + tb_text).strip()
+        conn.send_frame(
+            {
+                "t": "DONE",
+                "execId": exec_id,
+                "ok": False,
+                "code": "PYTHON_EXECUTION_FAILED",
+                "msg": f"{type(err).__name__}: {err}"[:2048],
+                "out": combined_out[:262144],
+            }
+        )
+    finally:
+        with active_exec_lock:
+            active_exec_threads.pop(exec_id, None)
+        conn.release_owner_callbacks(owner_id or None)
+        _THREAD_STATE.exec_id = None
+        _THREAD_STATE.owner_id = None
+        _THREAD_STATE.callback_phase = None
+        _THREAD_STATE.context = None
+        _THREAD_STATE.stdout_buf = None
+        _THREAD_STATE.stderr_buf = None
+
+
+def _sync_plugin_hooks(
+    conn: BridgeConnection,
+    target: Any,
+    owner_id: str | None,
+    existing_hooks: dict[str, tuple[Any, int]] | None,
+) -> tuple[dict[str, tuple[Any, int]], dict[str, int]]:
+    """Synchronize declared plugin hooks, reusing unchanged callbacks and releasing stale ones."""
+    declared_hooks = _discover_declared_hooks(target)
+    previous = existing_hooks or {}
+    updated_hooks: dict[str, tuple[Any, int]] = {}
+    hook_ids: dict[str, int] = {}
+    for java_name, (_old_fn, old_cid) in previous.items():
+        if java_name not in declared_hooks:
+            conn.release_callback(old_cid)
+    for java_name, hook_fn in declared_hooks.items():
+        prev = previous.get(java_name)
+        if prev is not None and prev[0] == hook_fn:
+            cid = prev[1]
+        else:
+            if prev is not None:
+                conn.release_callback(prev[1])
+            cid = conn.register_callback(hook_fn, owner_id=owner_id, phase="init")
+        updated_hooks[java_name] = (hook_fn, cid)
+        hook_ids[java_name] = cid
+    return updated_hooks, hook_ids
+
+
+def _cleanup_plugin_runtime_state(
+    conn: BridgeConnection,
+    owner_id: str | None,
+    mod_name: str,
+    plugin_dir: str,
+    added_sys_path: bool,
+    vendor_dir: str = "",
+    added_vendor_path: bool = False,
+) -> None:
+    """Release callbacks, unload imported modules, and remove sys.path entries for an unloaded plugin."""
+    conn.release_owner_callbacks(owner_id)
+    sys.modules.pop(mod_name, None)
+    if plugin_dir:
+        try:
+            resolved_dir = Path(plugin_dir).resolve()
+        except OSError:
+            resolved_dir = None
+        if resolved_dir is not None:
+            stale_modules: list[str] = []
+            for name, mod in list(sys.modules.items()):
+                mod_file = getattr(mod, "__file__", None)
+                if not isinstance(mod_file, str) or not mod_file:
+                    continue
+                try:
+                    if Path(mod_file).resolve().is_relative_to(resolved_dir):
+                        stale_modules.append(name)
+                except OSError:
+                    continue
+            for name in stale_modules:
+                sys.modules.pop(name, None)
+        if added_sys_path:
+            with contextlib.suppress(ValueError):
+                sys.path.remove(plugin_dir)
+    if added_vendor_path and vendor_dir:
+        with contextlib.suppress(ValueError):
+            sys.path.remove(vendor_dir)
+
+
+def _resolve_plugin_target(mod: Any, symbol: str) -> Any:
+    """Resolve the plugin instance or module target from a loaded Python plugin module."""
+    if symbol:
+        if not hasattr(mod, symbol):
+            raise AttributeError(f"Python plugin entrypoint symbol not found: {symbol}")
+        attr = getattr(mod, symbol)
+        return attr() if callable(attr) else attr
+    if any(
+        callable(getattr(mod, hook, None)) for hook in ("init", "enable", "disable", "shutdown")
+    ):
+        return mod
+    factory = getattr(mod, "create_plugin", None)
+    if callable(factory):
+        return factory()
+    plugin_cls = getattr(mod, "Plugin", None)
+    if isinstance(plugin_cls, type):
+        return plugin_cls()
+    if _discover_declared_hooks(mod) or _discover_subscribed_events(mod):
+        return mod
+    raise ValueError(
+        "Python plugin module must define init/enable/disable/shutdown functions, create_plugin(), or a Plugin class"
+    )
+
+
+class _PluginLifecycleController:
+    """Manages Python plugin module loading, lifecycle transitions, hooks, and cleanup."""
+
+    def __init__(self, conn: BridgeConnection) -> None:
+        self._conn = conn
+        self._plugins: dict[str, dict[str, Any]] = {}
+        self._plugins_lock = threading.Lock()
+        self._plugin_gen = 0
+
+    def _handle_load_or_init(
+        self,
+        ftype: str,
+        req_id: int,
+        plugin_key: str,
+        *,
+        entry_path: Path,
+        entry_symbol: str,
+        owner_id: str | None,
+        ctx_handle: int,
+        vendor_dir_raw: str,
+    ) -> None:
+        ctx_obj = self._conn.from_wire(
+            {
+                "$h": ctx_handle,
+                "$t": "dev.turboism.sdk.plugin.PluginContext",
+            }
+        )
+        _THREAD_STATE.context = ctx_obj
+        _THREAD_STATE.owner_id = owner_id
+        _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
+        self._conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
+        plugin_dir = str(entry_path.parent)
+        sdk_root = str(Path(__file__).resolve().parent.parent)
+        added_vendor_path = False
+        if vendor_dir_raw and vendor_dir_raw not in sys.path:
+            try:
+                sdk_idx = sys.path.index(sdk_root)
+                sys.path.insert(sdk_idx + 1, vendor_dir_raw)
+            except ValueError:
+                sys.path.append(vendor_dir_raw)
+            added_vendor_path = True
+        added_sys_path = False
+        if plugin_dir and plugin_dir not in sys.path:
+            insert_at = 1 if sys.path and sys.path[0] == sdk_root else 0
+            sys.path.insert(insert_at, plugin_dir)
+            added_sys_path = True
+        with self._plugins_lock:
+            self._plugin_gen += 1
+            mod_name = f"_turboism_pyplugin_{self._plugin_gen}"
+        try:
+            spec = importlib.util.spec_from_file_location(mod_name, str(entry_path))
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Could not load Python plugin module: {entry_path}")
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[mod_name] = mod
+            spec.loader.exec_module(mod)
+            target = _resolve_plugin_target(mod, entry_symbol)
+            plugin_entry: dict[str, Any] = {
+                "target": target,
+                "ctx_obj": ctx_obj,
+                "owner_id": owner_id,
+                "mod_name": mod_name,
+                "plugin_dir": plugin_dir,
+                "added_sys_path": added_sys_path,
+                "vendor_dir": vendor_dir_raw,
+                "added_vendor_path": added_vendor_path,
+                "hook_callbacks": {},
+            }
+            with self._plugins_lock:
+                self._plugins[plugin_key] = plugin_entry
+            if ftype == "PL_INIT":
+                init_fn = getattr(target, "init", None)
+                if callable(init_fn):
+                    init_fn(ctx_obj)
+            hook_callbacks, hook_ids = _sync_plugin_hooks(self._conn, target, owner_id, None)
+            with self._plugins_lock:
+                plugin_entry["hook_callbacks"] = hook_callbacks
+            discovered_subs = _discover_subscribed_event_descriptors(target)
+            serialized_subs: list[dict[str, Any]] = []
+            subscribed_type_set: set[str] = set()
+            for sub in discovered_subs:
+                cb_id = self._conn.register_callback(sub["member"], owner_id=owner_id, phase="init")
+                subscribed_type_set.add(sub["event_type"])
+                sub_payload: dict[str, Any] = {
+                    "eventType": sub["event_type"],
+                    "priority": sub["priority"].name,
+                    "threadAffinity": sub["thread_affinity"].name,
+                    "cb": cb_id,
+                    "signature": sub["signature"],
+                    "noFailureInterception": bool(sub["no_failure_interception"]),
+                }
+                if sub["custom_topic"] is not None:
+                    sub_payload["providerId"] = sub["custom_topic"][0]
+                    sub_payload["eventId"] = sub["custom_topic"][1]
+                if sub["failure_boundary"] is not None:
+                    sub_payload["failureBoundary"] = sub["failure_boundary"]
+                serialized_subs.append(sub_payload)
+            subscribed_types = sorted(subscribed_type_set)
+        except BaseException:
+            with self._plugins_lock:
+                self._plugins.pop(plugin_key, None)
+            self._conn._clear_owner_phase(owner_id)
+            _cleanup_plugin_runtime_state(
+                self._conn,
+                owner_id,
+                mod_name,
+                plugin_dir,
+                added_sys_path,
+                vendor_dir_raw,
+                added_vendor_path,
+            )
+            raise
+        self._conn.send_frame(
+            {
+                "t": "PL_RES",
+                "id": req_id,
+                "ok": True,
+                "hooks": hook_ids,
+                "subscribedEvents": subscribed_types,
+                "eventSubscribers": serialized_subs,
+            }
+        )
+
+    def _handle_run_init(self, req_id: int, plugin_key: str) -> None:
+        with self._plugins_lock:
+            entry = self._plugins.get(plugin_key)
+        if entry is None:
+            raise RuntimeError(f"Python plugin is not loaded: {plugin_key}")
+        target = entry["target"]
+        ctx_obj = entry["ctx_obj"]
+        owner_id = entry["owner_id"]
+        _THREAD_STATE.context = ctx_obj
+        _THREAD_STATE.owner_id = owner_id
+        _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
+        self._conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
+        init_fn = getattr(target, "init", None)
+        if callable(init_fn):
+            init_fn(ctx_obj)
+        with self._plugins_lock:
+            existing_hooks = dict(entry.get("hook_callbacks") or {})
+        hook_callbacks, hook_ids = _sync_plugin_hooks(self._conn, target, owner_id, existing_hooks)
+        with self._plugins_lock:
+            entry["hook_callbacks"] = hook_callbacks
+        self._conn.send_frame(
+            {
+                "t": "PL_RES",
+                "id": req_id,
+                "ok": True,
+                "hooks": hook_ids,
+            }
+        )
+
+    def _handle_enable(self, req_id: int, plugin_key: str) -> None:
+        with self._plugins_lock:
+            entry = self._plugins.get(plugin_key)
+        if entry is None:
+            raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
+        target = entry["target"]
+        ctx_obj = entry["ctx_obj"]
+        owner_id = entry["owner_id"]
+        _THREAD_STATE.context = ctx_obj
+        _THREAD_STATE.owner_id = owner_id
+        _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
+        self._conn._set_owner_phase(owner_id, _CALLBACK_PHASE_ENABLE)
+        enable_fn = getattr(target, "enable", None)
+        try:
+            if callable(enable_fn):
+                enable_fn()
+        except BaseException:
+            self._conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
+            raise
+        self._conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+
+    def _handle_disable(self, req_id: int, plugin_key: str) -> None:
+        with self._plugins_lock:
+            entry = self._plugins.get(plugin_key)
+        if entry is not None:
+            target = entry["target"]
+            ctx_obj = entry["ctx_obj"]
+            owner_id = entry["owner_id"]
+            _THREAD_STATE.context = ctx_obj
+            _THREAD_STATE.owner_id = owner_id
+            _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
+            try:
+                disable_fn = getattr(target, "disable", None)
+                if callable(disable_fn):
+                    disable_fn()
+            finally:
+                self._conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
+        self._conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+
+    def _handle_shutdown(self, req_id: int, plugin_key: str) -> None:
+        with self._plugins_lock:
+            entry = self._plugins.pop(plugin_key, None)
+        if entry is not None:
+            target = entry["target"]
+            ctx_obj = entry["ctx_obj"]
+            owner_id = entry["owner_id"]
+            mod_name = entry["mod_name"]
+            plugin_dir = entry["plugin_dir"]
+            added_sys_path = entry["added_sys_path"]
+            vendor_dir = entry["vendor_dir"]
+            added_vendor_path = entry["added_vendor_path"]
+            _THREAD_STATE.context = ctx_obj
+            _THREAD_STATE.owner_id = owner_id
+            _THREAD_STATE.callback_phase = None
+            try:
+                shutdown_fn = getattr(target, "shutdown", None)
+                if callable(shutdown_fn):
+                    shutdown_fn()
+            finally:
+                self._conn._clear_owner_phase(owner_id)
+                _cleanup_plugin_runtime_state(
+                    self._conn,
+                    owner_id,
+                    mod_name,
+                    plugin_dir,
+                    added_sys_path,
+                    vendor_dir,
+                    added_vendor_path,
+                )
+        self._conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+
+    def execute_plugin_lifecycle(self, frame: dict[str, Any]) -> None:
+        """Handle a plugin lifecycle frame (init, enable, disable, shutdown) and reply to the host."""
+        ftype = str(frame["t"])
+        req_id = int(frame["id"])
+        plugin_key = str(frame["pluginKey"])
+        _THREAD_STATE.connection = self._conn
+        _THREAD_STATE.exec_id = None
+        _THREAD_STATE.script_args = {}
+        try:
+            if ftype in ("PL_LOAD", "PL_INIT"):
+                entry_path = Path(str(frame["path"]))
+                entry_symbol = str(frame.get("symbol") or "").strip()
+                owner_id = str(frame.get("owner") or "") or None
+                ctx_handle = int(frame["ctx"])
+                vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
+                self._handle_load_or_init(
+                    ftype,
+                    req_id,
+                    plugin_key,
+                    entry_path=entry_path,
+                    entry_symbol=entry_symbol,
+                    owner_id=owner_id,
+                    ctx_handle=ctx_handle,
+                    vendor_dir_raw=vendor_dir_raw,
+                )
+            elif ftype == "PL_RUN_INIT":
+                self._handle_run_init(req_id, plugin_key)
+            elif ftype == "PL_ENABLE":
+                self._handle_enable(req_id, plugin_key)
+            elif ftype == "PL_DISABLE":
+                self._handle_disable(req_id, plugin_key)
+            elif ftype == "PL_SHUTDOWN":
+                self._handle_shutdown(req_id, plugin_key)
+        except SdkException as sdk_err:
+            self._conn.send_frame(
+                {
+                    "t": "PL_RES",
+                    "id": req_id,
+                    "ok": False,
+                    "code": sdk_err.code,
+                    "msg": str(sdk_err)[:2048],
+                }
+            )
+        except BaseException as err:  # noqa: BLE001
+            tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
+            self._conn.send_frame(
+                {
+                    "t": "PL_RES",
+                    "id": req_id,
+                    "ok": False,
+                    "code": "PYTHON_PLUGIN_LIFECYCLE_FAILED",
+                    "msg": f"{type(err).__name__}: {err}\n{tb_text}"[:4096],
+                }
+            )
+        finally:
+            _THREAD_STATE.owner_id = None
+            _THREAD_STATE.callback_phase = None
+
+
+def run_worker_main(endpoint: str, auth_token: str) -> int:
+    # Pop sandbox policy environment variables before any user code runs.
+    """Connect to the host bridge endpoint, enforce the sandbox, and run the worker dispatch loop."""
+    (
+        sandbox_mode,
+        allowed_write_roots,
+        read_only_roots,
+        os_backend,
+        fail_closed,
+        worker_perms,
+        workers_root,
+        allowed_tcp_connect_ports,
+    ) = _pop_sandbox_env(endpoint)
 
     # Eagerly import top-level turboism package so generated classes register themselves
     import turboism  # noqa: F401
@@ -195,438 +705,16 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 if modified > 1:
                     set_async_exc(ctypes.c_ulong(tid), ctypes.py_object())
 
-        def execute_run(frame: dict[str, Any]) -> None:
-            """Execute a script run frame with isolated thread-local state and report its outcome to the host."""
-            exec_id = str(frame["execId"])
-            owner_id = str(frame.get("owner") or "")
-            source = str(frame["src"])
-            script_path = str(frame.get("path") or f"<turboism:{frame.get('scriptId', 'script')}>")
-            ctx_handle = int(frame["ctx"])
-            args_map = dict(frame.get("args") or {})
-            out_buf = io.StringIO()
-            err_buf = io.StringIO()
-            _THREAD_STATE.connection = conn
-            _THREAD_STATE.exec_id = exec_id
-            _THREAD_STATE.owner_id = owner_id or None
-            _THREAD_STATE.script_args = args_map
-            _THREAD_STATE.stdout_buf = out_buf
-            _THREAD_STATE.stderr_buf = err_buf
-            tid = threading.get_ident()
-            with active_exec_lock:
-                active_exec_threads[exec_id] = tid
-            ctx_obj = conn.from_wire(
-                {"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"}
-            )
-            _THREAD_STATE.context = ctx_obj
-            script_dir = (
-                str(Path(script_path).parent)
-                if script_path and not script_path.startswith("<")
-                else ""
-            )
-            if script_dir and script_dir not in sys.path:
-                sys.path.insert(0, script_dir)
-            env: dict[str, Any] = {
-                "__name__": "__main__",
-                "__file__": script_path,
-                "context": ctx_obj,
-                "ctx": ctx_obj,
-                "args": args_map,
-                "authoring_transaction": authoring_transaction,
-                "subscribe_event": subscribe_event,
-                "register_event_subscribers": register_event_subscribers,
-            }
-            try:
-                compiled = compile(source, script_path, "exec")
-                exec(compiled, env, env)  # noqa: S102
-                combined_out = out_buf.getvalue()
-                if err_buf.getvalue():
-                    combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
-                conn.send_frame(
-                    {
-                        "t": "DONE",
-                        "execId": exec_id,
-                        "ok": True,
-                        "out": combined_out[:262144],
-                    }
-                )
-            except ScriptCancelledError as cancelled:
-                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
-                with contextlib.suppress(Exception):
-                    conn.send_frame(
-                        {
-                            "t": "DONE",
-                            "execId": exec_id,
-                            "ok": False,
-                            "code": "SCRIPT_CANCELLED",
-                            "msg": str(cancelled)[:2048],
-                            "out": combined_out[:262144],
-                        }
-                    )
-            except SdkException as sdk_err:
-                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
-                conn.send_frame(
-                    {
-                        "t": "DONE",
-                        "execId": exec_id,
-                        "ok": False,
-                        "code": sdk_err.code,
-                        "msg": str(sdk_err)[:2048],
-                        "out": combined_out[:262144],
-                    }
-                )
-            except BaseException as err:  # noqa: BLE001
-                tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
-                combined_out = (
-                    out_buf.getvalue() + "\n" + err_buf.getvalue() + "\n" + tb_text
-                ).strip()
-                conn.send_frame(
-                    {
-                        "t": "DONE",
-                        "execId": exec_id,
-                        "ok": False,
-                        "code": "PYTHON_EXECUTION_FAILED",
-                        "msg": f"{type(err).__name__}: {err}"[:2048],
-                        "out": combined_out[:262144],
-                    }
-                )
-            finally:
-                with active_exec_lock:
-                    active_exec_threads.pop(exec_id, None)
-                conn.release_owner_callbacks(owner_id or None)
-                _THREAD_STATE.exec_id = None
-                _THREAD_STATE.owner_id = None
-                _THREAD_STATE.callback_phase = None
-                _THREAD_STATE.context = None
-                _THREAD_STATE.stdout_buf = None
-                _THREAD_STATE.stderr_buf = None
+        def _dispatch_run(frame: dict[str, Any]) -> None:
+            execute_run(conn, frame, active_exec_threads, active_exec_lock)
 
-        plugins: dict[str, dict[str, Any]] = {}
-        plugins_lock = threading.Lock()
-        plugin_gen = [0]
-
-        def sync_plugin_hooks(
-            target: Any,
-            owner_id: str | None,
-            existing_hooks: dict[str, tuple[Any, int]] | None,
-        ) -> tuple[dict[str, tuple[Any, int]], dict[str, int]]:
-            """Synchronize declared plugin hooks, reusing unchanged callbacks and releasing stale ones."""
-            declared_hooks = _discover_declared_hooks(target)
-            previous = existing_hooks or {}
-            updated_hooks: dict[str, tuple[Any, int]] = {}
-            hook_ids: dict[str, int] = {}
-            for java_name, (_old_fn, old_cid) in previous.items():
-                if java_name not in declared_hooks:
-                    conn.release_callback(old_cid)
-            for java_name, hook_fn in declared_hooks.items():
-                prev = previous.get(java_name)
-                if prev is not None and prev[0] == hook_fn:
-                    cid = prev[1]
-                else:
-                    if prev is not None:
-                        conn.release_callback(prev[1])
-                    cid = conn.register_callback(hook_fn, owner_id=owner_id, phase="init")
-                updated_hooks[java_name] = (hook_fn, cid)
-                hook_ids[java_name] = cid
-            return updated_hooks, hook_ids
-
-        def cleanup_plugin_runtime_state(
-            owner_id: str | None,
-            mod_name: str,
-            plugin_dir: str,
-            added_sys_path: bool,
-            vendor_dir: str = "",
-            added_vendor_path: bool = False,
-        ) -> None:
-            """Release callbacks, unload imported modules, and remove sys.path entries for an unloaded plugin."""
-            conn.release_owner_callbacks(owner_id)
-            sys.modules.pop(mod_name, None)
-            if plugin_dir:
-                try:
-                    resolved_dir = Path(plugin_dir).resolve()
-                except OSError:
-                    resolved_dir = None
-                if resolved_dir is not None:
-                    stale_modules: list[str] = []
-                    for name, mod in list(sys.modules.items()):
-                        mod_file = getattr(mod, "__file__", None)
-                        if not isinstance(mod_file, str) or not mod_file:
-                            continue
-                        try:
-                            if Path(mod_file).resolve().is_relative_to(resolved_dir):
-                                stale_modules.append(name)
-                        except OSError:
-                            continue
-                    for name in stale_modules:
-                        sys.modules.pop(name, None)
-                if added_sys_path:
-                    with contextlib.suppress(ValueError):
-                        sys.path.remove(plugin_dir)
-            if added_vendor_path and vendor_dir:
-                with contextlib.suppress(ValueError):
-                    sys.path.remove(vendor_dir)
-
-        def resolve_plugin_target(mod: Any, symbol: str) -> Any:
-            """Resolve the plugin instance or module target from a loaded Python plugin module."""
-            if symbol:
-                if not hasattr(mod, symbol):
-                    raise AttributeError(f"Python plugin entrypoint symbol not found: {symbol}")
-                attr = getattr(mod, symbol)
-                return attr() if callable(attr) else attr
-            if any(
-                callable(getattr(mod, hook, None))
-                for hook in ("init", "enable", "disable", "shutdown")
-            ):
-                return mod
-            factory = getattr(mod, "create_plugin", None)
-            if callable(factory):
-                return factory()
-            plugin_cls = getattr(mod, "Plugin", None)
-            if isinstance(plugin_cls, type):
-                return plugin_cls()
-            if _discover_declared_hooks(mod) or _discover_subscribed_events(mod):
-                return mod
-            raise ValueError(
-                "Python plugin module must define init/enable/disable/shutdown functions, create_plugin(), or a Plugin class"
-            )
-
-        def execute_plugin_lifecycle(frame: dict[str, Any]) -> None:
-            """Handle a plugin lifecycle frame (init, enable, disable, shutdown) and reply to the host."""
-            ftype = str(frame["t"])
-            req_id = int(frame["id"])
-            plugin_key = str(frame["pluginKey"])
-            _THREAD_STATE.connection = conn
-            _THREAD_STATE.exec_id = None
-            _THREAD_STATE.script_args = {}
-            try:
-                if ftype in ("PL_LOAD", "PL_INIT"):
-                    entry_path = Path(str(frame["path"]))
-                    entry_symbol = str(frame.get("symbol") or "").strip()
-                    owner_id = str(frame.get("owner") or "") or None
-                    ctx_handle = int(frame["ctx"])
-                    ctx_obj = conn.from_wire(
-                        {
-                            "$h": ctx_handle,
-                            "$t": "dev.turboism.sdk.plugin.PluginContext",
-                        }
-                    )
-                    _THREAD_STATE.context = ctx_obj
-                    _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
-                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
-                    plugin_dir = str(entry_path.parent)
-                    vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
-                    sdk_root = str(Path(__file__).resolve().parent.parent)
-                    added_vendor_path = False
-                    if vendor_dir_raw and vendor_dir_raw not in sys.path:
-                        try:
-                            sdk_idx = sys.path.index(sdk_root)
-                            sys.path.insert(sdk_idx + 1, vendor_dir_raw)
-                        except ValueError:
-                            sys.path.append(vendor_dir_raw)
-                        added_vendor_path = True
-                    added_sys_path = False
-                    if plugin_dir and plugin_dir not in sys.path:
-                        insert_at = 1 if sys.path and sys.path[0] == sdk_root else 0
-                        sys.path.insert(insert_at, plugin_dir)
-                        added_sys_path = True
-                    with plugins_lock:
-                        plugin_gen[0] += 1
-                        mod_name = f"_turboism_pyplugin_{plugin_gen[0]}"
-                    try:
-                        spec = importlib.util.spec_from_file_location(mod_name, str(entry_path))
-                        if spec is None or spec.loader is None:
-                            raise ImportError(f"Could not load Python plugin module: {entry_path}")
-                        mod = importlib.util.module_from_spec(spec)
-                        sys.modules[mod_name] = mod
-                        spec.loader.exec_module(mod)
-                        target = resolve_plugin_target(mod, entry_symbol)
-                        plugin_entry: dict[str, Any] = {
-                            "target": target,
-                            "ctx_obj": ctx_obj,
-                            "owner_id": owner_id,
-                            "mod_name": mod_name,
-                            "plugin_dir": plugin_dir,
-                            "added_sys_path": added_sys_path,
-                            "vendor_dir": vendor_dir_raw,
-                            "added_vendor_path": added_vendor_path,
-                            "hook_callbacks": {},
-                        }
-                        with plugins_lock:
-                            plugins[plugin_key] = plugin_entry
-                        if ftype == "PL_INIT":
-                            init_fn = getattr(target, "init", None)
-                            if callable(init_fn):
-                                init_fn(ctx_obj)
-                        hook_callbacks, hook_ids = sync_plugin_hooks(target, owner_id, None)
-                        with plugins_lock:
-                            plugin_entry["hook_callbacks"] = hook_callbacks
-                        discovered_subs = _discover_subscribed_event_descriptors(target)
-                        serialized_subs: list[dict[str, Any]] = []
-                        subscribed_type_set: set[str] = set()
-                        for sub in discovered_subs:
-                            cb_id = conn.register_callback(
-                                sub["member"], owner_id=owner_id, phase="init"
-                            )
-                            subscribed_type_set.add(sub["event_type"])
-                            sub_payload: dict[str, Any] = {
-                                "eventType": sub["event_type"],
-                                "priority": sub["priority"].name,
-                                "threadAffinity": sub["thread_affinity"].name,
-                                "cb": cb_id,
-                                "signature": sub["signature"],
-                                "noFailureInterception": bool(sub["no_failure_interception"]),
-                            }
-                            if sub["custom_topic"] is not None:
-                                sub_payload["providerId"] = sub["custom_topic"][0]
-                                sub_payload["eventId"] = sub["custom_topic"][1]
-                            if sub["failure_boundary"] is not None:
-                                sub_payload["failureBoundary"] = sub["failure_boundary"]
-                            serialized_subs.append(sub_payload)
-                        subscribed_types = sorted(subscribed_type_set)
-                    except BaseException:
-                        with plugins_lock:
-                            plugins.pop(plugin_key, None)
-                        conn._clear_owner_phase(owner_id)
-                        cleanup_plugin_runtime_state(
-                            owner_id,
-                            mod_name,
-                            plugin_dir,
-                            added_sys_path,
-                            vendor_dir_raw,
-                            added_vendor_path,
-                        )
-                        raise
-                    conn.send_frame(
-                        {
-                            "t": "PL_RES",
-                            "id": req_id,
-                            "ok": True,
-                            "hooks": hook_ids,
-                            "subscribedEvents": subscribed_types,
-                            "eventSubscribers": serialized_subs,
-                        }
-                    )
-                elif ftype == "PL_RUN_INIT":
-                    with plugins_lock:
-                        entry = plugins.get(plugin_key)
-                    if entry is None:
-                        raise RuntimeError(f"Python plugin is not loaded: {plugin_key}")
-                    target = entry["target"]
-                    ctx_obj = entry["ctx_obj"]
-                    owner_id = entry["owner_id"]
-                    _THREAD_STATE.context = ctx_obj
-                    _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
-                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
-                    init_fn = getattr(target, "init", None)
-                    if callable(init_fn):
-                        init_fn(ctx_obj)
-                    with plugins_lock:
-                        existing_hooks = dict(entry.get("hook_callbacks") or {})
-                    hook_callbacks, hook_ids = sync_plugin_hooks(target, owner_id, existing_hooks)
-                    with plugins_lock:
-                        entry["hook_callbacks"] = hook_callbacks
-                    conn.send_frame(
-                        {
-                            "t": "PL_RES",
-                            "id": req_id,
-                            "ok": True,
-                            "hooks": hook_ids,
-                        }
-                    )
-                elif ftype == "PL_ENABLE":
-                    with plugins_lock:
-                        entry = plugins.get(plugin_key)
-                    if entry is None:
-                        raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    target = entry["target"]
-                    ctx_obj = entry["ctx_obj"]
-                    owner_id = entry["owner_id"]
-                    _THREAD_STATE.context = ctx_obj
-                    _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
-                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_ENABLE)
-                    enable_fn = getattr(target, "enable", None)
-                    try:
-                        if callable(enable_fn):
-                            enable_fn()
-                    except BaseException:
-                        conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
-                        raise
-                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
-                elif ftype == "PL_DISABLE":
-                    with plugins_lock:
-                        entry = plugins.get(plugin_key)
-                    if entry is not None:
-                        target = entry["target"]
-                        ctx_obj = entry["ctx_obj"]
-                        owner_id = entry["owner_id"]
-                        _THREAD_STATE.context = ctx_obj
-                        _THREAD_STATE.owner_id = owner_id
-                        _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
-                        try:
-                            disable_fn = getattr(target, "disable", None)
-                            if callable(disable_fn):
-                                disable_fn()
-                        finally:
-                            conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
-                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
-                elif ftype == "PL_SHUTDOWN":
-                    with plugins_lock:
-                        entry = plugins.pop(plugin_key, None)
-                    if entry is not None:
-                        target = entry["target"]
-                        ctx_obj = entry["ctx_obj"]
-                        owner_id = entry["owner_id"]
-                        mod_name = entry["mod_name"]
-                        plugin_dir = entry["plugin_dir"]
-                        added_sys_path = entry["added_sys_path"]
-                        vendor_dir = entry["vendor_dir"]
-                        added_vendor_path = entry["added_vendor_path"]
-                        _THREAD_STATE.context = ctx_obj
-                        _THREAD_STATE.owner_id = owner_id
-                        _THREAD_STATE.callback_phase = None
-                        try:
-                            shutdown_fn = getattr(target, "shutdown", None)
-                            if callable(shutdown_fn):
-                                shutdown_fn()
-                        finally:
-                            conn._clear_owner_phase(owner_id)
-                            cleanup_plugin_runtime_state(
-                                owner_id,
-                                mod_name,
-                                plugin_dir,
-                                added_sys_path,
-                                vendor_dir,
-                                added_vendor_path,
-                            )
-                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
-            except SdkException as sdk_err:
-                conn.send_frame(
-                    {
-                        "t": "PL_RES",
-                        "id": req_id,
-                        "ok": False,
-                        "code": sdk_err.code,
-                        "msg": str(sdk_err)[:2048],
-                    }
-                )
-            except BaseException as err:  # noqa: BLE001
-                tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
-                conn.send_frame(
-                    {
-                        "t": "PL_RES",
-                        "id": req_id,
-                        "ok": False,
-                        "code": "PYTHON_PLUGIN_LIFECYCLE_FAILED",
-                        "msg": f"{type(err).__name__}: {err}\n{tb_text}"[:4096],
-                    }
-                )
-            finally:
-                _THREAD_STATE.owner_id = None
-                _THREAD_STATE.callback_phase = None
-
-        conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run, handle_hello_ack)
+        lifecycle_controller = _PluginLifecycleController(conn)
+        conn.dispatch_loop(
+            _dispatch_run,
+            lifecycle_controller.execute_plugin_lifecycle,
+            cancel_run,
+            handle_hello_ack,
+        )
     finally:
         _SHM_CACHE.close_all()
         with contextlib.suppress(Exception):
