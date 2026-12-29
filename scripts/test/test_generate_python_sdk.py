@@ -4189,6 +4189,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(ValueError, "missing quotas keys"):
                     cli._load_python_ast_rules(incomplete_rules)
+
+                for required_rule_key in ("namespaceReflectionBuiltins", "allowedPep263Encodings"):
+                    missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+                    del missing_key_doc["rules"][required_rule_key]
+                    missing_key_path = Path(bad_rules_tmp) / f"missing-{required_rule_key}.json"
+                    missing_key_path.write_text(json.dumps(missing_key_doc), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, required_rule_key):
+                        cli._load_python_ast_rules(missing_key_path)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4797,24 +4805,104 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(ro_open[0]["requiredPermissions"], ["turboism.file.read"])
             self.assertTrue(ro_open[0]["declaredPermissionMatched"])
 
-            # 2. extraSensitiveBuiltins bypasses must be flagged.
-            for bypass in (
-                'globals()["__builtins__"]["eval"]("1")\n',
-                'type("X", (), {})\n',
-                "locals()\n",
-                "vars()\n",
-                "dir()\n",
-                "object.__subclasses__()\n",
-                "import builtins\nbuiltins.globals()\n",
+            # 2. Namespace reflection (vars/globals/locals, aliases, builtins.*), __dict__, and
+            #    dunder reflection must be flagged without false-positiving on dir/type/object.
+            for bypass, expected_symbol in (
+                ('globals()["__builtins__"]["eval"]("1")\n', "globals"),
+                ("locals()\n", "locals"),
+                ("vars()\n", "vars"),
+                ('import os\nvars(os)["system"]\n', "vars"),
+                ('g = globals\ng()["__builtins__"]\n', "globals"),
+                ("l = locals\nl()\n", "locals"),
+                ('import os\nv = vars\nv(os)["system"]\n', "vars"),
+                ("import builtins\nbuiltins.globals()\n", "builtins.globals"),
+                ("import builtins\nbuiltins.locals()\n", "builtins.locals"),
+                ('import builtins, os\nbuiltins.vars(os)["system"]\n', "builtins.vars"),
+                ('import os\nos.__dict__["system"]\n', ".__dict__"),
+                ("object.__subclasses__()\n", ".__subclasses__"),
             ):
                 b_findings, _, _, _ = cli._scan_python_source_ast(bypass, "main.py", frozenset())
                 self.assertTrue(
                     any(
                         f["category"] == "dynamic_loading_or_reflection"
+                        and expected_symbol in f["symbol"]
                         and "turboism.host.unsafe" in f["requiredPermissions"]
                         for f in b_findings
                     ),
-                    f"Expected dynamic_loading_or_reflection finding for bypass: {bypass!r}, got {b_findings}",
+                    f"Expected dynamic_loading_or_reflection finding ({expected_symbol}) for bypass: {bypass!r}, got {b_findings}",
+                )
+
+            # Benign Python idioms (dir, type, object, local dict named vars) must not false-positive.
+            benign_source = (
+                "class Widget(object):\n"
+                "    def __init__(self, value):\n"
+                "        self.value = value\n"
+                "def inspect_widget(x):\n"
+                "    if type(x) is int:\n"
+                "        return x + 1\n"
+                '    vars = {"key": "value"}\n'
+                '    return len(dir(x)) + len(vars["key"])\n'
+            )
+            benign_findings, benign_depth, benign_syntax, benign_timeout = (
+                cli._scan_python_source_ast(benign_source, "main.py", frozenset())
+            )
+            self.assertIsNone(benign_depth)
+            self.assertIsNone(benign_syntax)
+            self.assertIsNone(benign_timeout)
+            self.assertEqual(
+                benign_findings,
+                [],
+                f"Expected zero findings for benign dir/type/object/vars usage, got {benign_findings}",
+            )
+
+            # Non-UTF-8 PEP 263 encoding declarations must fail closed even if host.unsafe is declared.
+            host_unsafe_perms = frozenset({"turboism.host.unsafe"})
+            for bad_src, expected_enc in (
+                ("# coding: unicode_escape\n\\x69mport \\x73ubprocess\n", "unicode_escape"),
+                (
+                    "#!/usr/bin/env python3\n# -*- coding: unicode_escape -*-\nx = 1\n",
+                    "unicode_escape",
+                ),
+                ("\ufeff# coding=raw_unicode_escape\nx = 1\n", "raw_unicode_escape"),
+                ("# -*- coding: latin-1 -*-\ndef on_enable(ctx):\n    return 1\n", "latin-1"),
+            ):
+                pep_findings, _, _, _ = cli._scan_python_source_ast(
+                    bad_src, "main.py", host_unsafe_perms
+                )
+                pep_matches = [
+                    f
+                    for f in pep_findings
+                    if f["category"] == "dynamic_loading_or_reflection"
+                    and f["symbol"] == f"pep263-encoding ({expected_enc})"
+                ]
+                self.assertEqual(
+                    len(pep_matches),
+                    1,
+                    f"Expected pep263-encoding ({expected_enc}) finding for {bad_src!r}, got {pep_findings}",
+                )
+                self.assertFalse(
+                    pep_matches[0]["declaredPermissionMatched"],
+                    "Non-UTF-8 PEP 263 finding must fail closed even with turboism.host.unsafe",
+                )
+                finalized_pep = cli._finalize_capability_findings(pep_findings)
+                self.assertEqual(finalized_pep["riskLevel"], "high")
+                self.assertIn(
+                    "dynamic_loading_or_reflection", finalized_pep["undeclaredCapabilities"]
+                )
+
+            # Allowed UTF-8 PEP 263 variants must yield zero findings.
+            for ok_src in (
+                "# coding: utf-8\ndef on_enable(ctx):\n    return 'ok'\n",
+                "# -*- coding: UTF-8 -*-\ndef on_enable(ctx):\n    return 'ok'\n",
+                "#!/usr/bin/env python3\n# vim: set fileencoding=utf_8 :\ndef on_enable(ctx):\n    return 'ok'\n",
+                "\ufeff# coding=utf-8-sig\ndef on_enable(ctx):\n    return 'ok'\n",
+                "# coding: utf8\ndef on_enable(ctx):\n    return 'ok'\n",
+            ):
+                ok_findings, _, _, _ = cli._scan_python_source_ast(ok_src, "main.py", frozenset())
+                self.assertEqual(
+                    ok_findings,
+                    [],
+                    f"Expected zero findings for allowed UTF-8 PEP 263 source {ok_src!r}, got {ok_findings}",
                 )
 
             # Bare reference to open (callback/alias) requires read+write.
@@ -4831,19 +4919,35 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 f"Expected file.write finding for bare open alias, got {bare_open_findings}",
             )
 
-            # 3. os.startfile detection and parity against _runtime.py audit event maps.
-            startfile_findings, _, _, _ = cli._scan_python_source_ast(
-                'import os\nos.startfile("calc.exe")\n', "main.py", frozenset()
-            )
-            self.assertTrue(
-                any(
-                    f["category"] == "process_execution"
-                    and f["symbol"] == "os.startfile"
-                    and f["requiredPermissions"] == ["turboism.process.run"]
-                    for f in startfile_findings
-                ),
-                f"Expected os.startfile finding, got {startfile_findings}",
-            )
+            # 3. os.startfile detection (direct, from-import, wildcard, alias) and parity against _runtime.py audit event maps.
+            for startfile_src in (
+                'import os\nos.startfile("calc.exe")\n',
+                'from os import startfile\nstartfile("calc.exe")\n',
+                'from os import *\nstartfile("calc.exe")\n',
+                'import os as o\nfn = o.startfile\nfn("calc.exe")\n',
+            ):
+                startfile_findings, _, _, _ = cli._scan_python_source_ast(
+                    startfile_src, "main.py", frozenset()
+                )
+                self.assertTrue(
+                    any(
+                        f["category"] == "process_execution"
+                        and f["symbol"] == "os.startfile"
+                        and f["requiredPermissions"] == ["turboism.process.run"]
+                        for f in startfile_findings
+                    ),
+                    f"Expected os.startfile finding for {startfile_src!r}, got {startfile_findings}",
+                )
+
+            # 4. Event-driven upstream AST rules sync workflow contract.
+            sync_wf = ROOT / ".github" / "workflows" / "notify-python-ast-rules-sync.yml"
+            self.assertTrue(sync_wf.is_file(), "Missing notify-python-ast-rules-sync.yml")
+            sync_wf_text = sync_wf.read_text(encoding="utf-8")
+            self.assertIn("scripts/python_sdk_template/python-ast-rules.json", sync_wf_text)
+            self.assertIn("workflow_dispatch:", sync_wf_text)
+            self.assertNotIn("schedule:", sync_wf_text)
+            self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
+            self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
             for runtime_file in sorted(

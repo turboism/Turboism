@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -204,7 +205,7 @@ public final class DeserializeReflectFastBridge {
 
     private static MethodHandle unreflectMethod(final Method method) {
         try {
-            return HostHandleBinder.unreflectMethod(method).asType(SETTER_TYPE);
+            return HostMemberReflector.unreflectMethod(method).asType(SETTER_TYPE);
         } catch (final IllegalAccessException | RuntimeException refused) {
             return null;
         }
@@ -212,7 +213,7 @@ public final class DeserializeReflectFastBridge {
 
     private static MethodHandle unreflectFieldSetter(final Field field) {
         try {
-            return HostHandleBinder.unreflectSetter(field).asType(SETTER_TYPE);
+            return HostMemberReflector.unreflectSetter(field).asType(SETTER_TYPE);
         } catch (final IllegalAccessException | RuntimeException refused) {
             return null;
         }
@@ -232,7 +233,7 @@ public final class DeserializeReflectFastBridge {
             if (!Modifier.isPublic(ctor.getModifiers())) {
                 return ConstructorEntry.FALLBACK;
             }
-            final MethodHandle raw = HostHandleBinder.unreflectConstructor(ctor);
+            final MethodHandle raw = HostMemberReflector.unreflectConstructor(ctor);
             return new ConstructorEntry(raw.asType(NO_ARG_CTOR_TYPE));
         } catch (final ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             return ConstructorEntry.FALLBACK;

@@ -265,7 +265,7 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a non-bridge zero-arg method by exact name. */
     static Method findOptionalNoArgMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredOverloads(owner, name, 0)) {
+        for (final Method m : dev.turboism.core.reflect.HostMemberReflector.declaredOverloads(owner, name, 0)) {
             if (m.getDeclaringClass() == Object.class) {
                 continue;
             }
@@ -303,7 +303,7 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a public, non-static, non-bridge zero-arg void method. */
     static Method findOptionalPublicNoArgVoidMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (final Method m : dev.turboism.core.reflect.HostHandleBinder.declaredOverloads(owner, name, 0)) {
+        for (final Method m : dev.turboism.core.reflect.HostMemberReflector.declaredOverloads(owner, name, 0)) {
             if (m.getDeclaringClass() == Object.class) {
                 continue;
             }

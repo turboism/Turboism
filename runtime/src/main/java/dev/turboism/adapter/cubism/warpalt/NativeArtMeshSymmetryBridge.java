@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.mesh.MirrorAxisImage;
 import dev.turboism.adapter.cubism.mesh.MirrorAxisLockBadge;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AlphaComposite;
@@ -1251,11 +1252,11 @@ public final class NativeArtMeshSymmetryBridge {
                     float.class);
             this.getTransform = transformField == null
                     ? null
-                    : HostHandleBinder.unreflectGetter(transformField).asType(OBJECT_GETTER_TYPE);
+                    : HostMemberReflector.unreflectGetter(transformField).asType(OBJECT_GETTER_TYPE);
             this.formSetUpdated = tryUnreflect(formType, "setUpdated", VOID_OBJECT_TYPE);
             Constructor<?> vCtor = HostHandleBinder.publicConstructor(vectorType, float.class, float.class);
             HostHandleBinder.open(vCtor);
-            this.vectorCtor = HostHandleBinder.unreflectConstructor(vCtor)
+            this.vectorCtor = HostMemberReflector.unreflectConstructor(vCtor)
                     .asType(MethodType.methodType(Object.class, float.class, float.class));
             this.vectorX = ViewUiHandles.unreflect(vectorType, "getX", 0).asType(FLOAT_GETTER_TYPE);
             this.vectorY = ViewUiHandles.unreflect(vectorType, "getY", 0).asType(FLOAT_GETTER_TYPE);
@@ -1264,7 +1265,7 @@ public final class NativeArtMeshSymmetryBridge {
             this.vectorSetY = tryUnreflect(
                     vectorType, "setY", MethodType.methodType(void.class, Object.class, float.class), float.class);
             HostHandleBinder.open(ex);
-            this.exCtor = HostHandleBinder.unreflectConstructor(ex)
+            this.exCtor = HostMemberReflector.unreflectConstructor(ex)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
         }
 
@@ -1294,7 +1295,7 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static Field transformField(Class<?> refType) {
             try {
-                return HostHandleBinder.open(HostHandleBinder.declaredFieldUp(refType, TRANSFORM_FIELD));
+                return HostHandleBinder.open(HostMemberReflector.declaredFieldUp(refType, TRANSFORM_FIELD));
             } catch (NoSuchFieldException absent) {
                 return null;
             }
@@ -1315,7 +1316,7 @@ public final class NativeArtMeshSymmetryBridge {
             HostHandleBinder.open(resolved);
             MethodHandle handle;
             try {
-                handle = HostHandleBinder.unreflectConstructor(resolved)
+                handle = HostMemberReflector.unreflectConstructor(resolved)
                         .asType(MethodType.methodType(
                                 Object.class,
                                 Object.class,
@@ -1364,11 +1365,11 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static MethodHandle resolveTransformMethod(Class<?> owner, String name)
                 throws ReflectiveOperationException {
-            for (Method candidate : HostHandleBinder.overloads(owner, name, 3)) {
+            for (Method candidate : HostMemberReflector.overloads(owner, name, 3)) {
                 Class<?>[] params = candidate.getParameterTypes();
                 if (params[2] == int.class) {
                     HostHandleBinder.open(candidate);
-                    return HostHandleBinder.unreflectMethod(candidate).asType(TRANSFORM_METHOD_TYPE);
+                    return HostMemberReflector.unreflectMethod(candidate).asType(TRANSFORM_METHOD_TYPE);
                 }
             }
             throw new NoSuchMethodException(owner.getName() + "#" + name + "/3");
@@ -2055,7 +2056,7 @@ public final class NativeArtMeshSymmetryBridge {
 
             Constructor<?> vCtor = HostHandleBinder.publicConstructor(vectorType, float.class, float.class);
             HostHandleBinder.open(vCtor);
-            vectorCtor = HostHandleBinder.unreflectConstructor(vCtor)
+            vectorCtor = HostMemberReflector.unreflectConstructor(vCtor)
                     .asType(MethodType.methodType(Object.class, float.class, float.class));
             vectorX = unreflect(vectorType, "getX", 0).asType(FLOAT_GETTER_TYPE);
             vectorY = unreflect(vectorType, "getY", 0).asType(FLOAT_GETTER_TYPE);
@@ -2118,17 +2119,17 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static MethodHandle findArtMeshLookup(Class<?> modelType, String suffix)
                 throws ReflectiveOperationException {
-            for (Method method : HostHandleBinder.overloads(modelType, HOST_GET_ART_MESH, 1)) {
+            for (Method method : HostMemberReflector.overloads(modelType, HOST_GET_ART_MESH, 1)) {
                 Class<?> param = method.getParameterTypes()[0];
                 if ("String".equals(suffix) && param == String.class) {
                     HostHandleBinder.open(method);
-                    return HostHandleBinder.unreflectMethod(method);
+                    return HostMemberReflector.unreflectMethod(method);
                 }
                 if (!"String".equals(suffix)
                         && param != String.class
                         && param.getName().endsWith(suffix)) {
                     HostHandleBinder.open(method);
-                    return HostHandleBinder.unreflectMethod(method);
+                    return HostMemberReflector.unreflectMethod(method);
                 }
             }
             return null;
@@ -2136,10 +2137,10 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static MethodHandle unreflect(Class<?> owner, String name, int arity)
                 throws ReflectiveOperationException {
-            for (Method method : HostHandleBinder.overloads(owner, name, arity)) {
+            for (Method method : HostMemberReflector.overloads(owner, name, arity)) {
                 if (method.isBridge() || method.isSynthetic()) continue;
                 HostHandleBinder.open(method);
-                return HostHandleBinder.unreflectMethod(method);
+                return HostMemberReflector.unreflectMethod(method);
             }
             throw new NoSuchMethodException(owner.getName() + "#" + name + "/" + arity);
         }
@@ -2148,16 +2149,16 @@ public final class NativeArtMeshSymmetryBridge {
                 throws ReflectiveOperationException {
             Method method = HostHandleBinder.publicMethod(owner, name, params);
             HostHandleBinder.open(method);
-            return HostHandleBinder.unreflectMethod(method);
+            return HostMemberReflector.unreflectMethod(method);
         }
 
         private static MethodHandle findDrawerSetter(Class<?> drawerType, Class<?> fallback)
                 throws ReflectiveOperationException {
-            for (Method method : HostHandleBinder.overloads(drawerType, HOST_FIND_DRAWER_SETTER_DRAWER_TYPE, 1)) {
+            for (Method method : HostMemberReflector.overloads(drawerType, HOST_FIND_DRAWER_SETTER_DRAWER_TYPE, 1)) {
                 Class<?> param = method.getParameterTypes()[0];
                 if (param.getName().endsWith("GEntity") || param == fallback) {
                     HostHandleBinder.open(method);
-                    return HostHandleBinder.unreflectMethod(method);
+                    return HostMemberReflector.unreflectMethod(method);
                 }
             }
             throw new NoSuchMethodException(drawerType.getName() + "#a(GEntity)");

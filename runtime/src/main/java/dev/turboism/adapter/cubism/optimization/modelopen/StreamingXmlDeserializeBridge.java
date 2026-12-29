@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -299,7 +300,8 @@ public final class StreamingXmlDeserializeBridge {
             }
         }
         try {
-            return HostHandleBinder.unreflectMethod(method).asType(MethodType.methodType(Object.class, String.class));
+            return HostMemberReflector.unreflectMethod(method)
+                    .asType(MethodType.methodType(Object.class, String.class));
         } catch (final IllegalAccessException | RuntimeException refused) {
             return null;
         }
@@ -1570,7 +1572,7 @@ public final class StreamingXmlDeserializeBridge {
         private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
             try {
                 final Constructor<?> ctor = HostHandleBinder.publicConstructor(clazz, UUID.class);
-                return HostHandleBinder.unreflectConstructor(ctor)
+                return HostMemberReflector.unreflectConstructor(ctor)
                         .asType(MethodType.methodType(Object.class, UUID.class));
             } catch (final Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
@@ -1604,7 +1606,7 @@ public final class StreamingXmlDeserializeBridge {
 
                 final Constructor<?> readerCtor =
                         HostHandleBinder.publicConstructor(xmlReaderClass, archiveReaderClass, HashMap.class);
-                final MethodHandle newXmlReader = HostHandleBinder.unreflectConstructor(readerCtor)
+                final MethodHandle newXmlReader = HostMemberReflector.unreflectConstructor(readerCtor)
                         .asType(MethodType.methodType(Object.class, Object.class, HashMap.class));
 
                 final MethodHandle parsePi = unreflectMethod(
@@ -1633,12 +1635,12 @@ public final class StreamingXmlDeserializeBridge {
 
                 final Field refsField = HostHandleBinder.open(
                         HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.readObjectRefs")));
-                final MethodHandle getReadObjectRefs = HostHandleBinder.unreflectGetter(refsField)
+                final MethodHandle getReadObjectRefs = HostMemberReflector.unreflectGetter(refsField)
                         .asType(MethodType.methodType(Map.class, Object.class));
 
                 final Field postTasksField = HostHandleBinder.open(
                         HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.postProcessTasks")));
-                final MethodHandle getPostProcessTasks = HostHandleBinder.unreflectGetter(postTasksField)
+                final MethodHandle getPostProcessTasks = HostMemberReflector.unreflectGetter(postTasksField)
                         .asType(MethodType.methodType(List.class, Object.class));
 
                 final Object serializeManagerInstance = HostHandleBinder.publicField(
@@ -1687,14 +1689,14 @@ public final class StreamingXmlDeserializeBridge {
                                 xmlReaderClass),
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
-                final MethodHandle newEmptyCArrayList = HostHandleBinder.unreflectConstructor(
+                final MethodHandle newEmptyCArrayList = HostMemberReflector.unreflectConstructor(
                                 HostHandleBinder.publicConstructor(cArrayListClass))
                         .asType(MethodType.methodType(Object.class));
-                final MethodHandle newSizedCArrayList = HostHandleBinder.unreflectConstructor(
+                final MethodHandle newSizedCArrayList = HostMemberReflector.unreflectConstructor(
                                 HostHandleBinder.publicConstructor(cArrayListClass, int.class))
                         .asType(MethodType.methodType(Object.class, int.class));
 
-                final MethodHandle newUncheckedJdomFactory = HostHandleBinder.unreflectConstructor(
+                final MethodHandle newUncheckedJdomFactory = HostMemberReflector.unreflectConstructor(
                                 HostHandleBinder.publicConstructor(jdomFactoryClass))
                         .asType(MethodType.methodType(Object.class));
                 final MethodHandle jdomElement = unreflectMethod(
@@ -1760,7 +1762,7 @@ public final class StreamingXmlDeserializeBridge {
                     try {
                         final Field uuidField =
                                 HostHandleBinder.open(HostHandleBinder.declaredField(guidType, FIELD_GUID_UUID));
-                        guidSetUuid = HostHandleBinder.unreflectSetter(uuidField)
+                        guidSetUuid = HostMemberReflector.unreflectSetter(uuidField)
                                 .asType(MethodType.methodType(void.class, Object.class, UUID.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
@@ -1782,7 +1784,7 @@ public final class StreamingXmlDeserializeBridge {
                     try {
                         final Constructor<?> ctor = HostHandleBinder.publicConstructor(
                                 floatColorType, float.class, float.class, float.class, float.class);
-                        newFloatColor4 = HostHandleBinder.unreflectConstructor(ctor)
+                        newFloatColor4 = HostMemberReflector.unreflectConstructor(ctor)
                                 .asType(MethodType.methodType(
                                         Object.class, float.class, float.class, float.class, float.class));
                     } catch (final Throwable ignored) {
@@ -1796,8 +1798,8 @@ public final class StreamingXmlDeserializeBridge {
                 if (affineType != null) {
                     try {
                         final Constructor<?> ctor = HostHandleBinder.publicConstructor(affineType);
-                        newAffine =
-                                HostHandleBinder.unreflectConstructor(ctor).asType(MethodType.methodType(Object.class));
+                        newAffine = HostMemberReflector.unreflectConstructor(ctor)
+                                .asType(MethodType.methodType(Object.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
                         newAffine = null;
@@ -1809,7 +1811,7 @@ public final class StreamingXmlDeserializeBridge {
                 if (sizeType != null) {
                     try {
                         final Constructor<?> ctor = HostHandleBinder.publicConstructor(sizeType, int.class, int.class);
-                        newSize2 = HostHandleBinder.unreflectConstructor(ctor)
+                        newSize2 = HostMemberReflector.unreflectConstructor(ctor)
                                 .asType(MethodType.methodType(Object.class, int.class, int.class));
                     } catch (final Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
@@ -1902,7 +1904,7 @@ public final class StreamingXmlDeserializeBridge {
 
         private static MethodHandle unreflectMethod(final Method method, final MethodType targetType)
                 throws IllegalAccessException {
-            return HostHandleBinder.unreflectMethod(method).asType(targetType);
+            return HostMemberReflector.unreflectMethod(method).asType(targetType);
         }
     }
 }
