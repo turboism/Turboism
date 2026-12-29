@@ -50,7 +50,7 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
          * @param requestedMoc3Path requested {@code .moc3} output path
          * @param moc3Payload raw {@code .moc3} bytes
          * @return actual output path written
-         * @throws dev.turboism.adapter.cubism.archive.DocumentArchiveExportVetoedException when
+         * @throws dev.turboism.core.event.DocumentArchiveExportVetoedException when
          *     export is vetoed by a {@code BeforeVeto} subscriber
          * @throws IOException when writing the export output fails
          */

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.command.export;
 
-import dev.turboism.adapter.cubism.archive.DocumentArchiveExportVetoedException;
+import dev.turboism.core.event.DocumentArchiveExportVetoedException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

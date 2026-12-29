@@ -757,12 +757,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
                         // cannot be raced by shortcut-triggered plugin work.
                         keybindingService.close();
                     },
-                    () -> {
-                        // Immediate non-blocking fence of every live plugin before any close
-                        // wait: even a closeAll that dies mid-sequence leaves no plugin able
-                        // to admit new work while the shell drain barrier holds teardown.
-                        shutdown.fence(loaded);
-                    },
+                    // Immediate non-blocking fence of every live plugin before any close wait:
+                    // leaves no plugin able to admit new work while teardown drains.
+                    () -> shutdown.fence(loaded),
                     () -> {
                         closedSummaries = KernelPluginSummaryFactory.sorted(shutdown.closeAll(loaded));
                         loaded.clear();

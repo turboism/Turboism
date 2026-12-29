@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.archive;
+package dev.turboism.core.event;
 
 import java.util.Objects;
 
@@ -11,6 +11,8 @@ import java.util.Objects;
  * {@code EditorCommandResult.Status.REJECTED}.</p>
  */
 public final class DocumentArchiveExportVetoedException extends IllegalStateException {
+
+    private static final long serialVersionUID = 1L;
 
     /** Veto reason. */
     private final String vetoReason;

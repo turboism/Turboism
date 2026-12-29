@@ -1,9 +1,10 @@
 package dev.turboism.adapter.cubism.archive;
 
+import dev.turboism.adapter.cubism.archive.DocumentArchiveLifecycleSupport.LifecycleInvocation;
+import dev.turboism.core.event.DocumentArchiveExportVetoedException;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
@@ -18,7 +19,6 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -815,87 +815,16 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     private LifecycleInvocation beginLifecycle(final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
-        final RuntimeEventBroker broker = eventBroker.get();
-        if (broker == null) {
-            return new LifecycleInvocation(descriptor, null, false, Optional.empty());
-        }
-        try {
-            final Optional<String> veto =
-                    broker.publishRuntimeCancellableScoped(DocumentArchiveLifecycleEvent.BeforeVeto.class, () -> {
-                        final DocumentArchiveLifecycleEvent.BeforeVeto.Callback callback =
-                                DocumentArchiveLifecycleEvent.BeforeVeto.openCallback(descriptor);
-                        return new RuntimeEventBroker.CancellableCallback() {
-                            @Override
-                            public DocumentArchiveLifecycleEvent.BeforeVeto event() {
-                                return callback.event();
-                            }
-
-                            @Override
-                            public void close() {
-                                callback.close();
-                            }
-                        };
-                    });
-            if (veto.isPresent()) {
-                return new LifecycleInvocation(descriptor, broker, true, veto);
-            }
-        } catch (Throwable error) {
-            FatalErrors.rethrowIfFatal(error);
-            RuntimeDiagnostics.warn(
-                    DIAGNOSTIC_SOURCE,
-                    "DocumentArchiveLifecycleEvent.BeforeVeto failed safely: "
-                            + error.getClass().getName());
-        }
-        try {
-            broker.publishRuntimeSync(new DocumentArchiveLifecycleEvent.Before(descriptor));
-        } catch (Throwable error) {
-            FatalErrors.rethrowIfFatal(error);
-            RuntimeDiagnostics.warn(
-                    DIAGNOSTIC_SOURCE,
-                    "DocumentArchiveLifecycleEvent.Before failed safely: "
-                            + error.getClass().getName());
-        }
-        return new LifecycleInvocation(descriptor, broker, false, Optional.empty());
+        return DocumentArchiveLifecycleSupport.beginLifecycle(eventBroker.get(), descriptor);
     }
 
     private void completeLifecycle(
             final LifecycleInvocation invocation, final boolean succeeded, final Throwable failure) {
-        if (invocation.cancelled() || invocation.broker() == null) {
-            return;
-        }
-        final Optional<String> failureSummary = succeeded
-                ? Optional.empty()
-                : Optional.of(
-                        failure == null
-                                ? "Operation failed"
-                                : failure.getClass().getSimpleName());
-        try {
-            if (succeeded) {
-                invocation.broker().publishRuntime(new DocumentArchiveLifecycleEvent.On(invocation.descriptor()));
-            }
-            invocation
-                    .broker()
-                    .publishRuntime(new DocumentArchiveLifecycleEvent.After(
-                            invocation.descriptor(), succeeded, failureSummary));
-        } catch (Throwable error) {
-            FatalErrors.rethrowIfFatal(error);
-            RuntimeDiagnostics.warn(
-                    DIAGNOSTIC_SOURCE,
-                    "DocumentArchiveLifecycleEvent settlement failed safely: "
-                            + error.getClass().getName());
-        }
+        DocumentArchiveLifecycleSupport.completeLifecycle(invocation, succeeded, failure);
     }
 
     private static Optional<String> sanitizeTargetName(final Path path) {
-        if (path == null) {
-            return Optional.empty();
-        }
-        final Path fileName = path.getFileName();
-        if (fileName == null) {
-            return Optional.empty();
-        }
-        final String name = fileName.toString().trim();
-        return name.isEmpty() ? Optional.empty() : Optional.of(name);
+        return DocumentArchiveLifecycleSupport.sanitizeTargetName(path);
     }
 
     private boolean reconcileAfterNativeSave(final String doc, final Path savedArchivePath, final SaveContext context) {
@@ -953,21 +882,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     private static List<String> extractDocumentIds(final ProjectFileOperationResult result) {
-        final Map<String, Boolean> unique = new LinkedHashMap<>();
-        final Optional<ProjectContentSnapshot> content = result.content();
-        if (content.isPresent()) {
-            for (final String docId : content.get().documentIds()) {
-                if (docId != null && !docId.isBlank()) {
-                    unique.put(docId, Boolean.TRUE);
-                }
-            }
-            final String contentId = content.get().contentId();
-            if (contentId != null && !contentId.isBlank()) {
-                unique.put(contentId, Boolean.TRUE);
-            }
-        }
-        result.request().contentId().filter(id -> !id.isBlank()).ifPresent(id -> unique.put(id, Boolean.TRUE));
-        return List.copyOf(unique.keySet());
+        return DocumentArchiveLifecycleSupport.extractDocumentIds(result);
     }
 
     private static Path normalizePath(final Path path) {
@@ -980,12 +895,6 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         }
         return documentId;
     }
-
-    private record LifecycleInvocation(
-            DocumentArchiveLifecycleEvent.Descriptor descriptor,
-            RuntimeEventBroker broker,
-            boolean cancelled,
-            Optional<String> cancellationReason) {}
 
     private static final class SaveContext {
         private List<String> candidateDocumentIds;
