@@ -194,6 +194,36 @@
       ],
       "nonModal": true
     },
+    "cubism.editor-command.file.motion.export-json": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [
+        1
+      ],
+      "nonModal": true,
+      "descriptorPrefix": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;ZIIIIIZZZ)",
+      "tableSwitchParamBounds": {
+        "3": [
+          1,
+          5
+        ],
+        "4": [
+          1,
+          4
+        ],
+        "5": [
+          1,
+          2
+        ],
+        "6": [
+          1,
+          2
+        ],
+        "7": [
+          1,
+          2
+        ]
+      }
+    },
     "cubism.editor-command.file.complete-pack.update-parameter": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],

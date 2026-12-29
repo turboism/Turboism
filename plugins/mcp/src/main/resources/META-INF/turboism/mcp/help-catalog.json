@@ -84242,12 +84242,17 @@
     "op": "export_motion",
     "familyTool": "turboism.family.documents",
     "title": "Export motion3.json from active animation scene",
-    "description": "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 CMotionExporter parameters. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "description": "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 native Cubism motion exporter dialog parameters (defaults: outputWorkArea=false, parameterExportMode=ALL_PARAMETERS, partOpacityExportMode=ALL_PARTS, modelOpacityExportMode=EXPORT, lipSyncExportMode=EXPORT, eyeBlinkExportMode=EXPORT, exportEvents=true, bakeLipSyncAndEyeBlink=false, applyFrameStepping=false). EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
     "inputFields": [ {
-      "name": "bakeAnimation",
+      "name": "applyFrameStepping",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "bakeLipSyncAndEyeBlink",
       "type": "boolean",
       "required": false,
       "description": ""
@@ -84257,18 +84262,13 @@
       "required": true,
       "description": ""
     }, {
-      "name": "endFrame",
-      "type": "integer",
-      "required": false,
-      "description": ""
-    }, {
-      "name": "exportUserData",
+      "name": "exportEvents",
       "type": "boolean",
       "required": false,
       "description": ""
     }, {
-      "name": "fps",
-      "type": "integer",
+      "name": "eyeBlinkExportMode",
+      "type": "any",
       "required": false,
       "description": ""
     }, {
@@ -84277,8 +84277,13 @@
       "required": true,
       "description": ""
     }, {
-      "name": "loop",
-      "type": "boolean",
+      "name": "lipSyncExportMode",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "modelOpacityExportMode",
+      "type": "any",
       "required": false,
       "description": ""
     }, {
@@ -84287,13 +84292,23 @@
       "required": true,
       "description": ""
     }, {
+      "name": "outputWorkArea",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "overwritePolicy",
       "type": "any",
       "required": true,
       "description": ""
     }, {
-      "name": "startFrame",
-      "type": "integer",
+      "name": "parameterExportMode",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "partOpacityExportMode",
+      "type": "any",
       "required": false,
       "description": ""
     }, {
@@ -84311,27 +84326,15 @@
       "type": "integer",
       "required": false,
       "description": ""
-    }, {
-      "name": "timeDecimalPlaces",
-      "type": "integer",
-      "required": false,
-      "description": ""
-    }, {
-      "name": "useBezier",
-      "type": "boolean",
-      "required": false,
-      "description": ""
-    }, {
-      "name": "valueDecimalPlaces",
-      "type": "integer",
-      "required": false,
-      "description": ""
     } ],
     "outputFields": [ ],
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "bakeAnimation": {
+        "applyFrameStepping": {
+          "type": "boolean"
+        },
+        "bakeLipSyncAndEyeBlink": {
           "type": "boolean"
         },
         "documentSnapshotId": {
@@ -84339,36 +84342,39 @@
           "minLength": 1,
           "type": "string"
         },
-        "endFrame": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "exportUserData": {
+        "exportEvents": {
           "type": "boolean"
         },
-        "fps": {
-          "minimum": 0,
-          "type": "integer"
+        "eyeBlinkExportMode": {
+          "enum": [ "EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT" ]
         },
         "grantId": {
           "maxLength": 128,
           "minLength": 1,
           "type": "string"
         },
-        "loop": {
-          "type": "boolean"
+        "lipSyncExportMode": {
+          "enum": [ "EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT" ]
+        },
+        "modelOpacityExportMode": {
+          "enum": [ "EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT" ]
         },
         "operationId": {
           "maxLength": 128,
           "minLength": 1,
           "type": "string"
         },
+        "outputWorkArea": {
+          "type": "boolean"
+        },
         "overwritePolicy": {
           "enum": [ "REJECT_EXISTING", "REPLACE_EXISTING" ]
         },
-        "startFrame": {
-          "minimum": 0,
-          "type": "integer"
+        "parameterExportMode": {
+          "enum": [ "ALL_PARAMETERS", "PARAMETERS_WITH_TRANSITION", "KEYED_PARAMETERS", "NON_SHY_PARAMETERS", "NON_FREEZE_PARAMETERS", "NOT_OUTPUT" ]
+        },
+        "partOpacityExportMode": {
+          "enum": [ "ALL_PARTS", "PARTS_WITH_TRANSITION", "KEYED_PARTS", "NON_SHY_PARTS", "NOT_OUTPUT" ]
         },
         "targetTrack": {
           "additionalProperties": false,
@@ -84385,17 +84391,6 @@
           },
           "required": [ ],
           "type": "object"
-        },
-        "timeDecimalPlaces": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "useBezier": {
-          "type": "boolean"
-        },
-        "valueDecimalPlaces": {
-          "minimum": 0,
-          "type": "integer"
         }
       },
       "required": [ "documentSnapshotId", "grantId", "operationId", "overwritePolicy" ],

@@ -1,0 +1,83 @@
+{
+  "format": "turboism.motion-export-contract/v1",
+  "schemaVersion": 1,
+  "selectorAlias": "cubism.editor-command.file.motion.export-json",
+  "descriptorPrefix": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;ZIIIIIZZZ)",
+  "parameters": [ {
+    "methodParamIndex": 2,
+    "option": "outputWorkArea",
+    "kind": "boolean"
+  }, {
+    "methodParamIndex": 3,
+    "option": "parameterExportMode",
+    "kind": "enum",
+    "enumType": "ParameterExportMode",
+    "tableSwitchRange": [ 1, 5 ],
+    "values": {
+      "ALL_PARAMETERS": 0,
+      "PARAMETERS_WITH_TRANSITION": 1,
+      "KEYED_PARAMETERS": 2,
+      "NON_SHY_PARAMETERS": 3,
+      "NON_FREEZE_PARAMETERS": 4,
+      "NOT_OUTPUT": 5
+    }
+  }, {
+    "methodParamIndex": 4,
+    "option": "partOpacityExportMode",
+    "kind": "enum",
+    "enumType": "PartOpacityExportMode",
+    "tableSwitchRange": [ 1, 4 ],
+    "values": {
+      "ALL_PARTS": 0,
+      "PARTS_WITH_TRANSITION": 1,
+      "KEYED_PARTS": 2,
+      "NON_SHY_PARTS": 3,
+      "NOT_OUTPUT": 4
+    }
+  }, {
+    "methodParamIndex": 5,
+    "option": "modelOpacityExportMode",
+    "kind": "enum",
+    "enumType": "CurveExportMode",
+    "tableSwitchRange": [ 1, 2 ],
+    "values": {
+      "EXPORT": 0,
+      "ONLY_WHEN_KEY_EXISTS": 1,
+      "NOT_OUTPUT": 2
+    }
+  }, {
+    "methodParamIndex": 6,
+    "option": "lipSyncExportMode",
+    "kind": "enum",
+    "enumType": "CurveExportMode",
+    "tableSwitchRange": [ 1, 2 ],
+    "values": {
+      "EXPORT": 0,
+      "ONLY_WHEN_KEY_EXISTS": 1,
+      "NOT_OUTPUT": 2
+    }
+  }, {
+    "methodParamIndex": 7,
+    "option": "eyeBlinkExportMode",
+    "kind": "enum",
+    "enumType": "CurveExportMode",
+    "tableSwitchRange": [ 1, 2 ],
+    "values": {
+      "EXPORT": 0,
+      "ONLY_WHEN_KEY_EXISTS": 1,
+      "NOT_OUTPUT": 2
+    }
+  }, {
+    "methodParamIndex": 8,
+    "option": "exportEvents",
+    "kind": "boolean"
+  }, {
+    "methodParamIndex": 9,
+    "option": "bakeLipSyncAndEyeBlink",
+    "kind": "boolean"
+  }, {
+    "methodParamIndex": 10,
+    "option": "applyFrameStepping",
+    "kind": "boolean"
+  } ]
+}

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -62,21 +63,10 @@ final class VerifiedMotionCommandExecutor {
             final Object sceneDoc, final Object modelTrack, final EditorMotionExportOptions motionOptions) {
         final Object exporter =
                 ops.callSites(ops.resolver).newFileMotionExporterCreate().construct();
-        final Object rawResult = ops.callSites(ops.resolver)
-                .fileMotionExportJson()
-                .invoke(
-                        exporter,
-                        sceneDoc,
-                        modelTrack,
-                        motionOptions.bakeAnimation(),
-                        motionOptions.startFrame(),
-                        motionOptions.endFrame(),
-                        motionOptions.fps(),
-                        motionOptions.valueDecimalPlaces(),
-                        motionOptions.timeDecimalPlaces(),
-                        motionOptions.useBezier(),
-                        motionOptions.loop(),
-                        motionOptions.exportUserData());
+        final Object[] args =
+                MotionExportNativeContract.instance().buildInvocationArguments(sceneDoc, modelTrack, motionOptions);
+        final Object rawResult =
+                ops.callSites(ops.resolver).fileMotionExportJson().invoke(exporter, args);
         if (rawResult instanceof String text) {
             return text;
         }

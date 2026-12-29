@@ -5,83 +5,127 @@ import java.util.Objects;
 
 /**
  * Typed options for {@link EditorFileCommand#EXPORT_MOTION}, selecting the target Live2D model
- * track and configuring the 9 native {@code CMotionExporter} parameters.
+ * track and configuring the 9 native Cubism motion exporter dialog parameters.
  *
  * @param targetTrack target Live2D model track inside the active animation scene
- * @param bakeAnimation whether to bake animation curves during export
- * @param startFrame inclusive start frame ({@code >= 0}; {@code 0} uses scene start)
- * @param endFrame inclusive end frame ({@code >= 0}; {@code 0} uses full scene duration)
- * @param fps target frame rate override ({@code >= 0}; {@code 0} uses scene FPS)
- * @param valueDecimalPlaces decimal precision for exported parameter values ({@code >= 0}; {@code 0} uses default)
- * @param timeDecimalPlaces decimal precision for exported timestamps ({@code >= 0}; {@code 0} uses default)
- * @param useBezier whether to preserve Bezier curve segments in the exported motion
- * @param loop whether to mark the exported motion as looping
- * @param exportUserData whether to include user-data events in the exported motion
+ * @param outputWorkArea {@code true} to export only the scene work area, or {@code false} to export
+ *     the full scene duration
+ * @param parameterExportMode curve export filter for Live2D model parameters
+ * @param partOpacityExportMode curve export filter for Live2D part opacity tracks
+ * @param modelOpacityExportMode curve export filter for model opacity
+ * @param lipSyncExportMode curve export filter for lip-sync tracks
+ * @param eyeBlinkExportMode curve export filter for eye-blink tracks
+ * @param exportEvents {@code true} to include scene events (user data) in the exported motion
+ * @param bakeLipSyncAndEyeBlink {@code true} to bake lip-sync and eye-blinking into motion curves
+ * @param applyFrameStepping {@code true} to apply scene frame stepping during export
  */
 @CubismEditor
 public record EditorMotionExportOptions(
         EditorModelTrackTarget targetTrack,
-        boolean bakeAnimation,
-        int startFrame,
-        int endFrame,
-        int fps,
-        int valueDecimalPlaces,
-        int timeDecimalPlaces,
-        boolean useBezier,
-        boolean loop,
-        boolean exportUserData)
+        boolean outputWorkArea,
+        ParameterExportMode parameterExportMode,
+        PartOpacityExportMode partOpacityExportMode,
+        CurveExportMode modelOpacityExportMode,
+        CurveExportMode lipSyncExportMode,
+        CurveExportMode eyeBlinkExportMode,
+        boolean exportEvents,
+        boolean bakeLipSyncAndEyeBlink,
+        boolean applyFrameStepping)
         implements EditorFileCommandOptions {
 
     /**
-     * Validates track target and non-negative numeric bounds.
+     * Validates track target and required curve export mode enums.
      *
      * @param targetTrack target Live2D model track inside the active animation scene
-     * @param bakeAnimation whether to bake animation curves during export
-     * @param startFrame inclusive start frame ({@code >= 0}; {@code 0} uses scene start)
-     * @param endFrame inclusive end frame ({@code >= 0}; {@code 0} uses full scene duration)
-     * @param fps target frame rate override ({@code >= 0}; {@code 0} uses scene FPS)
-     * @param valueDecimalPlaces decimal precision for exported parameter values ({@code >= 0}; {@code 0} uses default)
-     * @param timeDecimalPlaces decimal precision for exported timestamps ({@code >= 0}; {@code 0} uses default)
-     * @param useBezier whether to preserve Bezier curve segments in the exported motion
-     * @param loop whether to mark the exported motion as looping
-     * @param exportUserData whether to include user-data events in the exported motion
-     * @throws NullPointerException when {@code targetTrack} is {@code null}
-     * @throws IllegalArgumentException when any numeric setting is negative or {@code endFrame > 0}
-     *     is less than {@code startFrame}
+     * @param outputWorkArea whether to export only the scene work area
+     * @param parameterExportMode curve export filter for Live2D model parameters
+     * @param partOpacityExportMode curve export filter for Live2D part opacity tracks
+     * @param modelOpacityExportMode curve export filter for model opacity
+     * @param lipSyncExportMode curve export filter for lip-sync tracks
+     * @param eyeBlinkExportMode curve export filter for eye-blink tracks
+     * @param exportEvents whether to export scene events
+     * @param bakeLipSyncAndEyeBlink whether to bake lip-sync and eye-blinking into motion curves
+     * @param applyFrameStepping whether to apply frame stepping during export
+     * @throws NullPointerException when {@code targetTrack} or any export mode enum is {@code null}
      */
     public EditorMotionExportOptions {
         targetTrack = Objects.requireNonNull(targetTrack, "targetTrack");
-        if (startFrame < 0) {
-            throw new IllegalArgumentException("startFrame must be >= 0");
-        }
-        if (endFrame < 0) {
-            throw new IllegalArgumentException("endFrame must be >= 0");
-        }
-        if (endFrame > 0 && startFrame > endFrame) {
-            throw new IllegalArgumentException("startFrame must be <= endFrame when endFrame is positive");
-        }
-        if (fps < 0) {
-            throw new IllegalArgumentException("fps must be >= 0");
-        }
-        if (valueDecimalPlaces < 0) {
-            throw new IllegalArgumentException("valueDecimalPlaces must be >= 0");
-        }
-        if (timeDecimalPlaces < 0) {
-            throw new IllegalArgumentException("timeDecimalPlaces must be >= 0");
-        }
+        parameterExportMode = Objects.requireNonNull(parameterExportMode, "parameterExportMode");
+        partOpacityExportMode = Objects.requireNonNull(partOpacityExportMode, "partOpacityExportMode");
+        modelOpacityExportMode = Objects.requireNonNull(modelOpacityExportMode, "modelOpacityExportMode");
+        lipSyncExportMode = Objects.requireNonNull(lipSyncExportMode, "lipSyncExportMode");
+        eyeBlinkExportMode = Objects.requireNonNull(eyeBlinkExportMode, "eyeBlinkExportMode");
     }
 
     /**
-     * Returns default motion export options matching the runtime's baseline exporter configuration.
+     * Returns default motion export options matching Cubism Editor's lossless baseline dialog
+     * configuration: full scene duration, all curves exported, events enabled, lip-sync/eye-blink
+     * baking disabled, and frame stepping disabled.
      *
      * @return default motion export options targeting the first Live2D model track
      */
     public static EditorMotionExportOptions defaults() {
-        return new EditorMotionExportOptions(EditorModelTrackTarget.first(), false, 0, 0, 0, 0, 0, true, false, true);
+        return new EditorMotionExportOptions(
+                EditorModelTrackTarget.first(),
+                false,
+                ParameterExportMode.ALL_PARAMETERS,
+                PartOpacityExportMode.ALL_PARTS,
+                CurveExportMode.EXPORT,
+                CurveExportMode.EXPORT,
+                CurveExportMode.EXPORT,
+                true,
+                false,
+                false);
     }
 
     @Override
     public boolean supports(final EditorFileCommand command) {
         return command == EditorFileCommand.EXPORT_MOTION;
+    }
+
+    /** Native Cubism parameter curve export mode (dialog indices 0 through 5). */
+    @CubismEditor
+    public enum ParameterExportMode {
+        /** Export all Live2D model parameters (native index 0). */
+        ALL_PARAMETERS,
+        /** Export only parameters whose value changes across the scene (native index 1). */
+        PARAMETERS_WITH_TRANSITION,
+        /** Export only parameters that have at least one keyframe (native index 2). */
+        KEYED_PARAMETERS,
+        /** Export only non-shy parameters (native index 3). */
+        NON_SHY_PARAMETERS,
+        /** Export only non-frozen parameters (native index 4). */
+        NON_FREEZE_PARAMETERS,
+        /** Do not export parameter curves (native index 5). */
+        NOT_OUTPUT
+    }
+
+    /** Native Cubism part opacity curve export mode (dialog indices 0 through 4). */
+    @CubismEditor
+    public enum PartOpacityExportMode {
+        /** Export all part opacity curves (native index 0). */
+        ALL_PARTS,
+        /** Export only parts whose opacity changes across the scene (native index 1). */
+        PARTS_WITH_TRANSITION,
+        /** Export only parts that have at least one keyframe (native index 2). */
+        KEYED_PARTS,
+        /** Export only non-shy parts (native index 3). */
+        NON_SHY_PARTS,
+        /** Do not export part opacity curves (native index 4). */
+        NOT_OUTPUT
+    }
+
+    /**
+     * Native Cubism curve export mode shared by model opacity, lip-sync, and eye-blink tracks
+     * (dialog indices 0 through 2).
+     */
+    @CubismEditor
+    public enum CurveExportMode {
+        /** Always export the curve (native index 0). */
+        EXPORT,
+        /** Export the curve only when at least one keyframe exists (native index 1). */
+        ONLY_WHEN_KEY_EXISTS,
+        /** Do not export the curve (native index 2). */
+        NOT_OUTPUT
     }
 }
