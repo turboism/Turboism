@@ -5,9 +5,11 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,6 +39,9 @@ final class HostClassSourceAttestor {
 
     /** Bound on how long one attestation pass waits for its workers. */
     private static final long ATTESTATION_TIMEOUT_MINUTES = 2L;
+
+    /** Exact class name of the built-in JDK 9+ application/system classloader. */
+    private static final String BUILTIN_APP_CLASSLOADER_NAME = "jdk.internal.loader.ClassLoaders$AppClassLoader";
 
     void attest(final Path verifiedArtifact, final ClassLoader hostClassLoader, final List<StaticSelector> selectors)
             throws IOException {
@@ -304,16 +309,86 @@ final class HostClassSourceAttestor {
         if (hostClassLoader.getClass() == URLClassLoader.class) {
             return;
         }
-        try (InputStream expected = jar.getInputStream(entry);
-                InputStream actual = runtimeOwner.getResourceAsStream("/" + entryName)) {
+        final URL resourceUrl = hostClassLoader.getResource(entryName);
+        // Unmodified JDK 9+ system classloader (AppClassLoader) reads directly from its classpath
+        // archive when both CodeSource and the exposed class resource resolve to the verified JAR.
+        if (isStandardSystemClassLoader(hostClassLoader)) {
+            if (!resourceMatchesVerifiedArchive(resourceUrl, entryName, expectedRealPath, resolvedCodeSources)) {
+                throw new IllegalArgumentException(
+                        "runtime selector owner resource is not from the verified artifact: " + ownerInternalName);
+            }
+            return;
+        }
+        if (resourceUrl != null
+                && !resourceMatchesVerifiedArchive(resourceUrl, entryName, expectedRealPath, resolvedCodeSources)) {
+            throw new IllegalArgumentException(
+                    "runtime selector owner resource is not from the verified artifact: " + ownerInternalName);
+        }
+        final byte[] expectedBytes = ArtifactJarSession.readClassBytesReadOnly(jar, entryName);
+        if (expectedBytes == null) {
+            throw new IllegalArgumentException("verified artifact is missing selector owner " + ownerInternalName);
+        }
+        try (InputStream actual = runtimeOwner.getResourceAsStream("/" + entryName)) {
             if (actual == null) {
                 throw new IllegalArgumentException("runtime selector owner bytes are unavailable for attestation");
             }
-            if (!Arrays.equals(expected.readAllBytes(), actual.readAllBytes())) {
+            if (!Arrays.equals(expectedBytes, actual.readAllBytes())) {
                 throw new IllegalArgumentException(
                         "runtime selector owner bytes do not match the verified artifact: " + ownerInternalName);
             }
         }
+    }
+
+    static boolean isStandardSystemClassLoader(final ClassLoader hostClassLoader) {
+        return hostClassLoader == ClassLoader.getSystemClassLoader()
+                && hostClassLoader.getClass().getClassLoader() == null
+                && BUILTIN_APP_CLASSLOADER_NAME.equals(
+                        hostClassLoader.getClass().getName());
+    }
+
+    static boolean resourceMatchesVerifiedArchive(
+            final URL resourceUrl,
+            final String entryName,
+            final Path expectedRealPath,
+            final Map<String, Path> resolvedCodeSources) {
+        if (resourceUrl == null || !"jar".equalsIgnoreCase(resourceUrl.getProtocol())) {
+            return false;
+        }
+        final String spec = resourceUrl.getFile();
+        final int separator = spec.indexOf("!/");
+        if (separator <= 0) {
+            return false;
+        }
+        if (!entryName.equals(spec.substring(separator + 2))) {
+            return false;
+        }
+        final String archiveSpec = spec.substring(0, separator);
+        final Path archivePath = resolveArchiveSpecPath(archiveSpec, resolvedCodeSources);
+        return expectedRealPath.equals(archivePath);
+    }
+
+    private static Path resolveArchiveSpecPath(final String archiveSpec, final Map<String, Path> cache) {
+        final Path cached = cache.get(archiveSpec);
+        if (cached != null) {
+            return cached;
+        }
+        final URI archiveUri;
+        try {
+            archiveUri = URI.create(archiveSpec);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+        if (!"file".equalsIgnoreCase(archiveUri.getScheme())) {
+            return null;
+        }
+        final Path resolved;
+        try {
+            resolved = Path.of(archiveUri).toRealPath();
+        } catch (IllegalArgumentException | FileSystemNotFoundException | IOException unreadable) {
+            return null;
+        }
+        cache.putIfAbsent(archiveSpec, resolved);
+        return resolved;
     }
 
     private static Path resolveCodeSourcePath(final URL location, final Map<String, Path> cache) throws IOException {

@@ -140,6 +140,23 @@ public final class ArtifactJarSession implements AutoCloseable {
     }
 
     /**
+     * Package-private read-only zero-copy access to cached entry bytes for trusted verification
+     * callers that never mutate the returned array.
+     */
+    static byte[] readClassBytesReadOnly(final JarFile jar, final String entryName) throws IOException {
+        Objects.requireNonNull(jar, "jar");
+        Objects.requireNonNull(entryName, "entryName");
+        final Binding active = CURRENT.get();
+        if (active != null) {
+            final CachedArchive cached = active.state.findByJar(jar);
+            if (cached != null) {
+                return cached.readClassBytesRaw(entryName);
+            }
+        }
+        return readEntryUncached(jar, entryName);
+    }
+
+    /**
      * Reads the uncompressed bytes of {@code entryName} from {@code artifact}, reusing the active
      * session's per-archive bytecode cache when a session is open on the calling thread.
      *
@@ -508,15 +525,20 @@ public final class ArtifactJarSession implements AutoCloseable {
         }
 
         private byte[] readClassBytes(final String entryName) throws IOException {
+            final byte[] raw = readClassBytesRaw(entryName);
+            return raw == null ? null : raw.clone();
+        }
+
+        private byte[] readClassBytesRaw(final String entryName) throws IOException {
             if (closed) {
                 throw new IOException("Cached artifact archive is closed");
             }
             final byte[] cached = classBytesCache.get(entryName);
             if (cached != null) {
-                return cached.clone();
+                return cached;
             }
             try {
-                final byte[] loaded = classBytesCache.computeIfAbsent(entryName, key -> {
+                return classBytesCache.computeIfAbsent(entryName, key -> {
                     if (closed) {
                         throw new UncheckedIOException(new IOException("Cached artifact archive is closed"));
                     }
@@ -531,7 +553,6 @@ public final class ArtifactJarSession implements AutoCloseable {
                         throw new UncheckedIOException(ioe);
                     }
                 });
-                return loaded == null ? null : loaded.clone();
             } catch (UncheckedIOException wrapped) {
                 throw wrapped.getCause();
             }
