@@ -177,10 +177,28 @@ final class NativePhysicsSimulationEngine {
     static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
             final PhysicsSimulatorService.TransientSimulationRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
-        });
+        if (!request.applyToLiveOutputs()) {
+            return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
+                final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
+            });
+        }
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                snapshotCurrentSpec(OPERATION_SIMULATE_TRANSIENT, authoring);
+        return PhysicsSettingsWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
+                () -> EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
+                    return runTransientAudit(
+                            context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
+                }),
+                result -> result != null && result.available());
     }
 
     private static void checkThreadNotInterrupted() {

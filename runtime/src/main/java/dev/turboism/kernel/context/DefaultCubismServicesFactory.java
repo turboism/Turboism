@@ -552,7 +552,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         editorCommandService,
                         selectionQueryService,
                         permissionChecker,
-                        () -> !scopeClosed.get()),
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.semantic()),
                 hasModelWritePermission
                         ? physicsEditorCoordinator.asPhysicsEditorService()
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),
