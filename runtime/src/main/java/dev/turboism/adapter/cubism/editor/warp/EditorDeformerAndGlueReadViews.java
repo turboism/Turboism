@@ -779,6 +779,39 @@ public final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public void setOrdinaryKeyformCanvasPositions(
+                final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
+            new EditorWarpEvaluationAccess(resolver)
+                    .writeOrdinaryCanvasPositions(
+                            new DeformerId(ref.id()),
+                            this::current,
+                            modelSource,
+                            model,
+                            expected,
+                            edits,
+                            () -> {
+                                if (authoringCoordinator == null
+                                        || !resolver.authorizesFeature(
+                                                "adapter.editor-model.readwrite",
+                                                "cubism.editor-history.read",
+                                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                                    throw new UnsupportedOperationException(
+                                            "Canvas-space Warp batches require the authoring transaction coordinator");
+                                }
+                            },
+                            (form, property, label, mutation, applied, compensation, restored) ->
+                                    writes.writeWarpKeyforms(
+                                            modelSource,
+                                            current().source(),
+                                            label,
+                                            mutation,
+                                            applied,
+                                            compensation,
+                                            restored));
+        }
+
+        @Override
         public void setOrdinaryKeyformValues(
                 final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
                 final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {

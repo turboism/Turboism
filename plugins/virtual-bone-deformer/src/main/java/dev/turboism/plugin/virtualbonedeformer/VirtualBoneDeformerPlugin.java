@@ -639,20 +639,27 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         final Map<String, Double> liveParams = liveParamValuesByModel.getOrDefault(rig.modelGuid(), Map.of());
         final List<String> missingDeformers = new ArrayList<>();
+        final int[] writtenAndSkippedCounts = new int[2];
         final AuthoringTransactionResult<List<WarpDeformerBaker.WarpBakePlan>> txResult;
         try {
             txResult = tx.execute(AuthoringTransactionOptions.of("Bake Virtual Bone Deformer"), () -> {
                 final List<WarpDeformerBaker.WarpBakePlan> executedPlans = new ArrayList<>();
+                boolean foundAnyDeformer = false;
                 for (final WarpBindingDefinition binding : bindings) {
                     final Optional<WarpDeformer> warpOpt = SdkWarpDeformerBakeExecutor.findWarpDeformer(model, binding);
                     if (warpOpt.isEmpty()) {
                         missingDeformers.add(binding.warpDeformerId());
                         continue;
                     }
-                    executedPlans.addAll(SdkWarpDeformerBakeExecutor.bakeBindingOnWarp(
-                            model, rig, binding, warpOpt.get(), liveParams));
+                    foundAnyDeformer = true;
+                    final SdkWarpDeformerBakeExecutor.BakeExecutionResult result =
+                            SdkWarpDeformerBakeExecutor.bakeBindingOnWarpDetailed(
+                                    model, rig, binding, warpOpt.get(), liveParams);
+                    executedPlans.addAll(result.plans());
+                    writtenAndSkippedCounts[0] += result.writtenKeyformCount();
+                    writtenAndSkippedCounts[1] += result.skippedDefaultKeyformCount();
                 }
-                if (executedPlans.isEmpty()) {
+                if (!foundAnyDeformer) {
                     throw new IllegalStateException(
                             "No bound WarpDeformer found in active model: " + String.join(", ", missingDeformers));
                 }
@@ -676,12 +683,22 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
 
         final List<WarpDeformerBaker.WarpBakePlan> plans = txResult.value().orElse(List.of());
-        if (plans.isEmpty()) {
+        if (plans.isEmpty() && writtenAndSkippedCounts[1] == 0) {
             notifyStatus("WARNING", i18n.text("status.bake_no_bindings"));
             return List.of();
         }
         if (!missingDeformers.isEmpty()) {
             logger.warn("Skipped missing bound WarpDeformer(s) during bake: " + String.join(", ", missingDeformers));
+        }
+        if (writtenAndSkippedCounts[1] > 0) {
+            if (writtenAndSkippedCounts[0] == 0) {
+                notifyStatus("INFO", i18n.text("status.bake_all_default_locked", String.valueOf(writtenAndSkippedCounts[1])));
+            } else {
+                notifyStatus(
+                        "INFO",
+                        i18n.text("status.baked_preserved_default", String.valueOf(writtenAndSkippedCounts[0])));
+            }
+            return plans;
         }
         final int totalKeyforms =
                 plans.stream().mapToInt(p -> p.samples().size()).sum();

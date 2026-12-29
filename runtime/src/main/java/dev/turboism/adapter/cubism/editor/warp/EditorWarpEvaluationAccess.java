@@ -10,9 +10,15 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
+import dev.turboism.sdk.cubism.model.WarpKeyformPositions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -26,9 +32,11 @@ final class EditorWarpEvaluationAccess {
 
     private static final int POINT_OFFSET = 0;
     private static final int POINT_STRIDE = 2;
+    private static final int MAX_BATCH_EDITS = 4096;
     private static final double MAX_CANVAS_ROUND_TRIP_RESIDUAL = 0.01;
     private static final float LOCAL_DELTA_EPSILON = 1.0E-6f;
     private static final String LABEL = "Set Warp canvas-space controls";
+    private static final String BATCH_LABEL = "Set Warp ordinary canvas-space controls";
 
     private static final String DEFORMER_LABEL = "Warp";
 
@@ -50,6 +58,19 @@ final class EditorWarpEvaluationAccess {
             "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
     private static final String MODEL_ALL_DEFORMERS = "cubism.editor-model.model.all-deformers";
     private static final String DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
+    private static final String KEYFORM_GRID = "cubism.editor-model.parameter-controllable.keyform-grid";
+    private static final String KEYFORM_GRID_BINDINGS = "cubism.editor-model.keyform-grid.bindings";
+    private static final String KEYFORM_BINDING_PARAM_GUID = "cubism.editor-model.keyform-binding.parameter-guid";
+    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
+
+    private static final Set<String> BATCH_CANVAS_ALIASES = Set.of(
+            LOCAL_TO_CANVAS,
+            CANVAS_TO_LOCAL,
+            TARGET_DEFORMER_SOURCE,
+            LOCKED,
+            LOCKED_IN_HIERARCHY,
+            MODEL_ALL_DEFORMERS,
+            DEFORMER_SOURCE);
 
     private static final Set<String> READ_ALIASES = Set.of(
             EditorDeformerEvaluationSupport.CALCULATED_FORM,
@@ -243,6 +264,129 @@ final class EditorWarpEvaluationAccess {
                     });
             return null;
         });
+    }
+
+    void writeOrdinaryCanvasPositions(
+            final DeformerId id,
+            final Supplier<DeformerRef> currentRef,
+            final Object modelSource,
+            final Object model,
+            final WarpAuthoringSnapshot expected,
+            final List<WarpKeyformPositions> edits,
+            final Runnable requireTransaction,
+            final EditorWarpKeyformAccess.Writer writer) {
+        Objects.requireNonNull(expected, "expected");
+        final List<WarpKeyformPositions> input = List.copyOf(Objects.requireNonNull(edits, "edits"));
+        if (input.size() > MAX_BATCH_EDITS
+                || input.stream().mapToLong(e -> e.controlPoints().size()).sum()
+                        > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES) {
+            throw new IllegalArgumentException("Warp batch target/control budget exceeded");
+        }
+        final long expectedCount = ((long) expected.rows() + 1L) * ((long) expected.columns() + 1L);
+        final List<float[]> flattenedInputs = new ArrayList<>(input.size());
+        for (final WarpKeyformPositions edit : input) {
+            Objects.requireNonNull(edit, "edit");
+            if (edit.controlPoints().size() != expectedCount) {
+                throw new IllegalArgumentException("Canvas control point count does not match Warp grid dimensions");
+            }
+            flattenedInputs.add(flattenFinite(edit.controlPoints()));
+        }
+
+        EditorHostThread.dispatch(BATCH_LABEL, () -> {
+            requireBatchCanvasWriteAuthorized();
+            requireTransaction.run();
+            final DeformerRef ref = currentRef.get();
+            final Object source = ref.source();
+            if (isLocked(source)) {
+                throw new IllegalStateException("Target Warp deformer is locked");
+            }
+            final WarpAuthoringSnapshot live = new EditorWarpAuthoringReadAccess(resolver).read(id, source);
+            if (!live.equals(expected)) {
+                throw stale("stored Warp source/form/layout changed");
+            }
+            if (input.isEmpty()) {
+                return null;
+            }
+
+            final Object parentSource = resolver.invoke(TARGET_DEFORMER_SOURCE, source);
+            final List<WarpKeyformPositions> localEdits;
+            if (parentSource == null) {
+                localEdits = input;
+            } else {
+                final List<String> sharedAxes = findSharedAncestorParameterAxes(parentSource, expected);
+                if (!sharedAxes.isEmpty()) {
+                    throw new IllegalStateException(
+                            "Cannot batch-write canvas-space keyforms when an ancestor deformer shares bound parameter axes with this WarpDeformer: "
+                                    + String.join(", ", sharedAxes)
+                                    + ". Evaluate and write each keyform at its parameter pose instead.");
+                }
+                final Object parentInstance = findDeformerInstance(model, parentSource);
+                final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
+                for (int i = 0; i < input.size(); i++) {
+                    final WarpKeyformPositions edit = input.get(i);
+                    final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
+                    final List<Point2> localPoints = points(local, expectedCount, "local");
+                    transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
+                }
+                localEdits = List.copyOf(transformed);
+            }
+
+            EditorWarpKeyformAccess.writeBatch(
+                    resolver,
+                    id,
+                    () -> currentRef.get().source(),
+                    modelSource,
+                    expected,
+                    localEdits,
+                    requireTransaction,
+                    writer);
+            return null;
+        });
+    }
+
+    private List<String> findSharedAncestorParameterAxes(
+            final Object firstParentSource, final WarpAuthoringSnapshot expected) {
+        if (expected.axes().isEmpty()) {
+            return List.of();
+        }
+        final Map<String, String> axisIdByGuid = new LinkedHashMap<>();
+        for (final WarpAuthoringSnapshot.Axis axis : expected.axes()) {
+            axisIdByGuid.put(axis.parameterGuid(), axis.parameterId().value());
+        }
+        final Set<String> sharedAxisIds = new LinkedHashSet<>();
+        final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Object cursor = firstParentSource;
+        while (cursor != null && visited.add(cursor)) {
+            final Object grid = resolver.invoke(KEYFORM_GRID, cursor);
+            if (grid != null) {
+                final List<?> bindings = EditorAuthoringCoercions.copyList(
+                        resolver.invoke(KEYFORM_GRID_BINDINGS, grid),
+                        () -> new IllegalStateException("Expected native list"));
+                for (final Object binding : bindings) {
+                    final Object rawGuid = resolver.invoke(KEYFORM_BINDING_PARAM_GUID, binding);
+                    final Object guidText = rawGuid == null ? null : resolver.invoke(GUID_VALUE, rawGuid);
+                    if (guidText instanceof String text && axisIdByGuid.containsKey(text)) {
+                        sharedAxisIds.add(axisIdByGuid.get(text));
+                    }
+                }
+            }
+            cursor = resolver.invoke(TARGET_DEFORMER_SOURCE, cursor);
+        }
+        return List.copyOf(sharedAxisIds);
+    }
+
+    private void requireBatchCanvasWriteAuthorized() {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(
+                        EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                        EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                        BATCH_CANVAS_ALIASES)
+                || !resolver.authorizesFeature(
+                        EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                        EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                        EditorWarpAuthoringSelectorContract.WRITE_ALIASES)) {
+            throw new UnsupportedOperationException("Verified batch canvas-space Warp writes are unavailable");
+        }
     }
 
     private void applyStoredPositions(final Object source, final Object form, final float[] positions) {

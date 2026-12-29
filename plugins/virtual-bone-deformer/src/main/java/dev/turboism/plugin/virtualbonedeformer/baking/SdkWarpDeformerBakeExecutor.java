@@ -33,13 +33,56 @@ import java.util.Set;
  *
  * <p>Never fabricates synthetic control-point grids: every read comes from the live
  * {@link WarpDeformer}'s {@link WarpEvaluationSnapshot} or {@link WarpAuthoringSnapshot}, and every
- * write commits baked positions back through {@link WarpDeformer#setOrdinaryKeyformPositions} or
+ * write commits baked canvas-space positions back through
+ * {@link WarpDeformer#setOrdinaryKeyformCanvasPositions} or
  * {@link WarpDeformer#setCurrentKeyformCanvasPositions}.</p>
  */
 public final class SdkWarpDeformerBakeExecutor {
 
     private static final String CURRENT_POSE_PARAMETER = "__current_pose__";
     private static final double KEY_MATCH_EPSILON = 1e-4;
+
+    /**
+     * Outcome summary of baking a single {@link WarpBindingDefinition} onto a {@link WarpDeformer}.
+     *
+     * @param plans computed per-axis bake plans
+     * @param writtenKeyformCount number of stored keyforms written
+     * @param skippedDefaultKeyformCount number of default keyforms skipped due to default keyform lock
+     * @param defaultKeyformLocked whether Cubism Editor's default keyform lock was enabled
+     */
+    public record BakeExecutionResult(
+            List<WarpDeformerBaker.WarpBakePlan> plans,
+            int writtenKeyformCount,
+            int skippedDefaultKeyformCount,
+            boolean defaultKeyformLocked) {
+
+        /**
+         * Creates a validated {@code BakeExecutionResult}.
+         *
+         * @param plans computed per-axis bake plans
+         * @param writtenKeyformCount number of stored keyforms written
+         * @param skippedDefaultKeyformCount number of default keyforms skipped due to default lock
+         * @param defaultKeyformLocked whether default keyform lock was enabled
+         */
+        public BakeExecutionResult {
+            plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
+            if (writtenKeyformCount < 0) {
+                throw new IllegalArgumentException("writtenKeyformCount must be non-negative");
+            }
+            if (skippedDefaultKeyformCount < 0) {
+                throw new IllegalArgumentException("skippedDefaultKeyformCount must be non-negative");
+            }
+        }
+
+        /**
+         * Returns {@code true} when every writable cell was skipped because the default keyform is locked.
+         *
+         * @return {@code true} if no keyforms were written and at least one default keyform was skipped
+         */
+        public boolean allKeyformsSkippedDueToDefaultLock() {
+            return defaultKeyformLocked && writtenKeyformCount == 0 && skippedDefaultKeyformCount > 0;
+        }
+    }
 
     private SdkWarpDeformerBakeExecutor() {}
 
@@ -142,6 +185,28 @@ public final class SdkWarpDeformerBakeExecutor {
             final WarpBindingDefinition binding,
             final WarpDeformer warpDeformer,
             final Map<String, Double> liveParamValues) {
+        return bakeBindingOnWarpDetailed(model, rig, binding, warpDeformer, liveParamValues)
+                .plans();
+    }
+
+    /**
+     * Reads real control points and parameter keyforms from {@code warpDeformer}, evaluates
+     * {@code rig} across those keyforms, and writes the baked canvas-space positions back onto
+     * {@code warpDeformer}, returning detailed write and default-lock skip counts.
+     *
+     * @param model active Cubism model
+     * @param rig virtual bone rig
+     * @param binding target WarpDeformer binding
+     * @param warpDeformer live Cubism WarpDeformer
+     * @param liveParamValues current live parameter values for single-pose fallback
+     * @return immutable bake execution result
+     */
+    public static BakeExecutionResult bakeBindingOnWarpDetailed(
+            final CubismModel model,
+            final VirtualBoneRig rig,
+            final WarpBindingDefinition binding,
+            final WarpDeformer warpDeformer,
+            final Map<String, Double> liveParamValues) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(rig, "rig");
         Objects.requireNonNull(binding, "binding");
@@ -165,15 +230,40 @@ public final class SdkWarpDeformerBakeExecutor {
             mappedParamIds.add(mapping.parameterId());
         }
         if (!mappedParamIds.isEmpty()) {
+            // Phase 1: Bind all mapped parameter axes (including rotation-subdivided keys) up front
+            // so Cubism constructs the full multi-axis Cartesian keyform grid.
+            for (final String paramId : mappedParamIds) {
+                final List<Double> baseKeys = baseKeyValuesForParam(rig, paramId);
+                final List<Double> plannedSamples = KeyformSamplingPlanner.planSamples(
+                        rig, paramId, baseKeys, Map.of(), binding.maxRotationStepDeg());
+                tryBindParameterSampleValues(model, warpDeformer, paramId, plannedSamples);
+            }
+
+            // Phase 2: Re-read the updated authoring snapshot and bake the full N-dimensional grid
+            // in one batch canvas-space transaction.
+            final Optional<WarpAuthoringSnapshot> reboundAuthoring = tryReadAuthoringSnapshot(warpDeformer);
+            if (reboundAuthoring.isPresent()
+                    && !reboundAuthoring.get().axes().isEmpty()
+                    && !reboundAuthoring.get().cells().isEmpty()) {
+                return bakeExistingAuthoringGrid(rig, binding, warpDeformer, reboundAuthoring.get(), restPoints);
+            }
+
+            // Fallback when host does not expose value-based binding / authoring grid.
             final List<WarpDeformerBaker.WarpBakePlan> plans = new ArrayList<>();
+            int writtenCount = 0;
+            int skippedDefaultCount = 0;
+            boolean defaultLocked =
+                    tryReadEvaluationSnapshot(warpDeformer).map(WarpEvaluationSnapshot::defaultKeyformLocked).orElse(false);
             for (final String paramId : mappedParamIds) {
                 final List<Double> baseKeys = baseKeyValuesForParam(rig, paramId);
                 final WarpDeformerBaker.WarpBakePlan plan =
                         WarpDeformerBaker.planParameterSweepBake(rig, binding, restPoints, paramId, baseKeys, Map.of());
-                applyWarpBakePlan(model, warpDeformer, plan);
+                final int[] counts = applyWarpBakePlanWithCounts(model, warpDeformer, plan);
+                writtenCount += counts[0];
+                skippedDefaultCount += counts[1];
                 plans.add(plan);
             }
-            return List.copyOf(plans);
+            return new BakeExecutionResult(plans, writtenCount, skippedDefaultCount, defaultLocked);
         }
 
         // Single-pose bake onto the deformer's active/base keyform.
@@ -187,13 +277,18 @@ public final class SdkWarpDeformerBakeExecutor {
         writeSinglePose(warpDeformer, authoringOpt, deformed);
         final WarpDeformerBaker.BakedKeyformSample sample =
                 new WarpDeformerBaker.BakedKeyformSample(CURRENT_POSE_PARAMETER, 0.0, deformed);
-        return List.of(
-                new WarpDeformerBaker.WarpBakePlan(binding.warpDeformerId(), CURRENT_POSE_PARAMETER, List.of(sample)));
+        return new BakeExecutionResult(
+                List.of(new WarpDeformerBaker.WarpBakePlan(
+                        binding.warpDeformerId(), CURRENT_POSE_PARAMETER, List.of(sample))),
+                1,
+                0,
+                false);
     }
 
     /**
      * Applies a computed {@link WarpDeformerBaker.WarpBakePlan} onto {@code warpDeformer} using
-     * ordinary stored keyforms when available, or live parameter sweep + canvas writes otherwise.
+     * ordinary stored canvas-space keyforms when available, or live parameter sweep + canvas writes
+     * otherwise.
      *
      * @param model active Cubism model
      * @param warpDeformer live Cubism WarpDeformer
@@ -201,18 +296,23 @@ public final class SdkWarpDeformerBakeExecutor {
      */
     public static void applyWarpBakePlan(
             final CubismModel model, final WarpDeformer warpDeformer, final WarpDeformerBaker.WarpBakePlan plan) {
+        applyWarpBakePlanWithCounts(model, warpDeformer, plan);
+    }
+
+    private static int[] applyWarpBakePlanWithCounts(
+            final CubismModel model, final WarpDeformer warpDeformer, final WarpDeformerBaker.WarpBakePlan plan) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(warpDeformer, "warpDeformer");
         Objects.requireNonNull(plan, "plan");
         if (plan.samples().isEmpty()) {
-            return;
+            return new int[] {0, 0};
         }
 
         final String paramId = plan.parameterId();
         if (CURRENT_POSE_PARAMETER.equals(paramId) || "__rest__".equals(paramId)) {
             final Optional<WarpAuthoringSnapshot> authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
             writeSinglePose(warpDeformer, authoringOpt, plan.samples().get(0).controlPoints());
-            return;
+            return new int[] {1, 0};
         }
 
         Optional<WarpAuthoringSnapshot> authoringOpt = tryReadAuthoringSnapshot(warpDeformer);
@@ -225,11 +325,23 @@ public final class SdkWarpDeformerBakeExecutor {
                 && hasAxisForParameter(authoringOpt.get(), paramId)
                 && !authoringOpt.get().cells().isEmpty()) {
             final WarpAuthoringSnapshot snapshot = authoringOpt.get();
+            final boolean defaultKeyformLocked = tryReadEvaluationSnapshot(warpDeformer)
+                    .map(WarpEvaluationSnapshot::defaultKeyformLocked)
+                    .orElse(false);
+            final Optional<String> defaultFormGuid =
+                    defaultKeyformLocked ? findDefaultFormGuid(snapshot) : Optional.empty();
             final String axisGuid = axisGuidForParameter(snapshot, paramId).orElseThrow();
             final List<WarpKeyformPositions> edits = new ArrayList<>();
             final Set<String> seenFormGuids = new LinkedHashSet<>();
+            int skippedDefaultCount = 0;
             for (final WarpAuthoringSnapshot.Cell cell : snapshot.cells()) {
                 if (!seenFormGuids.add(cell.formGuid())) {
+                    continue;
+                }
+                if (defaultKeyformLocked
+                        && defaultFormGuid.isPresent()
+                        && defaultFormGuid.get().equals(cell.formGuid())) {
+                    skippedDefaultCount++;
                     continue;
                 }
                 final Optional<Float> coordValue = cell.coordinates().stream()
@@ -247,8 +359,11 @@ public final class SdkWarpDeformerBakeExecutor {
                 }
             }
             if (!edits.isEmpty()) {
-                warpDeformer.setOrdinaryKeyformPositions(snapshot, edits);
-                return;
+                warpDeformer.setOrdinaryKeyformCanvasPositions(snapshot, edits);
+                return new int[] {edits.size(), skippedDefaultCount};
+            }
+            if (skippedDefaultCount > 0) {
+                return new int[] {0, skippedDefaultCount};
             }
         }
 
@@ -258,18 +373,26 @@ public final class SdkWarpDeformerBakeExecutor {
                 .orElseThrow(() -> new IllegalStateException(
                         "Parameter '" + paramId + "' not found on model for WarpDeformer " + plan.warpDeformerId()));
         final float originalValue = parameter.getValue();
+        int writtenCount = 0;
+        int skippedDefaultCount = 0;
         try {
             for (final WarpDeformerBaker.BakedKeyformSample sample : plan.samples()) {
                 parameter.setValue((float) sample.parameterValue());
                 final WarpEvaluationSnapshot eval = warpDeformer.evaluationSnapshot();
+                if (eval.defaultKeyformLocked() && eval.currentKeyformIsDefault()) {
+                    skippedDefaultCount++;
+                    continue;
+                }
                 warpDeformer.setCurrentKeyformCanvasPositions(eval, sample.controlPoints());
+                writtenCount++;
             }
         } finally {
             parameter.setValue(originalValue);
         }
+        return new int[] {writtenCount, skippedDefaultCount};
     }
 
-    private static List<WarpDeformerBaker.WarpBakePlan> bakeExistingAuthoringGrid(
+    private static BakeExecutionResult bakeExistingAuthoringGrid(
             final VirtualBoneRig rig,
             final WarpBindingDefinition binding,
             final WarpDeformer warpDeformer,
@@ -279,6 +402,12 @@ public final class SdkWarpDeformerBakeExecutor {
         final Map<Integer, ControlPointWeights> weights =
                 WarpGridSkinningSolver.resolveWeights(restPoints, restPose, binding);
 
+        final boolean defaultKeyformLocked = tryReadEvaluationSnapshot(warpDeformer)
+                .map(WarpEvaluationSnapshot::defaultKeyformLocked)
+                .orElse(false);
+        final Optional<String> defaultFormGuid =
+                defaultKeyformLocked ? findDefaultFormGuid(authoring) : Optional.empty();
+
         final Map<String, String> guidToParamId = new LinkedHashMap<>();
         for (final WarpAuthoringSnapshot.Axis axis : authoring.axes()) {
             guidToParamId.put(axis.parameterGuid(), axis.parameterId().value());
@@ -286,8 +415,15 @@ public final class SdkWarpDeformerBakeExecutor {
 
         final List<WarpKeyformPositions> edits = new ArrayList<>();
         final Set<String> seenFormGuids = new LinkedHashSet<>();
+        int skippedDefaultCount = 0;
         for (final WarpAuthoringSnapshot.Cell cell : authoring.cells()) {
             if (!seenFormGuids.add(cell.formGuid())) {
+                continue;
+            }
+            if (defaultKeyformLocked
+                    && defaultFormGuid.isPresent()
+                    && defaultFormGuid.get().equals(cell.formGuid())) {
+                skippedDefaultCount++;
                 continue;
             }
             final Map<String, Double> cellParams = new LinkedHashMap<>();
@@ -303,10 +439,11 @@ public final class SdkWarpDeformerBakeExecutor {
             edits.add(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), deformed));
         }
 
-        if (edits.isEmpty()) {
+        if (!edits.isEmpty()) {
+            warpDeformer.setOrdinaryKeyformCanvasPositions(authoring, edits);
+        } else if (skippedDefaultCount == 0) {
             throw new IllegalStateException("No writable keyform cells on WarpDeformer " + binding.warpDeformerId());
         }
-        warpDeformer.setOrdinaryKeyformPositions(authoring, edits);
 
         final List<WarpDeformerBaker.WarpBakePlan> plans =
                 new ArrayList<>(authoring.axes().size());
@@ -316,7 +453,7 @@ public final class SdkWarpDeformerBakeExecutor {
             plans.add(WarpDeformerBaker.planParameterSweepBake(
                     rig, binding, restPoints, axis.parameterId().value(), axisKeys, Map.of()));
         }
-        return List.copyOf(plans);
+        return new BakeExecutionResult(plans, edits.size(), skippedDefaultCount, defaultKeyformLocked);
     }
 
     private static void writeSinglePose(
@@ -325,8 +462,14 @@ public final class SdkWarpDeformerBakeExecutor {
             final List<Point2> deformed) {
         final Optional<WarpEvaluationSnapshot> evalOpt = tryReadEvaluationSnapshot(warpDeformer);
         if (evalOpt.isPresent()) {
+            final WarpEvaluationSnapshot eval = evalOpt.get();
+            if (eval.defaultKeyformLocked() && eval.currentKeyformIsDefault()) {
+                throw new IllegalStateException("Cannot write single-pose keyform on WarpDeformer "
+                        + warpDeformer.id().value()
+                        + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
+            }
             try {
-                warpDeformer.setCurrentKeyformCanvasPositions(evalOpt.get(), deformed);
+                warpDeformer.setCurrentKeyformCanvasPositions(eval, deformed);
                 return;
             } catch (final UnsupportedOperationException ignored) {
                 // Fall back to stored authoring form write if available.
@@ -335,7 +478,17 @@ public final class SdkWarpDeformerBakeExecutor {
         if (authoringOpt.isPresent() && !authoringOpt.get().cells().isEmpty()) {
             final WarpAuthoringSnapshot authoring = authoringOpt.get();
             final WarpAuthoringSnapshot.Cell baseCell = authoring.cells().get(0);
-            warpDeformer.setOrdinaryKeyformPositions(
+            final boolean defaultKeyformLocked =
+                    evalOpt.map(WarpEvaluationSnapshot::defaultKeyformLocked).orElse(false);
+            if (defaultKeyformLocked
+                    && findDefaultFormGuid(authoring)
+                            .map(baseCell.formGuid()::equals)
+                            .orElse(false)) {
+                throw new IllegalStateException("Cannot write single-pose keyform on WarpDeformer "
+                        + warpDeformer.id().value()
+                        + ": default keyform is locked. Unlock the default keyform or switch to a non-default keyform before baking.");
+            }
+            warpDeformer.setOrdinaryKeyformCanvasPositions(
                     authoring,
                     List.of(new WarpKeyformPositions(baseCell.coordinates(), baseCell.formGuid(), deformed)));
             return;
@@ -344,18 +497,59 @@ public final class SdkWarpDeformerBakeExecutor {
                 + warpDeformer.id().value());
     }
 
+    private static Optional<String> findDefaultFormGuid(final WarpAuthoringSnapshot authoring) {
+        if (authoring.cells().isEmpty()) {
+            return Optional.empty();
+        }
+        if (authoring.axes().isEmpty()) {
+            return Optional.of(authoring.cells().get(0).formGuid());
+        }
+        final Map<String, Float> defaultByParamGuid = new LinkedHashMap<>();
+        for (final WarpAuthoringSnapshot.Axis axis : authoring.axes()) {
+            defaultByParamGuid.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        for (final WarpAuthoringSnapshot.Cell cell : authoring.cells()) {
+            if (cell.coordinates().size() != defaultByParamGuid.size()) {
+                continue;
+            }
+            boolean allDefault = true;
+            for (final WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
+                final Float expectedDefault = defaultByParamGuid.get(coord.parameterGuid());
+                if (expectedDefault == null || Math.abs(coord.value() - expectedDefault) > KEY_MATCH_EPSILON) {
+                    allDefault = false;
+                    break;
+                }
+            }
+            if (allDefault) {
+                return Optional.of(cell.formGuid());
+            }
+        }
+        return Optional.empty();
+    }
+
     private static void tryBindParameterValues(
             final CubismModel model,
             final WarpDeformer warpDeformer,
             final String paramId,
             final List<WarpDeformerBaker.BakedKeyformSample> samples) {
+        final List<Double> sampleValues = samples.stream()
+                .map(WarpDeformerBaker.BakedKeyformSample::parameterValue)
+                .toList();
+        tryBindParameterSampleValues(model, warpDeformer, paramId, sampleValues);
+    }
+
+    private static void tryBindParameterSampleValues(
+            final CubismModel model,
+            final WarpDeformer warpDeformer,
+            final String paramId,
+            final List<Double> sampleValues) {
         try {
             final var ops = model.parameterBindings(new ParameterId(paramId));
             if (ops == null) {
                 return;
             }
-            final List<Float> values = samples.stream()
-                    .map(s -> (float) s.parameterValue())
+            final List<Float> values = sampleValues.stream()
+                    .map(Double::floatValue)
                     .distinct()
                     .toList();
             if (!values.isEmpty()) {

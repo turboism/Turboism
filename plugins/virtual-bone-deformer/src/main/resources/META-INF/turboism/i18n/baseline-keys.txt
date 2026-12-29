@@ -35,10 +35,12 @@ inspector.section.basic
 inspector.section.constraints
 inspector.section.physics
 inspector.section.transform
+status.bake_all_default_locked
 status.bake_failed
 status.bake_no_active_model
 status.bake_no_bindings
 status.baked
+status.baked_preserved_default
 status.compile_failed
 status.compiled
 status.created

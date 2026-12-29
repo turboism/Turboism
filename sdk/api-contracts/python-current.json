@@ -82568,6 +82568,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_ordinary_keyform_canvas_positions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "WarpAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected"
+                  },
+                  {
+                    "annotation": "list[WarpKeyformPositions]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "edits"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_ordinary_keyform_positions": [
               {
                 "is_async": false,

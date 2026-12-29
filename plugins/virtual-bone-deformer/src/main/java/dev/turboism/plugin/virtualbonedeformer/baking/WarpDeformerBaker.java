@@ -143,6 +143,11 @@ public final class WarpDeformerBaker {
         final List<Point2> deformed =
                 WarpGridSkinningSolver.deform(restControlPoints, pose, weights, binding.skinningMethod());
         final WarpEvaluationSnapshot currentEval = warpDeformer.evaluationSnapshot();
+        if (currentEval.defaultKeyformLocked() && currentEval.currentKeyformIsDefault()) {
+            throw new IllegalStateException("Cannot write canvas keyform on WarpDeformer "
+                    + warpDeformer.id().value()
+                    + ": default keyform is locked");
+        }
         warpDeformer.setCurrentKeyformCanvasPositions(currentEval, deformed);
         return deformed;
     }

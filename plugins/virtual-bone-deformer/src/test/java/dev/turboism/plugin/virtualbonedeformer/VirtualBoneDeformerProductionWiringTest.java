@@ -553,7 +553,7 @@ final class VirtualBoneDeformerProductionWiringTest {
                                     false,
                                     false);
                         case "authoringSnapshot" -> snapshot();
-                        case "setOrdinaryKeyformPositions" -> {
+                        case "setOrdinaryKeyformPositions", "setOrdinaryKeyformCanvasPositions" -> {
                             ordinaryWriteCalls.incrementAndGet();
                             @SuppressWarnings("unchecked")
                             final List<WarpKeyformPositions> edits = (List<WarpKeyformPositions>) args[1];
