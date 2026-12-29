@@ -7,7 +7,7 @@ import inspect
 import re
 import types
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypeVar
 
 from ._runtime_handles import (
     SdkEnum,
@@ -26,6 +26,7 @@ from ._runtime_wire import (
 )
 
 _EVENT_PRIORITY_TYPE = "dev.turboism.sdk.event.EventPriority"
+_EventHandlerT = TypeVar("_EventHandlerT", bound=Callable[..., None])
 _VALID_EVENT_PRIORITIES = frozenset({"HIGHEST", "HIGH", "NORMAL", "LOW", "LOWEST"})
 _EVENT_THREAD_AFFINITY_TYPE = "dev.turboism.sdk.event.EventThreadAffinity"
 _VALID_EVENT_THREAD_AFFINITIES = frozenset({"ASYNC", "UI"})
@@ -429,7 +430,7 @@ def subscribe_event(
     event_id: str | None = None,
     failure_boundary: str | None = None,
     no_failure_interception: bool = False,
-) -> Callable[[Callable[..., None]], Callable[..., None]]:
+) -> Callable[[_EventHandlerT], _EventHandlerT]:
     """Decorator marking a plugin method as an EventBus subscriber.
 
     Supports both typed shared SDK events (``@subscribe_event(SomeEvent, priority=..., thread_affinity=...)``)
@@ -461,7 +462,7 @@ def subscribe_event(
                 )
         topic = (provider_id.strip(), event_id.strip())
 
-        def custom_decorator(fn: Callable[..., None]) -> Callable[..., None]:
+        def custom_decorator(fn: _EventHandlerT) -> _EventHandlerT:
             """Attach Turboism custom event subscription metadata to the decorated callback function."""
             _validate_event_subscriber_callable(fn, bound=False)
             fn.__turboism_subscribe_event__ = _PLUGIN_CUSTOM_EVENT_TYPE  # type: ignore[attr-defined]
@@ -478,7 +479,7 @@ def subscribe_event(
 
     type_name = _validate_event_type_target(event_type)
 
-    def decorator(fn: Callable[..., None]) -> Callable[..., None]:
+    def decorator(fn: _EventHandlerT) -> _EventHandlerT:
         """Attach Turboism event subscription metadata to the decorated callback function."""
         _validate_event_subscriber_callable(fn, bound=False)
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]

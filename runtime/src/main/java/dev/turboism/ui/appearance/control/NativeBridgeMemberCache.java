@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@link NativeBridgeReflection#invoke(Object, String)}, {@link #declaredZeroArg} keeps the declared
  * exact-class scope the deformer-tree row source used, {@link #staticOneArg} keeps the verified static
  * panel accessor, {@link #intArg} keeps the single-{@code int} tree call, and {@link #fieldReader}
- * keeps the null-tolerant field read of {@link dev.turboism.core.reflect.HostHandleBinder#readField}.</p>
+ * keeps the null-tolerant field read of {@link HostHandleBinder#readField}.</p>
  *
  * <p>Entries live on the host {@link Class} through {@link ClassValue}, so a host loader that goes
  * away takes its entries with it: no timers, no polling threads and no manual eviction. Misses are

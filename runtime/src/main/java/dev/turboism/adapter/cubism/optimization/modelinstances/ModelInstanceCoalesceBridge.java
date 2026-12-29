@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelinstances;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -424,7 +424,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         private static final MethodType COUNT = MethodType.methodType(int.class, Object.class);
 
         static ReflectiveHost resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final HostHandleBinder binder = HostHandleBinder.forLoader("model-instance-coalesce", loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("model-instance-coalesce", loader);
             return new ReflectiveHost(
                     binder.virtual("getDocument", REFERENCE),
                     binder.virtual("getCurrentEditMode", REFERENCE),

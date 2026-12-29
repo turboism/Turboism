@@ -52,8 +52,7 @@ public final class McpSoftwarePoseEvaluator {
     /** Cross-package constant or field for renderer id. */
     public static final String RENDERER_ID = "software.pose_evaluator";
 
-    private static final double DEFAULT_CANVAS_SIZE = 1000.0;
-    private static final int MAX_DEFORMER_DEPTH = 128;
+    static final int MAX_DEFORMER_DEPTH = 128;
 
     private McpSoftwarePoseEvaluator() {}
 
@@ -204,6 +203,17 @@ public final class McpSoftwarePoseEvaluator {
 
     /** Result of evaluating and software-rasterizing one pose with its exact reversible view transform. */
     public record RenderedPose(BufferedImage image, McpMeshRasterizer.ViewTransform transform, int[] cleanPixels) {}
+
+    /**
+     * Evaluated model-space vertex geometry for one ArtMesh produced by the geometry-only
+     * evaluation pipeline without visual, hierarchy-mask, or rasterization metadata.
+     *
+     * @param id ArtMesh ID
+     * @param name ArtMesh display name
+     * @param positions interleaved model-space vertex coordinates {@code [x0, y0, x1, y1, ...]}
+     * @param indices triangle vertex index buffer
+     */
+    public record EvaluatedGeometryMesh(String id, String name, float[] positions, int[] indices) {}
 
     /**
      * Optional Form Animation override applied to one drawable during detached offline evaluation.
@@ -518,6 +528,52 @@ public final class McpSoftwarePoseEvaluator {
     }
 
     /**
+     * Immutable precompiled geometry-only pose evaluation index pruned to a target drawable
+     * dependency subgraph (target/tracked drawables, their undirected Glue closure, and ancestor
+     * deformers), omitting Parts, ArtPaths, and Aliases.
+     */
+    public static final class CompiledGeometrySnapshot {
+        private final ModelPoseSnapshot snapshot;
+        private final List<ParameterSpec> parameters;
+        private final List<McpPoseSnapshotCompiler.CompiledDeformer> deformers;
+        private final List<McpPoseSnapshotCompiler.CompiledDrawable> drawables;
+        private final List<McpPoseSnapshotCompiler.CompiledGlue> glues;
+
+        CompiledGeometrySnapshot(
+                final ModelPoseSnapshot snapshot,
+                final List<ParameterSpec> parameters,
+                final List<McpPoseSnapshotCompiler.CompiledDeformer> deformers,
+                final List<McpPoseSnapshotCompiler.CompiledDrawable> drawables,
+                final List<McpPoseSnapshotCompiler.CompiledGlue> glues) {
+            this.snapshot = snapshot;
+            this.parameters = parameters;
+            this.deformers = deformers;
+            this.drawables = drawables;
+            this.glues = glues;
+        }
+
+        ModelPoseSnapshot snapshot() {
+            return snapshot;
+        }
+
+        List<ParameterSpec> parameters() {
+            return parameters;
+        }
+
+        List<McpPoseSnapshotCompiler.CompiledDeformer> deformers() {
+            return deformers;
+        }
+
+        List<McpPoseSnapshotCompiler.CompiledDrawable> drawables() {
+            return drawables;
+        }
+
+        List<McpPoseSnapshotCompiler.CompiledGlue> glues() {
+            return glues;
+        }
+    }
+
+    /**
      * Handles capture snapshot.
      *
      * @param cubism cubism
@@ -575,6 +631,21 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static CompiledPoseSnapshot compile(final ModelPoseSnapshot snapshot) {
         return McpPoseSnapshotCompiler.compile(snapshot);
+    }
+
+    /**
+     * Precompiles a geometry-only evaluation index pruned to {@code targetDrawableIds} and their
+     * transitive Glue and ancestor-deformer dependencies.
+     *
+     * @param snapshot immutable model pose snapshot
+     * @param targetDrawableIds root drawable IDs (e.g. target ArtMeshes union tracked vertex meshes)
+     * @return immutable pruned geometry snapshot
+     */
+    public static CompiledGeometrySnapshot compileGeometry(
+            final ModelPoseSnapshot snapshot, final Set<String> targetDrawableIds) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(targetDrawableIds, "targetDrawableIds");
+        return McpPoseSnapshotCompiler.compileGeometry(snapshot, targetDrawableIds);
     }
 
     static float[] applyWarpTransform(
@@ -868,6 +939,80 @@ public final class McpSoftwarePoseEvaluator {
     public static List<McpMeshRasterizer.RenderMesh> evaluatePose(
             final CompiledPoseSnapshot compiled, final Map<String, Float> poseValues, final PoseOverrides overrides) {
         return evaluateScene(compiled, poseValues, overrides).meshes();
+    }
+
+    /**
+     * Evaluates only the pruned geometry dependency subgraph at {@code poseValues}, executing
+     * required deformers, required drawables with ancestor deformer chains, and ordered filtered
+     * Glue seam blending while skipping Parts, hierarchy visual/mask compositing, ArtPaths,
+     * Aliases, draw-order sorting, and deformer overlay construction.
+     *
+     * @param compiled precompiled geometry-only snapshot
+     * @param poseValues parameter values for this pose
+     * @return evaluated model-space mesh geometries for the pruned subgraph
+     */
+    public static List<EvaluatedGeometryMesh> evaluateGeometry(
+            final CompiledGeometrySnapshot compiled, final Map<String, Float> poseValues) {
+        Objects.requireNonNull(compiled, "compiled");
+        Objects.requireNonNull(poseValues, "poseValues");
+        if (compiled.drawables.isEmpty()) {
+            return List.of();
+        }
+        final ModelPoseSnapshot snapshot = compiled.snapshot;
+        final Map<String, Float> resolvedParams =
+                new HashMap<>(Math.max(16, (int) (compiled.parameters.size() / 0.75f) + 1));
+        for (ParameterSpec spec : compiled.parameters) {
+            resolvedParams.put(spec.id(), poseValues.getOrDefault(spec.id(), spec.baselineValue()));
+        }
+
+        // 1. Evaluate required ancestor deformers (ordinary keyframes + BlendShapes).
+        final Map<String, McpPoseStageEvaluators.EvaluatedDeformer> evaluatedDeformers = compiled.deformers.isEmpty()
+                ? Map.of()
+                : new HashMap<>(Math.max(16, (int) (compiled.deformers.size() / 0.75f) + 1));
+        for (McpPoseSnapshotCompiler.CompiledDeformer deformer : compiled.deformers) {
+            evaluatedDeformers.put(
+                    deformer.node().id(), McpPoseStageEvaluators.evaluateDeformer(deformer, snapshot, resolvedParams));
+        }
+
+        // 2. Evaluate required drawables' local vertex positions and apply ancestor deformer chains.
+        final boolean hasGlues = !compiled.glues.isEmpty();
+        final List<EvaluatedGeometryMesh> meshes = new ArrayList<>(compiled.drawables.size());
+        final Map<String, float[]> modelPositionsByDrawableId =
+                hasGlues ? new HashMap<>(Math.max(16, (int) (compiled.drawables.size() / 0.75f) + 1)) : Map.of();
+        for (McpPoseSnapshotCompiler.CompiledDrawable compiledDrawable : compiled.drawables) {
+            final DrawableNode drawable = compiledDrawable.node();
+            final float[] localPositions =
+                    McpPoseStageEvaluators.evaluateDrawablePositions(compiledDrawable, snapshot, resolvedParams);
+            final float[] transformed = McpPoseHierarchyVisuals.applyDeformerChain(
+                    localPositions, drawable.parentDeformerId(), evaluatedDeformers);
+            if (hasGlues) {
+                modelPositionsByDrawableId.put(drawable.id(), transformed);
+            }
+            meshes.add(new EvaluatedGeometryMesh(drawable.id(), drawable.name(), transformed, drawable.indices()));
+        }
+
+        // 3. Apply filtered Glue seam vertex blending in original snapshot order.
+        if (hasGlues) {
+            McpPoseStageEvaluators.applyGlues(compiled.glues, modelPositionsByDrawableId, resolvedParams);
+        }
+
+        return List.copyOf(meshes);
+    }
+
+    /**
+     * Compiles and evaluates only the pruned geometry dependency subgraph for
+     * {@code targetDrawableIds} at {@code poseValues}.
+     *
+     * @param snapshot immutable model pose snapshot
+     * @param targetDrawableIds root drawable IDs
+     * @param poseValues parameter values for this pose
+     * @return evaluated model-space mesh geometries for the pruned subgraph
+     */
+    public static List<EvaluatedGeometryMesh> evaluateGeometry(
+            final ModelPoseSnapshot snapshot,
+            final Set<String> targetDrawableIds,
+            final Map<String, Float> poseValues) {
+        return evaluateGeometry(compileGeometry(snapshot, targetDrawableIds), poseValues);
     }
 
     /**

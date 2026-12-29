@@ -1,0 +1,397 @@
+package dev.turboism.adapter.cubism.editor.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies identity-set track deduplication in {@link ParameterControllerHostSupport}
+ * and empty/duplicate group handling + session/callback ordering in {@link ParameterControllerReadSupport}.
+ */
+final class ParameterControllerHostAndReadSupportTest {
+
+    @Test
+    void collectParamCtrlTracksInSceneDeduplicatesByIdentityAndPreservesOrderOnProviderAndRecursivePaths() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver providerResolver = host.resolver(true);
+        final TestSupport supportWithProvider = new TestSupport(providerResolver);
+
+        final int trackCount = 500;
+        final List<CollidingEqualsTrack> distinct = new ArrayList<>(trackCount);
+        for (int i = 0; i < trackCount; i++) {
+            distinct.add(new CollidingEqualsTrack("track-" + i));
+        }
+
+        // Provider path: currentTrack first, then all tracks with interleaved duplicate references and nulls.
+        // CollidingEqualsTrack.equals() always returns true, proving IdentityHashMap (==) semantics.
+        final CollidingEqualsTrack currentTrack = distinct.get(7);
+        final List<Object> provided = new ArrayList<>(trackCount * 2 + 2);
+        provided.add(null);
+        for (int i = 0; i < trackCount; i++) {
+            provided.add(distinct.get(i));
+            if (i % 3 == 0) {
+                provided.add(distinct.get(i));
+            }
+        }
+        provided.add(currentTrack);
+        final FakeProviderScene providerScene = new FakeProviderScene(provided, null);
+
+        final List<Object> providerResult =
+                supportWithProvider.collectParamCtrlTracksInScene(providerResolver, providerScene, currentTrack);
+        assertEquals(trackCount, providerResult.size());
+        assertSame(currentTrack, providerResult.get(0));
+        int expectedIdx = 1;
+        for (int i = 0; i < trackCount; i++) {
+            if (i == 7) {
+                continue;
+            }
+            assertSame(distinct.get(i), providerResult.get(expectedIdx++));
+        }
+
+        // Recursive path: scene does not use track provider, traverses nested groups with duplicate references.
+        final VerifiedMemberResolver recursiveResolver = host.resolver(false);
+        final TestSupport supportRecursive = new TestSupport(recursiveResolver);
+        final FakeTrackGroup childGroupA =
+                new FakeTrackGroup(List.of(distinct.get(0), distinct.get(1), distinct.get(0)));
+        final FakeTrackGroup childGroupB =
+                new FakeTrackGroup(List.of(distinct.get(1), distinct.get(2), distinct.get(3)));
+        final FakeTrackGroup rootGroup =
+                new FakeTrackGroup(List.of(childGroupA, distinct.get(2), childGroupB, distinct.get(4)));
+        final FakeRecursiveScene recursiveScene = new FakeRecursiveScene(rootGroup);
+
+        final List<Object> recursiveResult =
+                supportRecursive.collectParamCtrlTracksInScene(recursiveResolver, recursiveScene, distinct.get(2));
+        assertEquals(5, recursiveResult.size());
+        assertSame(distinct.get(2), recursiveResult.get(0));
+        assertSame(distinct.get(0), recursiveResult.get(1));
+        assertSame(distinct.get(1), recursiveResult.get(2));
+        assertSame(distinct.get(3), recursiveResult.get(3));
+        assertSame(distinct.get(4), recursiveResult.get(4));
+    }
+
+    @Test
+    void previewBakeOnEdtSkipsEmptyGroupsDeduplicatesRepeatedGroupsAndPreservesSessionAndCallbackOrder() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final List<String> order = new ArrayList<>();
+        final PhysicsAuthoringRuntime authoringRuntime = new PhysicsAuthoringRuntime(
+                write -> {}, resolver, (source, description) -> order.add("commit:" + source));
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        // 1. Empty calculation groups: safely returns (0, [], true), skips host previewBake, skips callbacks.
+        host.bakeUtils.groupsToReturn = List.of();
+        final AtomicInteger afterBakeEmptyCalls = new AtomicInteger();
+        final ParameterControllers.PreviewBakeResult emptyResult = support.previewBakeForScene(
+                (id, m) -> {}, null, authoringRuntime, "model-1", scene, model, afterBakeEmptyCalls::incrementAndGet);
+        assertTrue(emptyResult.succeeded());
+        assertEquals(0, emptyResult.bakedGroupCount());
+        assertEquals(List.of(), emptyResult.bakedHeadControllerGuids());
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+        assertEquals(0, afterBakeEmptyCalls.get());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertTrue(order.isEmpty());
+
+        // 2. Calculation infos that all resolve to null groups: also skips host previewBake.
+        host.bakeUtils.groupsToReturn = List.of(new FakeCalcGroupInfo(null));
+        final ParameterControllers.PreviewBakeResult nullGroupResult = support.previewBakeForScene(
+                (id, m) -> {}, null, authoringRuntime, "model-1", scene, model, afterBakeEmptyCalls::incrementAndGet);
+        assertTrue(nullGroupResult.succeeded());
+        assertEquals(0, nullGroupResult.bakedGroupCount());
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+        assertEquals(0, afterBakeEmptyCalls.get());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+
+        // 3. Non-empty with duplicate group references: deduplicates by identity, pairs AnimationBakingBridge
+        //    session around host previewBake, then runs afterBakeSucceeded before notifyCommitted.
+        final FakeGroup groupA = new FakeGroup("head-a");
+        final FakeGroup groupB = new FakeGroup("head-b");
+        host.bakeUtils.groupsToReturn =
+                List.of(new FakeCalcGroupInfo(groupA), new FakeCalcGroupInfo(groupA), new FakeCalcGroupInfo(groupB));
+        host.bakeUtils.onPreviewBake = passedGroups -> {
+            order.add("host-previewBake:depth=" + AnimationBakingBridge.activeSessionDepth() + ":size="
+                    + passedGroups.size());
+        };
+
+        final ParameterControllers.PreviewBakeResult nonEmptyResult = support.previewBakeForScene(
+                (id, m) -> {},
+                null,
+                authoringRuntime,
+                "model-1",
+                scene,
+                model,
+                () -> order.add("afterBake:depth=" + AnimationBakingBridge.activeSessionDepth()));
+
+        assertTrue(nonEmptyResult.succeeded());
+        assertEquals(2, nonEmptyResult.bakedGroupCount());
+        assertEquals(List.of("head-a", "head-b"), nonEmptyResult.bakedHeadControllerGuids());
+        assertEquals(1, host.bakeUtils.previewBakeCalls);
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(
+                List.of(
+                        "host-previewBake:depth=1:size=2",
+                        "afterBake:depth=0",
+                        "commit:model-1:parameter-controller:preview-bake"),
+                order);
+    }
+
+    private static final class TestSupport extends ParameterControllerReadSupport {
+        TestSupport(final VerifiedMemberResolver resolver) {
+            super(resolver);
+        }
+    }
+
+    public static final class CollidingEqualsTrack {
+        final String name;
+
+        CollidingEqualsTrack(final String name) {
+            this.name = name;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof CollidingEqualsTrack;
+        }
+
+        @Override
+        public int hashCode() {
+            return 42;
+        }
+    }
+
+    public static final class FakeTrackGroup {
+        private final List<Object> children;
+
+        FakeTrackGroup(final List<Object> children) {
+            this.children = children;
+        }
+
+        public List<Object> children() {
+            return children;
+        }
+    }
+
+    public static final class FakeProviderScene {
+        private final List<Object> allTracks;
+        private final Object rootTrack;
+
+        FakeProviderScene(final List<Object> allTracks, final Object rootTrack) {
+            this.allTracks = allTracks;
+            this.rootTrack = rootTrack;
+        }
+
+        public List<Object> allTracks() {
+            return allTracks;
+        }
+
+        public Object rootTrack() {
+            return rootTrack;
+        }
+    }
+
+    public static final class FakeRecursiveScene {
+        private final Object rootTrack;
+
+        FakeRecursiveScene(final Object rootTrack) {
+            this.rootTrack = rootTrack;
+        }
+
+        public Object rootTrack() {
+            return rootTrack;
+        }
+    }
+
+    public static final class FakeGuid {
+        private final String value;
+
+        FakeGuid(final String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
+    public static final class FakeGroup {
+        private final FakeGuid headGuid;
+
+        FakeGroup(final String headGuid) {
+            this.headGuid = new FakeGuid(headGuid);
+        }
+
+        public FakeGuid headGuid() {
+            return headGuid;
+        }
+    }
+
+    public static final class FakeCalcGroupInfo {
+        private final FakeGroup group;
+
+        FakeCalcGroupInfo(final FakeGroup group) {
+            this.group = group;
+        }
+
+        public FakeGroup groupFromScene(final Object scene) {
+            return group;
+        }
+    }
+
+    public static final class FakeBakeUtils {
+        public static FakeBakeUtils INSTANCE;
+        List<FakeCalcGroupInfo> groupsToReturn = List.of();
+        int previewBakeCalls;
+        java.util.function.Consumer<List<Object>> onPreviewBake;
+
+        public List<FakeCalcGroupInfo> bakeGroups(final Object scene) {
+            return groupsToReturn;
+        }
+
+        public boolean previewBake(final Object scene, final List<Object> groups, final boolean apply) {
+            previewBakeCalls++;
+            if (onPreviewBake != null) {
+                onPreviewBake.accept(groups);
+            }
+            return true;
+        }
+    }
+
+    private static final class FakeHost {
+        final FakeBakeUtils bakeUtils = new FakeBakeUtils();
+
+        FakeHost() {
+            FakeBakeUtils.INSTANCE = bakeUtils;
+        }
+
+        VerifiedMemberResolver resolver(final boolean authorizeTimelineProvider) {
+            final Map<String, StaticSelector> selectors = new LinkedHashMap<>();
+            add(
+                    selectors,
+                    StaticSelector.classSelector(
+                            "cubism.editor-model.param-ctrl-track-provider.class",
+                            EditorTestFixtures.internal(FakeProviderScene.class)));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-track-provider.all-tracks",
+                            FakeProviderScene.class,
+                            "allTracks",
+                            "()Ljava/util/List;"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.scene-source.root-track",
+                            FakeRecursiveScene.class,
+                            "rootTrack",
+                            "()Ljava/lang/Object;"));
+            add(
+                    selectors,
+                    StaticSelector.classSelector(
+                            "cubism.editor-model.param-ctrl-track-source.class",
+                            EditorTestFixtures.internal(CollidingEqualsTrack.class)));
+            add(
+                    selectors,
+                    StaticSelector.classSelector(
+                            "cubism.editor-model.track-group.class",
+                            EditorTestFixtures.internal(FakeTrackGroup.class)));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.track-group.children",
+                            FakeTrackGroup.class,
+                            "children",
+                            "()Ljava/util/List;"));
+            add(
+                    selectors,
+                    StaticSelector.field(
+                            "cubism.editor-model.param-ctrl-bake-utils.instance",
+                            EditorTestFixtures.internal(FakeBakeUtils.class),
+                            "INSTANCE",
+                            EditorTestFixtures.type(FakeBakeUtils.class),
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+                            FakeBakeUtils.class,
+                            "bakeGroups",
+                            "(Ljava/lang/Object;)Ljava/util/List;"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+                            FakeBakeUtils.class,
+                            "previewBake",
+                            "(Ljava/lang/Object;Ljava/util/List;Z)Z"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+                            FakeCalcGroupInfo.class,
+                            "groupFromScene",
+                            "(Ljava/lang/Object;)" + EditorTestFixtures.type(FakeGroup.class)));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-group.head-guid",
+                            FakeGroup.class,
+                            "headGuid",
+                            "()" + EditorTestFixtures.type(FakeGuid.class)));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.guid.value", FakeGuid.class, "value", "()Ljava/lang/String;"));
+
+            final Set<String> capabilities = authorizeTimelineProvider
+                    ? Set.of(
+                            EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                            EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID)
+                    : Set.of(EditorParameterControllerWriteSelectorContract.CAPABILITY_ID);
+            final Map<String, List<String>> capabilityAliases = new LinkedHashMap<>();
+            capabilityAliases.put(
+                    EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                    List.copyOf(EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES));
+            if (authorizeTimelineProvider) {
+                capabilityAliases.put(
+                        EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID,
+                        List.copyOf(EditorParameterControllerTimelineSelectorContract.REQUIRED_ALIASES));
+            }
+            for (final List<String> aliases : capabilityAliases.values()) {
+                for (final String alias : aliases) {
+                    selectors.putIfAbsent(
+                            alias, StaticSelector.classSelector(alias, EditorTestFixtures.internal(Object.class)));
+                }
+            }
+
+            return TestVerifiedResolvers.create(
+                    "5.3.05",
+                    EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                    capabilities,
+                    capabilityAliases,
+                    List.copyOf(selectors.values()),
+                    ParameterControllerHostAndReadSupportTest.class.getClassLoader());
+        }
+
+        private static void add(final Map<String, StaticSelector> map, final StaticSelector selector) {
+            map.put(selector.alias(), selector);
+        }
+    }
+}

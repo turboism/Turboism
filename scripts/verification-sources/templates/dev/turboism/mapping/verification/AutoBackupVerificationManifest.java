@@ -16,7 +16,9 @@ public final class AutoBackupVerificationManifest {
     private static final String VALIDATION_MODE = "matrix";
     private static final String VALIDATION_RUN_ID_PROPERTY = "turboism.validation.runId";
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-autobackup.json:adapterSliceId}";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of("cubism.autobackup.settings", "cubism.autobackup.backup");
 
     /** Reviewed Cubism auto-backup metadata constant {@code VERIFICATION_ID_5_0_00}. */
@@ -96,87 +98,157 @@ public final class AutoBackupVerificationManifest {
     /** Reviewed Cubism auto-backup metadata constant {@code ARTIFACT_SHA256_5_0_06}. */
     public static final String ARTIFACT_SHA256_5_0_06 = ReviewedHostArtifacts.CUBISM_5_0_06.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.1.00. */
     public static final String VERIFICATION_ID_5_1_00 = "${record:cubism-5.1.00-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.1.00. */
     public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.1.00. */
     public static final String PROFILE_ID_5_1_00 = "${record:cubism-5.1.00-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.1.00. */
     public static final long ARTIFACT_SIZE_5_1_00 = ReviewedHostArtifacts.CUBISM_5_1_00.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.1.00. */
     public static final String ARTIFACT_SHA256_5_1_00 = ReviewedHostArtifacts.CUBISM_5_1_00.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.1.01. */
     public static final String VERIFICATION_ID_5_1_01 = "${record:cubism-5.1.01-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.1.01. */
     public static final String CUBISM_VERSION_5_1_01 = "${record:cubism-5.1.01-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.1.01. */
     public static final String PROFILE_ID_5_1_01 = "${record:cubism-5.1.01-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.1.01. */
     public static final long ARTIFACT_SIZE_5_1_01 = ReviewedHostArtifacts.CUBISM_5_1_01.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.1.01. */
     public static final String ARTIFACT_SHA256_5_1_01 = ReviewedHostArtifacts.CUBISM_5_1_01.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.1.02. */
     public static final String VERIFICATION_ID_5_1_02 = "${record:cubism-5.1.02-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.1.02. */
     public static final String CUBISM_VERSION_5_1_02 = "${record:cubism-5.1.02-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.1.02. */
     public static final String PROFILE_ID_5_1_02 = "${record:cubism-5.1.02-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.1.02. */
     public static final long ARTIFACT_SIZE_5_1_02 = ReviewedHostArtifacts.CUBISM_5_1_02.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.1.02. */
     public static final String ARTIFACT_SHA256_5_1_02 = ReviewedHostArtifacts.CUBISM_5_1_02.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.1.03. */
     public static final String VERIFICATION_ID_5_1_03 = "${record:cubism-5.1.03-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.1.03. */
     public static final String CUBISM_VERSION_5_1_03 = "${record:cubism-5.1.03-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.1.03. */
     public static final String PROFILE_ID_5_1_03 = "${record:cubism-5.1.03-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.1.03. */
     public static final long ARTIFACT_SIZE_5_1_03 = ReviewedHostArtifacts.CUBISM_5_1_03.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.1.03. */
     public static final String ARTIFACT_SHA256_5_1_03 = ReviewedHostArtifacts.CUBISM_5_1_03.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.2.00. */
     public static final String VERIFICATION_ID_5_2_00 = "${record:cubism-5.2.00-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.2.00. */
     public static final String CUBISM_VERSION_5_2_00 = "${record:cubism-5.2.00-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.2.00. */
     public static final String PROFILE_ID_5_2_00 = "${record:cubism-5.2.00-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.2.00. */
     public static final long ARTIFACT_SIZE_5_2_00 = ReviewedHostArtifacts.CUBISM_5_2_00.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.2.00. */
     public static final String ARTIFACT_SHA256_5_2_00 = ReviewedHostArtifacts.CUBISM_5_2_00.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.2.01. */
     public static final String VERIFICATION_ID_5_2_01 = "${record:cubism-5.2.01-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.2.01. */
     public static final String CUBISM_VERSION_5_2_01 = "${record:cubism-5.2.01-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.2.01. */
     public static final String PROFILE_ID_5_2_01 = "${record:cubism-5.2.01-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.2.01. */
     public static final long ARTIFACT_SIZE_5_2_01 = ReviewedHostArtifacts.CUBISM_5_2_01.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.2.01. */
     public static final String ARTIFACT_SHA256_5_2_01 = ReviewedHostArtifacts.CUBISM_5_2_01.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.2.02. */
     public static final String VERIFICATION_ID_5_2_02 = "${record:cubism-5.2.02-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.2.02. */
     public static final String CUBISM_VERSION_5_2_02 = "${record:cubism-5.2.02-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.2.02. */
     public static final String PROFILE_ID_5_2_02 = "${record:cubism-5.2.02-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.2.02. */
     public static final long ARTIFACT_SIZE_5_2_02 = ReviewedHostArtifacts.CUBISM_5_2_02.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.2.02. */
     public static final String ARTIFACT_SHA256_5_2_02 = ReviewedHostArtifacts.CUBISM_5_2_02.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.2.03. */
     public static final String VERIFICATION_ID_5_2_03 = "${record:cubism-5.2.03-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.2.03. */
     public static final String CUBISM_VERSION_5_2_03 = "${record:cubism-5.2.03-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.2.03. */
     public static final String PROFILE_ID_5_2_03 = "${record:cubism-5.2.03-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.2.03. */
     public static final long ARTIFACT_SIZE_5_2_03 = ReviewedHostArtifacts.CUBISM_5_2_03.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.2.03. */
     public static final String ARTIFACT_SHA256_5_2_03 = ReviewedHostArtifacts.CUBISM_5_2_03.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.3.00. */
     public static final String VERIFICATION_ID_5_3_00 = "${record:cubism-5.3.00-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.3.00. */
     public static final String CUBISM_VERSION_5_3_00 = "${record:cubism-5.3.00-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.00. */
     public static final String PROFILE_ID_5_3_00 = "${record:cubism-5.3.00-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.3.00. */
     public static final long ARTIFACT_SIZE_5_3_00 = ReviewedHostArtifacts.CUBISM_5_3_00.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.00. */
     public static final String ARTIFACT_SHA256_5_3_00 = ReviewedHostArtifacts.CUBISM_5_3_00.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.3.01. */
     public static final String VERIFICATION_ID_5_3_01 = "${record:cubism-5.3.01-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.3.01. */
     public static final String CUBISM_VERSION_5_3_01 = "${record:cubism-5.3.01-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.01. */
     public static final String PROFILE_ID_5_3_01 = "${record:cubism-5.3.01-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.3.01. */
     public static final long ARTIFACT_SIZE_5_3_01 = ReviewedHostArtifacts.CUBISM_5_3_01.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.01. */
     public static final String ARTIFACT_SHA256_5_3_01 = ReviewedHostArtifacts.CUBISM_5_3_01.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.3.02. */
     public static final String VERIFICATION_ID_5_3_02 = "${record:cubism-5.3.02-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.3.02. */
     public static final String CUBISM_VERSION_5_3_02 = "${record:cubism-5.3.02-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.02. */
     public static final String PROFILE_ID_5_3_02 = "${record:cubism-5.3.02-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.3.02. */
     public static final long ARTIFACT_SIZE_5_3_02 = ReviewedHostArtifacts.CUBISM_5_3_02.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.02. */
     public static final String ARTIFACT_SHA256_5_3_02 = ReviewedHostArtifacts.CUBISM_5_3_02.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.3.03. */
     public static final String VERIFICATION_ID_5_3_03 = "${record:cubism-5.3.03-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.3.03. */
     public static final String CUBISM_VERSION_5_3_03 = "${record:cubism-5.3.03-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.03. */
     public static final String PROFILE_ID_5_3_03 = "${record:cubism-5.3.03-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.3.03. */
     public static final long ARTIFACT_SIZE_5_3_03 = ReviewedHostArtifacts.CUBISM_5_3_03.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.03. */
     public static final String ARTIFACT_SHA256_5_3_03 = ReviewedHostArtifacts.CUBISM_5_3_03.sha256();
 
+    /** Reviewed verification record identifier for Cubism 5.3.04. */
     public static final String VERIFICATION_ID_5_3_04 = "${record:cubism-5.3.04-autobackup.json:verificationId}";
+    /** Reviewed verification record identifier for Cubism 5.3.05. */
     public static final String VERIFICATION_ID_5_3_05 = "${record:cubism-5.3.05-autobackup.json:verificationId}";
+    /** Reviewed Cubism version string for 5.3.04. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-autobackup.json:cubismVersion}";
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-autobackup.json:cubismVersion}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.04. */
     public static final String PROFILE_ID_5_3_04 = "${record:cubism-5.3.04-autobackup.json:profileId}";
+    /** Reviewed mapping profile identifier for Cubism 5.3.05. */
     public static final String PROFILE_ID_5_3_05 = "${record:cubism-5.3.05-autobackup.json:profileId}";
+    /** Reviewed host artifact byte size for Cubism 5.3.04. */
     public static final long ARTIFACT_SIZE_5_3_04 = ReviewedHostArtifacts.CUBISM_5_3_04.size();
+    /** Reviewed host artifact byte size for Cubism 5.3.05. */
     public static final long ARTIFACT_SIZE_5_3_05 = ReviewedHostArtifacts.CUBISM_5_3_05.size();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.04. */
     public static final String ARTIFACT_SHA256_5_3_04 = ReviewedHostArtifacts.CUBISM_5_3_04.sha256();
+    /** Reviewed host artifact SHA-256 digest for Cubism 5.3.05. */
     public static final String ARTIFACT_SHA256_5_3_05 = ReviewedHostArtifacts.CUBISM_5_3_05.sha256();
     /**
      * Returns whether this JVM is the exact task-scoped 5.3.03 auto-backup matrix lane.
@@ -184,6 +256,8 @@ public final class AutoBackupVerificationManifest {
      * <p>The reviewed static record and exact host artifact are checked independently by the
      * resolver workflow. This identity admits only composition of the auto-backup adapter for the
      * validation plugin; unrelated runtime families and normal production admission stay closed.</p>
+     *
+     * @return {@code true} when the current JVM matches the exact 5.3.03 auto-backup validation lane
      */
     public static boolean admits5303ValidationCandidate() {
         return admits5303ValidationCandidate(
@@ -202,6 +276,7 @@ public final class AutoBackupVerificationManifest {
                 && !runId.isBlank();
     }
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.auto-backup.manager.class",
             "cubism.auto-backup.manager.instance",

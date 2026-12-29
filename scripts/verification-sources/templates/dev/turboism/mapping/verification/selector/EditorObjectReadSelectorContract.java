@@ -5,14 +5,20 @@ import java.util.Set;
 /** Exact additive selector contract for Editor ArtMesh, Warp, and Rotation reads. */
 public final class EditorObjectReadSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.objects.read";
+    /** Capability identifier constant {@code STATISTICS_CAPABILITY_ID}. */
     public static final String STATISTICS_CAPABILITY_ID = "cubism.editor-model.statistics.read";
+    /** Selector alias set {@code STATISTICS_ALIASES}. */
     public static final Set<String> STATISTICS_ALIASES =
             Set.of("cubism.editor-model.art-mesh-source.texture", "cubism.editor-model.texture.guid");
+    /** Selector alias set {@code OFFSCREEN_STATISTICS_ALIASES}. */
     public static final Set<String> OFFSCREEN_STATISTICS_ALIASES =
             Set.of("cubism.editor-model.part-source.use-offscreen");
 
+    /** Capability identifier constant {@code TEXTURE_PIXELS_CAPABILITY_ID}. */
     public static final String TEXTURE_PIXELS_CAPABILITY_ID = "cubism.editor-model.texture-pixels.read";
 
     /**
@@ -51,6 +57,7 @@ public final class EditorObjectReadSelectorContract {
             "cubism.editor-model.writable-image.int-buffer",
             "cubism.editor-model.writable-image.jbuffered");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.app-controller.instance",
             "cubism.editor-model.app-controller.current-document",

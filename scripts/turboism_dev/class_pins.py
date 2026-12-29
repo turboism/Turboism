@@ -451,20 +451,6 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     return folded
 
 
-def load_values(
-    path: Path | str, versions: Sequence[str] | None = None
-) -> dict[str, dict[str, str]]:
-    """Read a target-class file and return its expanded version -> named values map."""
-    try:
-        document = read_json(path)
-    except (OSError, ValueError) as failure:
-        raise ClassPinError(f"{path}: unreadable JSON: {failure}") from failure
-    try:
-        return expand_values(document, versions)
-    except ClassPinError as failure:
-        raise ClassPinError(f"{path}: {failure}") from failure
-
-
 def load(
     path: Path | str, versions: Sequence[str] | None = None, *, require_v2: bool = False
 ) -> dict[str, list[str]]:

@@ -28,6 +28,7 @@ import java.util.Set;
  */
 public final class EditorIntegrationSettingsDialogSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
     /** Capability gating the native-dialog edit-checkbox injection feature. */

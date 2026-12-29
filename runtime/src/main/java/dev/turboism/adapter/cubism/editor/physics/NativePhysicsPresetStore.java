@@ -49,6 +49,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -271,18 +272,14 @@ final class NativePhysicsPresetStore {
         }
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        Path tempFile = null;
-        try {
-            tempFile = Files.createTempFile(TEMP_FILE_PREFIX, XML_SUFFIX);
-            Files.write(tempFile, xmlBytes);
+        try (TempFiles.Handle tempFile = TempFiles.create(TEMP_FILE_PREFIX, XML_SUFFIX)) {
+            Files.write(tempFile.path(), xmlBytes);
             final Catalog catalog = Catalog.open(loader);
-            invoke(catalog.store(), STORE_MERGE_FILE, tempFile.toFile());
+            invoke(catalog.store(), STORE_MERGE_FILE, tempFile.path().toFile());
             catalog.persist();
             return listPresets();
         } catch (IOException failure) {
             throw new IllegalStateException(ERR_PRESET_MISSING, failure);
-        } finally {
-            deleteQuietly(tempFile);
         }
     }
 
@@ -290,17 +287,13 @@ final class NativePhysicsPresetStore {
     static byte[] exportPresetsXml() {
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        Path tempFile = null;
-        try {
-            tempFile = Files.createTempFile(TEMP_FILE_PREFIX, XML_SUFFIX);
+        try (TempFiles.Handle tempFile = TempFiles.create(TEMP_FILE_PREFIX, XML_SUFFIX)) {
             final Catalog catalog = Catalog.open(loader);
-            final File target = tempFile.toFile();
+            final File target = tempFile.path().toFile();
             invoke(catalog.store(), STORE_WRITE_FILE, target);
-            return Files.readAllBytes(tempFile);
+            return Files.readAllBytes(tempFile.path());
         } catch (IOException failure) {
             throw new IllegalStateException(ERR_PRESET_MISSING, failure);
-        } finally {
-            deleteQuietly(tempFile);
         }
     }
 

@@ -59,6 +59,7 @@ public final class ClipMaskVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-clipmask.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-clipmask.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -182,11 +183,13 @@ public final class ClipMaskVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-clipmask.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-clipmask.json:verificationId}",
             CUBISM_VERSION_5_3_05,
             "${record:cubism-5.3.05-clipmask.json:profileId}");
+
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
             RECORD_5_0_00,
             RECORD_5_0_01,
@@ -235,7 +238,11 @@ public final class ClipMaskVerificationManifest {
             "cubism.clipmask.guid.class",
             "cubism.clipmask.guid.value");
 
-    /** Reviewed exact Cubism versions this clip-mask trust root can serve. */
+    /**
+     * Reviewed exact Cubism versions this clip-mask trust root can serve.
+     *
+     * @return unmodifiable set of reviewed Cubism version strings
+     */
     public static Set<String> reviewedCubismVersions() {
         return ReviewedVersions.since("5.0.00");
     }

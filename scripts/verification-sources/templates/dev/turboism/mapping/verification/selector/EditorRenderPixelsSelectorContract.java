@@ -20,7 +20,9 @@ import java.util.Set;
  */
 public final class EditorRenderPixelsSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "adapter.editor-model.readwrite";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.render.read";
 
     /**

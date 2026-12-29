@@ -1,6 +1,7 @@
 package dev.turboism.psd;
 
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -91,7 +92,7 @@ final class PsdStableSnapshot {
         if (limit <= 0 || limit > MAX_BYTES) throw new IllegalArgumentException("invalid PSD snapshot limit");
         final Path live = allocation.validatedPath();
         final BasicFileAttributes before = inspect(live, limit);
-        final Path stage = Files.createTempFile(live.getParent(), "revision-", ".psd");
+        final Path stage = TempFiles.createPathIn(live.getParent(), "revision-", ".psd");
         // Revalidate the allocation after stage allocation, before opening either data stream.
         allocation.validatedPath();
         final Digest copied;

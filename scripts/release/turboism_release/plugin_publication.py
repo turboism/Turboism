@@ -10,7 +10,6 @@ from .contracts import ReleaseError
 from .promotion import REPOSITORY, validate_run
 
 PLUGIN_WORKFLOW_FILE = "publish-selected-plugins.yml"
-PLUGIN_WORKFLOW_NAME = "Plugin release candidate"
 PUBLISHER_WORKFLOW = "release-github-only.yml"
 MAIN_BRANCH = "main"
 COMPLETED_STATUS = "completed"
