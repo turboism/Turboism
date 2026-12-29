@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.model.relations;
+package dev.turboism.sdk.cubism.service.query;
 
 import java.util.Objects;
 

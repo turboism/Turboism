@@ -669,7 +669,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .map(snapshot -> new dev.turboism.sdk.cubism.id.DocumentId(snapshot.documentId()));
     }
 
-    private static java.util.Optional<dev.turboism.sdk.cubism.model.relations.ModelObjectStateToken>
+    private static java.util.Optional<dev.turboism.sdk.cubism.service.query.ModelObjectStateToken>
             captureModelObjectStateToken(final dev.turboism.sdk.cubism.CubismFacade facade) {
         final java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot> document = facade.activeDocument();
         if (document.isEmpty() || !document.orElseThrow().isModelDocument()) {
@@ -688,7 +688,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                             != dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE) {
                 return java.util.Optional.empty();
             }
-            return java.util.Optional.of(new dev.turboism.sdk.cubism.model.relations.ModelObjectStateToken(
+            return java.util.Optional.of(new dev.turboism.sdk.cubism.service.query.ModelObjectStateToken(
                     doc.documentId(), model.orElseThrow().modelId(), history.generation(), history.revision()));
         } catch (RuntimeException unavailable) {
             return java.util.Optional.empty();

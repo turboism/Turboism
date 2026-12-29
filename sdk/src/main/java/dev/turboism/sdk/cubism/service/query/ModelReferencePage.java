@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.model.relations;
+package dev.turboism.sdk.cubism.service.query;
 
 import dev.turboism.sdk.CubismEditor;
 import java.util.EnumMap;

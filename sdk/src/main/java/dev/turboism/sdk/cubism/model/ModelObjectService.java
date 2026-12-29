@@ -1,10 +1,10 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
-import dev.turboism.sdk.cubism.model.relations.ModelObjectDeletePreview;
-import dev.turboism.sdk.cubism.model.relations.ModelObjectDeletePreviewRequest;
-import dev.turboism.sdk.cubism.model.relations.ModelReferencePage;
-import dev.turboism.sdk.cubism.model.relations.ModelReferenceQuery;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreviewRequest;
+import dev.turboism.sdk.cubism.service.query.ModelReferencePage;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceQuery;
 import java.util.List;
 import java.util.Objects;
 
