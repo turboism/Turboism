@@ -740,12 +740,6 @@ public final class McpAnimationFrameDomain {
         return Math.max(0.0F, Math.min(1.0F, v));
     }
 
-    private static Map<String, Double> toDoubleMap(final Map<String, Float> source) {
-        final Map<String, Double> out = new LinkedHashMap<>(source.size());
-        source.forEach((k, v) -> out.put(k, v.doubleValue()));
-        return Collections.unmodifiableMap(out);
-    }
-
     private static Map<String, Object> projectFilter(final McpAnimationFrameEvaluator.TrackSelectionFilter filter) {
         return Map.of(
                 "onlyTrackGuids",
