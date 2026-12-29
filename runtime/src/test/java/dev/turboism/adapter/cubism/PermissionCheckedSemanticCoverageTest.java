@@ -133,6 +133,16 @@ class PermissionCheckedSemanticCoverageTest {
             "facade.runVetoGuardedSemanticAsync(",
             "write(CubismOperation.");
 
+    private static final List<String> VETO_GUARDED_SEMANTIC_DISPATCH_MARKERS = List.of(
+            "facade.runVetoGuardedSemantic(",
+            "facade.runVetoGuardedSemanticConfirmed(",
+            "facade.runVetoGuardedSemanticAsync(");
+
+    private static final Set<String> VETO_GUARDED_EXEMPTION_ALLOWLIST = Set.of(
+            // ProjectedScene.setFreezeMode does not call vetoOrThrow; it only shares the method name
+            // setFreezeMode with ProjectedParameterGroup.setFreezeMode.
+            "PermissionCheckedAnimationScene.setFreezeMode");
+
     private static final List<String> DELEGATE_WRITE_MARKERS =
             List.of("requireModelWrite(", "requirePhysicsWrite(", "MODEL_WRITE_PERMISSION");
 
@@ -592,6 +602,86 @@ class PermissionCheckedSemanticCoverageTest {
     }
 
     @Test
+    void everyVetoGuardedDelegateWriteDispatchesThroughVetoGuardedSemantic() throws IOException {
+        final Path editorDir = Path.of("src/main/java/dev/turboism/adapter/cubism/editor");
+        assertTrue(
+                Files.isDirectory(editorDir),
+                "Expected adapter/cubism/editor source directory at " + editorDir.toAbsolutePath());
+        final Path permissionDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
+        assertTrue(
+                Files.isDirectory(permissionDir),
+                "Expected adapter/cubism/permission source directory at " + permissionDir.toAbsolutePath());
+
+        final Set<String> vetoGuardedMethodNames = collectVetoGuardedDelegateMethodNames(editorDir);
+        assertFalse(vetoGuardedMethodNames.isEmpty(), "Expected vetoOrThrow-protected delegate methods in editor/");
+
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.list(permissionDir)) {
+            final List<Path> wrappers = files.filter(
+                            p -> p.getFileName().toString().startsWith("PermissionChecked")
+                                    && p.getFileName().toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            assertFalse(wrappers.isEmpty(), "Expected PermissionChecked*.java wrapper sources");
+            for (final Path wrapper : wrappers) {
+                final String fileName = wrapper.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                violations.addAll(findEagerVetoGuardedWriteMethods(
+                        className,
+                        Files.readString(wrapper),
+                        vetoGuardedMethodNames,
+                        VETO_GUARDED_EXEMPTION_ALLOWLIST));
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Found PermissionChecked* write methods wrapping vetoOrThrow-protected delegates with eager"
+                        + " runSemantic* instead of runVetoGuardedSemantic*");
+    }
+
+    @Test
+    void vetoGuardedCoverageGuardDetectsEagerSemanticDispatch() {
+        final String delegateSource = """
+                final class ProjectedFake {
+                    void setMode(final boolean mode) {
+                        FakeEvents.vetoOrThrow(mode);
+                    }
+
+                    boolean deleteAttr() {
+                        FakeEvents.vetoOrThrow();
+                        return true;
+                    }
+                }
+                """;
+        final String wrapperSource = """
+                final class PermissionCheckedFake {
+                    void setMode(final boolean mode) {
+                        facade.requireModelWrite("fake.setMode");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_ANIMATION_TRACK, "id", () -> delegate.setMode(mode));
+                    }
+
+                    boolean deleteAttr() {
+                        facade.requireModelWrite("fake.deleteAttr");
+                        return facade.runVetoGuardedSemantic(
+                                delegate,
+                                CubismOperation.UPDATE_ANIMATION_TRACK,
+                                "id",
+                                delegate::deleteAttr,
+                                Boolean::booleanValue);
+                    }
+                }
+                """;
+        final Set<String> vetoMethods =
+                collectVetoGuardedMethodNamesFromSources(Map.of("ProjectedFake", delegateSource));
+        assertEquals(Set.of("setMode", "deleteAttr"), vetoMethods);
+        final List<String> violations =
+                findEagerVetoGuardedWriteMethods("PermissionCheckedFake", wrapperSource, vetoMethods, Set.of());
+        assertEquals(List.of("PermissionCheckedFake.setMode"), violations);
+    }
+
+    @Test
     void animationTrackSceneSettingsEnforceReadAndWriteGrantsAndEmitUpdateEvents() {
         final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
         final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
@@ -1016,6 +1106,101 @@ class PermissionCheckedSemanticCoverageTest {
             }
             final boolean dispatches = SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
             if (!dispatches) {
+                violations.add(qualified);
+            }
+        }
+        return violations;
+    }
+
+    private static Set<String> collectVetoGuardedDelegateMethodNames(final Path editorDir) throws IOException {
+        final Map<String, String> sources = new java.util.TreeMap<>();
+        try (Stream<Path> walk = Files.walk(editorDir)) {
+            final List<Path> javaFiles =
+                    walk.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+            for (final Path javaFile : javaFiles) {
+                final String fileName = javaFile.getFileName().toString();
+                final String className = fileName.substring(0, fileName.length() - ".java".length());
+                sources.put(className, Files.readString(javaFile));
+            }
+        }
+        return collectVetoGuardedMethodNamesFromSources(sources);
+    }
+
+    private static Set<String> collectVetoGuardedMethodNamesFromSources(final Map<String, String> sources) {
+        final Map<String, List<MethodSlice>> fileMethods = new java.util.LinkedHashMap<>();
+        for (final Map.Entry<String, String> entry : sources.entrySet()) {
+            fileMethods.put(entry.getKey(), extractMethodOwnBodies(stripCommentsAndStrings(entry.getValue())));
+        }
+        final Set<String> guardedKeys = new HashSet<>();
+        for (final Map.Entry<String, List<MethodSlice>> entry : fileMethods.entrySet()) {
+            final String cls = entry.getKey();
+            for (final MethodSlice method : entry.getValue()) {
+                if (!"vetoOrThrow".equals(method.name()) && method.ownBody().contains("vetoOrThrow(")) {
+                    guardedKeys.add(cls + "." + method.name());
+                }
+            }
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (final Map.Entry<String, List<MethodSlice>> entry : fileMethods.entrySet()) {
+                final String cls = entry.getKey();
+                for (final MethodSlice method : entry.getValue()) {
+                    final String key = cls + "." + method.name();
+                    if ("vetoOrThrow".equals(method.name()) || guardedKeys.contains(key)) {
+                        continue;
+                    }
+                    final String body = method.ownBody();
+                    for (final String guardedKey : new ArrayList<>(guardedKeys)) {
+                        final int dot = guardedKey.indexOf('.');
+                        final String guardedCls = guardedKey.substring(0, dot);
+                        final String guardedMethod = guardedKey.substring(dot + 1);
+                        final boolean callsGuarded = guardedCls.equals(cls)
+                                ? Pattern.compile("(?:^|[^\\w$.])" + Pattern.quote(guardedMethod) + "\\s*\\(")
+                                        .matcher(body)
+                                        .find()
+                                : body.contains(guardedCls + "." + guardedMethod + "(");
+                        if (callsGuarded) {
+                            guardedKeys.add(key);
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        final Set<String> methodNames = new HashSet<>();
+        for (final String key : guardedKeys) {
+            final String methodName = key.substring(key.indexOf('.') + 1);
+            if (!"runVetoedLifecycle".equals(methodName) && !"runVetoedVoidLifecycle".equals(methodName)) {
+                methodNames.add(methodName);
+            }
+        }
+        return methodNames;
+    }
+
+    private static List<String> findEagerVetoGuardedWriteMethods(
+            final String fileClassName,
+            final String source,
+            final Set<String> vetoGuardedMethodNames,
+            final Set<String> exemptions) {
+        final String stripped = stripCommentsAndStrings(source);
+        final List<MethodSlice> methods = extractMethodOwnBodies(stripped);
+        final List<String> violations = new ArrayList<>();
+        for (final MethodSlice method : methods) {
+            if (!method.ownBody().contains("requireModelWrite(")) {
+                continue;
+            }
+            if (!vetoGuardedMethodNames.contains(method.name())) {
+                continue;
+            }
+            final String qualified = fileClassName + "." + method.name();
+            if (exemptions.contains(qualified)) {
+                continue;
+            }
+            final boolean vetoGuarded =
+                    VETO_GUARDED_SEMANTIC_DISPATCH_MARKERS.stream().anyMatch(method.ownBody()::contains);
+            if (!vetoGuarded) {
                 violations.add(qualified);
             }
         }
