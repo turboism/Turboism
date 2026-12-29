@@ -2919,6 +2919,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "planSelectionRetime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "sampleFrameStep",
     "readOnly": true
   }, {
@@ -3117,6 +3125,26 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyKeyframeBatch",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "pasteKeysWithCurves",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planSelectionRetime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "retimeSelection",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTimelineEditException",
+    "method": "issues",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyTemplate",

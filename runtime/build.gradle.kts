@@ -654,6 +654,9 @@ val reviewedCubismArtifactTest by
         }
         filter {
             includeTestsMatching(
+                "dev.turboism.adapter.cubism.archive.DocumentFormatCheckArtifactTest"
+            )
+            includeTestsMatching(
                 "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorActionContextTest.configuredHostHasPinnedReadOnlyActionView"
             )
             includeTestsMatching(

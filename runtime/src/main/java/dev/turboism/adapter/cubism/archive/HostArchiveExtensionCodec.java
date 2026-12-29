@@ -55,8 +55,8 @@ public final class HostArchiveExtensionCodec {
     public static final String TMOC3_MANIFEST_FORMAT = "turboism.tmoc3";
 
     private static final int TMOC3_SCHEMA_VERSION = 1;
-    private static final String ARCHIVE_READER_BINARY = "com.live2d.serialize.archiver.ArchiveReader";
-    private static final String COMPRESS_OPTION_BINARY = "com.live2d.serialize.CompressOption";
+    private static final String ARCHIVE_READER_CLASS_KEY = "archiveReaderClass";
+    private static final String COMPRESS_OPTION_CLASS_KEY = "compressOptionClass";
     private static final String FUNCTION2_BINARY = "kotlin.jvm.functions.Function2";
     private static final String ADD_FILE_ENTRY_METHOD_KEY = "archiveWriterAddFileEntryMethod";
     private static final String PATH_TO_FILE_INFO_MAP_FIELD_KEY = "archiveReaderPathToFileInfoMapField";
@@ -304,7 +304,10 @@ public final class HostArchiveExtensionCodec {
                 return written;
             }
             final ClassLoader loader = writerClass.getClassLoader();
-            final Class<?> compressOptionClass = HostClassCache.load(loader, COMPRESS_OPTION_BINARY);
+            final Class<?> compressOptionClass = HostClassCache.load(
+                    loader,
+                    TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, COMPRESS_OPTION_CLASS_KEY)
+                            .replace('/', '.'));
             final Object compressOption = resolveCompressOption(compressOptionClass);
             final Class<?> function2Class = HostClassCache.load(loader, FUNCTION2_BINARY);
             final String addFileEntryMethodName =
@@ -351,7 +354,10 @@ public final class HostArchiveExtensionCodec {
             final Path archiveFile, final ClassLoader hostLoader) throws IOException {
         final Class<?> readerClass;
         try {
-            readerClass = HostClassCache.load(hostLoader, ARCHIVE_READER_BINARY);
+            readerClass = HostClassCache.load(
+                    hostLoader,
+                    TargetClassTable.uniqueValue(DocumentArchiveHostProfile.TABLE, ARCHIVE_READER_CLASS_KEY)
+                            .replace('/', '.'));
         } catch (ClassNotFoundException ignored) {
             return null;
         }

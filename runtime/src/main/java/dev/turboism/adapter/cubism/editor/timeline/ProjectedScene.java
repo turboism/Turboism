@@ -6,11 +6,17 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
 import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
@@ -977,27 +983,8 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         return EditorHostThread.dispatch("Cubism animation track creation", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            final Object created = createTrack(core, sceneSource, kind, trackName, true);
-            final int insertIndex = core.list(
-                            core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
-                            "Editor animation root track children")
-                    .size();
-            core.write(
-                    sceneDocument,
-                    rootTrack,
-                    "Turboism: Add Bound Animation Track",
-                    () -> {
-                        applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
-                        core.handles()
-                                .trackCurve()
-                                .trackGroupAddChild()
-                                .invoke(rootTrack, created, insertIndex, Boolean.TRUE);
-                    },
-                    () -> containsTrack(core, rootTrack, created)
-                            && verifyTrackAssetBinding(core, created, kind, binding));
+            final Object created = addBoundTrackToScene(
+                    core, fileContent, sceneSource, rootTrack(), kind, trackName, binding, resolvedFile);
             return projector.track(created, sceneSource, fileContent, 1);
         });
     }
@@ -1010,23 +997,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         EditorHostThread.dispatch("Cubism animation track removal", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            final Object target = findTrackByGuid(core, rootTrack, trackGuid);
-            if (target == null) {
-                throw new IllegalArgumentException("Animation track not found: " + trackGuid);
-            }
-            final Object parent =
-                    core.handles().trackCurve().trackSourceParent().invoke(target);
-            final Object ownerGroup = parent != null ? parent : rootTrack;
-            core.requireInstance(
-                    "cubism.editor-model.track-group.class", ownerGroup, "Editor animation parent track is invalid.");
-            core.write(
-                    sceneDocument,
-                    ownerGroup,
-                    "Turboism: Remove Track",
-                    () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
-                    () -> !containsTrack(core, ownerGroup, target));
+            removeTrackFromScene(core, fileContent, sceneSource, rootTrack(), trackGuid);
             return null;
         });
     }
@@ -1135,5 +1106,25 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
         return ProjectedSceneTemplateSupport.applyKeyframeBatch(this, operations);
+    }
+
+    @Override
+    public AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        return ProjectedSceneRetimeSupport.planSelectionRetime(this, request);
+    }
+
+    @Override
+    public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        return ProjectedSceneRetimeSupport.retimeSelection(this, request);
+    }
+
+    @Override
+    public AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        return ProjectedScenePasteSupport.planBezierKeyPaste(this, request);
+    }
+
+    @Override
+    public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        return ProjectedScenePasteSupport.pasteKeysWithCurves(this, request);
     }
 }

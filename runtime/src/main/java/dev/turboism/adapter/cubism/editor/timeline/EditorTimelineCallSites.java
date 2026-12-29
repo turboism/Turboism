@@ -16,6 +16,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final EditorTimelineDynamicCallSites dynamic;
     private final TimelineSceneMovieCallSites sceneMovie;
     private final TimelineTrackCurveCallSites trackCurve;
+    private final TimelinePasteParameterCallSites pasteParameter;
     private final TimelinePointCurveCallSites pointCurve;
     private final TimelineParameterGroupCallSites parameterGroup;
     private final TimelineEditLifecycleCallSites editLifecycle;
@@ -25,6 +26,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.dynamic = bundle.register(EditorTimelineDynamicCallSites.bind(resolver));
         this.sceneMovie = new TimelineSceneMovieCallSites(bundle);
         this.trackCurve = new TimelineTrackCurveCallSites(bundle);
+        this.pasteParameter = new TimelinePasteParameterCallSites(bundle);
         this.pointCurve = new TimelinePointCurveCallSites(bundle);
         this.parameterGroup = new TimelineParameterGroupCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
@@ -46,6 +48,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
 
     TimelineTrackCurveCallSites trackCurve() {
         return trackCurve;
+    }
+
+    TimelinePasteParameterCallSites pasteParameter() {
+        return pasteParameter;
     }
 
     TimelinePointCurveCallSites pointCurve() {
@@ -125,8 +131,6 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.attr.class" -> trackCurve.attrClass();
             case "cubism.editor-model.bezier-ctrl-point.class" -> trackCurve.bezierCtrlPointClass();
             case "cubism.editor-model.bezier-point.class" -> trackCurve.bezierPointClass();
-            case "cubism.editor-model.xy-tns-sequence.class" -> pointCurve.xyTnsSequenceClass();
-            case "cubism.editor-model.pt-tns.class" -> pointCurve.ptTnsClass();
             case "cubism.editor-model.effect-eye-blink.class" -> trackCurve.effectEyeBlinkClass();
             case "cubism.editor-model.effect-form-edit.class" -> trackCurve.effectFormEditClass();
             case "cubism.editor-model.effect-lip-sync.class" -> trackCurve.effectLipSyncClass();
