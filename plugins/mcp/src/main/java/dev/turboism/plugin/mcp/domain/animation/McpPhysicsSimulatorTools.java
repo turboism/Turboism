@@ -724,7 +724,8 @@ public final class McpPhysicsSimulatorTools {
                 includeTrace,
                 traceSampleInterval,
                 maxTotalFrames);
-        final TransientSimulationResult result = execution.ui(() -> simulator().simulateTransient(request));
+        final TransientSimulationResult result =
+                execution.stage(() -> simulator().simulateTransientAsync(request));
         McpRequestRegistry.throwIfCancelled();
         final Map<String, Object> payload = linked(
                 entry("ok", true),

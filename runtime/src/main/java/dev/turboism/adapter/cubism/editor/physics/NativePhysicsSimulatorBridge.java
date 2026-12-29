@@ -381,6 +381,19 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     /**
+     * Asynchronously runs a deterministic 60Hz transient or hold-and-release physics audit on the
+     * active model using cooperative event-driven EDT slicing.
+     *
+     * @param request transient simulation request
+     * @return completion stage yielding the deterministic transient simulation result
+     */
+    public static java.util.concurrent.CompletionStage<PhysicsSimulatorService.TransientSimulationResult>
+            simulateTransientAsync(final PhysicsSimulatorService.TransientSimulationRequest request) {
+        requireHost();
+        return NativePhysicsSimulationEngine.simulateTransientAsync(request);
+    }
+
+    /**
      * Boosts, reduces, fits, or resets physics output scale factors.
      *
      * @param request the request

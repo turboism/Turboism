@@ -451,6 +451,18 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             }
 
             @Override
+            public java.util.concurrent.CompletionStage<TransientSimulationResult> simulateTransientAsync(
+                    final TransientSimulationRequest request) {
+                if (request != null && request.applyToLiveOutputs()) {
+                    requirePhysicsWrite(PHYSICS_SIMULATE_TRANSIENT);
+                } else {
+                    facade.requireModelRead(PHYSICS_SIMULATE_TRANSIENT);
+                }
+                if (!facade.source.isHostPresent()) return unavailable.simulateTransientAsync(request);
+                return live.simulateTransientAsync(request);
+            }
+
+            @Override
             public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
                 requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
                 if (!facade.source.isHostPresent()) return unavailable.adjustOutputScale(request);

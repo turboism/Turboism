@@ -29,7 +29,6 @@
     "legacyFileLimits": {
       "editor/deformer/NativeDeformPathBridge.java": 2031,
       "editor/history/EditorHistorySnapshotProvider.java": 2024,
-      "editor/physics/NativePhysicsSimulationEngine.java": 2234,
       "optimization/EdgeCleanFastOp.java": 2063,
       "optimization/geometry/MatrixScratchBridge.java": 2041,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,

@@ -5,6 +5,8 @@ import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Exposes Cubism Physics Simulator capabilities including preset CRUD, simulation sweeps, output
@@ -105,6 +107,21 @@ public interface PhysicsSimulatorService {
     @CubismEditor(from = "5.0.00")
     default TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
         return new TransientSimulationResult(false, 0, 0, true, List.of(), List.of(), List.of());
+    }
+
+    /**
+     * Asynchronously evaluates physics groups across deterministic 60Hz transient waveforms or
+     * hold-and-release ramps without monopolizing the UI thread, reporting per-channel saturation,
+     * decay residual, settling, and symmetry metrics.
+     *
+     * @param request the transient simulation request
+     * @return completion stage yielding the transient simulation result
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<TransientSimulationResult> simulateTransientAsync(
+            final TransientSimulationRequest request) {
+        Objects.requireNonNull(request, "request");
+        return CompletableFuture.completedFuture(simulateTransient(request));
     }
 
     /**
@@ -1786,6 +1803,13 @@ public interface PhysicsSimulatorService {
         @Override
         public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
             return new TransientSimulationResult(false, 0, 0, true, List.of(), List.of(), List.of());
+        }
+
+        @Override
+        public CompletionStage<TransientSimulationResult> simulateTransientAsync(
+                final TransientSimulationRequest request) {
+            Objects.requireNonNull(request, "request");
+            return CompletableFuture.completedFuture(simulateTransient(request));
         }
 
         @Override
