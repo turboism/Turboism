@@ -224,8 +224,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         validateScalarWritable();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Keyframe",
                 attributeMutation(
@@ -254,8 +255,9 @@ final class ProjectedAttribute implements AnimationAttribute {
             return 0;
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Keyframes",
                 attributeMutation(() -> {
@@ -335,8 +337,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Keyframe",
                 attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
@@ -360,8 +363,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         requireWritableAttribute();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Keyframe",
                 attributeMutation(
@@ -390,8 +394,9 @@ final class ProjectedAttribute implements AnimationAttribute {
             throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Keyframe",
                 attributeMutation(() -> {
@@ -421,8 +426,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         requireWritableAttribute();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Remove Animation Keyframe",
                 attributeMutation(
@@ -487,8 +493,9 @@ final class ProjectedAttribute implements AnimationAttribute {
             return 0;
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Copy Animation Keyframes",
                 attributeMutation(() -> replaceKeys(sourceKeys, replace)),
@@ -532,8 +539,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Apply Animation Curve Type",
                 attributeMutation(() -> {
@@ -585,8 +593,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         core.requireInstance(
                 "cubism.editor-model.bezier-point.class", existingPoint, "Editor animation bezier point is invalid.");
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Bezier Handles",
                 attributeMutation(() -> {
@@ -640,8 +649,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         core.requireInstance(
                 "cubism.editor-model.bezier-point.class", existingPoint, "Editor animation bezier point is invalid.");
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Bezier Smooth-Handle Lock",
                 attributeMutation(() -> {
@@ -686,8 +696,9 @@ final class ProjectedAttribute implements AnimationAttribute {
             throw new IllegalArgumentException("No keyframe exists at frame " + frame);
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Set Animation Point Corner",
                 attributeMutation(() -> {
@@ -718,8 +729,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         final double value = evaluatedParameterValue(parameterSet);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Record Animation Keyframe",
                 attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
@@ -765,8 +777,9 @@ final class ProjectedAttribute implements AnimationAttribute {
             core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, originalFrame);
         }
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.write(
+        core.writeWithLoopAssist(
                 sceneDocument,
+                sceneSource,
                 attribute,
                 "Turboism: Bake Evaluated Keyframes",
                 attributeMutation(() -> {
