@@ -19,6 +19,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
@@ -162,10 +163,14 @@ final class VerifiedMotionCommandExecutor {
                 final MtnMotionNormalizer.NormalizedMotion normalized =
                         MtnMotionNormalizer.normalize(mtnText, importOptions.mtnSimplificationThreshold());
                 String preparedJson = normalized.motion3Json();
-                if (overlayMode && MotionJsonOverlayMerger.hasExistingContent(phase1.existingMotionJson())) {
-                    preparedJson = MotionJsonOverlayMerger.merge(phase1.existingMotionJson(), preparedJson);
-                    if (MotionJsonOverlayMerger.utf8LengthExceeds(preparedJson, MAX_MOTION_IMPORT_BYTES)) {
-                        return failed(command);
+                if (overlayMode) {
+                    final Optional<String> mergedJson =
+                            MotionJsonOverlayMerger.mergeIfExistingContent(phase1.existingMotionJson(), preparedJson);
+                    if (mergedJson.isPresent()) {
+                        preparedJson = mergedJson.get();
+                        if (MotionJsonOverlayMerger.utf8LengthExceeds(preparedJson, MAX_MOTION_IMPORT_BYTES)) {
+                            return failed(command);
+                        }
                     }
                 }
                 temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(preparedJson);
@@ -200,12 +205,13 @@ final class VerifiedMotionCommandExecutor {
                         && (!preflight.hasIntegerVersion() || preflight.version() != SUPPORTED_MOTION3_VERSION)) {
                     return failed(command);
                 }
-                if (MotionJsonOverlayMerger.hasExistingContent(phase1.existingMotionJson())) {
-                    final String mergedJson = MotionJsonOverlayMerger.merge(phase1.existingMotionJson(), incomingJson);
-                    if (MotionJsonOverlayMerger.utf8LengthExceeds(mergedJson, MAX_MOTION_IMPORT_BYTES)) {
+                final Optional<String> mergedJson =
+                        MotionJsonOverlayMerger.mergeIfExistingContent(phase1.existingMotionJson(), incomingJson);
+                if (mergedJson.isPresent()) {
+                    if (MotionJsonOverlayMerger.utf8LengthExceeds(mergedJson.get(), MAX_MOTION_IMPORT_BYTES)) {
                         return failed(command);
                     }
-                    temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(mergedJson);
+                    temporaryMotionFile = ops.motionImportIo.writeTemporaryMotion(mergedJson.get());
                     hostInputFile = temporaryMotionFile.toFile();
                 } else {
                     hostInputFile = sourcePath.toFile();
