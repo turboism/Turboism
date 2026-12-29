@@ -75,6 +75,7 @@ final class ProjectedSceneKeyframeBatchSupport {
         final Map<String, Object> mutableSequences = new HashMap<>();
         final Map<String, Object> pointSequences = new HashMap<>();
         final Map<String, Set<Integer>> simulatedFrames = new HashMap<>();
+        final TimelineTransactionIndex txIndex = new TimelineTransactionIndex(core);
         int projectedBudget = 0;
 
         for (final AnimationKeyframeBatchOperation op : operations) {
@@ -85,7 +86,9 @@ final class ProjectedSceneKeyframeBatchSupport {
             if (!targetAttrs.containsKey(pa.guid())) {
                 pa.requireWritableAttribute();
                 targetAttrs.put(pa.guid(), pa);
-                simulatedFrames.put(pa.guid(), new HashSet<>(core.keyframeFrames(pa.nativeAttribute())));
+                final List<Integer> initialFrames = core.keyframeFrames(pa.nativeAttribute());
+                simulatedFrames.put(pa.guid(), new HashSet<>(initialFrames));
+                txIndex.seedLiveFrames(pa.nativeAttribute(), initialFrames);
             }
             final Set<Integer> frames = simulatedFrames.get(pa.guid());
             if (op instanceof AnimationKeyframeBatchOperation.SetScalar setScalar) {
@@ -194,6 +197,7 @@ final class ProjectedSceneKeyframeBatchSupport {
                     final Set<Object> sequencesToForceUpdate = new LinkedHashSet<>();
                     final Set<Object> pointSequencesToMarkDirty = new LinkedHashSet<>();
                     final Set<Object> formTracksToInvalidate = new LinkedHashSet<>();
+                    final Map<String, Map<Integer, Boolean>> pendingPointCorners = new LinkedHashMap<>();
                     for (final AnimationKeyframeBatchOperation op : operations) {
                         final ProjectedAttribute pa = targetAttrs.get(op.attributeGuid());
                         final Object nativeAttr = pa.nativeAttribute();
@@ -218,6 +222,7 @@ final class ProjectedSceneKeyframeBatchSupport {
                             } else {
                                 core.handles().trackCurve().attrSetValueAuto().invoke(nativeAttr, frame, value);
                             }
+                            txIndex.recordFrameAdded(nativeAttr, frame);
                             exp.recordScalar(frame, value, setScalar.curveType().orElse(null));
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
@@ -225,41 +230,37 @@ final class ProjectedSceneKeyframeBatchSupport {
                                     .trackCurve()
                                     .attrPtSetValueAuto()
                                     .invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
+                            txIndex.recordFrameAdded(nativeAttr, setPoint.frame());
+                            txIndex.invalidatePointSequence(pointSequences.get(pa.guid()));
                             exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
                             if (setPoint.pointCorner().isPresent()) {
-                                final Object pointSequence = pointSequences.get(pa.guid());
-                                final Object point =
-                                        EditorTimelinePointSupport.findPointTns(core, pointSequence, setPoint.frame());
-                                if (point == null) {
-                                    throw new IllegalStateException(
-                                            "Keyframe disappeared before point corner write at frame "
-                                                    + setPoint.frame());
-                                }
                                 final boolean corner = setPoint.pointCorner().get();
-                                core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
-                                pointSequencesToMarkDirty.add(pointSequence);
+                                pendingPointCorners
+                                        .computeIfAbsent(pa.guid(), ignored -> new LinkedHashMap<>())
+                                        .put(setPoint.frame(), corner);
                                 exp.recordPointCorner(setPoint.frame(), corner);
                             }
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.SetPointCorner setPointCorner) {
-                            final Object pointSequence = pointSequences.get(pa.guid());
-                            final Object point = EditorTimelinePointSupport.findPointTns(
-                                    core, pointSequence, setPointCorner.frame());
-                            if (point == null) {
-                                throw new IllegalStateException(
-                                        "Keyframe disappeared before point corner write at frame "
-                                                + setPointCorner.frame());
-                            }
-                            core.handles().pointCurve().ptTnsSetCorner().invoke(point, setPointCorner.corner());
-                            pointSequencesToMarkDirty.add(pointSequence);
+                            pendingPointCorners
+                                    .computeIfAbsent(pa.guid(), ignored -> new LinkedHashMap<>())
+                                    .put(setPointCorner.frame(), setPointCorner.corner());
                             exp.recordPointCorner(setPointCorner.frame(), setPointCorner.corner());
                             materialized[0]++;
                         } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
-                            if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
+                            if (txIndex.containsFrame(nativeAttr, remove.frame())) {
                                 core.handles()
                                         .trackCurve()
                                         .attrRemoveValueAuto()
                                         .invoke(nativeAttr, remove.frame());
+                                txIndex.recordFrameRemoved(nativeAttr, remove.frame());
+                                if (pa.kind() == AnimationAttributeKind.POINT) {
+                                    txIndex.invalidatePointSequence(pointSequences.get(pa.guid()));
+                                }
+                            }
+                            final Map<Integer, Boolean> pending = pendingPointCorners.get(pa.guid());
+                            if (pending != null) {
+                                pending.remove(remove.frame());
                             }
                             exp.recordRemoval(remove.frame());
                             materialized[0]++;
@@ -375,21 +376,36 @@ final class ProjectedSceneKeyframeBatchSupport {
                             for (final AnimationKeyframe sample : samples) {
                                 final double sampleVal = sample.value().orElseThrow();
                                 core.setFloatKeyframeWithCurveType(nativeAttr, sample.frame(), sampleVal, stepConstant);
+                                txIndex.recordFrameAdded(nativeAttr, sample.frame());
                                 exp.recordScalar(sample.frame(), sampleVal, AnimationCurveType.STEP);
                                 materialized[0]++;
                             }
                             sequencesToForceUpdate.add(sequence);
                         } else if (op instanceof AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
+                            if (pa.kind() == AnimationAttributeKind.POINT) {
+                                flushPendingPointCorners(
+                                        pa.guid(),
+                                        pendingPointCorners,
+                                        pointSequences,
+                                        txIndex,
+                                        pointSequencesToMarkDirty);
+                            }
                             executeCloseLoop(
                                     pa,
                                     nativeAttr,
                                     mutableSequences,
+                                    pointSequences,
+                                    txIndex,
                                     sequencesToForceUpdate,
                                     pointSequencesToMarkDirty,
                                     exp,
                                     closeLoop);
                             materialized[0] += 2;
                         }
+                    }
+                    for (final String attrGuid : new ArrayList<>(pendingPointCorners.keySet())) {
+                        flushPendingPointCorners(
+                                attrGuid, pendingPointCorners, pointSequences, txIndex, pointSequencesToMarkDirty);
                     }
                     for (final Object sequence : sequencesToForceUpdate) {
                         if (sequence != null) {
@@ -456,37 +472,71 @@ final class ProjectedSceneKeyframeBatchSupport {
         }
     }
 
+    private void flushPendingPointCorners(
+            final String attrGuid,
+            final Map<String, Map<Integer, Boolean>> pendingPointCorners,
+            final Map<String, Object> pointSequences,
+            final TimelineTransactionIndex txIndex,
+            final Set<Object> pointSequencesToMarkDirty) {
+        final Map<Integer, Boolean> corners = pendingPointCorners.remove(attrGuid);
+        if (corners == null || corners.isEmpty()) {
+            return;
+        }
+        final Object pointSequence = pointSequences.get(attrGuid);
+        final Map<Integer, Object> byFrame = txIndex.pointTnsByFrame(pointSequence);
+        for (final Map.Entry<Integer, Boolean> entry : corners.entrySet()) {
+            final Object point = byFrame.get(entry.getKey());
+            if (point == null) {
+                throw new IllegalStateException(
+                        "Keyframe disappeared before point corner write at frame " + entry.getKey());
+            }
+            core.handles().pointCurve().ptTnsSetCorner().invoke(point, entry.getValue());
+        }
+        pointSequencesToMarkDirty.add(pointSequence);
+    }
+
     private void executeCloseLoop(
             final ProjectedAttribute pa,
             final Object nativeAttr,
             final Map<String, Object> mutableSequences,
+            final Map<String, Object> pointSequences,
+            final TimelineTransactionIndex txIndex,
             final Set<Object> sequencesToForceUpdate,
             final Set<Object> pointSequencesToMarkDirty,
             final BatchAttributeExpectation exp,
             final AnimationKeyframeBatchOperation.CloseLoop closeLoop) {
         final int startFrame = closeLoop.startFrame();
         final int endFrame = closeLoop.endFrame();
-        final List<Integer> existingFrames = new ArrayList<>(core.keyframeFrames(nativeAttr));
+        final List<Integer> existingFrames = new ArrayList<>(txIndex.liveFrames(nativeAttr));
         existingFrames.sort(Integer::compareTo);
         if (existingFrames.isEmpty()) {
             throw new IllegalStateException("Keyframes disappeared before closeLoop on attribute " + pa.guid());
         }
         if (pa.kind() == AnimationAttributeKind.POINT) {
-            final Object pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+            Object pointSequence = pointSequences.get(pa.guid());
+            if (pointSequence == null) {
+                pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+                if (pointSequence != null) {
+                    pointSequences.put(pa.guid(), pointSequence);
+                }
+            }
             final Map<Integer, Boolean> existingCorners =
-                    EditorTimelinePointSupport.pointCornersByFrame(core, pointSequence);
+                    EditorTimelinePointSupport.pointCornersByFrame(core, txIndex.pointTnsByFrame(pointSequence));
             final Point2 startPt = readPointAtOrNearest(nativeAttr, existingFrames, startFrame);
             final Point2 endPt = readPointAtOrNearest(nativeAttr, existingFrames, endFrame);
             final Point2 closed = AnimationCurveTools.closePointLoop(startPt, endPt, closeLoop.anchor());
             core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, startFrame, closed.x(), closed.y());
             core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, endFrame, closed.x(), closed.y());
+            txIndex.recordFrameAdded(nativeAttr, startFrame);
+            txIndex.recordFrameAdded(nativeAttr, endFrame);
+            txIndex.invalidatePointSequence(pointSequence);
             exp.recordPoint(startFrame, closed);
             exp.recordPoint(endFrame, closed);
             if (pointSequence != null) {
                 boolean touchedCorner = false;
                 if (existingCorners.containsKey(startFrame)) {
                     final boolean startCorner = existingCorners.get(startFrame);
-                    final Object startPoint = EditorTimelinePointSupport.findPointTns(core, pointSequence, startFrame);
+                    final Object startPoint = txIndex.findPointTns(pointSequence, startFrame);
                     if (startPoint != null) {
                         core.handles().pointCurve().ptTnsSetCorner().invoke(startPoint, startCorner);
                         exp.recordPointCorner(startFrame, startCorner);
@@ -495,7 +545,7 @@ final class ProjectedSceneKeyframeBatchSupport {
                 }
                 if (existingCorners.containsKey(endFrame)) {
                     final boolean endCorner = existingCorners.get(endFrame);
-                    final Object endPoint = EditorTimelinePointSupport.findPointTns(core, pointSequence, endFrame);
+                    final Object endPoint = txIndex.findPointTns(pointSequence, endFrame);
                     if (endPoint != null) {
                         core.handles().pointCurve().ptTnsSetCorner().invoke(endPoint, endCorner);
                         exp.recordPointCorner(endFrame, endCorner);
@@ -524,6 +574,8 @@ final class ProjectedSceneKeyframeBatchSupport {
                     (double) Math.round(AnimationCurveTools.closeScalarValue(startVal, endVal, closeLoop.anchor()));
             core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, startFrame, closed);
             core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, endFrame, closed);
+            txIndex.recordFrameAdded(nativeAttr, startFrame);
+            txIndex.recordFrameAdded(nativeAttr, endFrame);
             exp.recordScalar(startFrame, closed, null);
             exp.recordScalar(endFrame, closed, null);
             return;
@@ -556,6 +608,8 @@ final class ProjectedSceneKeyframeBatchSupport {
         final double closedVal = closure.closedValue();
         writeClosedFloatBoundary(nativeAttr, startFrame, closedVal, startExistingCurve, exp);
         writeClosedFloatBoundary(nativeAttr, endFrame, closedVal, endExistingCurve, exp);
+        txIndex.recordFrameAdded(nativeAttr, startFrame);
+        txIndex.recordFrameAdded(nativeAttr, endFrame);
         if (sequence != null) {
             if (closure.tangentAligned()) {
                 if (closure.startOutHandle().isPresent()) {
@@ -651,9 +705,10 @@ final class ProjectedSceneKeyframeBatchSupport {
             final Map<String, BatchAttributeExpectation> expectations,
             final Map<String, Object> mutableSequences,
             final Map<String, Object> pointSequences) {
+        final TimelineTransactionIndex verifyIndex = new TimelineTransactionIndex(core);
         for (final BatchAttributeExpectation exp : expectations.values()) {
             final ProjectedAttribute pa = exp.attribute;
-            final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(pa.nativeAttribute()));
+            final Set<Integer> actualFrameSet = verifyIndex.liveFrames(pa.nativeAttribute());
             for (final int absent : exp.absentFrames) {
                 if (actualFrameSet.contains(absent)) {
                     return false;
@@ -709,8 +764,9 @@ final class ProjectedSceneKeyframeBatchSupport {
                 if (pointSequence == null) {
                     return false;
                 }
+                final Map<Integer, Object> pointTnsByFrame = verifyIndex.pointTnsByFrame(pointSequence);
                 for (final Map.Entry<Integer, Boolean> entry : exp.pointCorners.entrySet()) {
-                    if (!pa.matchesPointCorner(pointSequence, entry.getKey(), entry.getValue())) {
+                    if (!pa.matchesPointCorner(pointTnsByFrame, entry.getKey(), entry.getValue())) {
                         return false;
                     }
                 }

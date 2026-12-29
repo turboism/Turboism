@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.Set;
 
 /** Template capture/apply and batch keyframe operations for {@link ProjectedScene}. */
 final class ProjectedSceneTemplateSupport {
@@ -428,10 +429,16 @@ final class ProjectedSceneTemplateSupport {
                         }
                     },
                     () -> {
+                        final TimelineTransactionIndex verifyIndex = new TimelineTransactionIndex(core);
                         for (final Map.Entry<ProjectedAttribute, AnimationTemplateRow> entry : matched) {
                             final ProjectedAttribute pa = entry.getKey();
                             final AnimationTemplateRow row = entry.getValue();
+                            final Set<Integer> actualFrameSet = verifyIndex.liveFrames(pa.nativeAttribute());
                             final java.util.HashSet<Integer> writtenFrames = new java.util.HashSet<>();
+                            Object pointSequence = null;
+                            boolean pointSequenceResolved = false;
+                            Object floatSequence = null;
+                            boolean floatSequenceResolved = false;
                             for (final AnimationKeyframe kf : row.keyframes()) {
                                 final int destFrame = targetStartFrame + kf.frame();
                                 writtenFrames.add(destFrame);
@@ -440,15 +447,18 @@ final class ProjectedSceneTemplateSupport {
                                             kf.pointValue().map(p -> p.x()).orElse(0.0F);
                                     final float py =
                                             kf.pointValue().map(p -> p.y()).orElse(0.0F);
-                                    if (!pa.matchesPointKeyframe(destFrame, px, py)) {
+                                    if (!pa.matchesPointKeyframe(actualFrameSet, destFrame, px, py)) {
                                         return false;
                                     }
                                     if (kf.pointCorner().isPresent()) {
-                                        final Object sequence =
-                                                EditorTimelinePointSupport.pointSequence(core, pa.nativeAttribute());
-                                        if (sequence == null
+                                        if (!pointSequenceResolved) {
+                                            pointSequence = EditorTimelinePointSupport.pointSequence(
+                                                    core, pa.nativeAttribute());
+                                            pointSequenceResolved = true;
+                                        }
+                                        if (pointSequence == null
                                                 || !pa.matchesPointCorner(
-                                                        sequence,
+                                                        verifyIndex.pointTnsByFrame(pointSequence),
                                                         destFrame,
                                                         kf.pointCorner().get())) {
                                             return false;
@@ -456,33 +466,40 @@ final class ProjectedSceneTemplateSupport {
                                     }
                                 } else {
                                     final double val = kf.value().orElse(0.0);
-                                    if (!pa.matchesScalarKeyframe(destFrame, val)) {
+                                    if (!pa.matchesScalarKeyframe(actualFrameSet, destFrame, val)) {
                                         return false;
                                     }
-                                    if (pa.kind() == AnimationAttributeKind.FLOAT) {
+                                    if (pa.kind() == AnimationAttributeKind.FLOAT
+                                            && (kf.curveType().isPresent()
+                                                    || kf.forceFixSmoothHandle().isPresent())) {
+                                        if (!floatSequenceResolved) {
+                                            floatSequence = core.mutableSequence(pa.nativeAttribute());
+                                            floatSequenceResolved = true;
+                                        }
+                                        if (floatSequence == null) {
+                                            return false;
+                                        }
                                         if (kf.curveType().isPresent()
                                                 && !pa.matchesCurveType(
+                                                        floatSequence,
                                                         destFrame,
                                                         core.curveTypeConstant(
                                                                 kf.curveType().get()))) {
                                             return false;
                                         }
-                                        if (kf.forceFixSmoothHandle().isPresent()) {
-                                            final Object sequence = core.mutableSequence(pa.nativeAttribute());
-                                            if (sequence == null
-                                                    || !pa.matchesForceFixSmoothHandle(
-                                                            sequence,
-                                                            destFrame,
-                                                            kf.forceFixSmoothHandle()
-                                                                    .get())) {
-                                                return false;
-                                            }
+                                        if (kf.forceFixSmoothHandle().isPresent()
+                                                && !pa.matchesForceFixSmoothHandle(
+                                                        floatSequence,
+                                                        destFrame,
+                                                        kf.forceFixSmoothHandle()
+                                                                .get())) {
+                                            return false;
                                         }
                                     }
                                 }
                             }
                             if (replaceExisting) {
-                                for (final int actualFrame : core.keyframeFrames(pa.nativeAttribute())) {
+                                for (final int actualFrame : actualFrameSet) {
                                     if (actualFrame >= targetStartFrame
                                             && actualFrame <= targetEndFrame
                                             && !writtenFrames.contains(actualFrame)) {
