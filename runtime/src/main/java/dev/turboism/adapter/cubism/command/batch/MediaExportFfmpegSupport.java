@@ -24,6 +24,7 @@ import javax.imageio.stream.ImageOutputStream;
  */
 public final class MediaExportFfmpegSupport {
 
+    private static final double FPS_EQUALITY_EPSILON = 1e-9;
     private static final double VOLUME_CONSTANT_EPSILON_DB = 1e-4;
     private static final double VOLUME_ENVELOPE_EPSILON_DB = 1e-3;
     private static final double MILLIS_PER_SECOND = 1000.0;
@@ -88,6 +89,10 @@ public final class MediaExportFfmpegSupport {
         }
     }
 
+    private static boolean isSameFps(final double sceneFps, final double outputFps) {
+        return Math.abs(outputFps - sceneFps) < FPS_EQUALITY_EPSILON;
+    }
+
     /**
      * Computes the number of output frames for a given scene span and output frame rate.
      *
@@ -98,13 +103,12 @@ public final class MediaExportFfmpegSupport {
      */
     public static int computeOutputFrameCount(
             final int sceneTotalFrames, final double sceneFps, final double outputFps) {
-        if (sceneTotalFrames <= 1 || sceneFps <= 0.0 || outputFps <= 0.0) {
-            return Math.max(1, sceneTotalFrames);
+        final int clampedSceneFrames = Math.max(1, sceneTotalFrames);
+        if (sceneFps <= 0.0 || outputFps <= 0.0 || isSameFps(sceneFps, outputFps)) {
+            return clampedSceneFrames;
         }
-        if (Math.abs(outputFps - sceneFps) < 1e-6) {
-            return sceneTotalFrames;
-        }
-        return Math.max(1, (int) Math.round(sceneTotalFrames * (outputFps / sceneFps)));
+        final double durationSec = clampedSceneFrames / sceneFps;
+        return Math.max(1, (int) Math.ceil(durationSec * outputFps - FPS_EQUALITY_EPSILON));
     }
 
     /**
@@ -123,11 +127,12 @@ public final class MediaExportFfmpegSupport {
             final int endFrame,
             final double sceneFps,
             final double outputFps) {
-        if (sceneFps <= 0.0 || outputFps <= 0.0 || Math.abs(outputFps - sceneFps) < 1e-6) {
-            return Math.min(endFrame, startFrame + outputIndex);
+        if (sceneFps <= 0.0 || outputFps <= 0.0 || isSameFps(sceneFps, outputFps)) {
+            return Math.min(endFrame, startFrame + Math.max(0, outputIndex));
         }
-        final int offset = (int) Math.floor((outputIndex * sceneFps) / outputFps + 1e-9);
-        return Math.max(startFrame, Math.min(endFrame, startFrame + offset));
+        final double timestampSec = Math.max(0, outputIndex) / outputFps;
+        final int offset = Math.max(0, (int) Math.floor(timestampSec * sceneFps + FPS_EQUALITY_EPSILON));
+        return Math.min(endFrame, startFrame + offset);
     }
 
     /**
