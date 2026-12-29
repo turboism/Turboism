@@ -55038,6 +55038,487 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationBezierKeyPastePlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_plans": {
+              "annotation": "list[AnimationBezierKeyPastePlan.AttributePastePlan]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "issues": {
+              "annotation": "list[AnimationTimelineEditIssue]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "offset_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "unmatched_parameters": {
+              "annotation": "list[AnimationBezierKeyPastePlan.UnmatchedParameter]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "activated_attributes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "created_attributes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "total_written_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "AnimationBezierKeyPastePlan.AdjacentHandleUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "curve_type": {
+              "annotation": "AnimationCurveType | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPastePlan.AttributePastePlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "adjacent_handle_updates": {
+              "annotation": "list[AnimationBezierKeyPastePlan.AdjacentHandleUpdate]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "frames_to_remove": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "keyframes_to_write": {
+              "annotation": "list[AnimationKeyframe]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationAttributeKind",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "requires_attribute_activation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "requires_attribute_creation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPastePlan.UnmatchedParameter": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPastePlanRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_ENTRIES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 8,
+              "value": 4096
+            },
+            "bezier_restricted": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "entries": {
+              "annotation": "list[AnimationPasteKeyEntry]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "missing_parameter_policy": {
+              "annotation": "AnimationPasteMissingParameterPolicy",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "offset_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "replace_existing_in_range": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "scene_duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "targets": {
+              "annotation": "list[AnimationBezierKeyPastePlanRequest.TargetAttribute]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPastePlanRequest.TargetAttribute": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "attribute_editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "attribute_exists": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "existing_keyframes": {
+              "annotation": "list[AnimationKeyframe]",
+              "has_default": true,
+              "order": 13,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationAttributeKind",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "parameter_defined_in_model": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "range_max": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "range_min": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
+            "track_duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "track_editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "track_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entries": {
+              "annotation": "list[AnimationPasteKeyEntry]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "missing_parameter_policy": {
+              "annotation": "AnimationPasteMissingParameterPolicy",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "offset_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "replace_existing_in_range": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBezierKeyPasteResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "activated_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "affected_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "created_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "offset_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "unmatched_parameters": {
+              "annotation": "list[AnimationBezierKeyPastePlan.UnmatchedParameter]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "written_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationCurveTools": {
           "bases": [
             "SdkObject"
@@ -55343,6 +55824,36 @@
                   }
                 ],
                 "return_annotation": "int"
+              }
+            ],
+            "plan_bezier_key_paste": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationBezierKeyPastePlanRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationBezierKeyPastePlan"
+              }
+            ],
+            "plan_selection_retime": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationSelectionRetimePlanRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationSelectionRetimePlan"
               }
             ],
             "sample_frame_step": [
@@ -57204,6 +57715,90 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AnimationIncomingSegment": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "curve_type": {
+              "annotation": "AnimationCurveType",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "easing_preset": {
+              "annotation": "AnimationEasingPreset | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "in_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "prev_out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "restricted_thirds": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "free_bezier": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "prev_out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  }
+                ],
+                "return_annotation": "AnimationIncomingSegment"
+              }
+            ],
+            "preset": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationEasingPreset",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset"
+                  }
+                ],
+                "return_annotation": "AnimationIncomingSegment"
+              }
+            ]
+          }
+        },
         "AnimationIntervalCapabilities": {
           "bases": [
             "SdkRecord"
@@ -58247,6 +58842,119 @@
             ]
           }
         },
+        "AnimationPasteKeyEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "force_fix_smooth_handle": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "incoming_segment": {
+              "annotation": "AnimationIncomingSegment | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "outgoing_curve_type": {
+              "annotation": "AnimationCurveType | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "point_value": {
+              "annotation": "Point2 | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "source_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "value": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationPasteMissingParameterPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AUTO_CREATE_OR_ACTIVATE": {
+              "annotation": "AnimationPasteMissingParameterPolicy",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy",
+                "AUTO_CREATE_OR_ACTIVATE"
+              ]
+            },
+            "FAIL_ON_MISSING_ATTRIBUTE": {
+              "annotation": "AnimationPasteMissingParameterPolicy",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy",
+                "FAIL_ON_MISSING_ATTRIBUTE"
+              ]
+            },
+            "SKIP_UNDEFINED_PARAMETER": {
+              "annotation": "AnimationPasteMissingParameterPolicy",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy",
+                "SKIP_UNDEFINED_PARAMETER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AnimationResourceEntry": {
           "bases": [
             "SdkRecord"
@@ -58526,6 +59234,33 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationRetimeAnchor": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EARLIEST": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationRetimeAnchor",
+                "EARLIEST"
+              ]
+            },
+            "LATEST": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationRetimeAnchor",
+                "LATEST"
+              ]
+            }
+          },
+          "is_dataclass": false,
           "methods": {}
         },
         "AnimationScene": {
@@ -58878,6 +59613,51 @@
                 "return_annotation": "list[AnimationTrack]"
               }
             ],
+            "paste_keys_with_curves": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationBezierKeyPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationBezierKeyPasteResult"
+              }
+            ],
+            "plan_bezier_key_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationBezierKeyPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationBezierKeyPastePlan"
+              }
+            ],
+            "plan_selection_retime": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationSelectionRetimeRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationSelectionRetimePlan"
+              }
+            ],
             "playhead_frame": [
               {
                 "is_async": false,
@@ -58958,6 +59738,21 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "retime_selection": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationSelectionRetimeRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationSelectionRetimeResult"
               }
             ],
             "seek_to": [
@@ -59520,6 +60315,520 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationSelectionRetimePlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "anchor_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "attribute_plans": {
+              "annotation": "list[AnimationSelectionRetimePlan.AttributePlan]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "fixed_end": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "issues": {
+              "annotation": "list[AnimationTimelineEditIssue]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "marker_moves": {
+              "annotation": "list[AnimationSelectionRetimePlan.EventMove]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "scale_factor": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "user_data_event_moves": {
+              "annotation": "list[AnimationSelectionRetimePlan.TrackEventMove]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "total_moved_events": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "total_moved_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "AnimationSelectionRetimePlan.AttributePlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "frames_to_remove": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationAttributeKind",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "moved_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "resulting_keyframes": {
+              "annotation": "list[AnimationKeyframe]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimePlan.EventMove": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimePlan.TrackEventMove": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "source_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimePlanRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_SELECTED_ELEMENTS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9,
+              "value": 4096
+            },
+            "bezier_restricted": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "fixed_end": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "lock_marker": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "scale_factor": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "scene_duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_markers": {
+              "annotation": "dict[int, str]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "scene_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "selected_marker_frames": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "tracks": {
+              "annotation": "list[AnimationSelectionRetimePlanRequest.TrackInput]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimePlanRequest.AttributeInput": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "interval_presets_by_start_frame": {
+              "annotation": "dict[int, AnimationEasingPreset]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "keyframes": {
+              "annotation": "list[AnimationKeyframe]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationAttributeKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "selected_frames": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimePlanRequest.TrackInput": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attributes": {
+              "annotation": "list[AnimationSelectionRetimePlanRequest.AttributeInput]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "selected_user_data_event_frames": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "user_data_events": {
+              "annotation": "dict[int, str]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "fixed_end": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "interval_presets_by_attribute_guid": {
+              "annotation": "dict[str, dict[int, AnimationEasingPreset]]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "scale_factor": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "selected_keyframes_by_attribute_guid": {
+              "annotation": "dict[str, list[int]]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "selected_marker_frames": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "selected_user_data_event_frames_by_track_guid": {
+              "annotation": "dict[str, list[int]]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSelectionRetimeResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "anchor_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "fixed_end": {
+              "annotation": "AnimationRetimeAnchor",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "moved_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "moved_markers": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "moved_user_data_events": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "scale_factor": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationTargetVersion": {
           "bases": [
             "SdkEnum"
@@ -59905,6 +61214,229 @@
               }
             ]
           }
+        },
+        "AnimationTimelineEditException": {
+          "bases": [
+            "SdkException"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "issues": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationTimelineEditIssue]"
+              }
+            ]
+          }
+        },
+        "AnimationTimelineEditIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "code": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "source_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTimelineEditIssue.EditIssueCode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ATTRIBUTE_LOCKED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "ATTRIBUTE_LOCKED"
+              ]
+            },
+            "ATTRIBUTE_NOT_FOUND": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "ATTRIBUTE_NOT_FOUND"
+              ]
+            },
+            "BUDGET_EXCEEDED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 15,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "BUDGET_EXCEEDED"
+              ]
+            },
+            "EVENT_COLLISION": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "EVENT_COLLISION"
+              ]
+            },
+            "KEYFRAME_COLLISION": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "KEYFRAME_COLLISION"
+              ]
+            },
+            "MARKER_LOCKED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "MARKER_LOCKED"
+              ]
+            },
+            "MISSING_EVENT": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "MISSING_EVENT"
+              ]
+            },
+            "MISSING_KEYFRAME": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "MISSING_KEYFRAME"
+              ]
+            },
+            "NON_MONOTONIC_BEZIER_HANDLE": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "NON_MONOTONIC_BEZIER_HANDLE"
+              ]
+            },
+            "OUT_OF_SCENE_BOUNDS": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "OUT_OF_SCENE_BOUNDS"
+              ]
+            },
+            "OUT_OF_TRACK_BOUNDS": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "OUT_OF_TRACK_BOUNDS"
+              ]
+            },
+            "PARAMETER_NOT_DEFINED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 13,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "PARAMETER_NOT_DEFINED"
+              ]
+            },
+            "TRACK_LOCKED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "TRACK_LOCKED"
+              ]
+            },
+            "TRACK_NOT_FOUND": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "TRACK_NOT_FOUND"
+              ]
+            },
+            "UNSUPPORTED_ATTRIBUTE_KIND": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 14,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "UNSUPPORTED_ATTRIBUTE_KIND"
+              ]
+            },
+            "VALUE_OUT_OF_RANGE": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "VALUE_OUT_OF_RANGE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "AnimationTrack": {
           "bases": [
@@ -85410,6 +86942,9 @@
         }
       },
       "constants": {
+        "AdjacentHandleUpdate": {
+          "annotation": null
+        },
         "ApplyEasingPreset": {
           "annotation": null
         },
@@ -85420,6 +86955,15 @@
           "annotation": null
         },
         "ArtMeshEntry": {
+          "annotation": null
+        },
+        "AttributeInput": {
+          "annotation": null
+        },
+        "AttributePastePlan": {
+          "annotation": null
+        },
+        "AttributePlan": {
           "annotation": null
         },
         "AudioParameter": {
@@ -85485,7 +87029,13 @@
         "DetailAvailability": {
           "annotation": null
         },
+        "EditIssueCode": {
+          "annotation": null
+        },
         "EntryKind": {
+          "annotation": null
+        },
+        "EventMove": {
           "annotation": null
         },
         "ExecutionMode": {
@@ -85677,6 +87227,9 @@
         "SyncType": {
           "annotation": null
         },
+        "TargetAttribute": {
+          "annotation": null
+        },
         "TextAlignment": {
           "annotation": null
         },
@@ -85693,6 +87246,15 @@
           "annotation": null
         },
         "TidyHandles": {
+          "annotation": null
+        },
+        "TrackEventMove": {
+          "annotation": null
+        },
+        "TrackInput": {
+          "annotation": null
+        },
+        "UnmatchedParameter": {
           "annotation": null
         },
         "UseCaseType": {
@@ -85715,6 +87277,7 @@
         }
       },
       "exports": [
+        "AdjacentHandleUpdate",
         "Alias",
         "AliasAuthoringSnapshot",
         "AliasId",
@@ -85726,6 +87289,10 @@
         "AnimationAttributeKind",
         "AnimationBezierHandle",
         "AnimationBezierHandlePair",
+        "AnimationBezierKeyPastePlan",
+        "AnimationBezierKeyPastePlanRequest",
+        "AnimationBezierKeyPasteRequest",
+        "AnimationBezierKeyPasteResult",
         "AnimationCurveTools",
         "AnimationCurveType",
         "AnimationDocument",
@@ -85741,6 +87308,7 @@
         "AnimationFormScope",
         "AnimationFormState",
         "AnimationFrameIndexType",
+        "AnimationIncomingSegment",
         "AnimationIntervalCapabilities",
         "AnimationKeyframe",
         "AnimationKeyframeBatchOperation",
@@ -85748,18 +87316,27 @@
         "AnimationLipSyncEffect",
         "AnimationParamCtrlGroupsEffect",
         "AnimationParameterGroup",
+        "AnimationPasteKeyEntry",
+        "AnimationPasteMissingParameterPolicy",
         "AnimationResourceEntry",
         "AnimationResourceGroup",
         "AnimationResourceKind",
         "AnimationResourceTrackRef",
         "AnimationResourceTree",
+        "AnimationRetimeAnchor",
         "AnimationScene",
         "AnimationSceneTrackSettings",
+        "AnimationSelectionRetimePlan",
+        "AnimationSelectionRetimePlanRequest",
+        "AnimationSelectionRetimeRequest",
+        "AnimationSelectionRetimeResult",
         "AnimationTargetVersion",
         "AnimationTemplate",
         "AnimationTemplateApplyResult",
         "AnimationTemplateRow",
         "AnimationTextStyle",
+        "AnimationTimelineEditException",
+        "AnimationTimelineEditIssue",
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
@@ -85796,6 +87373,9 @@
         "ArtPaths",
         "AtlasPageAppendPlan",
         "AtlasTexture",
+        "AttributeInput",
+        "AttributePastePlan",
+        "AttributePlan",
         "AudioParameter",
         "AuthorizedImageContent",
         "AutoCreateDeformersResult",
@@ -85859,8 +87439,10 @@
         "DrawableConflictPolygonDiagnostic",
         "DrawableEvaluationState",
         "Drawables",
+        "EditIssueCode",
         "EffectParameterGroups",
         "EntryKind",
+        "EventMove",
         "ExecutionMode",
         "FileAsset",
         "FixWidthData",
@@ -86030,6 +87612,7 @@
         "SpriteData",
         "Status",
         "SyncType",
+        "TargetAttribute",
         "TextAlignment",
         "TextAsset",
         "TextureInput",
@@ -86041,7 +87624,10 @@
         "TextureSourcesSnapshot",
         "TextureUvData",
         "TidyHandles",
+        "TrackEventMove",
+        "TrackInput",
         "TriangleSurfacePoint",
+        "UnmatchedParameter",
         "UseCaseType",
         "UserFileBakeRequest",
         "UserFileTrackBakeRequest",
