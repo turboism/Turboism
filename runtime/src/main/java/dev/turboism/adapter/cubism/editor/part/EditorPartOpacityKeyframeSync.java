@@ -145,7 +145,14 @@ abstract class EditorPartOpacityKeyframeSync {
             Optional<ModelObjectReference> parentRef = Optional.empty();
             Optional<String> requestedName = Optional.empty();
             if (modelObjectLifecycleEvents != null && !modelObjectLifecycleEvents.isActiveOnCurrentThread()) {
-                final CopySourceMetadata metadata = resolveCopySourceMetadata(id);
+                final EditorPartCopyMetadataResolver.CopySourceMetadata metadata =
+                        EditorPartCopyMetadataResolver.resolve(
+                                resolver,
+                                id,
+                                () -> bindings(identity, source, model),
+                                nameAuthorized(),
+                                EditorPartOpacityKeyframeSync.this::name,
+                                treeAuthorized());
                 parentRef = metadata.parent();
                 requestedName = metadata.requestedName();
             }
@@ -164,57 +171,6 @@ abstract class EditorPartOpacityKeyframeSync {
                             ModelObjectKind.PART, created.id().value()),
                     Part::name);
         }
-
-        private CopySourceMetadata resolveCopySourceMetadata(final PartId id) {
-            try {
-                return EditorHostThread.dispatch("Cubism Parts", () -> {
-                    final List<PartBinding> parts = bindings(identity, source, model);
-                    PartBinding target = null;
-                    for (final PartBinding candidate : parts) {
-                        if (candidate.id().equals(id)) {
-                            target = candidate;
-                            break;
-                        }
-                    }
-                    if (target == null) {
-                        return new CopySourceMetadata(Optional.empty(), Optional.empty());
-                    }
-                    Optional<String> resolvedName = Optional.empty();
-                    if (nameAuthorized()) {
-                        try {
-                            resolvedName = EditorModelObjectLifecycleSupport.nonBlankName(
-                                    EditorPartOpacityKeyframeSync.this.name(target));
-                        } catch (final RuntimeException ignored) {
-                            resolvedName = Optional.empty();
-                        }
-                    }
-                    Optional<ModelObjectReference> resolvedParent = Optional.empty();
-                    if (treeAuthorized()) {
-                        try {
-                            final Object parentObj =
-                                    resolver.invoke("cubism.editor-model.part-source.parent", target.source());
-                            if (parentObj != null) {
-                                for (final PartBinding candidate : parts) {
-                                    if (candidate.source() == parentObj) {
-                                        resolvedParent = Optional.of(new ModelObjectReference(
-                                                ModelObjectKind.PART,
-                                                candidate.id().value()));
-                                        break;
-                                    }
-                                }
-                            }
-                        } catch (final RuntimeException ignored) {
-                            resolvedParent = Optional.empty();
-                        }
-                    }
-                    return new CopySourceMetadata(resolvedParent, resolvedName);
-                });
-            } catch (final RuntimeException ignored) {
-                return new CopySourceMetadata(Optional.empty(), Optional.empty());
-            }
-        }
-
-        private record CopySourceMetadata(Optional<ModelObjectReference> parent, Optional<String> requestedName) {}
 
         @Override
         public void remove(final PartId id) {

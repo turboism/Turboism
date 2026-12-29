@@ -624,36 +624,14 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setColorComposition(final ColorComposition composition) {
             final ColorComposition checked = EditorCompositionCodec.requireWritableColorComposition(composition);
-            EditorHostThread.dispatch("Cubism Alias colorComposition write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object targetHost = resolveHostEnum(
-                        "cubism.editor-model.color-composition.values", checked.name(), "ColorComposition");
-                final Object prevHost =
-                        handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source());
-                if (prevHost == targetHost) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Color Composition",
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-color-composition",
-                                        cur.source(),
-                                        targetHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source())
-                                == targetHost,
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-color-composition",
-                                        cur.source(),
-                                        prevHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.color-composition", cur.source())
-                                == prevHost);
-                return null;
-            });
+            setEnumProperty(
+                    "Cubism Alias colorComposition write",
+                    "cubism.editor-model.color-composition.values",
+                    checked.name(),
+                    "ColorComposition",
+                    "cubism.editor-model.alias-source.color-composition",
+                    "cubism.editor-model.alias-source.set-color-composition",
+                    "Turboism: Set Alias Color Composition");
         }
 
         @Override
@@ -667,38 +645,41 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public void setAlphaComposition(final AlphaComposition composition) {
-            final AlphaComposition checked = Objects.requireNonNull(composition, "composition");
-            if (checked == AlphaComposition.UNKNOWN) {
-                throw new IllegalArgumentException("alpha composition must be a concrete mode");
-            }
-            EditorHostThread.dispatch("Cubism Alias alphaComposition write", () -> {
+            final AlphaComposition checked = EditorCompositionCodec.requireWritableAlphaComposition(composition);
+            setEnumProperty(
+                    "Cubism Alias alphaComposition write",
+                    "cubism.editor-model.alpha-composition.values",
+                    checked.name(),
+                    "AlphaComposition",
+                    "cubism.editor-model.alias-source.alpha-composition",
+                    "cubism.editor-model.alias-source.set-alpha-composition",
+                    "Turboism: Set Alias Alpha Composition");
+        }
+
+        private void setEnumProperty(
+                final String dispatchName,
+                final String valuesAlias,
+                final String enumName,
+                final String label,
+                final String readAlias,
+                final String writeAlias,
+                final String actionName) {
+            EditorHostThread.dispatch(dispatchName, () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
-                final Object targetHost = resolveHostEnum(
-                        "cubism.editor-model.alpha-composition.values", checked.name(), "AlphaComposition");
-                final Object prevHost =
-                        handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source());
+                final Object targetHost = resolveHostEnum(valuesAlias, enumName, label);
+                final Object prevHost = handles().invoke(readAlias, cur.source());
                 if (prevHost == targetHost) {
                     return null;
                 }
                 writeAlias(
                         source,
                         cur,
-                        "Turboism: Set Alias Alpha Composition",
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-alpha-composition",
-                                        cur.source(),
-                                        targetHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source())
-                                == targetHost,
-                        () -> handles()
-                                .invoke(
-                                        "cubism.editor-model.alias-source.set-alpha-composition",
-                                        cur.source(),
-                                        prevHost),
-                        () -> handles().invoke("cubism.editor-model.alias-source.alpha-composition", cur.source())
-                                == prevHost);
+                        actionName,
+                        () -> handles().invoke(writeAlias, cur.source(), targetHost),
+                        () -> handles().invoke(readAlias, cur.source()) == targetHost,
+                        () -> handles().invoke(writeAlias, cur.source(), prevHost),
+                        () -> handles().invoke(readAlias, cur.source()) == prevHost);
                 return null;
             });
         }

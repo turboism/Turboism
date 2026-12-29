@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object.composition;
 
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.ColorComposition;
@@ -141,6 +142,30 @@ public final class EditorCompositionCodec {
             throw new IllegalArgumentException("alpha composition must be a concrete mode");
         }
         return checked;
+    }
+
+    /**
+     * Resolves a host enum constant by name from a prebound {@code values()} call site.
+     *
+     * @param valuesSite prebound static {@code values()} call site for the host enum
+     * @param label human-readable composition kind for error messages
+     * @param name exact enum constant name to locate
+     * @return matching host enum constant
+     * @throws IllegalStateException when the host enum values array is unavailable
+     * @throws UnsupportedOperationException when the requested constant is absent on this host
+     */
+    public static Object resolveHostEnum(
+            final VerifiedMethodCallSite valuesSite, final String label, final String name) {
+        final Object values = valuesSite.invokeStatic();
+        if (!(values instanceof Object[] hostValues)) {
+            throw new IllegalStateException("Editor " + label + " host values are unavailable.");
+        }
+        for (final Object hostValue : hostValues) {
+            if (hostValue instanceof Enum<?> mode && name.equals(mode.name())) {
+                return hostValue;
+            }
+        }
+        throw new UnsupportedOperationException(label + " " + name + " is not supported by this Cubism host.");
     }
 
     private static String hostEnumName(final Object hostEnum) {

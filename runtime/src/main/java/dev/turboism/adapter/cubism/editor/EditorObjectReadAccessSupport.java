@@ -573,27 +573,28 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public BlendMode blendMode() {
             // PSD imports can expose Inspector settings before Cubism publishes a Core model.
-            if (!core.hasArtMeshColorComposition()) return evaluated().blendMode();
+            if (!core.compositionReads().hasArtMeshColorComposition())
+                return evaluated().blendMode();
             return EditorCompositionCodec.toBlendMode(colorComposition());
         }
 
         @Override
         public ColorComposition colorComposition() {
-            if (!core.hasArtMeshColorComposition()) {
+            if (!core.compositionReads().hasArtMeshColorComposition()) {
                 return EditorCompositionCodec.colorCompositionFromBlendMode(
                         evaluated().blendMode());
             }
-            return core.artMeshColorComposition(current().source());
+            return core.compositionReads().artMeshColorComposition(current().source());
         }
 
         @Override
         public AlphaComposition alphaComposition() {
-            if (!core.hasArtMeshAlphaComposition()) {
+            if (!core.compositionReads().hasArtMeshAlphaComposition()) {
                 throw new UnsupportedOperationException(
                         "ArtMesh alpha composition is unavailable on this Cubism host (its verified record carries no"
                                 + " AlphaComposition member family).");
             }
-            return core.artMeshAlphaComposition(current().source());
+            return core.compositionReads().artMeshAlphaComposition(current().source());
         }
 
         @Override

@@ -964,8 +964,8 @@ abstract class EditorObjectPropertyWriteSupport {
             return;
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue =
-                hostEnumValue(handles().colorCompositionValues(), "Color composition", requested.name());
+        final Object hostValue = EditorCompositionCodec.resolveHostEnum(
+                handles().colorCompositionValues(), "Color composition", requested.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
@@ -998,8 +998,8 @@ abstract class EditorObjectPropertyWriteSupport {
                             + " AlphaComposition member family).");
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue =
-                hostEnumValue(handles().alphaCompositionValues(), "Alpha composition", requested.name());
+        final Object hostValue = EditorCompositionCodec.resolveHostEnum(
+                handles().alphaCompositionValues(), "Alpha composition", requested.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
@@ -1007,19 +1007,6 @@ abstract class EditorObjectPropertyWriteSupport {
                 "Set ArtMesh alpha composition",
                 () -> handles().artMeshSourceSetAlphaComposition().invoke(objectSource, hostValue),
                 () -> handles().artMeshSourceAlphaComposition().invoke(objectSource) == hostValue);
-    }
-
-    Object hostEnumValue(final VerifiedMethodCallSite valuesSite, final String label, final String name) {
-        final Object values = valuesSite.invokeStatic();
-        if (!(values instanceof Object[] hostValues)) {
-            throw unavailable("Editor " + label + " host values are unavailable.");
-        }
-        for (Object hostValue : hostValues) {
-            if (hostValue instanceof Enum<?> mode && name.equals(mode.name())) {
-                return hostValue;
-            }
-        }
-        throw new UnsupportedOperationException(label + " " + name + " is not supported by this Cubism host.");
     }
 
     /**

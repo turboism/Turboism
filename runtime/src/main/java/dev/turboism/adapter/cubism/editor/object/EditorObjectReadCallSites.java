@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
@@ -12,13 +13,12 @@ final class EditorObjectReadCallSites implements AutoCloseable {
 
     private final VerifiedCallSiteBundle bundle;
     private final EditorObjectCallSites constructors;
+    final EditorCompositionReadSupport composition;
     final VerifiedMethodCallSite appControllerCompletePack;
     final VerifiedMethodCallSite artMeshFormPositions;
     final VerifiedMethodCallSite artMeshHandlerPickLineCenter;
     final VerifiedMethodCallSite artMeshHandlerPickLineWidth;
-    final VerifiedMethodCallSite artMeshSourceAlphaComposition;
     final VerifiedMethodCallSite artMeshSourceClipGuidList;
-    final VerifiedMethodCallSite artMeshSourceColorComposition;
     final VerifiedMethodCallSite artMeshSourceCulling;
     final VerifiedMethodCallSite artMeshSourceGuid;
     final VerifiedMethodCallSite artMeshSourceHandler;
@@ -57,7 +57,6 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     final VerifiedMethodCallSite artPathPointWidth;
     final VerifiedMethodCallSite artPathSourceBrushGuid;
     final VerifiedMethodCallSite artPathSourceClosed;
-    final VerifiedMethodCallSite artPathSourceColorComposition;
     final VerifiedMethodCallSite artPathSourceDefaultKeyForm;
     final VerifiedMethodCallSite artPathSourceDivNum;
     final VerifiedMethodCallSite artPathSourceLineAlgorithm;
@@ -193,16 +192,13 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     private EditorObjectReadCallSites(final VerifiedCallSiteBundle bundle, final EditorObjectCallSites constructors) {
         this.constructors = constructors;
         this.bundle = bundle;
+        this.composition = EditorCompositionReadSupport.bind(bundle);
         this.appControllerCompletePack = bundle.bindOptional("cubism.editor-model.app-controller.complete-pack");
         this.artMeshFormPositions = bundle.bindOptional("cubism.editor-model.art-mesh-form.positions");
         this.artMeshHandlerPickLineCenter =
                 bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-center");
         this.artMeshHandlerPickLineWidth = bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-width");
-        this.artMeshSourceAlphaComposition =
-                bundle.bindOptional("cubism.editor-model.art-mesh-source.alpha-composition");
         this.artMeshSourceClipGuidList = bundle.bindOptional("cubism.editor-model.art-mesh-source.clip-guid-list");
-        this.artMeshSourceColorComposition =
-                bundle.bindOptional("cubism.editor-model.art-mesh-source.color-composition");
         this.artMeshSourceCulling = bundle.bindOptional("cubism.editor-model.art-mesh-source.culling");
         this.artMeshSourceGuid = bundle.bindOptional("cubism.editor-model.art-mesh-source.guid");
         this.artMeshSourceHandler = bundle.bindOptional("cubism.editor-model.art-mesh-source.handler");
@@ -251,8 +247,6 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artPathPointWidth = bundle.bindOptional("cubism.editor-model.art-path-point.width");
         this.artPathSourceBrushGuid = bundle.bindOptional("cubism.editor-model.art-path-source.brush-guid");
         this.artPathSourceClosed = bundle.bindOptional("cubism.editor-model.art-path-source.closed");
-        this.artPathSourceColorComposition =
-                bundle.bindOptional("cubism.editor-model.art-path-source.color-composition");
         this.artPathSourceDefaultKeyForm = bundle.bindOptional("cubism.editor-model.art-path-source.default-key-form");
         this.artPathSourceDivNum = bundle.bindOptional("cubism.editor-model.art-path-source.div-num");
         this.artPathSourceLineAlgorithm = bundle.bindOptional("cubism.editor-model.art-path-source.line-algorithm");
@@ -454,14 +448,6 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         return require(artMeshSourceGuid, "cubism.editor-model.art-mesh-source.guid");
     }
 
-    VerifiedMethodCallSite artMeshSourceAlphaComposition() {
-        return require(artMeshSourceAlphaComposition, "cubism.editor-model.art-mesh-source.alpha-composition");
-    }
-
-    VerifiedMethodCallSite artMeshSourceColorComposition() {
-        return require(artMeshSourceColorComposition, "cubism.editor-model.art-mesh-source.color-composition");
-    }
-
     VerifiedMethodCallSite artMeshSourceHandler() {
         return require(artMeshSourceHandler, "cubism.editor-model.art-mesh-source.handler");
     }
@@ -607,10 +593,6 @@ final class EditorObjectReadCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite artPathSourceClosed() {
         return require(artPathSourceClosed, "cubism.editor-model.art-path-source.closed");
-    }
-
-    VerifiedMethodCallSite artPathSourceColorComposition() {
-        return require(artPathSourceColorComposition, "cubism.editor-model.art-path-source.color-composition");
     }
 
     VerifiedMethodCallSite artPathSourceDefaultKeyForm() {
