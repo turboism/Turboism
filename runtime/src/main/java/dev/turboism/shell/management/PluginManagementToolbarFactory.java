@@ -1,9 +1,12 @@
 package dev.turboism.shell.management;
 
+import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -72,6 +75,10 @@ public final class PluginManagementToolbarFactory {
     private static final String PLUGINS_DISABLE_ALL_KEY = "plugins.disable-all";
     private static final String PLUGINS_RESTRICTED_MODE_TOGGLE_NAME = "plugins.restricted-mode.toggle";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_KEY = "plugins.restricted-mode.enable";
+    private static final String PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY = "plugins.restricted-mode.enable.tooltip";
+    private static final String PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY = "plugins.restricted-mode.exit-short";
+    private static final String PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY = "plugins.restricted-mode.load-enabled";
+    private static final String PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY = "plugins.restricted-mode.exit.tooltip";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_SETTINGS_KEY = "plugins.settings";
     private static final String PLUGINS_DETAILS_KEY = "plugins.details";
@@ -194,5 +201,60 @@ public final class PluginManagementToolbarFactory {
                 refresh,
                 filtering,
                 actionsPanel);
+    }
+
+    /**
+     * Updates enabled state, labels, and tooltips for all toolbar action buttons based on current selection and busy state.
+     *
+     * @param controls toolbar controls to update
+     * @param i18n localization helper for restricted-mode labels and tooltips
+     * @param busy whether an async plugin management operation is currently active
+     * @param selected currently selected plugins in the table
+     * @param hasPluginSettings predicate checking whether a plugin contributes settings
+     * @param restrictedModeStatus current restricted-mode status
+     * @param hasEnabledThirdParty whether any third-party plugin is currently enabled
+     */
+    public static void updateActionButtons(
+            final Controls controls,
+            final PluginLocalization i18n,
+            final boolean busy,
+            final List<CorePluginManagement.PluginInfo> selected,
+            final Predicate<String> hasPluginSettings,
+            final CorePluginManagement.RestrictedModeStatus restrictedModeStatus,
+            final boolean hasEnabledThirdParty) {
+        if (controls == null) {
+            return;
+        }
+        final CorePluginManagement.PluginInfo singleSelected = selected.size() == 1 ? selected.get(0) : null;
+        final List<CorePluginManagement.PluginInfo> mutableSelected =
+                selected.stream().filter(plugin -> !plugin.core()).toList();
+        final boolean hasMutableSelection = !mutableSelected.isEmpty();
+        final boolean anyCanEnable =
+                mutableSelected.stream().anyMatch(plugin -> !"ENABLED".equals(plugin.desiredState()));
+        final boolean anyCanDisable =
+                mutableSelected.stream().anyMatch(plugin -> !"DISABLED".equals(plugin.desiredState()));
+        controls.checkUpdatesButton().setEnabled(!busy);
+        controls.updateAllButton().setEnabled(!busy);
+        controls.installButton().setEnabled(!busy);
+        controls.refreshButton().setEnabled(!busy);
+        controls.settingsButton()
+                .setEnabled(!busy && singleSelected != null && hasPluginSettings.test(singleSelected.id()));
+        controls.detailsButton().setEnabled(!busy && singleSelected != null);
+        controls.enableButton().setEnabled(!busy && anyCanEnable);
+        controls.disableButton().setEnabled(!busy && anyCanDisable);
+        if (restrictedModeStatus.active()) {
+            controls.restrictedModeButton()
+                    .setText(i18n.text(
+                            restrictedModeStatus.persistedSafeMode()
+                                    ? PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY
+                                    : PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY));
+            controls.restrictedModeButton().setToolTipText(i18n.text(PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY));
+        } else {
+            controls.restrictedModeButton().setText(i18n.text(PLUGINS_RESTRICTED_MODE_ENABLE_KEY));
+            controls.restrictedModeButton().setToolTipText(i18n.text(PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY));
+        }
+        controls.restrictedModeButton().setEnabled(!busy);
+        controls.disableAllButton().setEnabled(!busy && hasEnabledThirdParty);
+        controls.uninstallButton().setEnabled(!busy && hasMutableSelection);
     }
 }

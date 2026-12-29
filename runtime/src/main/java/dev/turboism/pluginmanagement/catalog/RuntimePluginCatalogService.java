@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement.catalog;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
@@ -170,6 +171,7 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
         final List<String> errors = new ArrayList<>();
         final boolean apiCompatible = checkApiCompatibility(descriptor.turboismApi(), errors);
         final List<DependencyStatus> deps = evaluateDependencies(descriptor, errors);
+        evaluateCubismSidecar(inspection.cubismSidecar(), errors);
         final List<String> blockers = collectHotReloadBlockers(descriptor, null);
         final boolean valid = errors.isEmpty();
         final String primaryCode = valid ? "VALID" : errors.get(0);
@@ -225,6 +227,24 @@ public final class RuntimePluginCatalogService implements PluginCatalogService {
                 apiCompatible,
                 blockers.isEmpty(),
                 blockers);
+    }
+
+    private void evaluateCubismSidecar(final CubismVersionSidecar.Read sidecar, final List<String> errors) {
+        if (sidecar instanceof CubismVersionSidecar.Read.Malformed malformed) {
+            final String code = malformed.code();
+            errors.add(code == null || code.isBlank() ? "CUBISM_SIDECAR_MALFORMED" : code);
+            return;
+        }
+        if (sidecar instanceof CubismVersionSidecar.Read.Declared declared) {
+            final Optional<String> activeCubism =
+                    management.cubismVersionSupplier().get();
+            if (activeCubism != null
+                    && activeCubism.isPresent()
+                    && !activeCubism.orElseThrow().isBlank()
+                    && !declared.declaration().supportedVersions().contains(activeCubism.orElseThrow())) {
+                errors.add("CUBISM_SIDECAR_INCOMPATIBLE");
+            }
+        }
     }
 
     private boolean checkApiCompatibility(final String rangeText, final List<String> errors) {
