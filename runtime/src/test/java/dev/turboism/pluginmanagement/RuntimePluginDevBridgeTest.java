@@ -165,6 +165,192 @@ final class RuntimePluginDevBridgeTest {
     }
 
     @Test
+    void inspectPackageRejectsPythonZipsWithDisallowedOrNativeExtensionsWithoutTempFiles() throws Exception {
+        final Path home = tempDir.resolve("ext-inspect-home");
+        final Path dropDir = tempDir.resolve("ext-packages");
+        Files.createDirectories(dropDir);
+
+        final Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("py-demo/__pycache__/mod.PYC", "ARCHIVE_DISALLOWED_EXTENSION");
+        cases.put("py-demo/sub/helper.pyo", "ARCHIVE_DISALLOWED_EXTENSION");
+        cases.put("py-demo/vendor/dep.whl", "ARCHIVE_DISALLOWED_EXTENSION");
+        cases.put("py-demo/vendor/legacy.EGG", "ARCHIVE_DISALLOWED_EXTENSION");
+        cases.put("py-demo/native/libfoo.so", "ARCHIVE_NATIVE_BINARY_DISALLOWED");
+        cases.put("py-demo/native/ext.PYD", "ARCHIVE_NATIVE_BINARY_DISALLOWED");
+        cases.put("py-demo/bin/sub/helper.DLL", "ARCHIVE_NATIVE_BINARY_DISALLOWED");
+        cases.put("py-demo/lib/libbar.dylib", "ARCHIVE_NATIVE_BINARY_DISALLOWED");
+
+        final List<Path> zipPaths = new java.util.ArrayList<>();
+        final List<String> expectedCodes = new java.util.ArrayList<>();
+        int index = 0;
+        for (final var entry : cases.entrySet()) {
+            final Path zip = dropDir.resolve("bad-ext-" + (index++) + ".zip");
+            Files.write(
+                    zip,
+                    pythonZipBytesWithExtras(
+                            "example.py.ext",
+                            "1.0.0",
+                            true,
+                            Map.of(entry.getKey(), "payload".getBytes(StandardCharsets.UTF_8))));
+            zipPaths.add(zip);
+            expectedCodes.add(entry.getValue());
+        }
+
+        final List<Path> filesBefore = listAllFiles(dropDir);
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = scheduler();
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of)) {
+            final PermissionChecker perms = permissionsOf(PermissionIds.TURBOISM_PLUGIN_PACKAGE_INSPECT);
+            final RuntimePluginCatalogService catalog = new RuntimePluginCatalogService(CALLER_ID, perms, mgmt);
+            for (int i = 0; i < zipPaths.size(); i++) {
+                final var report =
+                        catalog.inspectPackage(issueReadHandle(CALLER_ID, zipPaths.get(i), scheduler, scope));
+                assertFalse(
+                        report.valid(),
+                        "Expected rejection for " + zipPaths.get(i).getFileName());
+                assertFalse(report.hotReloadSafe());
+                assertEquals("python", report.runtimeKind());
+                assertEquals("PYTHON_PLUGIN_ZIP_INVALID", report.code());
+                assertTrue(report.errorCodes().contains("PYTHON_PLUGIN_ZIP_INVALID"));
+                assertTrue(report.message().contains(expectedCodes.get(i)), report.message());
+                assertNoHostPaths(report.message(), dropDir, home);
+            }
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+        assertEquals(filesBefore, listAllFiles(dropDir), "Offline inspection must leave zero temporary files on disk");
+    }
+
+    @Test
+    void inspectPackageReportsMalformedAndIncompatibleCubismSidecarForPythonZips() throws Exception {
+        final Path home = tempDir.resolve("sidecar-inspect-home");
+        final Path dropDir = tempDir.resolve("sidecar-packages");
+        Files.createDirectories(dropDir);
+
+        final Path invalidJsonZip = dropDir.resolve("sidecar-invalid-json.zip");
+        Files.write(
+                invalidJsonZip,
+                pythonZipBytesWithExtras(
+                        "example.py.sidecar",
+                        "1.0.0",
+                        true,
+                        Map.of("py-demo/cubism-versions.json", "{not-json".getBytes(StandardCharsets.UTF_8))));
+
+        final Path badFormatZip = dropDir.resolve("sidecar-bad-format.zip");
+        Files.write(
+                badFormatZip,
+                pythonZipBytesWithExtras(
+                        "example.py.sidecar",
+                        "1.0.0",
+                        true,
+                        Map.of(
+                                "py-demo/cubism-versions.json",
+                                "{\"format\":\"wrong/v0\",\"plugin\":\"example.py.sidecar\",\"supportedVersions\":[\"5.2.0\"]}"
+                                        .getBytes(StandardCharsets.UTF_8))));
+
+        final Path mismatchIdZip = dropDir.resolve("sidecar-mismatch-id.zip");
+        Files.write(
+                mismatchIdZip,
+                pythonZipBytesWithExtras(
+                        "example.py.sidecar",
+                        "1.0.0",
+                        true,
+                        Map.of(
+                                "py-demo/cubism-versions.json",
+                                "{\"format\":\"turboism.plugin-cubism-versions/v1\",\"plugin\":\"other.plugin\",\"supportedVersions\":[\"5.2.0\"]}"
+                                        .getBytes(StandardCharsets.UTF_8))));
+
+        final Path oversizedZip = dropDir.resolve("sidecar-oversized.zip");
+        final byte[] oversizedBytes = new byte[64 * 1024 + 128];
+        final java.util.Random rng = new java.util.Random(42L);
+        for (int i = 0; i < oversizedBytes.length; i++) {
+            oversizedBytes[i] = (byte) ('a' + rng.nextInt(26));
+        }
+        Files.write(
+                oversizedZip,
+                pythonZipBytesWithExtras(
+                        "example.py.sidecar", "1.0.0", true, Map.of("py-demo/cubism-versions.json", oversizedBytes)));
+
+        final Path validSidecarZip = dropDir.resolve("sidecar-valid.zip");
+        Files.write(
+                validSidecarZip,
+                pythonZipBytesWithExtras(
+                        "example.py.sidecar",
+                        "1.0.0",
+                        true,
+                        Map.of(
+                                "py-demo/cubism-versions.json",
+                                "{\"format\":\"turboism.plugin-cubism-versions/v1\",\"plugin\":\"example.py.sidecar\",\"supportedVersions\":[\"5.1.0\",\"5.2.0\"]}"
+                                        .getBytes(StandardCharsets.UTF_8))));
+
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final PermissionChecker perms = permissionsOf(PermissionIds.TURBOISM_PLUGIN_PACKAGE_INSPECT);
+
+            // Offline environment (active Cubism version empty): malformed sidecars fail, valid sidecar passes.
+            try (var offlineMgmt =
+                    new RuntimePluginManagementService(home.resolve("offline"), Optional::empty, List::of)) {
+                final RuntimePluginCatalogService offlineCatalog =
+                        new RuntimePluginCatalogService(CALLER_ID, perms, offlineMgmt);
+
+                final var invalidJsonReport =
+                        offlineCatalog.inspectPackage(issueReadHandle(CALLER_ID, invalidJsonZip, scheduler, scope));
+                assertFalse(invalidJsonReport.valid());
+                assertTrue(invalidJsonReport.errorCodes().contains("CUBISM_SIDECAR_INVALID_JSON"));
+
+                final var badFormatReport =
+                        offlineCatalog.inspectPackage(issueReadHandle(CALLER_ID, badFormatZip, scheduler, scope));
+                assertFalse(badFormatReport.valid());
+                assertTrue(badFormatReport.errorCodes().contains("CUBISM_SIDECAR_BAD_FORMAT"));
+
+                final var mismatchReport =
+                        offlineCatalog.inspectPackage(issueReadHandle(CALLER_ID, mismatchIdZip, scheduler, scope));
+                assertFalse(mismatchReport.valid());
+                assertTrue(mismatchReport.errorCodes().contains("CUBISM_SIDECAR_PLUGIN_MISMATCH"));
+
+                final var oversizedReport =
+                        offlineCatalog.inspectPackage(issueReadHandle(CALLER_ID, oversizedZip, scheduler, scope));
+                assertFalse(oversizedReport.valid());
+                assertTrue(oversizedReport.errorCodes().contains("CUBISM_SIDECAR_TOO_LARGE"));
+
+                final var offlineValidReport =
+                        offlineCatalog.inspectPackage(issueReadHandle(CALLER_ID, validSidecarZip, scheduler, scope));
+                assertTrue(offlineValidReport.valid(), offlineValidReport.message());
+                assertTrue(offlineValidReport.errorCodes().isEmpty());
+            }
+
+            // Active Cubism version compatible (5.2.0): valid sidecar passes.
+            try (var matchingMgmt =
+                    new RuntimePluginManagementService(home.resolve("matching"), Optional::empty, List::of)) {
+                matchingMgmt.bindCubismVersion(() -> Optional.of("5.2.0"));
+                final RuntimePluginCatalogService matchingCatalog =
+                        new RuntimePluginCatalogService(CALLER_ID, perms, matchingMgmt);
+                final var matchingReport =
+                        matchingCatalog.inspectPackage(issueReadHandle(CALLER_ID, validSidecarZip, scheduler, scope));
+                assertTrue(matchingReport.valid(), matchingReport.message());
+                assertTrue(matchingReport.errorCodes().isEmpty());
+            }
+
+            // Active Cubism version incompatible (5.3.0): valid sidecar fails with CUBISM_SIDECAR_INCOMPATIBLE.
+            try (var incompatibleMgmt =
+                    new RuntimePluginManagementService(home.resolve("incompatible"), Optional::empty, List::of)) {
+                incompatibleMgmt.bindCubismVersion(() -> Optional.of("5.3.0"));
+                final RuntimePluginCatalogService incompatibleCatalog =
+                        new RuntimePluginCatalogService(CALLER_ID, perms, incompatibleMgmt);
+                final var incompatibleReport = incompatibleCatalog.inspectPackage(
+                        issueReadHandle(CALLER_ID, validSidecarZip, scheduler, scope));
+                assertFalse(incompatibleReport.valid());
+                assertTrue(incompatibleReport.errorCodes().contains("CUBISM_SIDECAR_INCOMPATIBLE"));
+            }
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void hotReloadIncrementsGenerationRollsBackOnFailureAndProtectsCoreSelfAndUnsafePlugins() throws Exception {
         final Path home = tempDir.resolve("reload-home");
         final Path v1Jar = tempDir.resolve("demo-1.0.0.jar");
@@ -412,6 +598,12 @@ final class RuntimePluginDevBridgeTest {
 
     private static byte[] pythonZipBytes(final String id, final String version, final boolean hotReload)
             throws Exception {
+        return pythonZipBytesWithExtras(id, version, hotReload, Map.of());
+    }
+
+    private static byte[] pythonZipBytesWithExtras(
+            final String id, final String version, final boolean hotReload, final Map<String, byte[]> extraEntries)
+            throws Exception {
         final String descriptor = "{\"schemaVersion\":2,\"id\":\"" + id
                 + "\",\"name\":\"PyDemo\",\"version\":\"" + version + "\",\"description\":\"Python demo\","
                 + "\"language\":\"py\",\"entry\":\"main.py\","
@@ -424,6 +616,9 @@ final class RuntimePluginDevBridgeTest {
                     zip,
                     "py-demo/main.py",
                     "def init(ctx): pass\ndef enable(): pass\n".getBytes(StandardCharsets.UTF_8));
+            for (final var entry : extraEntries.entrySet()) {
+                putEntry(zip, entry.getKey(), entry.getValue());
+            }
         }
         return out.toByteArray();
     }

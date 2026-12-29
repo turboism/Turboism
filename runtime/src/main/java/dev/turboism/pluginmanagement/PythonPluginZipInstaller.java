@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 
 /**
  * Safe ZIP validator, stager, installer, uninstaller, and metadata reader for full-lifecycle Python
@@ -52,6 +53,9 @@ final class PythonPluginZipInstaller {
     private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 2048;
     private static final double MAX_COMPRESSION_RATIO = 100.0;
+    static final List<String> DISALLOWED_ARCHIVE_EXTENSIONS = List.of(".pyc", ".pyo", ".whl", ".egg");
+    static final List<String> NATIVE_EXTENSION_SUFFIXES = List.of(".so", ".pyd", ".dll", ".dylib");
+    private static final Pattern VERSIONED_SO_PATTERN = Pattern.compile("\\.so\\.\\d+(?:\\.\\d+)*$");
     private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
             MAX_ZIP_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_ENTRIES, MAX_COMPRESSION_RATIO);
     private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
@@ -60,6 +64,31 @@ final class PythonPluginZipInstaller {
             final String value = directory && name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
             if (!ArchivePaths.relativePath(value)) {
                 throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", "Unsafe ZIP entry path: " + name, name);
+            }
+            if (!directory) {
+                final String lower = value.toLowerCase(Locale.ROOT);
+                for (final String ext : DISALLOWED_ARCHIVE_EXTENSIONS) {
+                    if (lower.endsWith(ext)) {
+                        throw new ArchiveStructureException(
+                                "ARCHIVE_DISALLOWED_EXTENSION",
+                                "Disallowed archive extension in Python plugin ZIP: " + name,
+                                name);
+                    }
+                }
+                for (final String suffix : NATIVE_EXTENSION_SUFFIXES) {
+                    if (lower.endsWith(suffix)) {
+                        throw new ArchiveStructureException(
+                                "ARCHIVE_NATIVE_BINARY_DISALLOWED",
+                                "Disallowed native binary extension in Python plugin ZIP: " + name,
+                                name);
+                    }
+                }
+                if (VERSIONED_SO_PATTERN.matcher(lower).find()) {
+                    throw new ArchiveStructureException(
+                            "ARCHIVE_NATIVE_BINARY_DISALLOWED",
+                            "Disallowed native binary extension in Python plugin ZIP: " + name,
+                            name);
+                }
             }
         }
 
@@ -712,6 +741,12 @@ final class PythonPluginZipInstaller {
         final String code = exception.code();
         if ("ARCHIVE_ENTRY_LIMIT".equals(code)) {
             return "ZIP contains more than " + MAX_ENTRIES + " entries";
+        }
+        if ("ARCHIVE_DISALLOWED_EXTENSION".equals(code)) {
+            return "Python plugin ZIP contains a disallowed bytecode or archive file extension (" + code + ").";
+        }
+        if ("ARCHIVE_NATIVE_BINARY_DISALLOWED".equals(code)) {
+            return "Python plugin ZIP contains a disallowed native binary extension (" + code + ").";
         }
         if ("ARCHIVE_TOTAL_TOO_LARGE".equals(code)
                 || "ARCHIVE_ENTRY_TOO_LARGE".equals(code)

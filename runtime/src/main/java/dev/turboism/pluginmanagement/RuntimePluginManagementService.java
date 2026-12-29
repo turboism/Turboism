@@ -2,6 +2,7 @@ package dev.turboism.pluginmanagement;
 
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.VersionRange;
@@ -372,9 +373,19 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      * @param message diagnostic summary message
      * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
      * @param requiresPython optional Python interpreter constraint declared by the archive
+     * @param cubismSidecar parsed Cubism version sidecar verdict, or {@link CubismVersionSidecar.Read.Absent}
      */
     public record PythonZipInspection(
-            boolean valid, String code, String message, PluginDescriptor descriptor, Optional<String> requiresPython) {}
+            boolean valid,
+            String code,
+            String message,
+            PluginDescriptor descriptor,
+            Optional<String> requiresPython,
+            CubismVersionSidecar.Read cubismSidecar) {
+        public PythonZipInspection {
+            cubismSidecar = cubismSidecar != null ? cubismSidecar : new CubismVersionSidecar.Read.Absent();
+        }
+    }
 
     /**
      * Returns the configured hot-reload port, or {@code null} when hot reload is unavailable.
@@ -411,7 +422,8 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 result.code(),
                 result.message(),
                 validated != null ? validated.descriptor() : null,
-                validated != null ? validated.requiresPython() : Optional.empty());
+                validated != null ? validated.requiresPython() : Optional.empty(),
+                validated != null ? validated.cubismSidecar() : new CubismVersionSidecar.Read.Absent());
     }
 
     /**
