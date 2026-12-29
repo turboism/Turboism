@@ -35,6 +35,13 @@ import java.util.function.Supplier;
  */
 final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterizedCommandExecutor {
 
+    static final String MODELING_MODEL_SOURCE_ROOT_PART = "cubism.editor-command.modeling.model-source.root-part";
+    static final String MODELING_PART_SOURCE_CLASS = "cubism.editor-command.modeling.part-source.class";
+    static final String MODELING_PART_SOURCE_CHILDREN = "cubism.editor-command.modeling.part-source.children";
+    static final String MODELING_PART_SOURCE_IS_SKETCH = "cubism.editor-command.modeling.part-source.is-sketch";
+    static final String MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP =
+            "cubism.editor-command.modeling.part-source.enable-draw-order-group";
+
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
             EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
             EditorParameterizedCommand.GENERATE_MESH_IN_MODELING_MODE,
@@ -342,11 +349,11 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                             orderedMeshes.size(), stepValue);
                     return applyDrawOrder(context, orderedMeshes, groupUndo, startValue, stepValue, undoLabel);
                 },
-                Aliases.MODELING_MODEL_SOURCE_ROOT_PART,
-                Aliases.MODELING_PART_SOURCE_CLASS,
-                Aliases.MODELING_PART_SOURCE_CHILDREN,
-                Aliases.MODELING_PART_SOURCE_IS_SKETCH,
-                Aliases.MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP,
+                MODELING_MODEL_SOURCE_ROOT_PART,
+                MODELING_PART_SOURCE_CLASS,
+                MODELING_PART_SOURCE_CHILDREN,
+                MODELING_PART_SOURCE_IS_SKETCH,
+                MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP,
                 Aliases.MODELING_ART_MESH_CLASS,
                 Aliases.MODELING_ART_MESH_KEYFORMS,
                 Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
@@ -370,9 +377,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     return applyDrawOrder(
                             context, orderedMeshes, groupUndo, request.startValue(), request.stepValue(), undoLabel);
                 },
-                Aliases.MODELING_MODEL_SOURCE_ROOT_PART,
-                Aliases.MODELING_PART_SOURCE_CLASS,
-                Aliases.MODELING_PART_SOURCE_CHILDREN,
+                MODELING_MODEL_SOURCE_ROOT_PART,
+                MODELING_PART_SOURCE_CLASS,
+                MODELING_PART_SOURCE_CHILDREN,
                 Aliases.MODELING_ART_MESH_CLASS,
                 Aliases.MODELING_ART_MESH_KEYFORMS,
                 Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
@@ -381,7 +388,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private List<Object> collectAllEligibleArtMeshesInPartTreeOrder(final Object modelSource) {
-        final Object rootPart = modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
+        final Object rootPart = modelingCommandResolver.invoke(MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
         if (rootPart == null) {
             return List.of();
         }
@@ -396,7 +403,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (part == null || !visitedParts.add(part)) {
             return;
         }
-        final Object rawChildren = modelingCommandResolver.invoke(Aliases.MODELING_PART_SOURCE_CHILDREN, part);
+        final Object rawChildren = modelingCommandResolver.invoke(MODELING_PART_SOURCE_CHILDREN, part);
         if (!(rawChildren instanceof List<?> children)) {
             return;
         }
@@ -406,10 +413,10 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             }
             if (modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, child)) {
                 ordered.add(child);
-            } else if (modelingCommandResolver.isInstance(Aliases.MODELING_PART_SOURCE_CLASS, child)) {
-                if (Boolean.TRUE.equals(modelingCommandResolver.invoke(Aliases.MODELING_PART_SOURCE_IS_SKETCH, child))
-                        || Boolean.TRUE.equals(modelingCommandResolver.invoke(
-                                Aliases.MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP, child))) {
+            } else if (modelingCommandResolver.isInstance(MODELING_PART_SOURCE_CLASS, child)) {
+                if (Boolean.TRUE.equals(modelingCommandResolver.invoke(MODELING_PART_SOURCE_IS_SKETCH, child))
+                        || Boolean.TRUE.equals(
+                                modelingCommandResolver.invoke(MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP, child))) {
                     continue;
                 }
                 collectAllEligibleArtMeshesFromPart(child, ordered, visitedParts);
@@ -427,7 +434,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (selectedSet.isEmpty()) {
             return List.of();
         }
-        final Object rootPart = modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
+        final Object rootPart = modelingCommandResolver.invoke(MODELING_MODEL_SOURCE_ROOT_PART, modelSource);
         if (rootPart == null) {
             return List.of();
         }
@@ -445,7 +452,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (part == null || !visitedParts.add(part)) {
             return;
         }
-        final Object rawChildren = modelingCommandResolver.invoke(Aliases.MODELING_PART_SOURCE_CHILDREN, part);
+        final Object rawChildren = modelingCommandResolver.invoke(MODELING_PART_SOURCE_CHILDREN, part);
         if (!(rawChildren instanceof List<?> children)) {
             return;
         }
@@ -457,7 +464,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 if (selectedSet.contains(child)) {
                     ordered.add(child);
                 }
-            } else if (modelingCommandResolver.isInstance(Aliases.MODELING_PART_SOURCE_CLASS, child)) {
+            } else if (modelingCommandResolver.isInstance(MODELING_PART_SOURCE_CLASS, child)) {
                 collectSelectedArtMeshesFromPart(child, selectedSet, ordered, visitedParts);
             }
         }

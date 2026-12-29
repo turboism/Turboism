@@ -2060,28 +2060,28 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_SOURCE_ROOT_PART,
+                            VerifiedModelingMeshCommandExecutor.MODELING_MODEL_SOURCE_ROOT_PART,
                             docC,
                             "getRootPart",
                             "()L" + FakePartSource.class.getName().replace('.', '/') + ";",
                             PUB),
                     StaticSelector.classSelector(
-                            Aliases.MODELING_PART_SOURCE_CLASS,
+                            VerifiedModelingMeshCommandExecutor.MODELING_PART_SOURCE_CLASS,
                             FakePartSource.class.getName().replace('.', '/')),
                     StaticSelector.method(
-                            Aliases.MODELING_PART_SOURCE_CHILDREN,
+                            VerifiedModelingMeshCommandExecutor.MODELING_PART_SOURCE_CHILDREN,
                             FakePartSource.class.getName().replace('.', '/'),
                             "getChildren",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PART_SOURCE_IS_SKETCH,
+                            VerifiedModelingMeshCommandExecutor.MODELING_PART_SOURCE_IS_SKETCH,
                             FakePartSource.class.getName().replace('.', '/'),
                             "isSketch",
                             "()Z",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP,
+                            VerifiedModelingMeshCommandExecutor.MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP,
                             FakePartSource.class.getName().replace('.', '/'),
                             "getEnableDrawOrderGroup",
                             "()Z",
