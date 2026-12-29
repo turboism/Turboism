@@ -307,11 +307,15 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object converter = extended.readStaticField(Aliases.EXTENDED_ID_CONVERTER_ENGINE_INSTANCE);
+        final Object converter = support.extendedCallSites(extended)
+                .extendedIdConverterEngineInstance()
+                .readStatic();
         if (converter == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object modelHandler = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER, context.modelSource());
+        final Object modelHandler = support.extendedCallSites(extended)
+                .extendedModelSourceGetHandler()
+                .invoke(context.modelSource());
         if (modelHandler == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -320,7 +324,8 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 : Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30;
         final Map<EditorConvertIdModelRequest.TargetScope, List<?>> scopeItems =
                 loadModelScopeItems(extended, context.modelSource());
-        final Object idMap = extended.construct(Aliases.EXTENDED_ID_MAP_CTOR);
+        final Object idMap =
+                support.extendedCallSites(extended).extendedIdMapCtor().construct();
         seedReservedIds(extended, scopeItems, request.direction(), request.scopes(), idMap);
         final List<PlannedIdChange> plannedChanges = new ArrayList<>();
         for (ScopeSpec spec : CONVERT_ID_SCOPES) {
@@ -350,23 +355,32 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 undoRegistrar -> {
                     for (PlannedIdChange change : plannedChanges) {
                         undoRegistrar.admit(change.target());
-                        extended.invoke(change.setIdAlias(), change.target(), change.newId());
+                        support.extendedCallSites(extended)
+                                .methodByAlias(change.setIdAlias())
+                                .invoke(change.target(), change.newId());
                         appliedChanges.add(change);
                         modifiedScopes.add(change.scope());
                     }
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    support.extendedCallSites(extended)
+                            .extendedModelSourceUpdateInstances()
+                            .invoke(context.modelSource());
                     refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                 },
                 () -> {
                     if (!appliedChanges.isEmpty()) {
                         for (int index = appliedChanges.size() - 1; index >= 0; index--) {
                             final PlannedIdChange change = appliedChanges.get(index);
-                            final Object observedIdObj = extended.invoke(change.getIdAlias(), change.target());
+                            final Object observedIdObj = support.extendedCallSites(extended)
+                                    .methodByAlias(change.getIdAlias())
+                                    .invoke(change.target());
                             final Object observedId = observedIdObj == null
                                     ? null
-                                    : extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, observedIdObj);
-                            final Object expectedId =
-                                    extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, change.oldId());
+                                    : support.extendedCallSites(extended)
+                                            .extendedIdGetIdString()
+                                            .invoke(observedIdObj);
+                            final Object expectedId = support.extendedCallSites(extended)
+                                    .extendedIdGetIdString()
+                                    .invoke(change.oldId());
                             if (!Objects.equals(expectedId, observedId)) {
                                 throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                                         "convertIdModel rollback unverified: expected " + expectedId + " but observed "
@@ -374,37 +388,53 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                                         null);
                             }
                         }
-                        extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                        support.extendedCallSites(extended)
+                                .extendedModelSourceUpdateInstances()
+                                .invoke(context.modelSource());
                         refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                     }
                 });
     }
 
-    private static Map<EditorConvertIdModelRequest.TargetScope, List<?>> loadModelScopeItems(
+    private Map<EditorConvertIdModelRequest.TargetScope, List<?>> loadModelScopeItems(
             final VerifiedMemberResolver extended, final Object modelSource) {
         final Map<EditorConvertIdModelRequest.TargetScope, List<?>> result =
                 new EnumMap<>(EditorConvertIdModelRequest.TargetScope.class);
         result.put(
                 EditorConvertIdModelRequest.TargetScope.PARAMETER,
-                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, modelSource)));
+                asList(support.extendedCallSites(extended)
+                        .extendedModelSourceGetAllParameters()
+                        .invoke(modelSource)));
         result.put(
                 EditorConvertIdModelRequest.TargetScope.PART,
-                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS, modelSource)));
+                asList(support.extendedCallSites(extended)
+                        .extendedModelSourceGetAllParts()
+                        .invoke(modelSource)));
         result.put(
                 EditorConvertIdModelRequest.TargetScope.DEFORMER,
-                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS, modelSource)));
+                asList(support.extendedCallSites(extended)
+                        .extendedModelSourceGetAllDeformers()
+                        .invoke(modelSource)));
         result.put(
                 EditorConvertIdModelRequest.TargetScope.ART_MESH,
-                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES, modelSource)));
+                asList(support.extendedCallSites(extended)
+                        .extendedModelSourceGetAllArtMeshes()
+                        .invoke(modelSource)));
         result.put(
                 EditorConvertIdModelRequest.TargetScope.ART_PATH,
-                asList(extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS, modelSource)));
-        final Object groupSet = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET, modelSource);
+                asList(support.extendedCallSites(extended)
+                        .extendedModelSourceGetAllArtPaths()
+                        .invoke(modelSource)));
+        final Object groupSet = support.extendedCallSites(extended)
+                .extendedModelSourceGetParameterGroupSet()
+                .invoke(modelSource);
         result.put(
                 EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP,
                 groupSet == null
                         ? List.of()
-                        : asList(extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS, groupSet)));
+                        : asList(support.extendedCallSites(extended)
+                                .extendedParameterGroupSetGetGroups()
+                                .invoke(groupSet)));
         return result;
     }
 
@@ -412,7 +442,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         return raw instanceof List<?> list && !list.isEmpty() ? list : List.of();
     }
 
-    private static void seedReservedIds(
+    private void seedReservedIds(
             final VerifiedMemberResolver extended,
             final Map<EditorConvertIdModelRequest.TargetScope, List<?>> scopeItems,
             final EditorConvertIdModelRequest.Direction direction,
@@ -424,22 +454,26 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 if (item == null) {
                     continue;
                 }
-                final Object idObj = extended.invoke(spec.getIdAlias(), item);
+                final Object idObj = support.extendedCallSites(extended)
+                        .methodByAlias(spec.getIdAlias())
+                        .invoke(item);
                 if (idObj == null) {
                     continue;
                 }
-                final Object rawId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, idObj);
+                final Object rawId = support.extendedCallSites(extended)
+                        .extendedIdGetIdString()
+                        .invoke(idObj);
                 if (!(rawId instanceof String idString) || idString.isEmpty()) {
                     continue;
                 }
                 if (!inScope || isReservedSentinelId(idString) || !needsDirectionConversion(direction, idString)) {
-                    extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, idObj);
+                    support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, idObj);
                 }
             }
         }
     }
 
-    private static List<PlannedIdChange> planIdChanges(
+    private List<PlannedIdChange> planIdChanges(
             final VerifiedMemberResolver extended,
             final Object converter,
             final Object modelHandler,
@@ -456,32 +490,41 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (item == null) {
                 continue;
             }
-            final Object oldIdObj = extended.invoke(spec.getIdAlias(), item);
+            final Object oldIdObj = support.extendedCallSites(extended)
+                    .methodByAlias(spec.getIdAlias())
+                    .invoke(item);
             if (oldIdObj == null) {
                 continue;
             }
-            final Object rawOldId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, oldIdObj);
+            final Object rawOldId =
+                    support.extendedCallSites(extended).extendedIdGetIdString().invoke(oldIdObj);
             if (!(rawOldId instanceof String oldId) || oldId.isEmpty() || isReservedSentinelId(oldId)) {
                 continue;
             }
             if (!needsDirectionConversion(direction, oldId)) {
                 continue;
             }
-            final Object rawConverted = extended.invoke(convertAlias, converter, oldId, false);
+            final Object rawConverted = support.extendedCallSites(extended)
+                    .methodByAlias(convertAlias)
+                    .invoke(converter, oldId, false);
             if (!(rawConverted instanceof String converted) || converted.isEmpty() || converted.equals(oldId)) {
-                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
+                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
-            final Object candidateIdObj = extended.construct(spec.idCtorAlias(), converted);
-            final Object uniqueIdObj = extended.invoke(
-                    Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID, modelHandler, candidateIdObj, idMap);
+            final Object candidateIdObj = support.extendedCallSites(extended)
+                    .constructorByAlias(spec.idCtorAlias())
+                    .construct(converted);
+            final Object uniqueIdObj = support.extendedCallSites(extended)
+                    .extendedModelHandlerCreateUniqueId()
+                    .invoke(modelHandler, candidateIdObj, idMap);
             if (uniqueIdObj == null) {
-                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
+                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
-            final Object rawUniqueId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, uniqueIdObj);
+            final Object rawUniqueId =
+                    support.extendedCallSites(extended).extendedIdGetIdString().invoke(uniqueIdObj);
             if (!(rawUniqueId instanceof String uniqueId) || uniqueId.isEmpty() || uniqueId.equals(oldId)) {
-                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
+                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
             changes.add(new PlannedIdChange(
@@ -514,34 +557,44 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         return false;
     }
 
-    private static void refreshPanelsAfterIdConversion(
+    private void refreshPanelsAfterIdConversion(
             final VerifiedMemberResolver extended,
             final Object viewContext,
             final Set<EditorConvertIdModelRequest.TargetScope> modifiedScopes) {
         if (viewContext == null || modifiedScopes.isEmpty()) {
             return;
         }
-        final Object completePack = extended.invoke(Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK, viewContext);
+        final Object completePack = support.extendedCallSites(extended)
+                .extendedViewContextGetCompletePack()
+                .invoke(viewContext);
         if (completePack == null) {
             return;
         }
-        final Object updateManager = extended.invoke(Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER, completePack);
+        final Object updateManager = support.extendedCallSites(extended)
+                .extendedCompletePackGetUpdateManager()
+                .invoke(completePack);
         if (updateManager == null) {
             return;
         }
         if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PART)
                 || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_MESH)
                 || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_PATH)) {
-            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PART, updateManager, true);
+            support.extendedCallSites(extended)
+                    .extendedUpdateManagerUpdatePart()
+                    .invoke(updateManager, true);
         }
         if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.DEFORMER)
                 || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_MESH)
                 || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.ART_PATH)) {
-            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER, updateManager, true);
+            support.extendedCallSites(extended)
+                    .extendedUpdateManagerUpdateDeformer()
+                    .invoke(updateManager, true);
         }
         if (modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PARAMETER)
                 || modifiedScopes.contains(EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP)) {
-            extended.invoke(Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER, updateManager, false);
+            support.extendedCallSites(extended)
+                    .extendedUpdateManagerUpdateParameter()
+                    .invoke(updateManager, false);
         }
     }
 
@@ -566,13 +619,15 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (support.isCanvasEditing(context.editMode())) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object viewerSetting =
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING, context.modelSource());
+            final Object viewerSetting = support.extendedCallSites(extended)
+                    .extendedModelSourceGetViewerSetting()
+                    .invoke(context.modelSource());
             if (viewerSetting == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object rawParameters =
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, context.modelSource());
+            final Object rawParameters = support.extendedCallSites(extended)
+                    .extendedModelSourceGetAllParameters()
+                    .invoke(context.modelSource());
             if (!(rawParameters instanceof List<?> parameters)) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
@@ -589,7 +644,9 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                     "Reorganize Track Cursor Settings",
                     undoRegistrar -> {
                         undoRegistrar.admit(viewerSetting);
-                        extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE, viewerSetting, parameters);
+                        support.extendedCallSites(extended)
+                                .extendedViewerSettingReorganize()
+                                .invoke(viewerSetting, parameters);
                     },
                     () -> {
                         final List<TrackCursorSnapshot> afterSnapshot =
@@ -622,7 +679,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        extended.invoke(Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER, app);
+        support.extendedCallSites(extended).extendedAppCtrlShowViewer().invoke(app);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
@@ -634,10 +691,11 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         }
     }
 
-    private static List<TrackCursorSnapshot> readViewerSettingSnapshot(
+    private List<TrackCursorSnapshot> readViewerSettingSnapshot(
             final VerifiedMemberResolver extended, final Object viewerSetting) {
-        final Object rawSettings =
-                extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS, viewerSetting);
+        final Object rawSettings = support.extendedCallSites(extended)
+                .extendedViewerSettingGetTrackCursorSettings()
+                .invoke(viewerSetting);
         if (!(rawSettings instanceof List<?> entries) || entries.isEmpty()) {
             return List.of();
         }
@@ -647,15 +705,21 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 snapshots.add(new TrackCursorSnapshot(null, null, 0));
                 continue;
             }
-            final Object guid = extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_GUID, entry);
-            final Object value = extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE, entry);
-            final float weight = (Float) extended.invoke(Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT, entry);
+            final Object guid = support.extendedCallSites(extended)
+                    .extendedTrackCursorSettingGetGuid()
+                    .invoke(entry);
+            final Object value = support.extendedCallSites(extended)
+                    .extendedTrackCursorSettingGetValue()
+                    .invoke(entry);
+            final float weight = (Float) support.extendedCallSites(extended)
+                    .extendedTrackCursorSettingGetWeight()
+                    .invoke(entry);
             snapshots.add(new TrackCursorSnapshot(guid, value, Float.floatToIntBits(weight)));
         }
         return List.copyOf(snapshots);
     }
 
-    private static List<Object> extractParameterGuids(final VerifiedMemberResolver extended, final List<?> parameters) {
+    private List<Object> extractParameterGuids(final VerifiedMemberResolver extended, final List<?> parameters) {
         if (parameters.isEmpty()) {
             return List.of();
         }
@@ -664,7 +728,9 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (parameter == null) {
                 continue;
             }
-            guids.add(extended.invoke(Aliases.EXTENDED_PARAMETER_GET_GUID, parameter));
+            guids.add(support.extendedCallSites(extended)
+                    .extendedParameterGetGuid()
+                    .invoke(parameter));
         }
         return List.copyOf(guids);
     }

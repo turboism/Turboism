@@ -1,0 +1,996 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedCommandExtendedCallSites",
+  "description": "Prebound verified call-site handle table for extended command executors and FormPropertySnapshot.",
+  "strictAccessors": true,
+  "aliasIndexes": [ "method", "constructor" ],
+  "entries": {
+    "extendedAnimationParameterBookmark": {
+      "alias": "cubism.editor-command.extended.animation-setting.parameter-bookmark",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAppCtrlShowViewer": {
+      "alias": "cubism.editor-command.extended.app-ctrl.show-viewer",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAppSettingAnimation": {
+      "alias": "cubism.editor-command.extended.app-setting.animation",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAppSettingInstance": {
+      "alias": "cubism.editor-command.extended.app-setting.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedBookmarkGetDefaultLockPin": {
+      "alias": "cubism.editor-command.extended.bookmark.get-default-lock-pin",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetHideLabel": {
+      "alias": "cubism.editor-command.extended.bookmark.get-hide-label",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetLabelCopyWithTrack": {
+      "alias": "cubism.editor-command.extended.bookmark.get-label-copy-with-track",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetLabelOpacity": {
+      "alias": "cubism.editor-command.extended.bookmark.get-label-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetLabelSizeEffect": {
+      "alias": "cubism.editor-command.extended.bookmark.get-label-size-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetWindowOpacity": {
+      "alias": "cubism.editor-command.extended.bookmark.get-window-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkGetWindowPositionRecall": {
+      "alias": "cubism.editor-command.extended.bookmark.get-window-position-recall",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetDefaultLockPin": {
+      "alias": "cubism.editor-command.extended.bookmark.set-default-lock-pin",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetHideLabel": {
+      "alias": "cubism.editor-command.extended.bookmark.set-hide-label",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetLabelCopyWithTrack": {
+      "alias": "cubism.editor-command.extended.bookmark.set-label-copy-with-track",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetLabelOpacity": {
+      "alias": "cubism.editor-command.extended.bookmark.set-label-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetLabelSizeEffect": {
+      "alias": "cubism.editor-command.extended.bookmark.set-label-size-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetWindowOpacity": {
+      "alias": "cubism.editor-command.extended.bookmark.set-window-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedBookmarkSetWindowPositionRecall": {
+      "alias": "cubism.editor-command.extended.bookmark.set-window-position-recall",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedClipboardBlendShapeClass": {
+      "alias": "cubism.editor-command.extended.clipboard-blend-shape.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedClipboardBlendShapeGetCopyDataList": {
+      "alias": "cubism.editor-command.extended.clipboard-blend-shape.get-copy-data-list",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedClipboardTransferableClass": {
+      "alias": "cubism.editor-command.extended.clipboard-transferable.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedClipboardTransferableGetData": {
+      "alias": "cubism.editor-command.extended.clipboard-transferable.get-data",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedClipboardTransferableGetFlavor": {
+      "alias": "cubism.editor-command.extended.clipboard-transferable.get-flavor",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "extendedCompletePackGetClipboard": {
+      "alias": "cubism.editor-command.extended.complete-pack.get-clipboard",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedCompletePackGetUpdateManager": {
+      "alias": "cubism.editor-command.extended.complete-pack.get-update-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedControllableGetGuid": {
+      "alias": "cubism.editor-command.extended.controllable.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedControllableGetId": {
+      "alias": "cubism.editor-command.extended.controllable.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedControllableInstanceGetCalculatedForm": {
+      "alias": "cubism.editor-command.extended.controllable-instance.get-calculated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedControllableInstanceGetCurrentKeyform": {
+      "alias": "cubism.editor-command.extended.controllable-instance.get-current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedControllableInstanceGetInterpolatedForm": {
+      "alias": "cubism.editor-command.extended.controllable-instance.get-interpolated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedCopyPasteUtilInstance": {
+      "alias": "cubism.editor-command.extended.copy-paste.util-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedCopyPasteV50BlendPaste": {
+      "alias": "cubism.editor-command.extended.copy-paste.v50.blend-paste",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedCopyPasteV52ApplyMap": {
+      "alias": "cubism.editor-command.extended.copy-paste.v52.apply-map",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedCopyPasteV52CacheEntryCtor": {
+      "alias": "cubism.editor-command.extended.copy-paste.v52.cache-entry-ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedCopyableCopyDefault": {
+      "alias": "cubism.editor-command.extended.copyable.copy-default",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "extendedDeformerFormClass": {
+      "alias": "cubism.editor-command.extended.deformer-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedDeformerFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.extended.deformer-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDeformerFormGetOpacity": {
+      "alias": "cubism.editor-command.extended.deformer-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDeformerFormGetScreenColor": {
+      "alias": "cubism.editor-command.extended.deformer-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDeformerFormSetOpacity": {
+      "alias": "cubism.editor-command.extended.deformer-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDeformerGetId": {
+      "alias": "cubism.editor-command.extended.deformer.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDeformerIdCtor": {
+      "alias": "cubism.editor-command.extended.deformer-id.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedDeformerSetId": {
+      "alias": "cubism.editor-command.extended.deformer.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormClass": {
+      "alias": "cubism.editor-command.extended.drawable-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedDrawableFormGetDrawOrder": {
+      "alias": "cubism.editor-command.extended.drawable-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.extended.drawable-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormGetOpacity": {
+      "alias": "cubism.editor-command.extended.drawable-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormGetScreenColor": {
+      "alias": "cubism.editor-command.extended.drawable-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormSetDrawOrder": {
+      "alias": "cubism.editor-command.extended.drawable-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableFormSetOpacity": {
+      "alias": "cubism.editor-command.extended.drawable-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableGetId": {
+      "alias": "cubism.editor-command.extended.drawable.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedDrawableIdCtor": {
+      "alias": "cubism.editor-command.extended.drawable-id.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedDrawableSetId": {
+      "alias": "cubism.editor-command.extended.drawable.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFloatColorGetA": {
+      "alias": "cubism.editor-command.extended.float-color.get-a",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFloatColorGetB": {
+      "alias": "cubism.editor-command.extended.float-color.get-b",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFloatColorGetG": {
+      "alias": "cubism.editor-command.extended.float-color.get-g",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFloatColorGetR": {
+      "alias": "cubism.editor-command.extended.float-color.get-r",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFloatColorSetRgba": {
+      "alias": "cubism.editor-command.extended.float-color.set-rgba",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFormGetAllPointRef": {
+      "alias": "cubism.editor-command.extended.form.get-all-point-ref",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedFormInterpolate": {
+      "alias": "cubism.editor-command.extended.form.interpolate",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedGlueFormClass": {
+      "alias": "cubism.editor-command.extended.glue-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedGlueFormGetIntensity": {
+      "alias": "cubism.editor-command.extended.glue-form.get-intensity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedGlueFormSetIntensity": {
+      "alias": "cubism.editor-command.extended.glue-form.set-intensity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedIdConverterEngineConvertTo21": {
+      "alias": "cubism.editor-command.extended.id-converter.engine.convert-to-21",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedIdConverterEngineConvertTo30": {
+      "alias": "cubism.editor-command.extended.id-converter.engine.convert-to-30",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedIdConverterEngineInstance": {
+      "alias": "cubism.editor-command.extended.id-converter.engine.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedIdGetIdString": {
+      "alias": "cubism.editor-command.extended.id.get-id-string",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedIdMapCtor": {
+      "alias": "cubism.editor-command.extended.id-map.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedIdMapRegister": {
+      "alias": "cubism.editor-command.extended.id-map.register",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelGetObject": {
+      "alias": "cubism.editor-command.extended.model.get-object",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelHandlerCreateUniqueId": {
+      "alias": "cubism.editor-command.extended.model-handler.create-unique-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetAllArtMeshes": {
+      "alias": "cubism.editor-command.extended.model-source.get-all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetAllArtPaths": {
+      "alias": "cubism.editor-command.extended.model-source.get-all-art-paths",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetAllDeformers": {
+      "alias": "cubism.editor-command.extended.model-source.get-all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetAllParameters": {
+      "alias": "cubism.editor-command.extended.model-source.get-all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetAllParts": {
+      "alias": "cubism.editor-command.extended.model-source.get-all-parts",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetHandler": {
+      "alias": "cubism.editor-command.extended.model-source.get-handler",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetParameterGroupSet": {
+      "alias": "cubism.editor-command.extended.model-source.get-parameter-group-set",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetTextureManager": {
+      "alias": "cubism.editor-command.extended.model-source.get-texture-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceGetViewerSetting": {
+      "alias": "cubism.editor-command.extended.model-source.get-viewer-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelSourceUpdateInstances": {
+      "alias": "cubism.editor-command.extended.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintClear": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintFind": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.find",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintRemove": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.remove",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintTryAdd": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.try-add",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphTargetSetGetConstraintSet": {
+      "alias": "cubism.editor-command.extended.morph-target-set.get-constraint-set",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMultiPasteGetEnabled": {
+      "alias": "cubism.editor-command.extended.multi-paste-shape.get-enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMultiPasteInstance": {
+      "alias": "cubism.editor-command.extended.multi-paste-shape.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedMultiPasteSetEnabled": {
+      "alias": "cubism.editor-command.extended.multi-paste-shape.set-enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterControllableGetMorphTargetSet": {
+      "alias": "cubism.editor-command.extended.parameter-controllable-source.get-morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterControllableSourceClass": {
+      "alias": "cubism.editor-command.extended.parameter-controllable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedParameterGetDecimalPlaces": {
+      "alias": "cubism.editor-command.extended.parameter.get-decimal-places",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetDefault": {
+      "alias": "cubism.editor-command.extended.parameter.get-default",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetDescription": {
+      "alias": "cubism.editor-command.extended.parameter.get-description",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetGuid": {
+      "alias": "cubism.editor-command.extended.parameter.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetId": {
+      "alias": "cubism.editor-command.extended.parameter.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetMax": {
+      "alias": "cubism.editor-command.extended.parameter.get-max",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetMin": {
+      "alias": "cubism.editor-command.extended.parameter.get-min",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGetName": {
+      "alias": "cubism.editor-command.extended.parameter.get-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupGetDescription": {
+      "alias": "cubism.editor-command.extended.parameter-group.get-description",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupGetId": {
+      "alias": "cubism.editor-command.extended.parameter-group.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupGetName": {
+      "alias": "cubism.editor-command.extended.parameter-group.get-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupIdCtor": {
+      "alias": "cubism.editor-command.extended.parameter-group-id.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedParameterGroupSetDescription": {
+      "alias": "cubism.editor-command.extended.parameter-group.set-description",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupSetGetGroups": {
+      "alias": "cubism.editor-command.extended.parameter-group-set.get-groups",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupSetId": {
+      "alias": "cubism.editor-command.extended.parameter-group.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterGroupSetName": {
+      "alias": "cubism.editor-command.extended.parameter-group.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterIdCtor": {
+      "alias": "cubism.editor-command.extended.parameter-id.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedParameterIsRepeat": {
+      "alias": "cubism.editor-command.extended.parameter.is-repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetDecimalPlaces": {
+      "alias": "cubism.editor-command.extended.parameter.set-decimal-places",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetDefault": {
+      "alias": "cubism.editor-command.extended.parameter.set-default",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetDescription": {
+      "alias": "cubism.editor-command.extended.parameter.set-description",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetId": {
+      "alias": "cubism.editor-command.extended.parameter.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetMax": {
+      "alias": "cubism.editor-command.extended.parameter.set-max",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetMin": {
+      "alias": "cubism.editor-command.extended.parameter.set-min",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetName": {
+      "alias": "cubism.editor-command.extended.parameter.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedParameterSetRepeat": {
+      "alias": "cubism.editor-command.extended.parameter.set-repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartGetId": {
+      "alias": "cubism.editor-command.extended.part.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartIdCtor": {
+      "alias": "cubism.editor-command.extended.part-id.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedPartSetId": {
+      "alias": "cubism.editor-command.extended.part.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50GetBlendSetting": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.get-blend-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50GetWeight100": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.get-weight100",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SetWeight100": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.set-weight100",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingCtor": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingLoad": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-load",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingSave": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-save",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataGetOverwrite": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataGetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-get-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataSetOverwrite": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataSetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-set-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52ManagerGetData": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.manager-get-data",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52ManagerInstance": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.manager-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateField": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-field",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateGetFlag": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-get-flag",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateGetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-get-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateSetFlag": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-set-flag",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateSetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-set-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPointRefGetPos": {
+      "alias": "cubism.editor-command.extended.point-ref.get-pos",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPointRefMoveToOnLocal": {
+      "alias": "cubism.editor-command.extended.point-ref.move-to-on-local",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormClass": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedRotationDeformerFormGetAngle": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.get-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormGetOriginX": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.get-origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormGetOriginY": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.get-origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormGetScale": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.get-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormIsReflectX": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.is-reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormIsReflectY": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.is-reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetAngle": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetOriginX": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetOriginY": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetReflectX": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetReflectY": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedRotationDeformerFormSetScale": {
+      "alias": "cubism.editor-command.extended.rotation-deformer-form.set-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedShapeCopyDataClass": {
+      "alias": "cubism.editor-command.extended.shape-copy-data.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedShapeCopyDataGetGuid": {
+      "alias": "cubism.editor-command.extended.shape-copy-data.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedShapeCopyDataIsCompatible": {
+      "alias": "cubism.editor-command.extended.shape-copy-data.is-compatible",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedShapeCopyDataV50SetDstBackup": {
+      "alias": "cubism.editor-command.extended.shape-copy-data.v50.set-dst-backup",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedShapeCopyDataV50SetDstCache": {
+      "alias": "cubism.editor-command.extended.shape-copy-data.v50.set-dst-cache",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasClass": {
+      "alias": "cubism.editor-command.extended.texture-atlas.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedTextureAtlasGetHeight": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-height",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasGetName": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasGetWidth": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-width",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetHeight": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-height",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetName": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetWidth": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-width",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerGetTextureAtlases": {
+      "alias": "cubism.editor-command.extended.texture-manager.get-texture-atlases",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTrackCursorSettingGetGuid": {
+      "alias": "cubism.editor-command.extended.track-cursor-setting.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTrackCursorSettingGetValue": {
+      "alias": "cubism.editor-command.extended.track-cursor-setting.get-value",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTrackCursorSettingGetWeight": {
+      "alias": "cubism.editor-command.extended.track-cursor-setting.get-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedUpdateManagerUpdateDeformer": {
+      "alias": "cubism.editor-command.extended.update-manager.update-deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedUpdateManagerUpdateParameter": {
+      "alias": "cubism.editor-command.extended.update-manager.update-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedUpdateManagerUpdatePart": {
+      "alias": "cubism.editor-command.extended.update-manager.update-part",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedVector2Ctor": {
+      "alias": "cubism.editor-command.extended.vector2.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedVector2GetX": {
+      "alias": "cubism.editor-command.extended.vector2.get-x",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedVector2GetY": {
+      "alias": "cubism.editor-command.extended.vector2.get-y",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedViewContextFormAnimationView": {
+      "alias": "cubism.editor-command.extended.view-context.form-animation-view",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedViewContextGetCompletePack": {
+      "alias": "cubism.editor-command.extended.view-context.get-complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedViewerSettingGetTrackCursorSettings": {
+      "alias": "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedViewerSettingReorganize": {
+      "alias": "cubism.editor-command.extended.viewer-setting.reorganize",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedWarpDeformerClass": {
+      "alias": "cubism.editor-command.extended.warp-deformer.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedCompletePackRepaintCanvas": {
+      "alias": "cubism.editor-command.extended.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditorTextureAutoInsertVisible": {
+      "alias": "cubism.editor-command.extended.editor-texture.auto-insert-visible",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedEditorTextureCompanion": {
+      "alias": "cubism.editor-command.extended.editor-texture.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedEditorTextureCreateAtlas": {
+      "alias": "cubism.editor-command.extended.editor-texture.create-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditorTextureLayoutSettingCtor": {
+      "alias": "cubism.editor-command.extended.editor-texture.layout-setting.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedEditorTextureLayoutSettingGetAutoLayout": {
+      "alias": "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedSimpleUndoableForceRedo": {
+      "alias": "cubism.editor-command.extended.simple-undoable.force-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasGetLockCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetDirtyCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-dirty-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetLockCachedAtlasImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.set-lock-cached-atlas-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasSetupCacheImage": {
+      "alias": "cubism.editor-command.extended.texture-atlas.setup-cache-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureAtlasUndoCreate": {
+      "alias": "cubism.editor-command.extended.texture-atlas.undo-create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedTextureAtlasUpdateTexture": {
+      "alias": "cubism.editor-command.extended.texture-atlas.update-texture",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerChangeInputToAtlas": {
+      "alias": "cubism.editor-command.extended.texture-manager.change-input-to-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerChangeInputToModelImage": {
+      "alias": "cubism.editor-command.extended.texture-manager.change-input-to-model-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerReinitInput": {
+      "alias": "cubism.editor-command.extended.texture-manager.reinit-input",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedTextureManagerRemoveAllTextureAtlas": {
+      "alias": "cubism.editor-command.extended.texture-manager.remove-all-texture-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedUndoableAddListener": {
+      "alias": "cubism.editor-command.extended.undoable.add-listener",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

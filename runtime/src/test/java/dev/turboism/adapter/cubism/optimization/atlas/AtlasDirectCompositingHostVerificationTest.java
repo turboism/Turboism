@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxTransformer;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -37,6 +38,7 @@ import org.objectweb.asm.Opcodes;
  * and strict {@code -Xverify:all} class verification for multi-page atlas parallel rebuilds and
  * direct tile compositing.
  */
+@ReviewedCubismArtifactTest
 final class AtlasDirectCompositingHostVerificationTest {
 
     private static final int EXPECTED_TOTAL_JARS = 21;

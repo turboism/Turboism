@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import java.io.File;
@@ -36,6 +37,7 @@ import org.objectweb.asm.ClassReader;
  * Static verification, transformer composition, and real Cubism CAFF {@code ArchiveWriter} /
  * {@code ArchiveReader} round-trip tests across all 21 reviewed Cubism Editor JARs (5.0.00–5.3.05).
  */
+@ReviewedCubismArtifactTest
 final class DocumentArchiveReviewedArtifactTest {
 
     @TempDir

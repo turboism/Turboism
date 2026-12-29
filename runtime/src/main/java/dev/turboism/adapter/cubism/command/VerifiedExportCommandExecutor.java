@@ -98,27 +98,31 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
             }
             final Object modelSource =
                     support.callSites(resolver).canvasModelSource().invoke(document);
-            final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
-            final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
+            final Object model =
+                    support.domainCallSites(export).exportViewModel().invoke(viewContext);
+            final Object parameterSet = model == null
+                    ? null
+                    : support.domainCallSites(export).exportParameterSet().invoke(model);
             if (modelSource == null || parameterSet == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
             final Object background = transparentBackground(export);
-            final Object rendered = export.invokeStatic(
-                    Aliases.EXPORT_RENDER_IMAGE,
-                    modelSource,
-                    viewContext,
-                    request.widthPixels(),
-                    request.heightPixels(),
-                    parameterSet,
-                    background,
-                    null,
-                    32,
-                    null);
+            final Object rendered = support.domainCallSites(export)
+                    .exportRenderImage()
+                    .invokeStatic(
+                            modelSource,
+                            viewContext,
+                            request.widthPixels(),
+                            request.heightPixels(),
+                            parameterSet,
+                            background,
+                            null,
+                            32,
+                            null);
             if (rendered == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
             }
-            export.invoke(Aliases.EXPORT_WRITE_IMAGE, rendered, resolvedFile.toFile());
+            support.domainCallSites(export).exportWriteImage().invoke(rendered, resolvedFile.toFile());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         });
     }
@@ -151,25 +155,29 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
             }
             final Object modelSource =
                     support.callSites(resolver).canvasModelSource().invoke(document);
-            final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
-            final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
+            final Object model =
+                    support.domainCallSites(export).exportViewModel().invoke(viewContext);
+            final Object parameterSet = model == null
+                    ? null
+                    : support.domainCallSites(export).exportParameterSet().invoke(model);
             if (modelSource == null || parameterSet == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
             final Object background = transparentBackground(export);
-            final Object psdDocument = export.invoke(
-                    Aliases.EXPORT_RENDER_PSD,
-                    modelSource,
-                    request.widthPixels(),
-                    request.heightPixels(),
-                    parameterSet,
-                    background,
-                    null,
-                    null);
+            final Object psdDocument = support.domainCallSites(export)
+                    .exportRenderPsd()
+                    .invoke(
+                            modelSource,
+                            request.widthPixels(),
+                            request.heightPixels(),
+                            parameterSet,
+                            background,
+                            null,
+                            null);
             if (psdDocument == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
             }
-            export.invoke(Aliases.EXPORT_WRITE_PSD, psdDocument, resolvedFile.toFile());
+            support.domainCallSites(export).exportWritePsd().invoke(psdDocument, resolvedFile.toFile());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         });
     }
@@ -211,8 +219,8 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         return outcome;
     }
 
-    private static Object transparentBackground(final VerifiedMemberResolver export) {
-        return export.construct(Aliases.EXPORT_COLOR_CTOR, 0.0f, 0.0f, 0.0f, 0.0f);
+    private Object transparentBackground(final VerifiedMemberResolver export) {
+        return support.domainCallSites(export).exportColorCtor().construct(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     private static boolean targetAdmitted(final Path resolvedFile, final EditorOverwritePolicy overwritePolicy) {

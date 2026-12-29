@@ -27,6 +27,7 @@ import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBr
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -84,6 +85,8 @@ import org.objectweb.asm.Opcodes;
 /**
  * Unit, bytecode-admission, live runtime parity, and overlay dirty-gating tests for edit-mode warp acceleration.
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
 class WarpDeformEditAccelerationTest {
 
     private static final String CLASS_EXTENSION = ".class";

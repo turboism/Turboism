@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,6 +36,7 @@ import org.objectweb.asm.Opcodes;
  * panel setter, the attribute-panel loop keeps its repaint, and woven bytes are refused when offered
  * again.
  */
+@ReviewedCubismArtifactTest
 final class PhysicsViewerArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";

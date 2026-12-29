@@ -24,7 +24,7 @@ public final class EditorDynamicCallSiteTable implements AutoCloseable {
 
     private final WeakReference<VerifiedMemberResolver> resolverRef;
     private final String ownerName;
-    private final VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle();
+    private final VerifiedCallSiteBundle bundle = VerifiedCallSiteBundle.empty();
     private final ConcurrentHashMap<String, VerifiedMethodCallSite> methods = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedMethodCallSite> staticMethods = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedConstructorCallSite> constructors = new ConcurrentHashMap<>();

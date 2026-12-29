@@ -189,36 +189,48 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             final Object modelSource, final java.util.function.Supplier<PartBinding> currentSupplier) {
         return (label, mutation, applied, compensation, restored) -> {
             final PartBinding current = currentSupplier.get();
-            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            final Object app = EditorPartOpacityKeyframeSync.withPartCallSites(
+                    resolver, sites -> sites.appControllerInstance().invokeStatic());
             authoringWriter.apply(EditorAuthoringWrite.of("cubism.part.keyform-write", label)
                     .subject("part:" + current.id().value() + ":keyform")
                     .refusalLabel(label)
                     .admit((edit, transactionLabel) -> {
-                        final Object handler = resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.handler", current.source());
-                        final Object undo = resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
-                                handler,
-                                transactionLabel);
+                        final Object handler = EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver,
+                                sites -> sites.parameterControllableSourceHandler()
+                                        .invoke(current.source()));
+                        final Object undo = EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver,
+                                sites -> sites.parameterControllableHandlerCreateUndoForAllEdit()
+                                        .invoke(handler, transactionLabel));
                         EditorAuthoringWrite.requireUndoAccepted(
-                                resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver, sites -> sites.undoAdd().invoke(edit, undo, Boolean.TRUE)),
                                 "Part keyform authoring");
                         final Object listener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                    EditorPartOpacityKeyframeSync.withPartCallSites(
+                                            resolver,
+                                            sites -> sites.modelSourceUpdateInstances()
+                                                    .invoke(modelSource));
                                     refresh(app);
                                     return null;
                                 });
-                        resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                        EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver, sites -> sites.undoAddListener().invoke(undo, listener));
                     })
                     .mutate(() -> {
                         mutation.run();
-                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                        EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver,
+                                sites -> sites.modelSourceUpdateInstances().invoke(modelSource));
                     })
                     .verifyApplied(applied)
                     .compensate(() -> {
                         compensation.run();
-                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                        EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver,
+                                sites -> sites.modelSourceUpdateInstances().invoke(modelSource));
                     })
                     .restored(restored)
                     .refresh(EnumSet.of(
@@ -238,31 +250,42 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism Part basic-setting write");
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerInstance().invokeStatic());
         authoringWriter.apply(EditorAuthoringWrite.of(BASIC_SETTING_OPERATION_ID, actionName)
                 .subject("part:" + Integer.toHexString(System.identityHashCode(current.source())) + ":" + actionName)
                 .refusalLabel(actionName)
                 .admit((edit, transactionLabel) -> {
-                    final Object partUndo = resolver.invoke(
-                            "cubism.editor-model.part-source.create-undo-for-basic-settings",
-                            current.source(),
-                            actionName);
+                    final Object partUndo = EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites ->
+                                    sites.partSourceCreateUndoForBasicSettings().invoke(current.source(), actionName));
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, partUndo, Boolean.TRUE),
+                            EditorPartOpacityKeyframeSync.withPartCallSites(
+                                    resolver, sites -> sites.undoAdd().invoke(edit, partUndo, Boolean.TRUE)),
                             "Part authoring");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke(
-                                        "cubism.editor-model.model-source.update-visible-lock-hierarchy", source);
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver,
+                                        sites -> sites.modelSourceUpdateVisibleLockHierarchy()
+                                                .invoke(source));
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver,
+                                        sites -> sites.modelSourceUpdateInstances()
+                                                .invoke(source));
                                 refresh(app);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", partUndo, listener);
+                    EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.undoAddListener().invoke(partUndo, listener));
                 })
                 .mutate(() -> {
                     mutation.run();
-                    resolver.invoke("cubism.editor-model.model-source.update-visible-lock-hierarchy", source);
+                    EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.modelSourceUpdateVisibleLockHierarchy()
+                                    .invoke(source));
                 })
                 .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
@@ -281,27 +304,36 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             final Runnable mutation,
             final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism Part inspector write");
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerInstance().invokeStatic());
         authoringWriter.apply(EditorAuthoringWrite.of(INSPECTOR_OPERATION_ID, actionName)
                 .subject("part:" + Integer.toHexString(System.identityHashCode(current.source())) + ":" + actionName)
                 .refusalLabel(actionName)
                 .admit((edit, transactionLabel) -> {
-                    final Object handler = resolver.invoke("cubism.editor-model.part-source.handler", current.source());
-                    if (!resolver.isInstance("cubism.editor-model.part-handler.class", handler)) {
+                    final Object handler = EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.partSourceHandler().invoke(current.source()));
+                    if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.partHandlerClass().isInstance(handler))) {
                         throw unavailable("Editor Part Undo handler is unavailable.");
                     }
-                    final Object partUndo = resolver.invoke(
-                            "cubism.editor-model.part-handler.create-undo-for-all-edit", handler, actionName);
+                    final Object partUndo = EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.partHandlerCreateUndoForAllEdit().invoke(handler, actionName));
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, partUndo, Boolean.TRUE),
+                            EditorPartOpacityKeyframeSync.withPartCallSites(
+                                    resolver, sites -> sites.undoAdd().invoke(edit, partUndo, Boolean.TRUE)),
                             "Part Inspector");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver,
+                                        sites -> sites.modelSourceUpdateInstances()
+                                                .invoke(source));
                                 refreshBoth(app);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", partUndo, listener);
+                    EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.undoAddListener().invoke(partUndo, listener));
                 })
                 .mutate(mutation)
                 .verifyApplied(verifyApplied)
@@ -333,37 +365,46 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             return;
         }
         final float beforeOpacity = opacity(current.part());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerInstance().invokeStatic());
         authoringWriter.apply(EditorAuthoringWrite.of(OPACITY_OPERATION_ID, ACTION_NAME)
                 .subject(identity + ":part:" + id.value() + ":opacity")
                 .refusalLabel("Part.setOpacity")
                 .admit((edit, transactionLabel) -> {
-                    final Object handler = resolver.invoke("cubism.editor-model.part-source.handler", current.source());
-                    if (!resolver.isInstance("cubism.editor-model.part-handler.class", handler)) {
+                    final Object handler = EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.partSourceHandler().invoke(current.source()));
+                    if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.partHandlerClass().isInstance(handler))) {
                         throw unavailable("Editor Part Undo handler is unavailable.");
                     }
-                    final Object partUndo = resolver.invoke(
-                            "cubism.editor-model.part-handler.create-undo-for-all-edit", handler, ACTION_NAME);
+                    final Object partUndo = EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver,
+                            sites -> sites.partHandlerCreateUndoForAllEdit().invoke(handler, ACTION_NAME));
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, partUndo, Boolean.TRUE),
+                            EditorPartOpacityKeyframeSync.withPartCallSites(
+                                    resolver, sites -> sites.undoAdd().invoke(edit, partUndo, Boolean.TRUE)),
                             "Part opacity");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver,
+                                        sites -> sites.modelSourceUpdateInstances()
+                                                .invoke(source));
                                 refresh(app);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", partUndo, listener);
+                    EditorPartOpacityKeyframeSync.withPartCallSites(
+                            resolver, sites -> sites.undoAddListener().invoke(partUndo, listener));
                 })
-                .mutate(() -> resolver.invoke(
-                        "cubism.editor-model.part-form.set-opacity",
-                        currentForm(current.part()),
-                        Float.valueOf(opacity)))
+                .mutate(() -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver,
+                        sites ->
+                                sites.partFormSetOpacity().invoke(currentForm(current.part()), Float.valueOf(opacity))))
                 .verifyApplied(() -> Float.compare(opacity(current.part()), opacity) == 0)
-                .compensate(() -> resolver.invoke(
-                        "cubism.editor-model.part-form.set-opacity",
-                        currentForm(current.part()),
-                        Float.valueOf(beforeOpacity)))
+                .compensate(() -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver,
+                        sites -> sites.partFormSetOpacity()
+                                .invoke(currentForm(current.part()), Float.valueOf(beforeOpacity))))
                 .restored(() -> Float.compare(opacity(current.part()), beforeOpacity) == 0)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
@@ -385,7 +426,8 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
             throw new UnsupportedOperationException(
                     "Part color composition requires Cubism 5.3+ verified host evidence.");
         }
-        final Object raw = resolver.invoke("cubism.editor-model.part-source.color-composition", binding.source());
+        final Object raw = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceColorComposition().invoke(binding.source()));
         if (!(raw instanceof Enum<?>)) {
             throw EditorPartOpacityReadSupport.unavailable("Editor Part color composition is invalid.");
         }
@@ -425,22 +467,24 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
         final Object hostMode = resolveHostColorComposition(requested);
-        if (hostMode.equals(resolver.invoke("cubism.editor-model.part-source.color-composition", current.source()))) {
+        if (hostMode.equals(EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceColorComposition().invoke(current.source())))) {
             return;
         }
         writePartInspector(
                 source,
                 current,
                 COLOR_COMPOSITION_ACTION_NAME,
-                () -> resolver.invoke(
-                        "cubism.editor-model.part-source.set-color-composition", current.source(), hostMode),
-                () -> hostMode.equals(
-                        resolver.invoke("cubism.editor-model.part-source.color-composition", current.source())));
+                () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver, sites -> sites.partSourceSetColorComposition().invoke(current.source(), hostMode)),
+                () -> hostMode.equals(EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver, sites -> sites.partSourceColorComposition().invoke(current.source()))));
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
     Object resolveHostColorComposition(final ColorComposition composition) {
-        final Object rawValues = resolver.invokeStatic("cubism.editor-model.color-composition.values");
+        final Object rawValues = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.colorCompositionValues().invokeStatic());
         if (!(rawValues instanceof Object[] values)) {
             throw EditorPartOpacityReadSupport.unavailable("Editor color composition enum values are unavailable.");
         }

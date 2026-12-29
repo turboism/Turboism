@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelectorResult;
 import dev.turboism.mapping.verification.StaticSelectorVerifier;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.TestFactory;
  * every reviewed Cubism Editor JAR ({@code 5.0.00}–{@code 5.3.05}) without loading host
  * classes.</p>
  */
+@ReviewedCubismArtifactTest
 final class ExportSettingsHostProfileReviewedArtifactsTest {
 
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "

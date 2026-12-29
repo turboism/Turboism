@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
  * signatures. Without that jar neither bridge can resolve, so the test reports the
  * missing evidence instead of passing on a skipped half.</p>
  */
+@ReviewedCubismArtifactTest
 class ClipMaskBridgeArtifactTest {
 
     @Test

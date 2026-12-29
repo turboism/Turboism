@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeBytecodeAssertions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,7 @@ import org.objectweb.asm.Opcodes;
  * <p>Without the artifact archive every case is skipped with an explicit assumption message, so a CI
  * host without licensed binaries still runs the whole suite.</p>
  */
+@ReviewedCubismArtifactTest
 class AutoMeshPanelAttachReviewedArtifactsTest {
 
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "

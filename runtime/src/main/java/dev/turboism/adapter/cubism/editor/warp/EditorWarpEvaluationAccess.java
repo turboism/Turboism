@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.DeformerRef;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.DeformerEvaluationMetadata;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
@@ -116,10 +116,23 @@ final class EditorWarpEvaluationAccess {
                 BooleanSupplier restored);
     }
 
+    private static final EditorCallSiteScope<GeneratedEditorWarpEvaluationCallSites> CALL_SITES_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedEditorWarpEvaluationCallSites::bind,
+                    GeneratedEditorWarpEvaluationCallSites::isClosed,
+                    GeneratedEditorWarpEvaluationCallSites::close);
+
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEditorWarpEvaluationCallSites preboundCallSites;
 
     EditorWarpEvaluationAccess(final VerifiedMemberResolver resolver) {
+        this(resolver, null);
+    }
+
+    EditorWarpEvaluationAccess(
+            final VerifiedMemberResolver resolver, final GeneratedEditorWarpEvaluationCallSites preboundCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.preboundCallSites = preboundCallSites;
     }
 
     WarpEvaluationSnapshot read(
@@ -310,32 +323,8 @@ final class EditorWarpEvaluationAccess {
                 return null;
             }
 
-            final List<WarpKeyformPositions> localEdits;
-            try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
-                final VerifiedMethodCallSite targetDeformerSource = bundle.bind(TARGET_DEFORMER_SOURCE);
-                final Object parentSource = targetDeformerSource.invoke(source);
-                if (parentSource == null) {
-                    localEdits = input;
-                } else {
-                    final List<String> sharedAxes =
-                            findSharedAncestorParameterAxes(bundle, targetDeformerSource, parentSource, expected);
-                    if (!sharedAxes.isEmpty()) {
-                        throw new IllegalStateException(
-                                "Cannot batch-write canvas-space keyforms when an ancestor deformer shares bound parameter axes with this WarpDeformer: "
-                                        + String.join(", ", sharedAxes)
-                                        + ". Evaluate and write each keyform at its parameter pose instead.");
-                    }
-                    final Object parentInstance = findDeformerInstance(model, parentSource);
-                    final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
-                    for (int i = 0; i < input.size(); i++) {
-                        final WarpKeyformPositions edit = input.get(i);
-                        final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
-                        final List<Point2> localPoints = points(local, expectedCount, "local");
-                        transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
-                    }
-                    localEdits = List.copyOf(transformed);
-                }
-            }
+            final List<WarpKeyformPositions> localEdits =
+                    resolveLocalEdits(source, model, expected, input, flattenedInputs, expectedCount);
 
             EditorWarpKeyformAccess.writeBatch(
                     resolver,
@@ -350,18 +339,67 @@ final class EditorWarpEvaluationAccess {
         });
     }
 
+    private List<WarpKeyformPositions> resolveLocalEdits(
+            final Object source,
+            final Object model,
+            final WarpAuthoringSnapshot expected,
+            final List<WarpKeyformPositions> input,
+            final List<float[]> flattenedInputs,
+            final long expectedCount) {
+        if (preboundCallSites != null && !preboundCallSites.isClosed()) {
+            return resolveLocalEditsWithSites(
+                    preboundCallSites, source, model, expected, input, flattenedInputs, expectedCount);
+        }
+        return CALL_SITES_SCOPE.withHandles(
+                resolver,
+                sites -> resolveLocalEditsWithSites(
+                        sites, source, model, expected, input, flattenedInputs, expectedCount));
+    }
+
+    private List<WarpKeyformPositions> resolveLocalEditsWithSites(
+            final GeneratedEditorWarpEvaluationCallSites sites,
+            final Object source,
+            final Object model,
+            final WarpAuthoringSnapshot expected,
+            final List<WarpKeyformPositions> input,
+            final List<float[]> flattenedInputs,
+            final long expectedCount) {
+        final VerifiedMethodCallSite targetDeformerSource = sites.targetDeformerSource();
+        final Object parentSource = targetDeformerSource.invoke(source);
+        if (parentSource == null) {
+            return input;
+        }
+        final List<String> sharedAxes =
+                findSharedAncestorParameterAxes(sites, targetDeformerSource, parentSource, expected);
+        if (!sharedAxes.isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot batch-write canvas-space keyforms when an ancestor deformer shares bound parameter axes with this WarpDeformer: "
+                            + String.join(", ", sharedAxes)
+                            + ". Evaluate and write each keyform at its parameter pose instead.");
+        }
+        final Object parentInstance = findDeformerInstance(model, parentSource);
+        final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
+        for (int i = 0; i < input.size(); i++) {
+            final WarpKeyformPositions edit = input.get(i);
+            final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
+            final List<Point2> localPoints = points(local, expectedCount, "local");
+            transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
+        }
+        return List.copyOf(transformed);
+    }
+
     private List<String> findSharedAncestorParameterAxes(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedEditorWarpEvaluationCallSites sites,
             final VerifiedMethodCallSite targetDeformerSource,
             final Object firstParentSource,
             final WarpAuthoringSnapshot expected) {
         if (expected.axes().isEmpty()) {
             return List.of();
         }
-        final VerifiedMethodCallSite keyformGrid = bundle.bind(KEYFORM_GRID);
-        final VerifiedMethodCallSite keyformGridBindings = bundle.bind(KEYFORM_GRID_BINDINGS);
-        final VerifiedMethodCallSite keyformBindingParamGuid = bundle.bind(KEYFORM_BINDING_PARAM_GUID);
-        final VerifiedMethodCallSite guidValue = bundle.bind(GUID_VALUE);
+        final VerifiedMethodCallSite keyformGrid = sites.keyformGrid();
+        final VerifiedMethodCallSite keyformGridBindings = sites.keyformGridBindings();
+        final VerifiedMethodCallSite keyformBindingParamGuid = sites.keyformBindingParamGuid();
+        final VerifiedMethodCallSite guidValue = sites.guidValue();
         final Map<String, String> axisIdByGuid = new LinkedHashMap<>();
         for (final WarpAuthoringSnapshot.Axis axis : expected.axes()) {
             axisIdByGuid.put(axis.parameterGuid(), axis.parameterId().value());

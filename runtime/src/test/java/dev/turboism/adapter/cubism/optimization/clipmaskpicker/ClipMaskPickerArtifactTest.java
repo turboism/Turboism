@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -79,6 +81,7 @@ class ClipMaskPickerArtifactTest {
     private static final int SINGLE_WORKER_BATCH_SIZE = 16;
 
     @Test
+    @ReviewedCubismArtifactTest
     void weavesAllReviewedCubismReleasesCleanly() throws Exception {
         final String refRootValue = System.getenv(REF_ROOT_ENV);
         Assumptions.assumeTrue(refRootValue != null && !refRootValue.isBlank(), REF_ROOT_ENV + " not set");
@@ -734,6 +737,7 @@ class ClipMaskPickerArtifactTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(reason = "Requires local Cubism 5.3.05 app/lib installation.")
     void realCubism5305AppLibVerifiesMembersWovenBytecodeAndBridge() throws Exception {
         final Path appLib = Path.of(
                 System.getProperty("user.home"),
