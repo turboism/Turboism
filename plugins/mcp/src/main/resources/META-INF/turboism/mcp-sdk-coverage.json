@@ -6572,6 +6572,46 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#planSelectionRetime(Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeRequest;)Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimePlan;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#retimeSelection(Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeRequest;)Ldev/turboism/sdk/cubism/model/AnimationSelectionRetimeResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#planBezierKeyPaste(Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteRequest;)Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPastePlan;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#pasteKeysWithCurves(Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteRequest;)Ldev/turboism/sdk/cubism/model/AnimationBezierKeyPasteResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#applyTemplate(Ldev/turboism/sdk/cubism/model/AnimationTemplate;Ljava/lang/String;IZ)Ldev/turboism/sdk/cubism/model/AnimationTemplateApplyResult;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -18612,6 +18652,16 @@
     "supportedVersions": [ ],
     "reason": "Plugin-internal project archive extension entry write (turboism/<namespace>.json); not an MCP modeling tool surface."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#clearSelection()Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "NON_UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Interactive UI selection-clearing service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#isAvailable()Z",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -18631,6 +18681,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Interactive UI selection and viewport-focus navigation service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#selectObjects(Ljava/util/List;Z)Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "NON_UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Interactive UI multi-object selection and viewport-focus navigation service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#selectParameter(Ldev/turboism/sdk/cubism/id/ParameterId;)Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
     "classification": "EXCLUDED_WITH_REASON",

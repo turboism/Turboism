@@ -55,6 +55,28 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#evict}. */
     public static final String TRAVERSAL_EVICT_PROPERTY = "turboism.render-pass.traversal-evict";
 
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#invalidateEntity}. */
+    public static final String INVALIDATE_ENTITY_PROPERTY = "turboism.render-pass.invalidate-entity";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#invalidateParentChange}. */
+    public static final String INVALIDATE_PARENT_CHANGE_PROPERTY = "turboism.render-pass.invalidate-parent-change";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#invalidateDispose}. */
+    public static final String INVALIDATE_DISPOSE_PROPERTY = "turboism.render-pass.invalidate-dispose";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#invalidateRendererChanged}. */
+    public static final String INVALIDATE_RENDERER_CHANGED_PROPERTY =
+            "turboism.render-pass.invalidate-renderer-changed";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#beginNoOpRendererGuard}. */
+    public static final String RENDERER_GUARD_BEGIN_PROPERTY = "turboism.render-pass.renderer-guard-begin";
+
+    /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#endNoOpRendererGuard}. */
+    public static final String RENDERER_GUARD_END_PROPERTY = "turboism.render-pass.renderer-guard-end";
+
+    /** Property key storing the {@link java.util.concurrent.atomic.AtomicBoolean} sort-key reuse active flag. */
+    public static final String SORT_KEY_REUSE_ACTIVE_PROPERTY = "turboism.render-pass.sort-key-reuse-active";
+
     /** Property key storing the {@link MethodHandle} for {@link RenderPassRuntimeCache#acquireTraversalStack}. */
     public static final String STACK_ACQUIRE_PROPERTY = "turboism.render-pass.stack-acquire";
 
@@ -126,6 +148,12 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private final MethodHandle traversalLookupHandle;
     private final MethodHandle traversalStoreHandle;
     private final MethodHandle traversalEvictHandle;
+    private final MethodHandle invalidateEntityHandle;
+    private final MethodHandle invalidateParentChangeHandle;
+    private final MethodHandle invalidateDisposeHandle;
+    private final MethodHandle invalidateRendererChangedHandle;
+    private final MethodHandle rendererGuardBeginHandle;
+    private final MethodHandle rendererGuardEndHandle;
     private final MethodHandle stackAcquireHandle;
     private final MethodHandle stackReleaseHandle;
     private final MethodHandle sortPrepBeginHandle;
@@ -140,6 +168,13 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private Object previousTraversalLookup;
     private Object previousTraversalStore;
     private Object previousTraversalEvict;
+    private Object previousInvalidateEntity;
+    private Object previousInvalidateParentChange;
+    private Object previousInvalidateDispose;
+    private Object previousInvalidateRendererChanged;
+    private Object previousRendererGuardBegin;
+    private Object previousRendererGuardEnd;
+    private Object previousSortKeyReuseActive;
     private Object previousStackAcquire;
     private Object previousStackRelease;
     private Object previousSortPrepBegin;
@@ -177,6 +212,12 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         this.traversalLookupHandle = runtimeCache.tryFillFromCacheHandle();
         this.traversalStoreHandle = runtimeCache.storeSnapshotHandle();
         this.traversalEvictHandle = runtimeCache.evictHandle();
+        this.invalidateEntityHandle = runtimeCache.invalidateEntityHandle();
+        this.invalidateParentChangeHandle = runtimeCache.invalidateParentChangeHandle();
+        this.invalidateDisposeHandle = runtimeCache.invalidateDisposeHandle();
+        this.invalidateRendererChangedHandle = runtimeCache.invalidateRendererChangedHandle();
+        this.rendererGuardBeginHandle = runtimeCache.beginNoOpRendererGuardHandle();
+        this.rendererGuardEndHandle = runtimeCache.endNoOpRendererGuardHandle();
         this.stackAcquireHandle = runtimeCache.acquireTraversalStackHandle();
         this.stackReleaseHandle = runtimeCache.releaseTraversalStackHandle();
         this.sortPrepBeginHandle = runtimeCache.beginSortPrepCheckHandle();
@@ -201,6 +242,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         if (installed) {
             return;
         }
+        runtimeCache.refreshConfig();
         final Properties properties = HostSlotRegistry.backingProperties();
         previousPreLabels = HostSlotRegistry.put(properties, PRE_DRAW_LABELS_PROPERTY, PRE_DRAW_LABELS);
         previousPostLabels = HostSlotRegistry.put(properties, POST_DRAW_LABELS_PROPERTY, POST_DRAW_LABELS);
@@ -213,6 +255,19 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         previousTraversalLookup = HostSlotRegistry.put(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle);
         previousTraversalStore = HostSlotRegistry.put(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle);
         previousTraversalEvict = HostSlotRegistry.put(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle);
+        previousInvalidateEntity = HostSlotRegistry.put(properties, INVALIDATE_ENTITY_PROPERTY, invalidateEntityHandle);
+        previousInvalidateParentChange =
+                HostSlotRegistry.put(properties, INVALIDATE_PARENT_CHANGE_PROPERTY, invalidateParentChangeHandle);
+        previousInvalidateDispose =
+                HostSlotRegistry.put(properties, INVALIDATE_DISPOSE_PROPERTY, invalidateDisposeHandle);
+        previousInvalidateRendererChanged =
+                HostSlotRegistry.put(properties, INVALIDATE_RENDERER_CHANGED_PROPERTY, invalidateRendererChangedHandle);
+        previousRendererGuardBegin =
+                HostSlotRegistry.put(properties, RENDERER_GUARD_BEGIN_PROPERTY, rendererGuardBeginHandle);
+        previousRendererGuardEnd =
+                HostSlotRegistry.put(properties, RENDERER_GUARD_END_PROPERTY, rendererGuardEndHandle);
+        previousSortKeyReuseActive =
+                HostSlotRegistry.put(properties, SORT_KEY_REUSE_ACTIVE_PROPERTY, runtimeCache.sortKeyReuseActiveFlag());
         previousStackAcquire = HostSlotRegistry.put(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle);
         previousStackRelease = HostSlotRegistry.put(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle);
         previousSortPrepBegin = HostSlotRegistry.put(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle);
@@ -240,6 +295,27 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             restoreOrRemove(properties, TRAVERSAL_LOOKUP_PROPERTY, traversalLookupHandle, previousTraversalLookup);
             restoreOrRemove(properties, TRAVERSAL_STORE_PROPERTY, traversalStoreHandle, previousTraversalStore);
             restoreOrRemove(properties, TRAVERSAL_EVICT_PROPERTY, traversalEvictHandle, previousTraversalEvict);
+            restoreOrRemove(properties, INVALIDATE_ENTITY_PROPERTY, invalidateEntityHandle, previousInvalidateEntity);
+            restoreOrRemove(
+                    properties,
+                    INVALIDATE_PARENT_CHANGE_PROPERTY,
+                    invalidateParentChangeHandle,
+                    previousInvalidateParentChange);
+            restoreOrRemove(
+                    properties, INVALIDATE_DISPOSE_PROPERTY, invalidateDisposeHandle, previousInvalidateDispose);
+            restoreOrRemove(
+                    properties,
+                    INVALIDATE_RENDERER_CHANGED_PROPERTY,
+                    invalidateRendererChangedHandle,
+                    previousInvalidateRendererChanged);
+            restoreOrRemove(
+                    properties, RENDERER_GUARD_BEGIN_PROPERTY, rendererGuardBeginHandle, previousRendererGuardBegin);
+            restoreOrRemove(properties, RENDERER_GUARD_END_PROPERTY, rendererGuardEndHandle, previousRendererGuardEnd);
+            restoreOrRemove(
+                    properties,
+                    SORT_KEY_REUSE_ACTIVE_PROPERTY,
+                    runtimeCache.sortKeyReuseActiveFlag(),
+                    previousSortKeyReuseActive);
             restoreOrRemove(properties, STACK_ACQUIRE_PROPERTY, stackAcquireHandle, previousStackAcquire);
             restoreOrRemove(properties, STACK_RELEASE_PROPERTY, stackReleaseHandle, previousStackRelease);
             restoreOrRemove(properties, SORT_PREP_BEGIN_PROPERTY, sortPrepBeginHandle, previousSortPrepBegin);
@@ -256,6 +332,13 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
         previousTraversalLookup = null;
         previousTraversalStore = null;
         previousTraversalEvict = null;
+        previousInvalidateEntity = null;
+        previousInvalidateParentChange = null;
+        previousInvalidateDispose = null;
+        previousInvalidateRendererChanged = null;
+        previousRendererGuardBegin = null;
+        previousRendererGuardEnd = null;
+        previousSortKeyReuseActive = null;
         previousStackAcquire = null;
         previousStackRelease = null;
         previousSortPrepBegin = null;

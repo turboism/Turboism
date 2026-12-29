@@ -2102,6 +2102,10 @@
     "method": "evaluate",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+    "method": "scanFidelity",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
     "method": "closeWindow",
     "readOnly": false
@@ -2919,6 +2923,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "planSelectionRetime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "sampleFrameStep",
     "readOnly": true
   }, {
@@ -3113,6 +3125,26 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyKeyframeBatch",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "pasteKeysWithCurves",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planSelectionRetime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "retimeSelection",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTimelineEditException",
+    "method": "issues",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyTemplate",
@@ -4691,11 +4723,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "clearSelection",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "isAvailable",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "selectObject",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "selectObjects",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",

@@ -232,4 +232,121 @@ final class EditorModelingContractRequestsTest {
                 IllegalArgumentException.class,
                 () -> new EditorInversionOfMovementRequest(List.of("ParamAngleX"), false, false));
     }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void changeAllMeshDrawOrderModelsAutoAndManualStepModesAndNativeTable() {
+        var auto = EditorChangeAllMeshDrawOrderRequest.autoStep();
+        assertTrue(auto.isAutoStep());
+        assertEquals(EditorChangeAllMeshDrawOrderRequest.StepMode.AUTO, auto.stepMode());
+        assertEquals(Optional.empty(), auto.stepValue());
+        assertEquals(500, auto.drawOrder());
+        assertEquals(EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER, auto.command());
+
+        var defaultCtor = new EditorChangeAllMeshDrawOrderRequest();
+        assertEquals(auto, defaultCtor);
+
+        var legacyCtor = new EditorChangeAllMeshDrawOrderRequest(650);
+        assertTrue(legacyCtor.isAutoStep());
+        assertEquals(Optional.empty(), legacyCtor.stepValue());
+        assertEquals(650, legacyCtor.drawOrder());
+
+        var manual = EditorChangeAllMeshDrawOrderRequest.manualStep(15);
+        assertFalse(manual.isAutoStep());
+        assertEquals(EditorChangeAllMeshDrawOrderRequest.StepMode.MANUAL, manual.stepMode());
+        assertEquals(Optional.of(15), manual.stepValue());
+        assertEquals(15, manual.resolveStepValue(500));
+
+        var manualZero = EditorChangeAllMeshDrawOrderRequest.manualStep(0);
+        assertEquals(0, manualZero.resolveStepValue(10));
+
+        var manualMax = EditorChangeAllMeshDrawOrderRequest.manualStep(100);
+        assertEquals(100, manualMax.resolveStepValue(10));
+
+        // Cubism native piecewise auto-step table boundaries:
+        // <80 -> 10, <160 -> 5, <400 -> 2, <800 -> 1, >=800 -> 0
+        assertEquals(10, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(0));
+        assertEquals(10, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(1));
+        assertEquals(10, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(79));
+        assertEquals(5, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(80));
+        assertEquals(5, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(159));
+        assertEquals(2, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(160));
+        assertEquals(2, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(399));
+        assertEquals(1, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(400));
+        assertEquals(1, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(799));
+        assertEquals(0, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(800));
+        assertEquals(0, EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(1200));
+        assertEquals(10, auto.resolveStepValue(79));
+        assertEquals(5, auto.resolveStepValue(80));
+
+        // Native centered start value formula: 500 + (count / 2) * step
+        assertEquals(500, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(0, 10));
+        assertEquals(500, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(1, 10));
+        assertEquals(510, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(2, 10));
+        assertEquals(510, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(3, 10));
+        assertEquals(520, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(4, 10));
+        assertEquals(500, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(800, 0));
+        assertEquals(1250, EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(30, 50));
+
+        // Validation guards
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorChangeAllMeshDrawOrderRequest(
+                        -1, EditorChangeAllMeshDrawOrderRequest.StepMode.AUTO, Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorChangeAllMeshDrawOrderRequest(
+                        1001, EditorChangeAllMeshDrawOrderRequest.StepMode.AUTO, Optional.empty()));
+        assertThrows(
+                NullPointerException.class, () -> new EditorChangeAllMeshDrawOrderRequest(500, null, Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorChangeAllMeshDrawOrderRequest(
+                        EditorChangeAllMeshDrawOrderRequest.StepMode.AUTO, Optional.of(5)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorChangeAllMeshDrawOrderRequest(
+                        EditorChangeAllMeshDrawOrderRequest.StepMode.MANUAL, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> EditorChangeAllMeshDrawOrderRequest.manualStep(-1));
+        assertThrows(IllegalArgumentException.class, () -> EditorChangeAllMeshDrawOrderRequest.manualStep(101));
+        assertThrows(IllegalArgumentException.class, () -> EditorChangeAllMeshDrawOrderRequest.resolveAutoStep(-1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(-1, 10));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(10, -1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorChangeAllMeshDrawOrderRequest.computeCenteredStartValue(10, 101));
+    }
+
+    @Test
+    void changeMeshDrawOrderValidatesStartValueAndStepValueBounds() {
+        var explicit = EditorChangeMeshDrawOrderRequest.of(600, 10);
+        assertEquals(600, explicit.startValue());
+        assertEquals(600, explicit.drawOrder());
+        assertEquals(10, explicit.stepValue());
+        assertEquals(EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER, explicit.command());
+
+        var alignZero = new EditorChangeMeshDrawOrderRequest(500, 0);
+        assertEquals(500, alignZero.startValue());
+        assertEquals(0, alignZero.stepValue());
+
+        var legacy = new EditorChangeMeshDrawOrderRequest(550);
+        assertEquals(550, legacy.startValue());
+        assertEquals(0, legacy.stepValue());
+
+        var bounds = new EditorChangeMeshDrawOrderRequest(0, 100);
+        assertEquals(0, bounds.startValue());
+        assertEquals(100, bounds.stepValue());
+
+        var upperStart = new EditorChangeMeshDrawOrderRequest(1000, 0);
+        assertEquals(1000, upperStart.startValue());
+
+        assertThrows(IllegalArgumentException.class, () -> new EditorChangeMeshDrawOrderRequest(-1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new EditorChangeMeshDrawOrderRequest(1001, 0));
+        assertThrows(IllegalArgumentException.class, () -> new EditorChangeMeshDrawOrderRequest(500, -1));
+        assertThrows(IllegalArgumentException.class, () -> new EditorChangeMeshDrawOrderRequest(500, 101));
+    }
 }

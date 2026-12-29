@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
@@ -338,6 +339,15 @@ final class ConfigSchemaSettingsPublisher implements AutoCloseable {
             if (Objects.equals(initial, value)) return;
             bridge.write(key, parse.apply(value));
             initial = value;
+        }
+
+        @Override
+        public Optional<U> defaultValue() {
+            final T rawDefault = key.defaultValue();
+            if (rawDefault == null) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(display.apply(rawDefault));
         }
     }
 
