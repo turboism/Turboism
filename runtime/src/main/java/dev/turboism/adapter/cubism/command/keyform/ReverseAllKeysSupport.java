@@ -24,24 +24,43 @@ import java.util.function.Consumer;
  */
 public final class ReverseAllKeysSupport {
 
+    /** Selector alias for {@code CModelSource.getAllObjects()}. */
     public static final String MODELING_MODEL_SOURCE_ALL_OBJECTS =
             "cubism.editor-command.modeling.model-source.all-objects";
+
+    /** Selector alias for {@code CEViewContext_FormAnimationView}. */
     public static final String MODELING_FORM_ANIMATION_VIEW_CLASS =
             "cubism.editor-command.modeling.view-context.form-animation.class";
+
+    /** Selector alias for {@code ACParameterControllableSource.getMorphTargetSet()}. */
     public static final String MODELING_CONTROLLABLE_MORPH_TARGET_SET =
             "cubism.editor-command.modeling.controllable.morph-target-set";
+
+    /** Selector alias for {@code KeyFormMorphTargetSet.contains(CParameterGuid)}. */
     public static final String MODELING_MORPH_TARGET_SET_CONTAINS_PARAMETER =
             "cubism.editor-command.modeling.morph-target-set.contains-parameter";
+
+    /** Selector alias for {@code KeyFormMorphTargetSet.getList(CParameterGuid)}. */
     public static final String MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER =
             "cubism.editor-command.modeling.morph-target-set.list-for-parameter";
+
+    /** Selector alias for {@code KeyFormMorphTarget.getKeyValue()}. */
     public static final String MODELING_MORPH_TARGET_KEY_VALUE =
             "cubism.editor-command.modeling.morph-target.key-value";
+
+    /** Selector alias for the {@code MorphTargetParameterUtils} singleton instance. */
     public static final String MODELING_MORPH_TARGET_UTILS_INSTANCE =
             "cubism.editor-command.modeling.morph-target-utils.instance";
+
+    /** Selector alias for {@code MorphTargetParameterUtils.changeParameter(...)}. */
     public static final String MODELING_MORPH_TARGET_UTILS_CHANGE_PARAMETER =
             "cubism.editor-command.modeling.morph-target-utils.change-parameter";
+
+    /** Selector alias for registering {@code CExtendedInterpolationExtension} undo items. */
     public static final String MODELING_EXTENDED_INTERP_ADD_UNDO =
             "cubism.editor-command.modeling.extended-interp.add-undo";
+
+    /** Selector alias for syncing {@code CExtendedInterpolationExtension} state for affected objects. */
     public static final String MODELING_EXTENDED_INTERP_SYNC_OBJECTS =
             "cubism.editor-command.modeling.extended-interp.sync-objects";
 
@@ -88,12 +107,21 @@ public final class ReverseAllKeysSupport {
 
     private ReverseAllKeysSupport() {}
 
-    /** Returns a defensive copy of all modeling aliases required by {@code EDIT_REVERSE_ALL_KEYS}. */
+    /**
+     * Returns a defensive copy of all modeling aliases required by {@code EDIT_REVERSE_ALL_KEYS}.
+     *
+     * @return defensive copy of required modeling selector aliases
+     */
     public static String[] requiredAliases() {
         return REQUIRED_ALIASES.clone();
     }
 
-    /** Returns {@code true} iff every required modeling alias is present in {@code modelingCommandResolver}. */
+    /**
+     * Checks whether every required modeling alias is present in {@code modelingCommandResolver}.
+     *
+     * @param modelingCommandResolver verified member resolver for modeling editor commands
+     * @return {@code true} iff every required modeling alias is present in {@code modelingCommandResolver}
+     */
     public static boolean hasAllRequiredAliases(final VerifiedMemberResolver modelingCommandResolver) {
         for (String alias : REQUIRED_ALIASES) {
             if (!modelingCommandResolver.hasAlias(alias)) {
@@ -106,6 +134,12 @@ public final class ReverseAllKeysSupport {
     /**
      * Executes the model-wide key reversal body inside an active modeling edit transaction.
      *
+     * @param modelingCommandResolver verified member resolver for modeling editor commands
+     * @param modelSource active host {@code CModelSource}
+     * @param groupUndo active host {@code GroupUndo} for the modeling transaction
+     * @param admitGridSimpleUndo callback that registers a {@code SimpleUndo} for an affected {@code KeyformGridSource}
+     * @param admitGroupUndoItem callback that adds an {@code ACUndoable} item to the active {@code GroupUndo}
+     * @param request validated reverse-all-keys request containing target parameter IDs
      * @return {@code true} when at least one normal grid or BlendShape morph target was reversed;
      *     {@code false} when any requested parameter is missing or zero targets are affected
      *     (triggering rollback to {@code INVALID_STATE}).
