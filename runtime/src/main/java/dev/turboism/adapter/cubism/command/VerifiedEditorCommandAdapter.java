@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
-import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -38,40 +37,10 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
     private static final String WINDOW_MENU_BAR = "cubism.ui-top-menu.window.menu-bar";
     private static final String MENU_BAR_SWING = "cubism.ui-top-menu.menu-bar.swing";
 
-    private record TypedOperationsConfig(
-            VerifiedMemberResolver editorModelResolver,
-            VerifiedMemberResolver externalAppResolver,
-            VerifiedMemberResolver modelingCommandResolver,
-            VerifiedMemberResolver animationCommandResolver,
-            VerifiedMemberResolver exportCommandResolver,
-            VerifiedMemberResolver extendedCommandResolver,
-            dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
-            java.util.function.Consumer<java.io.File> templateApplier,
-            java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
-            Supplier<CubismModel> activeModelSupplier,
-            BooleanSupplier headlessChecker,
-            java.util.function.Function<
-                            java.util.Map<
-                                    dev.turboism.sdk.cubism.id.ArtMeshId,
-                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                    autoDeformerCreator,
-            java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
-            Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-                    animationResourceLifecycleEventsSupplier) {}
-
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver fileCommandResolver;
     private final Set<EditorCommand> supported;
-    private final TypedOperationsConfig typedConfig;
-    private final Object initLock = new Object();
-    private volatile boolean closed;
-    private volatile VerifiedCommandCallSites callSites;
-    private volatile VerifiedTypedEditorCommandOperations typed;
-    private volatile VerifiedTypedEditorCommandOperations typedFileCommands;
-    private volatile PsdTextureReplaceLifecycleEvents boundPsdLifecycleEvents;
-    private volatile Supplier<String> boundPsdModelIdentitySupplier;
-    private volatile MeshEditCommandLifecycle boundMeshEditLifecycle;
+    private final VerifiedCommandSupport.LazyAdapterState state;
 
     /**
      * Creates a new {@code VerifiedEditorCommandAdapter} instance.
@@ -670,8 +639,11 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
                     animationResourceLifecycleEventsSupplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
-        this.typedConfig = new TypedOperationsConfig(
+        this.state = new VerifiedCommandSupport.LazyAdapterState(
+                APP_INSTANCE,
+                resolver,
                 editorModelResolver,
+                fileCommandResolver,
                 externalAppResolver,
                 modelingCommandResolver,
                 animationCommandResolver,
@@ -695,137 +667,27 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
     }
 
     boolean isCallSitesInitialized() {
-        return callSites != null;
+        return state.isCallSitesInitialized();
     }
 
     boolean isTypedInitialized() {
-        return typed != null;
+        return state.isTypedInitialized();
     }
 
     boolean isTypedFileCommandsInitialized() {
-        return typedFileCommands != null;
+        return state.isTypedFileCommandsInitialized();
     }
 
     private VerifiedCommandCallSites requireCallSites() {
-        if (closed) {
-            throw new VerifiedAccessException(
-                    APP_INSTANCE,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "VerifiedEditorCommandAdapter has been closed.",
-                    null);
-        }
-        VerifiedCommandCallSites current = callSites;
-        if (current != null) {
-            return current;
-        }
-        synchronized (initLock) {
-            if (closed) {
-                throw new VerifiedAccessException(
-                        APP_INSTANCE,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "VerifiedEditorCommandAdapter has been closed.",
-                        null);
-            }
-            current = callSites;
-            if (current == null) {
-                current = VerifiedCommandCallSites.open(resolver);
-                callSites = current;
-            }
-            return current;
-        }
+        return state.requireCallSites();
     }
 
     private VerifiedTypedEditorCommandOperations typedOperations() {
-        if (resolver == null) {
-            return null;
-        }
-        if (closed) {
-            throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-        }
-        VerifiedTypedEditorCommandOperations current = typed;
-        if (current != null) {
-            return current;
-        }
-        synchronized (initLock) {
-            if (closed) {
-                throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-            }
-            current = typed;
-            if (current == null) {
-                current = new VerifiedTypedEditorCommandOperations(
-                        resolver,
-                        typedConfig.editorModelResolver(),
-                        APP_INSTANCE,
-                        typedConfig.externalAppResolver(),
-                        typedConfig.modelingCommandResolver(),
-                        typedConfig.animationCommandResolver(),
-                        typedConfig.exportCommandResolver(),
-                        typedConfig.extendedCommandResolver(),
-                        typedConfig.authoringWriter(),
-                        typedConfig.templateApplier(),
-                        typedConfig.templateExporter(),
-                        typedConfig.activeModelSupplier(),
-                        typedConfig.headlessChecker(),
-                        typedConfig.autoDeformerCreator(),
-                        typedConfig.autoYureApplier(),
-                        typedConfig.animationResourceLifecycleEventsSupplier());
-                applyBoundLifecycleEvents(current);
-                typed = current;
-            }
-            return current;
-        }
+        return state.typedOperations();
     }
 
     private VerifiedTypedEditorCommandOperations typedFileCommandOperations() {
-        if (fileCommandResolver == null) {
-            return null;
-        }
-        if (closed) {
-            throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-        }
-        VerifiedTypedEditorCommandOperations current = typedFileCommands;
-        if (current != null) {
-            return current;
-        }
-        synchronized (initLock) {
-            if (closed) {
-                throw new IllegalStateException("VerifiedEditorCommandAdapter has been closed.");
-            }
-            current = typedFileCommands;
-            if (current == null) {
-                current = new VerifiedTypedEditorCommandOperations(
-                        fileCommandResolver,
-                        typedConfig.editorModelResolver(),
-                        VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        typedConfig.authoringWriter(),
-                        typedConfig.templateApplier(),
-                        typedConfig.templateExporter(),
-                        typedConfig.activeModelSupplier(),
-                        typedConfig.headlessChecker(),
-                        typedConfig.autoDeformerCreator(),
-                        typedConfig.autoYureApplier(),
-                        typedConfig.animationResourceLifecycleEventsSupplier());
-                applyBoundLifecycleEvents(current);
-                typedFileCommands = current;
-            }
-            return current;
-        }
-    }
-
-    private void applyBoundLifecycleEvents(final VerifiedTypedEditorCommandOperations operations) {
-        final PsdTextureReplaceLifecycleEvents psdEvents = boundPsdLifecycleEvents;
-        if (psdEvents != null) {
-            operations.bindPsdTextureReplaceLifecycleEvents(psdEvents, boundPsdModelIdentitySupplier);
-        }
-        final MeshEditCommandLifecycle meshLifecycle = boundMeshEditLifecycle;
-        if (meshLifecycle != null) {
-            operations.bindMeshEditCommandLifecycle(meshLifecycle);
-        }
+        return state.typedFileCommandOperations();
     }
 
     /**
@@ -846,17 +708,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
      */
     public void bindPsdTextureReplaceLifecycleEvents(
             final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
-        Objects.requireNonNull(events, "events");
-        synchronized (initLock) {
-            this.boundPsdLifecycleEvents = events;
-            this.boundPsdModelIdentitySupplier = modelIdentitySupplier;
-            if (typed != null) {
-                typed.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
-            }
-            if (typedFileCommands != null) {
-                typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
-            }
-        }
+        state.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
     }
 
     /**
@@ -884,16 +736,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
      * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
     public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
-        Objects.requireNonNull(lifecycle, "lifecycle");
-        synchronized (initLock) {
-            this.boundMeshEditLifecycle = lifecycle;
-            if (typed != null) {
-                typed.bindMeshEditCommandLifecycle(lifecycle);
-            }
-            if (typedFileCommands != null) {
-                typedFileCommands.bindMeshEditCommandLifecycle(lifecycle);
-            }
-        }
+        state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
     @Override
@@ -1217,53 +1060,6 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
 
     @Override
     public void close() {
-        final VerifiedCommandCallSites currentCallSites;
-        final VerifiedTypedEditorCommandOperations currentTyped;
-        final VerifiedTypedEditorCommandOperations currentTypedFileCommands;
-        synchronized (initLock) {
-            closed = true;
-            currentCallSites = callSites;
-            callSites = null;
-            currentTyped = typed;
-            typed = null;
-            currentTypedFileCommands = typedFileCommands;
-            typedFileCommands = null;
-            boundPsdLifecycleEvents = null;
-            boundPsdModelIdentitySupplier = null;
-            boundMeshEditLifecycle = null;
-        }
-        RuntimeException first = null;
-        if (currentCallSites != null) {
-            try {
-                currentCallSites.close();
-            } catch (RuntimeException failure) {
-                first = failure;
-            }
-        }
-        if (currentTyped != null) {
-            try {
-                currentTyped.close();
-            } catch (RuntimeException failure) {
-                if (first == null) {
-                    first = failure;
-                } else {
-                    first.addSuppressed(failure);
-                }
-            }
-        }
-        if (currentTypedFileCommands != null) {
-            try {
-                currentTypedFileCommands.close();
-            } catch (RuntimeException failure) {
-                if (first == null) {
-                    first = failure;
-                } else {
-                    first.addSuppressed(failure);
-                }
-            }
-        }
-        if (first != null) {
-            throw first;
-        }
+        state.close();
     }
 }

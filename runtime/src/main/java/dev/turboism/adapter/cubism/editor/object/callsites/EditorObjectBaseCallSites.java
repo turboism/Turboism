@@ -1,22 +1,103 @@
 package dev.turboism.adapter.cubism.editor.object.callsites;
 
-import dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 
 /**
  * Shared base call sites for Cubism Editor object read, write, and hierarchy operations,
- * lazily bound on demand via {@link EditorDynamicCallSiteTable}.
+ * lazily bound on demand via {@link LazyTable}.
  */
 public abstract class EditorObjectBaseCallSites implements AutoCloseable {
 
-    protected final EditorDynamicCallSiteTable table;
+    /**
+     * Lazy call-site lookup contract backed by the subclass's dynamic call-site table.
+     */
+    protected interface LazyTable extends AutoCloseable {
+        /**
+         * Returns the lazily bound instance method call site for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound method call site
+         */
+        VerifiedMethodCallSite requireMethod(String alias);
 
-    protected EditorObjectBaseCallSites(final EditorDynamicCallSiteTable table) {
+        /**
+         * Returns the lazily bound static method call site for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound static method call site
+         */
+        VerifiedMethodCallSite requireStaticMethod(String alias);
+
+        /**
+         * Returns the lazily bound constructor call site for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound constructor call site
+         */
+        VerifiedConstructorCallSite requireConstructor(String alias);
+
+        /**
+         * Returns the lazily bound instance field handle for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound field handle
+         */
+        VerifiedFieldHandle requireField(String alias);
+
+        /**
+         * Returns the lazily bound static field handle for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound static field handle
+         */
+        VerifiedFieldHandle requireStaticField(String alias);
+
+        /**
+         * Returns the lazily bound class check for {@code alias}.
+         *
+         * @param alias selector alias
+         * @return bound class check
+         */
+        VerifiedClassCheck requireClassCheck(String alias);
+
+        /**
+         * Returns whether this table has been closed.
+         *
+         * @return {@code true} when closed
+         */
+        boolean isClosed();
+
+        /**
+         * Returns the number of lazily bound handles currently cached by this table.
+         *
+         * @return cached bound handle count
+         */
+        int boundHandleCount();
+
+        @Override
+        void close();
+    }
+
+    /** Backing lazy call-site lookup table. */
+    protected final LazyTable table;
+
+    /**
+     * Creates a base call-site view backed by the supplied lazy lookup table.
+     *
+     * @param table backing lazy call-site lookup table
+     */
+    protected EditorObjectBaseCallSites(final LazyTable table) {
         this.table = table;
     }
 
+    /**
+     * Returns whether the backing call-site bundle has been closed.
+     *
+     * @return {@code true} when closed
+     */
     protected boolean isBundleClosed() {
         return table.isClosed();
     }
@@ -35,14 +116,31 @@ public abstract class EditorObjectBaseCallSites implements AutoCloseable {
         table.close();
     }
 
+    /**
+     * Returns the lazily bound instance method call site for {@code alias}.
+     *
+     * @param alias selector alias
+     * @return bound method call site
+     */
     public VerifiedMethodCallSite methodByAlias(final String alias) {
         return table.requireMethod(alias);
     }
 
+    /**
+     * Returns the lazily bound static method call site for {@code alias}.
+     *
+     * @param alias selector alias
+     * @return bound static method call site
+     */
     public VerifiedMethodCallSite staticMethodByAlias(final String alias) {
         return table.requireStaticMethod(alias);
     }
 
+    /**
+     * Returns the prebound handle.
+     *
+     * @return prebound handle
+     */
     public VerifiedClassCheck aliasFormClass() {
         return table.requireClassCheck("cubism.editor-model.alias-form.class");
     }

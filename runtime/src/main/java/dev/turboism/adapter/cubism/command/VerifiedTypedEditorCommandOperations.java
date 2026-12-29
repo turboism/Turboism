@@ -11,7 +11,6 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
-import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
@@ -23,8 +22,6 @@ import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.EnumMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -810,31 +807,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     private static final java.util.Set<String> SUPPORTED_OPEN_SUFFIXES = java.util.Set.of(".cmo3", ".psd", ".can3");
 
-    private record ExecutorConfig(
-            VerifiedMemberResolver externalAppResolver,
-            VerifiedMemberResolver modelingCommandResolver,
-            VerifiedMemberResolver animationCommandResolver,
-            VerifiedMemberResolver exportCommandResolver,
-            VerifiedMemberResolver extendedCommandResolver,
-            Supplier<CubismModel> activeModelSupplier,
-            BooleanSupplier headlessChecker,
-            java.util.function.Function<
-                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
-                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                    autoDeformerCreator,
-            java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {}
-
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
     private final String appInstanceAlias;
-    private final ExecutorConfig executorConfig;
-    private final Object initLock = new Object();
-    private volatile boolean closed;
-    private volatile VerifiedCommandSupport support;
-    private volatile VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
-    private volatile VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
-    private volatile Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
-    private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
+    private final VerifiedParameterizedCommandExecutor.LazyOperationsState state;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
@@ -1083,7 +1059,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateExporter;
-        this.executorConfig = new ExecutorConfig(
+        this.state = new VerifiedParameterizedCommandExecutor.LazyOperationsState(
+                this.resolver,
+                this.editorModelResolver,
+                this.appInstanceAlias,
                 externalAppResolver,
                 modelingCommandResolver,
                 animationCommandResolver,
@@ -1096,89 +1075,11 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     boolean isSupportInitialized() {
-        return support != null;
+        return state.isSupportInitialized();
     }
 
     private VerifiedCommandSupport requireSupport() {
-        if (closed) {
-            throw new IllegalStateException("VerifiedTypedEditorCommandOperations has been closed.");
-        }
-        VerifiedCommandSupport current = support;
-        if (current != null) {
-            return current;
-        }
-        synchronized (initLock) {
-            if (closed) {
-                throw new IllegalStateException("VerifiedTypedEditorCommandOperations has been closed.");
-            }
-            current = support;
-            if (current == null) {
-                current = new VerifiedCommandSupport(resolver, appInstanceAlias);
-                support = current;
-            }
-            return current;
-        }
-    }
-
-    private void ensureExecutorsInitialized() {
-        if (closed) {
-            throw new IllegalStateException("VerifiedTypedEditorCommandOperations has been closed.");
-        }
-        if (parameterizedExecutors != null) {
-            return;
-        }
-        synchronized (initLock) {
-            if (closed) {
-                throw new IllegalStateException("VerifiedTypedEditorCommandOperations has been closed.");
-            }
-            if (parameterizedExecutors != null) {
-                return;
-            }
-            final VerifiedCommandSupport currentSupport = requireSupport();
-            final VerifiedValidationAndToolsCommandExecutor validationExecutor =
-                    new VerifiedValidationAndToolsCommandExecutor(
-                            currentSupport,
-                            executorConfig.extendedCommandResolver(),
-                            executorConfig.activeModelSupplier(),
-                            executorConfig.headlessChecker());
-            final VerifiedModelingMeshCommandExecutor meshExecutor =
-                    new VerifiedModelingMeshCommandExecutor(currentSupport, executorConfig.modelingCommandResolver());
-            final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshLifecycle = boundMeshEditLifecycle;
-            if (meshLifecycle != null) {
-                meshExecutor.bindMeshEditCommandLifecycle(meshLifecycle);
-            }
-            final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> executors =
-                    registerExecutors(List.of(
-                            new VerifiedExternalAppCommandExecutor(
-                                    currentSupport, executorConfig.externalAppResolver()),
-                            new VerifiedGridSettingsCommandExecutor(currentSupport),
-                            new VerifiedParamControllerDisplaySettingsCommandExecutor(currentSupport),
-                            new VerifiedModelingCommandExecutor(
-                                    currentSupport, editorModelResolver, executorConfig.modelingCommandResolver()),
-                            meshExecutor,
-                            new VerifiedModelingKeyformCommandExecutor(
-                                    currentSupport,
-                                    executorConfig.modelingCommandResolver(),
-                                    executorConfig.autoDeformerCreator()),
-                            new VerifiedAnimationCommandExecutor(
-                                    currentSupport, executorConfig.animationCommandResolver()),
-                            new VerifiedAnimationEffectCommandExecutor(
-                                    currentSupport, executorConfig.animationCommandResolver()),
-                            new VerifiedExportCommandExecutor(currentSupport, executorConfig.exportCommandResolver()),
-                            new VerifiedWave2ModelingCommandExecutor(
-                                    currentSupport,
-                                    executorConfig.extendedCommandResolver(),
-                                    executorConfig.modelingCommandResolver(),
-                                    executorConfig.autoYureApplier()),
-                            new VerifiedParameterSettingsCommandExecutor(
-                                    currentSupport,
-                                    executorConfig.extendedCommandResolver(),
-                                    executorConfig.modelingCommandResolver()),
-                            validationExecutor));
-            this.validationAndToolsExecutor = validationExecutor;
-            this.modelingMeshExecutor = meshExecutor;
-            this.parameterizedExecutors = executors;
-        }
+        return state.requireSupport();
     }
 
     /**
@@ -1211,28 +1112,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
      * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
     void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
-        final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle checked =
-                Objects.requireNonNull(lifecycle, "lifecycle");
-        synchronized (initLock) {
-            this.boundMeshEditLifecycle = checked;
-            if (this.modelingMeshExecutor != null) {
-                this.modelingMeshExecutor.bindMeshEditCommandLifecycle(checked);
-            }
-        }
-    }
-
-    private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(
-            final List<VerifiedParameterizedCommandExecutor> executors) {
-        final EnumMap<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> map =
-                new EnumMap<>(EditorParameterizedCommand.class);
-        for (VerifiedParameterizedCommandExecutor executor : executors) {
-            for (EditorParameterizedCommand command : executor.supportedCommands()) {
-                if (map.put(command, executor) != null) {
-                    throw new IllegalStateException("Duplicate parameterized command executor registered: " + command);
-                }
-            }
-        }
-        return Map.copyOf(map);
+        state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
@@ -1241,8 +1121,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     EditorCommandResult execute(final EditorParameterizedRequest request, final Path resolvedFile) {
         Objects.requireNonNull(request, "request");
-        ensureExecutorsInitialized();
-        final VerifiedParameterizedCommandExecutor executor = parameterizedExecutors.get(request.command());
+        final VerifiedParameterizedCommandExecutor executor =
+                state.parameterizedExecutors().get(request.command());
         if (executor == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
@@ -1251,21 +1131,18 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
         Objects.requireNonNull(request, "request");
-        ensureExecutorsInitialized();
-        return validationAndToolsExecutor.executeModelingStatistics(request);
+        return state.validationAndToolsExecutor().executeModelingStatistics(request);
     }
 
     EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
         Objects.requireNonNull(request, "request");
-        ensureExecutorsInitialized();
-        return validationAndToolsExecutor.executeDeformerValidation(request);
+        return state.validationAndToolsExecutor().executeDeformerValidation(request);
     }
 
     EditorParameterMappingValidationResult executeParameterMappingValidation(
             final EditorValidateParameterMappingDialogRequest request) {
         Objects.requireNonNull(request, "request");
-        ensureExecutorsInitialized();
-        return validationAndToolsExecutor.executeParameterMappingValidation(request);
+        return state.validationAndToolsExecutor().executeParameterMappingValidation(request);
     }
 
     EditorCommandResult execute(final ResolvedEditorFileCommand command) {
@@ -1976,18 +1853,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     @Override
     public void close() {
-        final VerifiedCommandSupport currentSupport;
-        synchronized (initLock) {
-            closed = true;
-            currentSupport = support;
-            support = null;
-            validationAndToolsExecutor = null;
-            modelingMeshExecutor = null;
-            parameterizedExecutors = null;
-            boundMeshEditLifecycle = null;
-        }
-        if (currentSupport != null) {
-            currentSupport.close();
-        }
+        state.close();
     }
 }

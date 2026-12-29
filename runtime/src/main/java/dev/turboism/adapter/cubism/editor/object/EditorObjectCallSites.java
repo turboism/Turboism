@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable;
 import dev.turboism.adapter.cubism.editor.object.callsites.EditorObjectBaseCallSites;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -17,8 +19,53 @@ public final class EditorObjectCallSites extends EditorObjectBaseCallSites {
 
     private record ActiveScope(VerifiedMemberResolver resolver, EditorObjectCallSites handles) {}
 
-    private EditorObjectCallSites(final EditorDynamicCallSiteTable table) {
-        super(table);
+    private EditorObjectCallSites(final EditorDynamicCallSiteTable dynamicTable) {
+        super(new LazyTable() {
+            @Override
+            public VerifiedMethodCallSite requireMethod(final String alias) {
+                return dynamicTable.requireMethod(alias);
+            }
+
+            @Override
+            public VerifiedMethodCallSite requireStaticMethod(final String alias) {
+                return dynamicTable.requireStaticMethod(alias);
+            }
+
+            @Override
+            public VerifiedConstructorCallSite requireConstructor(final String alias) {
+                return dynamicTable.requireConstructor(alias);
+            }
+
+            @Override
+            public VerifiedFieldHandle requireField(final String alias) {
+                return dynamicTable.requireField(alias);
+            }
+
+            @Override
+            public VerifiedFieldHandle requireStaticField(final String alias) {
+                return dynamicTable.requireStaticField(alias);
+            }
+
+            @Override
+            public VerifiedClassCheck requireClassCheck(final String alias) {
+                return dynamicTable.requireClassCheck(alias);
+            }
+
+            @Override
+            public boolean isClosed() {
+                return dynamicTable.isClosed();
+            }
+
+            @Override
+            public int boundHandleCount() {
+                return dynamicTable.boundHandleCount();
+            }
+
+            @Override
+            public void close() {
+                dynamicTable.close();
+            }
+        });
     }
 
     /**

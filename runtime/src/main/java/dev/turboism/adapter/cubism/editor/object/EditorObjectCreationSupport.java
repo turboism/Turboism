@@ -971,6 +971,19 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         });
     }
 
+    Object findModelImageByGuid(final Object textureManager, final String targetGuid) {
+        for (Object image : iterable(handles().textureManagerAllModelImages().invoke(textureManager), "Model images")) {
+            if (!handles().modelImageClass().isInstance(image)) {
+                continue;
+            }
+            final Object guid = handles().modelImageGuid().invoke(image);
+            if (guid != null && targetGuid.equals(guidValue(guid, "model image"))) {
+                return image;
+            }
+        }
+        return null;
+    }
+
     @Override
     abstract void writeBatch(
             final String paletteAlias,

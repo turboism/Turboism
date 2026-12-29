@@ -21,6 +21,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.ui.host.HostReadEpoch;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -153,18 +154,9 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
     }
 
     /** Minimal valid 16x16 transparent RGBA PNG used to lazily initialize EMPTY_MODEL_IMAGE. */
-    static final byte[] EMPTY_HIT_TEST_PNG_16X16 = new byte[] {
-        (byte) 0x89, (byte) 0x50, (byte) 0x4e, (byte) 0x47, (byte) 0x0d, (byte) 0x0a, (byte) 0x1a, (byte) 0x0a,
-        (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x0d, (byte) 0x49, (byte) 0x48, (byte) 0x44, (byte) 0x52,
-        (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x10, (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x10,
-        (byte) 0x08, (byte) 0x06, (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x1f, (byte) 0xf3, (byte) 0xff,
-        (byte) 0x61, (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x12, (byte) 0x49, (byte) 0x44, (byte) 0x41,
-        (byte) 0x54, (byte) 0x78, (byte) 0xda, (byte) 0x63, (byte) 0x60, (byte) 0x18, (byte) 0x05, (byte) 0xa3,
-        (byte) 0x60, (byte) 0x14, (byte) 0x8c, (byte) 0x02, (byte) 0x08, (byte) 0x00, (byte) 0x00, (byte) 0x04,
-        (byte) 0x10, (byte) 0x00, (byte) 0x01, (byte) 0xaf, (byte) 0x45, (byte) 0x88, (byte) 0x2c, (byte) 0x00,
-        (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x49, (byte) 0x45, (byte) 0x4e, (byte) 0x44, (byte) 0xae,
-        (byte) 0x42, (byte) 0x60, (byte) 0x82
-    };
+    static final byte[] EMPTY_HIT_TEST_PNG_16X16 = Base64.getDecoder()
+            .decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR42mNgGAWjYBSMAggAAAQQAAGvRYgsAAAAAElFTkSuQmCC");
 
     // ------------------------------------------------------------------
     // create
@@ -878,19 +870,6 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                         new Point2(HIT_TEST_UV_MAX, HIT_TEST_UV_MAX),
                         new Point2(HIT_TEST_UV_MIN, HIT_TEST_UV_MAX)),
                 List.of(0, 1, 2, 0, 2, 3));
-    }
-
-    Object findModelImageByGuid(final Object textureManager, final String targetGuid) {
-        for (Object image : iterable(handles().textureManagerAllModelImages().invoke(textureManager), "Model images")) {
-            if (!handles().modelImageClass().isInstance(image)) {
-                continue;
-            }
-            final Object guid = handles().modelImageGuid().invoke(image);
-            if (guid != null && targetGuid.equals(guidValue(guid, "model image"))) {
-                return image;
-            }
-        }
-        return null;
     }
 
     Object buildEmptyHitTestModelImage(final Object modelSource, final Object emptyGuid) {
