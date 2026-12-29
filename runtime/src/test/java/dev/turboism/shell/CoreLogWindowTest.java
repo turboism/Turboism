@@ -239,6 +239,42 @@ class CoreLogWindowTest {
         }
     }
 
+    @Test
+    void showFilteredPrefillsKeywordAndRefreshesMatchingEntries() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "log dialog requires a display");
+        final List<String> pluginLogs = List.of(
+                "2026-01-01T00:00:00Z [INFO] [runtime] startup complete",
+                "2026-01-01T00:00:01Z [ERROR] [dev.turboism.broken] failed to initialize dependency",
+                "2026-01-01T00:00:02Z [WARN] [dev.turboism.other] unrelated warning");
+        final RuntimeLogReader reader =
+                () -> new RuntimeLogReader.Snapshot(Optional.empty(), Optional.empty(), pluginLogs);
+        final CoreLogWindow window = new CoreLogWindow(I18N, reader, ignored -> {});
+        try {
+            window.showFiltered("dev.turboism.broken");
+            SwingUtilities.invokeAndWait(() -> {
+                final JTextField keyword = (JTextField) get(window, "keyword");
+                final JTextPane output = (JTextPane) get(window, "output");
+                final JLabel matchCount = (JLabel) get(window, "matchCountLabel");
+                assertEquals("dev.turboism.broken", keyword.getText());
+                assertTrue(output.getText().contains("failed to initialize dependency"));
+                assertFalse(output.getText().contains("unrelated warning"));
+                assertEquals("logs.count.filtered [1, 3]", matchCount.getText());
+            });
+
+            window.showFiltered("dev.turboism.other");
+            SwingUtilities.invokeAndWait(() -> {
+                final JTextField keyword = (JTextField) get(window, "keyword");
+                final JTextPane output = (JTextPane) get(window, "output");
+                assertEquals("dev.turboism.other", keyword.getText());
+                assertTrue(output.getText().contains("unrelated warning"));
+                assertFalse(output.getText().contains("failed to initialize dependency"));
+            });
+        } finally {
+            window.close();
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
     private static Object get(final Object target, final String name) {
         try {
             final Field field = target.getClass().getDeclaredField(name);

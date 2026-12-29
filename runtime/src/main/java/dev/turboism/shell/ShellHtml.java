@@ -1,6 +1,6 @@
 package dev.turboism.shell;
 
-/** Escaping shared by the core shell's HTML-rendered labels and guide pages. */
+/** Escaping shared by the core shell's HTML-rendered labels, tooltips, and guide pages. */
 final class ShellHtml {
 
     private ShellHtml() {}
