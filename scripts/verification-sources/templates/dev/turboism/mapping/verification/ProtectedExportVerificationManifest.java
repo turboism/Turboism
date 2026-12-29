@@ -34,7 +34,9 @@ import java.util.Set;
  */
 public final class ProtectedExportVerificationManifest {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-protected-export.json:adapterSliceId}";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of("cubism.protected-export.orchestration");
 
     /** Cubism version reported for the reviewed 5.2.03 artifact. */
@@ -103,6 +105,7 @@ public final class ProtectedExportVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-protected-export.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-protected-export.json:cubismVersion}";
     /** Reviewed protected-export record admitted for exact Cubism 5.0.00. */
     public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
@@ -207,6 +210,7 @@ public final class ProtectedExportVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-protected-export.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-protected-export.json:verificationId}",
@@ -518,6 +522,8 @@ public final class ProtectedExportVerificationManifest {
      * Exact selector roster carried by the reviewed 5.2.03 record: the full slice minus the
      * {@link #CUBISM_5_3_ONLY_ALIASES} set — gates for features 5.2.03 cannot express, the
      * alias family that does not exist there, and the part detail members it lacks.
+     *
+     * @return unmodifiable set of selector aliases verified for Cubism 5.2.03
      */
     public static Set<String> cubism52Aliases() {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);

@@ -8,7 +8,9 @@ public final class EditorParameterInterpolationSelectorContract {
     /** Read capability identifier for inspecting parameter interpolation settings. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.read";
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.write";
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
 
     /**
@@ -31,6 +33,7 @@ public final class EditorParameterInterpolationSelectorContract {
             "cubism.editor-model.extended-type.ellipse",
             "cubism.editor-model.extended-type.sns-curve");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.keyform-binding.extended-type",
             "cubism.editor-model.keyform-binding.set-extended-type",

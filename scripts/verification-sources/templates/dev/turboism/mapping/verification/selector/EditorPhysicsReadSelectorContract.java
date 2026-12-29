@@ -15,15 +15,19 @@ import java.util.Set;
  */
 public final class EditorPhysicsReadSelectorContract {
 
+    /** Verification contract constant {@code CUBISM_VERSION}. */
     public static final String CUBISM_VERSION = "${record:cubism-5.3.02-editor-model.json:cubismVersion}";
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.physics.read";
 
     /** Write capability identifier for replacing Editor physics settings documents. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.physics.write";
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.physics-settings-source-set",
             "cubism.editor-model.physics-settings-source-set.class",

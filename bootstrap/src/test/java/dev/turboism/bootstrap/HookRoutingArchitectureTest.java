@@ -54,6 +54,7 @@ class HookRoutingArchitectureTest {
             "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TextureAtlasLoadingHookContributor.java",
             "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TriangulationSpatialIndexHookContributor.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/bytecode/ui/SlidableIntDragFix.java",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/customtree/CustomTreeHookInstallerSupport.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/deformer/DeformerColors.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/HistoryHookLifecycle.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/integration/VerifiedEditApiDispatchInstaller.java",
@@ -63,8 +64,6 @@ class HookRoutingArchitectureTest {
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/interpolation/VerifiedMeshInterpolationInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/shader/VerifiedShaderUniformInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/startup/StartupSuppressionInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/deformertree/DeformerTreeCustomObjectHookInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/partstree/PartsTreeCustomObjectHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasAutoLayoutHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasDataModelHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/jdk/PipeImplLoopbackInstaller.java");
