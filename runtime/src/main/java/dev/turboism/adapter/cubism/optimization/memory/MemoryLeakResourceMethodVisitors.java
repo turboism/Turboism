@@ -16,8 +16,9 @@ final class MemoryLeakResourceMethodVisitors {
 
     private static final String CONTRACT_ID = "memory-leak-mitigation";
 
-    @SuppressWarnings("unused")
-    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
 
     private MemoryLeakResourceMethodVisitors() {}
 
