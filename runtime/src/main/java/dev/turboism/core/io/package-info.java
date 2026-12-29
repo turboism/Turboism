@@ -1,2 +1,5 @@
-/** Bounded cancellable I/O lanes, confined path enforcement, and durable atomic file writes. */
+/**
+ * Bounded cancellable I/O lanes, confined path enforcement, durable atomic file writes, atomic
+ * moves, safe recursive deletes, and controlled temporary files.
+ */
 package dev.turboism.core.io;

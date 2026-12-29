@@ -1127,8 +1127,6 @@ public final class BasicDataFieldCatalog {
         return new BasicDataFieldSpec(property, hostFieldName, undoAlias, liveAlias, codecName, extraAliases, null);
     }
 
-    private static final int MAX_CHANGE_VALUE_LENGTH = 256;
-
     /**
      * Builds the complete host-field coverage manifest across all 17 {@code *_forUndo} payload classes.
      *

@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -231,7 +232,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
 
         static ReflectiveHost resolve(final ClassLoader loader) throws ReflectiveOperationException {
             final ReflectiveHost host = new ReflectiveHost();
-            final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             // Fail the install before weaving when the reviewed seams or shader entry are absent.
             for (final String alias : SEAM_CLASSES) {
                 host.target(binder.loadClass(alias));
@@ -263,7 +264,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         private static Target resolveTarget(final Class<?> setterType) throws ReflectiveOperationException {
             final MethodHandle direct = drawableGetter(setterType);
             if (direct != null) return new Target(List.of(direct));
-            for (final Field field : dev.turboism.core.reflect.HostHandleBinder.declaredFieldsUp(setterType)) {
+            for (final Field field : HostHandleBinder.declaredFieldsUp(setterType)) {
                 if (Modifier.isStatic(field.getModifiers())) continue;
                 final MethodHandle inner = drawableGetter(field.getType());
                 if (inner == null) continue;
