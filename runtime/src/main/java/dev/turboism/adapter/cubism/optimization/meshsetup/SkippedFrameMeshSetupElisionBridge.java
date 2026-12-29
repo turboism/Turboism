@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.meshsetup;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -109,7 +109,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public SkippedFrameMeshSetupElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader("skipped-frame-mesh-setup", loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("skipped-frame-mesh-setup", loader);
         final Class<?> mesh = binder.loadClass("mesh");
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         bufferGetters = new MethodHandle[SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.size()];

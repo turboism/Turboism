@@ -6712,6 +6712,14 @@
         "descriptor": "()Z"
       } ]
     },
+    "cubism.view.context.boundingBox.BoundingBoxDrawEntity": {
+      "expectedSuperName": "com/live2d/graphics3d/entity/GEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getEBox",
+        "descriptor": "()Lcom/live2d/graphics3d/geometry/GBoxLineEntity;"
+      } ]
+    },
     "cubism.view.context.canvasController": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {

@@ -22,7 +22,11 @@ public sealed interface EditorFileCommandOptions
                 EditorCollectedAnimationExportOptions,
                 EditorModelPartPackageExportOptions,
                 EditorModelPartPackageImportOptions,
-                EditorSceneImportOptions {
+                EditorSceneImportOptions,
+                EditorCsvModelIdsExportOptions,
+                EditorCsvModelIdsImportOptions,
+                EditorCsvParameterExportOptions,
+                EditorCsvParameterImportOptions {
 
     /**
      * Reports whether this option payload is valid for {@code command}.

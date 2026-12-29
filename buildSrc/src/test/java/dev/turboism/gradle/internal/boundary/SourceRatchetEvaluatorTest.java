@@ -129,7 +129,10 @@ class SourceRatchetEvaluatorTest {
     @Test
     void enforcesDeployablePluginCompletenessAndLineLimits(@TempDir Path tempDir) throws IOException {
         List<String> completenessViolations = SourceRatchetEvaluator.verifyDeployablePluginRatchetCompleteness(
-                Set.of(":plugins:a", ":plugins:b"), Map.of(":plugins:a", 1000, ":plugins:removed", 1000));
+                Set.of(":plugins:a", ":plugins:b"),
+                Map.of(
+                        ":plugins:a", new SourceRatchetEvaluator.PluginLineRatchet(1000),
+                        ":plugins:removed", new SourceRatchetEvaluator.PluginLineRatchet(1000)));
         assertEquals(
                 List.of(
                         "Missing deployable plugin line-count ratchet for :plugins:b: register it in gradle/boundaries/ratchets.json",
@@ -140,12 +143,241 @@ class SourceRatchetEvaluatorTest {
         Files.createDirectories(pluginSrc);
         writeLines(pluginSrc.resolve("BigPlugin.java"), 1005);
         List<String> lineViolations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
-                ":plugins:a", tempDir, tempDir.resolve("plugins/a/src/main/java"), 1000);
+                ":plugins:a",
+                tempDir,
+                tempDir.resolve("plugins/a/src/main/java"),
+                new SourceRatchetEvaluator.PluginLineRatchet(1000));
         assertEquals(
                 List.of("Plugin line-count ratchet exceeded in :plugins:a: "
                         + "plugins/a/src/main/java/dev/turboism/plugin/a/BigPlugin.java has 1005 lines (limit: 1000); "
-                        + "decompose collaborators instead of exceeding the baseline ceiling"),
+                        + "decompose into package-private collaborators instead of exceeding the baseline ceiling"
+                        + " in gradle/boundaries/ratchets.json"),
                 lineViolations);
+    }
+
+    @Test
+    void enforcesRuntimeTopPackageDefaultMaxFileLinesAndLegacyFileLimits(@TempDir Path tempDir) throws IOException {
+        Path devRoot = tempDir.resolve("runtime/src/main/java/dev/turboism");
+        Files.createDirectories(devRoot.resolve("ui/panel"));
+        writeLines(devRoot.resolve("ui/NormalFile.java"), 1001);
+        writeLines(devRoot.resolve("ui/panel/LegacyWithin.java"), 1200);
+        writeLines(devRoot.resolve("ui/panel/LegacyExceeded.java"), 1205);
+        writeLines(devRoot.resolve("ui/panel/LegacyShrunk.java"), 950);
+
+        SourceRatchetEvaluator.LineRatchet uiRatchet = new SourceRatchetEvaluator.LineRatchet(
+                null,
+                Map.of(
+                        "panel/LegacyWithin.java", 1200,
+                        "panel/LegacyExceeded.java", 1204,
+                        "panel/LegacyShrunk.java", 1150,
+                        "panel/LegacyDeleted.java", 1300));
+
+        List<String> violations =
+                SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(devRoot, 1000, Map.of("ui", uiRatchet), true);
+        assertEquals(4, violations.size());
+        assertTrue(violations.get(0).contains("ui/NormalFile.java has 1001 lines (limit: 1000)"));
+        assertTrue(violations.get(1).contains("ui/panel/LegacyExceeded.java has 1205 lines (limit: 1204)"));
+        assertTrue(violations.get(2).contains("allowlist entry is stale")
+                && violations
+                        .get(2)
+                        .contains("ui/panel/LegacyShrunk.java now has 950 lines (<= default ceiling 1000)"));
+        assertTrue(violations.get(3).contains("allowlist entry is stale")
+                && violations.get(3).contains("ui/panel/LegacyDeleted.java no longer exists"));
+    }
+
+    @Test
+    void enforcesModuleRatchetCompletenessAndLineLimits(@TempDir Path tempDir) throws IOException {
+        List<String> completeness = SourceRatchetEvaluator.verifyModuleRatchetCompleteness(
+                Set.of(":sdk", ":core-contract"),
+                Map.of(
+                        ":sdk", new SourceRatchetEvaluator.LineRatchet(null, Map.of()),
+                        ":removed", new SourceRatchetEvaluator.LineRatchet(null, Map.of())));
+        assertEquals(2, completeness.size());
+        assertTrue(completeness.get(0).contains("Missing module line-count ratchet for :core-contract"));
+        assertTrue(completeness.get(1).contains("Stale module ratchet in gradle/boundaries/ratchets.json: :removed"));
+
+        Path sdkJava = tempDir.resolve("sdk/src/main/java/dev/turboism/sdk");
+        Files.createDirectories(sdkJava);
+        writeLines(sdkJava.resolve("Unexempted.java"), 1002);
+        writeLines(sdkJava.resolve("Exempted.java"), 1500);
+        List<String> lineViolations = SourceRatchetEvaluator.evaluateModuleLineRatchet(
+                ":sdk",
+                tempDir,
+                tempDir.resolve("sdk/src/main/java"),
+                1000,
+                new SourceRatchetEvaluator.LineRatchet(null, Map.of("dev/turboism/sdk/Exempted.java", 1500)),
+                true);
+        assertEquals(1, lineViolations.size());
+        assertTrue(lineViolations
+                .get(0)
+                .contains("sdk/src/main/java/dev/turboism/sdk/Unexempted.java has 1002 lines (limit: 1000)"));
+    }
+
+    @Test
+    void enforcesDirectoryClassifiedSubPackagesAllowedRootFilesAndExclusions(@TempDir Path tempDir) throws IOException {
+        Path mcpRoot = tempDir.resolve("plugins/mcp/src/main/java/dev/turboism/plugin/mcp");
+        Files.createDirectories(mcpRoot.resolve("domain/animation"));
+        Files.createDirectories(mcpRoot.resolve("domain/unclassified"));
+        Files.createDirectories(mcpRoot.resolve("transport"));
+        writeLines(mcpRoot.resolve("domain/McpServerLauncher.java"), 50);
+        writeLines(mcpRoot.resolve("domain/Backflow.java"), 50);
+        writeLines(mcpRoot.resolve("domain/animation/HugeDomain.java"), 2500);
+        writeLines(mcpRoot.resolve("transport/HugeTransport.java"), 1900);
+
+        SourceRatchetEvaluator.DirectoryRatchet domainRoot = new SourceRatchetEvaluator.DirectoryRatchet(
+                "mcpDomainRoot",
+                "MCP domain root package",
+                "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain",
+                SourceRatchetEvaluator.Scope.DIRECT_ONLY,
+                3,
+                1500,
+                "move into domain/<subpkg>",
+                "decompose collaborators",
+                Map.of(),
+                Set.of("animation"),
+                Set.of("McpServerLauncher.java"),
+                Set.of());
+        List<String> domainViolations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, domainRoot, true);
+        assertEquals(2, domainViolations.size());
+        assertTrue(domainViolations.get(0).contains("Unclassified MCP domain root package sub-package"));
+        assertTrue(domainViolations.get(1).contains("root package backflow violation"));
+
+        SourceRatchetEvaluator.DirectoryRatchet otherSubPackages = new SourceRatchetEvaluator.DirectoryRatchet(
+                "mcpOtherSubPackages",
+                "MCP sub-package",
+                "plugins/mcp/src/main/java/dev/turboism/plugin/mcp",
+                SourceRatchetEvaluator.Scope.RECURSIVE,
+                null,
+                1850,
+                "",
+                "decompose monoliths",
+                Map.of(),
+                Set.of(),
+                Set.of(),
+                Set.of("domain", "geometry"));
+        List<String> otherViolations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, otherSubPackages, true);
+        assertEquals(1, otherViolations.size());
+        assertTrue(otherViolations.get(0).contains("transport/HugeTransport.java has 1900 lines (limit: 1850)"));
+    }
+
+    @Test
+    void actualRepositoryPassesAllDeclarativeRatchets() {
+        Path repoRoot = Path.of("..").toAbsolutePath().normalize();
+        BoundaryConfigLoader.RatchetsConfig ratchets =
+                BoundaryConfigLoader.loadRatchets(repoRoot.resolve("gradle/boundaries/ratchets.json"), Set.of());
+        for (SourceRatchetEvaluator.DirectoryRatchet spec : ratchets.directoryRatchets()) {
+            assertEquals(
+                    List.of(),
+                    SourceRatchetEvaluator.evaluateDirectoryRatchet(repoRoot, spec, true),
+                    "Directory ratchet failed: " + spec.id());
+        }
+        assertEquals(
+                List.of(),
+                SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
+                        repoRoot.resolve("runtime/src/main/java/dev/turboism"),
+                        ratchets.defaultMaxFileLines(),
+                        ratchets.runtimeTopPackages(),
+                        true),
+                "Runtime top-level package ratchets failed");
+        Map<String, String> moduleDirs = Map.of(
+                ":bootstrap", "bootstrap/src/main/java",
+                ":compatibility-policy", "core/compatibility-policy/src/main/java",
+                ":core-contract", "core/contract/src/main/java",
+                ":event-processor", "core/event-processor/src/main/java",
+                ":persistence-core", "core/persistence/src/main/java",
+                ":sdk", "sdk/src/main/java");
+        assertEquals(
+                List.of(),
+                SourceRatchetEvaluator.verifyModuleRatchetCompleteness(moduleDirs.keySet(), ratchets.moduleRatchets()),
+                "Module ratchet completeness failed");
+        for (Map.Entry<String, String> entry : moduleDirs.entrySet()) {
+            assertEquals(
+                    List.of(),
+                    SourceRatchetEvaluator.evaluateModuleLineRatchet(
+                            entry.getKey(),
+                            repoRoot,
+                            repoRoot.resolve(entry.getValue()),
+                            ratchets.defaultMaxFileLines(),
+                            ratchets.moduleRatchets().get(entry.getKey()),
+                            true),
+                    "Module ratchet failed: " + entry.getKey());
+        }
+        Map<String, String> sharedLibDirs = Map.of(
+                ":plugins:shared:declarative-mesh", "plugins/shared/declarative-mesh/src/main/java",
+                ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
+                ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
+                ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java");
+        assertEquals(
+                List.of(),
+                SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                        sharedLibDirs.keySet(), ratchets.sharedPluginLibraries()),
+                "Shared plugin library ratchet completeness failed");
+        for (Map.Entry<String, String> entry : sharedLibDirs.entrySet()) {
+            assertEquals(
+                    List.of(),
+                    SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                            entry.getKey(),
+                            repoRoot,
+                            repoRoot.resolve(entry.getValue()),
+                            ratchets.sharedPluginLibraries().get(entry.getKey()),
+                            true),
+                    "Shared plugin library ratchet failed: " + entry.getKey());
+        }
+    }
+
+    @Test
+    void enforcesPerFilePluginLegacyLimitsAndRejectsNormalOverflowStaleTightenableAndDeletedEntries(
+            @TempDir Path tempDir) throws IOException {
+        Path pluginSrc = tempDir.resolve("plugins/big/src/main/java/dev/turboism/plugin/big");
+        Files.createDirectories(pluginSrc);
+        writeLines(pluginSrc.resolve("NormalOk.java"), 900);
+        writeLines(pluginSrc.resolve("NormalOverflow.java"), 1001);
+        writeLines(pluginSrc.resolve("LegacyExact.java"), 1500);
+        writeLines(pluginSrc.resolve("LegacyExceeded.java"), 1502);
+        writeLines(pluginSrc.resolve("LegacyTightenable.java"), 1200);
+        writeLines(pluginSrc.resolve("LegacyShrunkBelowDefault.java"), 950);
+
+        SourceRatchetEvaluator.PluginLineRatchet ratchet = new SourceRatchetEvaluator.PluginLineRatchet(
+                1000,
+                Map.of(
+                        "dev/turboism/plugin/big/LegacyExact.java", 1500,
+                        "dev/turboism/plugin/big/LegacyExceeded.java", 1501,
+                        "dev/turboism/plugin/big/LegacyTightenable.java", 1300,
+                        "dev/turboism/plugin/big/LegacyShrunkBelowDefault.java", 1100,
+                        "dev/turboism/plugin/big/LegacyDeleted.java", 1250));
+
+        List<String> violations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                ":plugins:big", tempDir, tempDir.resolve("plugins/big/src/main/java"), ratchet, true);
+        assertEquals(5, violations.size());
+        assertTrue(violations.stream().anyMatch(v -> v.contains("LegacyExceeded.java has 1502 lines (limit: 1501)")));
+        assertTrue(violations.stream()
+                .anyMatch(v -> v.contains("allowlist entry is stale")
+                        && v.contains("LegacyShrunkBelowDefault.java now has 950 lines (<= default ceiling 1000)")));
+        assertTrue(violations.stream()
+                .anyMatch(v -> v.contains("allowlist entry can be tightened")
+                        && v.contains("LegacyTightenable.java now has 1200 lines (< legacy limit 1300)")));
+        assertTrue(violations.stream().anyMatch(v -> v.contains("NormalOverflow.java has 1001 lines (limit: 1000)")));
+        assertTrue(violations.stream()
+                .anyMatch(v ->
+                        v.contains("allowlist entry is stale") && v.contains("LegacyDeleted.java no longer exists")));
+
+        List<String> fixtureViolations = SourceRatchetEvaluator.evaluatePluginLineRatchet(
+                ":plugins:big", tempDir, tempDir.resolve("plugins/big/src/main/java"), ratchet, false);
+        assertEquals(4, fixtureViolations.size());
+    }
+
+    @Test
+    void enforcesSharedPluginLibraryCompleteness() {
+        List<String> violations = SourceRatchetEvaluator.verifySharedPluginLibraryRatchetCompleteness(
+                Set.of(":plugins:shared:declarative-mesh", ":plugins:shared:io-utils"),
+                Map.of(
+                        ":plugins:shared:declarative-mesh", new SourceRatchetEvaluator.PluginLineRatchet(1000),
+                        ":plugins:shared:removed", new SourceRatchetEvaluator.PluginLineRatchet(1000)));
+        assertEquals(
+                List.of(
+                        "Missing shared plugin library line-count ratchet for :plugins:shared:io-utils: register it in gradle/boundaries/ratchets.json",
+                        "Stale shared plugin library ratchet in gradle/boundaries/ratchets.json: :plugins:shared:removed is not a shared plugin library in settings.gradle.kts"),
+                violations);
     }
 
     private static void writeLines(Path file, int count) throws IOException {

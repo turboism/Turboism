@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSup
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -212,7 +212,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     public IncrementalUpdateBridge(final IncrementalUpdateTarget target, final ClassLoader loader)
             throws ReflectiveOperationException {
         this.target = target;
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         modelingDocumentType = binder.loadClass("modelingDocument");
         editModeType = binder.loadClass("editMode");
         final Class<?> meshFormType = binder.loadClass("meshForm");

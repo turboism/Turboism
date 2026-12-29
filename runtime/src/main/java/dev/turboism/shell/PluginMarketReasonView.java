@@ -152,25 +152,6 @@ final class PluginMarketReasonView {
                 .toList();
     }
 
-    /** Builds a concise risk-tiered text summary of declared permissions for inline confirmation banners. */
-    static String formatPermissionSummary(final PluginLocalization i18n, final List<CatalogPermission> permissions) {
-        if (permissions == null || permissions.isEmpty()) {
-            return i18n.text("market.permissions.none");
-        }
-        final StringBuilder summary = new StringBuilder();
-        for (CatalogPermission permission : sortByRisk(permissions)) {
-            if (summary.length() > 0) {
-                summary.append(" · ");
-            }
-            final PermissionRiskLevel risk = classifyRisk(permission.id());
-            summary.append('[')
-                    .append(riskLabel(i18n, risk))
-                    .append("] ")
-                    .append(localizePermissionName(i18n, permission.id()));
-        }
-        return summary.toString();
-    }
-
     /** Renders the permission confirmation view including plugin identity, trust source, and target version. */
     static JEditorPane permissions(
             final PluginLocalization i18n,

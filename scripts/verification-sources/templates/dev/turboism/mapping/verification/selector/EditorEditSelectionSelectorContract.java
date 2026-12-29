@@ -16,12 +16,16 @@ import java.util.Set;
  */
 public final class EditorEditSelectionSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code GET_SELECTED_OBJECTS_CAPABILITY_ID}. */
     public static final String GET_SELECTED_OBJECTS_CAPABILITY_ID =
             "cubism.editor-model.edit.selection.get-selected-objects";
+    /** Capability identifier constant {@code ADD_SELECTED_OBJECTS_CAPABILITY_ID}. */
     public static final String ADD_SELECTED_OBJECTS_CAPABILITY_ID =
             "cubism.editor-model.edit.selection.add-selected-objects";
+    /** Capability identifier constant {@code CLEAR_SELECTED_OBJECTS_CAPABILITY_ID}. */
     public static final String CLEAR_SELECTED_OBJECTS_CAPABILITY_ID =
             "cubism.editor-model.edit.selection.clear-selected-objects";
 

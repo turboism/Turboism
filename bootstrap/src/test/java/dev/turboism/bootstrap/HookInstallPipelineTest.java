@@ -809,6 +809,48 @@ class HookInstallPipelineTest {
                         + infoLogs);
     }
 
+    @Test
+    void parallelReadOnlyPrepareOutOfOrderCompletionAndMiddleFailurePreserveDeclarationOrder() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final java.util.concurrent.CountDownLatch thirdFinished = new java.util.concurrent.CountDownLatch(1);
+        final DeferredWeave firstParallel = new ParallelFakeWeave(events, "first", FirstTarget.class, () -> {
+            thirdFinished.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        });
+        final DeferredWeave failingMiddle = new ParallelFakeWeave(events, "bad-mid", SecondTarget.class, () -> {
+            throw new IllegalStateException("middle prepare failed");
+        });
+        final DeferredWeave thirdParallel =
+                new ParallelFakeWeave(events, "third", SecondTarget.class, thirdFinished::countDown);
+        final DeferredWeave fourthSerial = new FakeWeave(events, "fourth-serial", false, FirstTarget.class);
+
+        final HookContributor c1 = FakeContributor.deferring("first", events, firstParallel);
+        final HookContributor c2 = FakeContributor.deferring("bad-mid", events, failingMiddle);
+        final HookContributor c3 = FakeContributor.deferring("third", events, thirdParallel);
+        final HookContributor c4 = FakeContributor.deferring("fourth-serial", events, fourthSerial);
+
+        final List<HookContributor> installed =
+                pipeline(retransform).installPhase(List.of(c1, c2, c3, c4), PHASE, environment());
+
+        assertEquals(List.of(c1, c3, c4), installed);
+        assertTrue(registry.contains(c1.id()));
+        assertFalse(registry.contains(c2.id()));
+        assertTrue(registry.contains(c3.id()));
+        assertTrue(registry.contains(c4.id()));
+        assertEquals(
+                List.of(
+                        "gateway",
+                        "prepare:first",
+                        "close:bad-mid",
+                        "prepare:third",
+                        "prepare:fourth-serial",
+                        "retransform",
+                        "finish:first",
+                        "finish:third",
+                        "finish:fourth-serial"),
+                events,
+                "out-of-order parallel completion and middle failure must preserve declaration order for serial registration and finish");
+    }
+
     @FunctionalInterface
     private interface ThrowingAction {
         void run() throws Exception;

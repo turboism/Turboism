@@ -6,9 +6,13 @@ import java.util.Set;
 /** Exact reviewed selector admission for Cubism red-box overlay buttons. */
 public final class BoundingBoxOverlayButtonVerificationManifest {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-ui-bounding-box-overlay.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-ui.bounding-box-overlay-button";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-bounding-box-overlay.bounding-box.update",
             "cubism.ui-bounding-box-overlay.bounding-box.setup-button",

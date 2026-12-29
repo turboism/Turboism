@@ -5,15 +5,19 @@ import java.util.Set;
 /** Optional exact selector families for bounded native history semantic projection. */
 public final class EditorHistorySemanticSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-history.semantic-read";
 
+    /** Required selector aliases for {@code GROUP_REQUIRED_ALIASES}. */
     public static final Set<String> GROUP_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.group.class",
             "cubism.editor-history.semantic.group.edits",
             "cubism.editor-history.semantic.group.count",
             "cubism.editor-history.entry.presentation-name");
 
+    /** Required selector aliases for {@code PROPERTY_REQUIRED_ALIASES}. */
     public static final Set<String> PROPERTY_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.property.class",
             "cubism.editor-history.semantic.property.name",
@@ -21,18 +25,21 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.property.previous",
             "cubism.editor-history.semantic.property.post");
 
+    /** Required selector aliases for {@code SIMPLE_REQUIRED_ALIASES}. */
     public static final Set<String> SIMPLE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.simple.class",
             "cubism.editor-history.semantic.simple.target",
             "cubism.editor-history.semantic.simple.undo",
             "cubism.editor-history.semantic.simple.redo");
 
+    /** Required selector aliases for {@code LIST_REQUIRED_ALIASES}. */
     public static final Set<String> LIST_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.list.class",
             "cubism.editor-history.semantic.list.target",
             "cubism.editor-history.semantic.list.undo",
             "cubism.editor-history.semantic.list.redo");
 
+    /** Required selector aliases for {@code ART_MESH_FORM_REQUIRED_ALIASES}. */
     public static final Set<String> ART_MESH_FORM_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.art-mesh-form.class",
             "cubism.editor-history.semantic.art-mesh-form.source",
@@ -125,6 +132,7 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-model.float-color.alpha"),
             Set.of());
 
+    /** Required selector aliases for {@code WARP_FORM_REQUIRED_ALIASES}. */
     public static final Set<String> WARP_FORM_REQUIRED_ALIASES = union(
             FORM_CONTEXT_ALIASES,
             DEFORMER_FORM_SCALARS,
@@ -133,6 +141,7 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-history.semantic.deformer-form.source",
                     "cubism.editor-model.warp-form.positions"));
 
+    /** Required selector aliases for {@code ROTATION_FORM_REQUIRED_ALIASES}. */
     public static final Set<String> ROTATION_FORM_REQUIRED_ALIASES = union(
             FORM_CONTEXT_ALIASES,
             DEFORMER_FORM_SCALARS,
@@ -146,42 +155,49 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-model.rotation-form.reflect-x",
                     "cubism.editor-model.rotation-form.reflect-y"));
 
+    /** Required selector aliases for {@code ADD_REMOVE_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.class",
             "cubism.editor-history.semantic.add-remove.owner",
             "cubism.editor-history.semantic.add-remove.index",
             "cubism.editor-history.semantic.add-remove.is-add");
 
+    /** Required selector aliases for {@code ADD_REMOVE_PARAMETER_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_PARAMETER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.parameter.class",
             "cubism.editor-history.semantic.add-remove.parameter.item",
             "cubism.editor-model.parameter-source.id",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code ADD_REMOVE_PART_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_PART_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.part.class",
             "cubism.editor-history.semantic.add-remove.part.item",
             "cubism.editor-model.part-source.id",
             "cubism.editor-model.part-id.value");
 
+    /** Required selector aliases for {@code ADD_REMOVE_DRAWABLE_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_DRAWABLE_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.drawable.class",
             "cubism.editor-history.semantic.add-remove.drawable.item",
             "cubism.editor-model.parameter-controllable-source.id",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code ADD_REMOVE_DEFORMER_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_DEFORMER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.deformer.class",
             "cubism.editor-history.semantic.add-remove.deformer.item",
             "cubism.editor-model.parameter-controllable-source.id",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.parameter-group.class",
             "cubism.editor-history.semantic.add-remove.parameter-group.item",
             "cubism.editor-model.parameter-group.id",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code PART_MEMBERSHIP_REQUIRED_ALIASES}. */
     public static final Set<String> PART_MEMBERSHIP_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.part-membership.class",
             "cubism.editor-history.semantic.part-membership.part",
@@ -199,6 +215,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-controllable-source.local-name",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code SELECTION_REQUIRED_ALIASES}. */
     public static final Set<String> SELECTION_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.selection.class",
             "cubism.editor-history.semantic.entry.pre-selection",
@@ -257,6 +274,7 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> GESTURE_ACTIONS_REQUIRED_ALIASES =
             union(GESTURE_BOX_ACTION_ALIASES, GESTURE_MESH_POINT_ACTION_ALIASES, GESTURE_ROTATION_POINT_ACTION_ALIASES);
 
+    /** Required selector aliases for {@code GLUE_FORM_REQUIRED_ALIASES}. */
     public static final Set<String> GLUE_FORM_REQUIRED_ALIASES = union(
             FORM_CONTEXT_ALIASES,
             Set.of(
@@ -334,6 +352,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.color.green",
             "cubism.editor-model.color.blue");
 
+    /** Required selector aliases for {@code BASIC_DATA_REQUIRED_ALIASES}. */
     public static final Set<String> BASIC_DATA_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.basic-data.class",
             "cubism.editor-history.semantic.basic-data.original",
@@ -664,6 +683,7 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> BASIC_DATA_ART_PATH_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.basic-data.art-path.class", "cubism.editor-model.art-path-source.class");
 
+    /** Required selector aliases for {@code ART_MESH_TOPOLOGY_REQUIRED_ALIASES}. */
     public static final Set<String> ART_MESH_TOPOLOGY_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.art-mesh-topology.class",
             "cubism.editor-history.semantic.art-mesh-topology.original",
@@ -679,6 +699,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-controllable-source.local-name",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code KEYFORM_GRID_REQUIRED_ALIASES}. */
     public static final Set<String> KEYFORM_GRID_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.keyform-grid-undo.class",
             "cubism.editor-history.semantic.keyform-grid-undo.target",
@@ -696,6 +717,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-controllable-source.local-name",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for {@code ADD_REMOVE_AFFECTER_REQUIRED_ALIASES}. */
     public static final Set<String> ADD_REMOVE_AFFECTER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.affecter.class",
             "cubism.editor-history.semantic.add-remove.affecter.item",

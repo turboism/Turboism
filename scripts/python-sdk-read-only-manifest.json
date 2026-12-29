@@ -6640,6 +6640,42 @@
     "method": "snapshot",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/plugin/PluginDescriptor",
+    "method": "hotReload",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginCatalogService",
+    "method": "devContract",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginCatalogService",
+    "method": "inspectPackage",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginCatalogService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginCatalogService",
+    "method": "listPlugins",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginCatalogService",
+    "method": "pluginDetails",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginDevReloadService",
+    "method": "hotReload",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginDevReloadService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/runtime/PluginDevReloadService",
+    "method": "setEnabled",
+    "readOnly": false
+  }, {
     "owner": "dev/turboism/sdk/ui/UiHostCapabilityService",
     "method": "choose",
     "readOnly": false

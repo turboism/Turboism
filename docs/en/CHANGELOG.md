@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Breaking (Python SDK)**: Unified zero-argument instance accessors on 50 Python SDK interface families (113 interface properties, 32 non-record proxy classes such as `BeforeVeto`/`Before`, and 3 record non-component overrides) to read-only `@property` attributes so interfaces, non-record proxies, and `@dataclass(frozen=True)` `SdkRecord` variants share identical polymorphic attribute access without `# pyright: ignore[reportIncompatibleMethodOverride]` suppressions (for example, `event.kind()` -> `event.kind`). See the [Python SDK Interface Property Migration Guide](../python-sdk-property-migration.md) for the complete symbol list and migration examples.
 
-## [0.70.19] - 2026-12-25
+## [0.70.19-beta.1] - 2026-12-25
 
 ### Added
 
@@ -790,7 +790,7 @@ Changes since the previous stable release, **0.67.4**. This release includes the
   A plugin needs the new `turboism.ui.canvas.hint` permission to show one.
   The capability is version-routed through the verified 5.2.03, 5.3.02 and 5.3.03 host routes and
   reports itself unavailable on a host where the route cannot be resolved rather than approximating
-  it. See the [SDK v10 review](sdk/api-contracts/sdk-api-v10-review.md); this revision is purely
+  it. See the historical SDK v10 review record (archived; previously `sdk/api-contracts/sdk-api-v10-review.md`); this revision is purely
   additive and requires no plugin migration.
 - Published release notes now carry reviewed Korean text as well as Simplified Chinese and Japanese.
   Release documents expose it as `notesByLanguage`, English remains the fallback the website shows
@@ -900,8 +900,8 @@ Changes since the previous stable release, **0.67.4**. This release includes the
 
 ### Changed
 
-- Adopted the reviewed SDK v9 exact release baseline and demoted v8 to a historical audit. The anchor adds one presentation field: `CubismOperationEvent` gained an optional `label` so an observed native Cubism Editor edit can carry the localizable native edit name. The component is appended after `subjectId` and is explicitly not an identity. **Plugin API migration may be required:** a plugin that constructs `CubismOperationEvent` directly must pass the new fifth component; see the [SDK v9 review](sdk/api-contracts/sdk-api-v9-review.md).
-- Adopted the reviewed SDK v8 exact release baseline and demoted v7 to a historical audit. The anchor captures the captured-semantic-timeline and UI surface that the v7 gate never recorded plus four new `CubismOperation` identities for native editor edits (`SET_HIERARCHY_PARENT`, `DETACH_HIERARCHY_PARENT`, `MOVE_DRAWABLE`, `SET_DRAWABLE_COLOR`, appended so no existing constant ordinal moves). **Plugin API migration may be required:** the `HistoryEntry`, `RuntimeSettings` and `PanelView.Toggle` constructors changed; see the [SDK v8 review](sdk/api-contracts/sdk-api-v8-review.md).
+- Adopted the reviewed SDK v9 exact release baseline and demoted v8 to a historical audit. The anchor adds one presentation field: `CubismOperationEvent` gained an optional `label` so an observed native Cubism Editor edit can carry the localizable native edit name. The component is appended after `subjectId` and is explicitly not an identity. **Plugin API migration may be required:** a plugin that constructs `CubismOperationEvent` directly must pass the new fifth component; see the historical SDK v9 review record (archived; previously `sdk/api-contracts/sdk-api-v9-review.md`).
+- Adopted the reviewed SDK v8 exact release baseline and demoted v7 to a historical audit. The anchor captures the captured-semantic-timeline and UI surface that the v7 gate never recorded plus four new `CubismOperation` identities for native editor edits (`SET_HIERARCHY_PARENT`, `DETACH_HIERARCHY_PARENT`, `MOVE_DRAWABLE`, `SET_DRAWABLE_COLOR`, appended so no existing constant ordinal moves). **Plugin API migration may be required:** the `HistoryEntry`, `RuntimeSettings` and `PanelView.Toggle` constructors changed; see the historical SDK v8 review record (archived; previously `sdk/api-contracts/sdk-api-v8-review.md`).
 - Split product releases into read-only candidate builds and explicit protected GitHub promotion. Failed candidate attempts reuse the intended version; only promotion creates the official annotated tag and publishes the verified bytes without rebuilding.
 - Adopted the reviewed SDK v8 current-page texture layout contract.
 - Added four-language project and installation documentation and task-contained local host validation supervision.
@@ -922,7 +922,7 @@ This release supersedes the unpublished 0.43.4–0.43.8 candidates.
 
 ### Changed
 
-- Adopted the reviewed SDK v7 exact release baseline while preserving v2–v6 historical baselines. **Plugin API migration may be required:** `McpHttpConnection` now takes endpoint/protocol only and no longer exposes `authorization()`; `HistoryEntry` carries additional identity fields; exception enum ordinals changed. See the [SDK v7 review](sdk/api-contracts/sdk-api-v7-review.md).
+- Adopted the reviewed SDK v7 exact release baseline while preserving v2–v6 historical baselines. **Plugin API migration may be required:** `McpHttpConnection` now takes endpoint/protocol only and no longer exposes `authorization()`; `HistoryEntry` carries additional identity fields; exception enum ordinals changed. See the historical SDK v7 review record (archived; previously `sdk/api-contracts/sdk-api-v7-review.md`).
 - Unified palette toolbar/filter contributions and reduced repeated model and history scans.
 - The local loopback MCP server operates without bearer authentication.
 - Release packages exclude managed fx runtime bytes and the development-only Turboism with fx plugin.
