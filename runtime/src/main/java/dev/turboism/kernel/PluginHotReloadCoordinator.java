@@ -2,6 +2,7 @@ package dev.turboism.kernel;
 
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.dependency.DependencyResolver;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.script.host.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -443,7 +444,7 @@ public final class PluginHotReloadCoordinator implements PluginHotReloadPort {
                 backup = Files.createTempDirectory(normalizedStaged.getParent(), ".backup-");
                 dev.turboism.update.UpdateFileSupport.copyDirectoryTreeRejectingSymlinks(installedJar, backup);
             } else {
-                backup = Files.createTempFile(normalizedStaged.getParent(), ".backup-", ".jar");
+                backup = TempFiles.createPathIn(normalizedStaged.getParent(), ".backup-", ".jar");
                 Files.copy(installedJar, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException failure) {

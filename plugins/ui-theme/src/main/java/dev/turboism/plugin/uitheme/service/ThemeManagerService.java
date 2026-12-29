@@ -4,11 +4,8 @@ import dev.turboism.plugin.uitheme.domain.BuiltinThemeCatalog;
 import dev.turboism.plugin.uitheme.domain.ThemeBase;
 import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.plugin.uitheme.domain.ThemePackageMetadata;
-import dev.turboism.plugin.uitheme.model.ThemeItem;
-import dev.turboism.plugin.uitheme.model.ThemeKind;
-import dev.turboism.plugin.uitheme.model.ThemeManagerActions;
-import dev.turboism.plugin.uitheme.model.ThemeManagerView;
-import dev.turboism.plugin.uitheme.model.ThemeManagerViewFactory;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeItem;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeKind;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.storage.StoragePath;
@@ -31,7 +28,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
-import javax.swing.SwingUtilities;
 
 /** Unified theme selection window and package workflow. */
 public final class ThemeManagerService {
@@ -46,7 +42,7 @@ public final class ThemeManagerService {
     private final PluginLocalization localization;
     private final ThemeDiagnosticFormatter diagnosticFormatter;
     private final ThemeEditorService editor;
-    private final ThemeManagerViewFactory viewFactory;
+    private final ThemeManagerView.Factory viewFactory;
     private final ExecutorService actionExecutor;
 
     private final AtomicBoolean dialogOpen = new AtomicBoolean();
@@ -66,7 +62,7 @@ public final class ThemeManagerService {
      * @param logger the logger
      * @param localization the localization
      * @param editor the editor
-     * @param viewFactory the view factory
+     * @param viewFactory factory creating the theme manager view on the EDT
      */
     public ThemeManagerService(
             final UiHostCapabilityService uiHost,
@@ -78,7 +74,7 @@ public final class ThemeManagerService {
             final PluginLogger logger,
             final PluginLocalization localization,
             final ThemeEditorService editor,
-            final ThemeManagerViewFactory viewFactory) {
+            final ThemeManagerView.Factory viewFactory) {
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
         this.builtins = Objects.requireNonNull(builtins, "builtins");
         this.repository = Objects.requireNonNull(repository, "repository");
@@ -114,7 +110,7 @@ public final class ThemeManagerService {
             final ThemeManagerView existing = activeDialog;
             if (existing != null) {
                 final List<ThemeItem> items = items(compatibleThemes(cachedThemes));
-                runOnEdt(() -> {
+                ThemeManagerView.runOnEdt(() -> {
                     existing.updateItems(items, null);
                     existing.showDialog();
                 });
@@ -127,8 +123,8 @@ public final class ThemeManagerService {
                 .filter(id -> items.stream().anyMatch(item -> item.id().equals(id)))
                 .orElse(ThemeSelectionConfig.NATIVE_ID);
         final UiHostColorMode colorMode = uiHost.currentColorMode();
-        runOnEdt(() -> {
-            final Optional<ThemeManagerView> created =
+        ThemeManagerView.runOnEdt(() -> {
+            final Optional<? extends ThemeManagerView> created =
                     viewFactory.create(activeOwner(), localization, colorMode, createDialogActions());
             if (created.isEmpty()) {
                 dialogOpen.set(false);
@@ -141,8 +137,8 @@ public final class ThemeManagerService {
         });
     }
 
-    private ThemeManagerActions createDialogActions() {
-        return new ThemeManagerActions() {
+    private ThemeManagerView.Actions createDialogActions() {
+        return new ThemeManagerView.Actions() {
             @Override
             public void onApply(final String themeId) {
                 runAsync("theme.status.busy.apply", () -> applyOption(themeId));
@@ -221,7 +217,7 @@ public final class ThemeManagerService {
     private void setDialogBusy(final boolean busy, final String busyMessage) {
         final ThemeManagerView dialog = activeDialog;
         if (dialog != null) {
-            runOnEdt(() -> dialog.setBusy(busy, busyMessage));
+            ThemeManagerView.runOnEdt(() -> dialog.setBusy(busy, busyMessage));
         }
     }
 
@@ -284,7 +280,7 @@ public final class ThemeManagerService {
             return;
         }
         final List<ThemeItem> items = items(compatibleThemes(cachedThemes));
-        runOnEdt(() -> dialog.updateItems(items, preferredSelectionId));
+        ThemeManagerView.runOnEdt(() -> dialog.updateItems(items, preferredSelectionId));
     }
 
     /**
@@ -533,7 +529,7 @@ public final class ThemeManagerService {
     /**
      * Returns the currently open Theme Manager view, or {@code null} when closed.
      *
-     * @return the active dialog
+     * @return the active view
      */
     public ThemeManagerView activeDialog() {
         return activeDialog;
@@ -681,15 +677,7 @@ public final class ThemeManagerService {
         uiHost.notifyStatus(new StatusNotification(id, level, message));
         final ThemeManagerView dialog = activeDialog;
         if (dialog != null) {
-            runOnEdt(() -> dialog.showStatus(level, message));
-        }
-    }
-
-    private static void runOnEdt(final Runnable task) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
+            ThemeManagerView.runOnEdt(() -> dialog.showStatus(level, message));
         }
     }
 }

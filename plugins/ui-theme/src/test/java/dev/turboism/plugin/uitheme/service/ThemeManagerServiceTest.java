@@ -647,8 +647,8 @@ final class ThemeManagerServiceTest {
                     logger,
                     localization,
                     editor,
-                    (owner, loc, mode, actions) -> ThemeManagerDialog.create(dialogFactory, owner, loc, mode, actions)
-                            .map(dialog -> dialog));
+                    (owner, loc, colorMode, actions) ->
+                            ThemeManagerDialog.create(dialogFactory, owner, loc, colorMode, actions));
         }
     }
 

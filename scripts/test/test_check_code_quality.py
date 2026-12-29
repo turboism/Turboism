@@ -3295,6 +3295,32 @@ def case_shared_utils_rejects_unexempted_duplication(root: Path) -> None:
         "    private static final class JsonParser {}\n"
         "}\n",
     )
+    delete_bad = "runtime/src/main/java/dev/turboism/sample/BadDelete.java"
+    write(
+        root,
+        delete_bad,
+        "package dev.turboism.sample;\n"
+        "import java.nio.file.Files;\n"
+        "import java.nio.file.Path;\n"
+        "final class BadDelete {\n"
+        "    private static void deleteRecursively(Path root) throws Exception {\n"
+        "        Files.deleteIfExists(root);\n"
+        "    }\n"
+        "}\n",
+    )
+    delete_delegate_ok = "runtime/src/main/java/dev/turboism/sample/DelegatingDelete.java"
+    write(
+        root,
+        delete_delegate_ok,
+        "package dev.turboism.sample;\n"
+        "import dev.turboism.core.io.RecursiveDeletes;\n"
+        "import java.nio.file.Path;\n"
+        "final class DelegatingDelete {\n"
+        "    static void deleteRecursively(Path root) throws Exception {\n"
+        "        RecursiveDeletes.delete(root, RecursiveDeletes.ErrorPolicy.FAIL_FAST);\n"
+        "    }\n"
+        "}\n",
+    )
     comment_ok = "plugins/sample/src/main/java/dev/turboism/plugin/sample/CommentOnly.java"
     write(
         root,
@@ -3306,8 +3332,11 @@ def case_shared_utils_rejects_unexempted_duplication(root: Path) -> None:
 
     result = run(root, "shared-utils")
     assert result.returncode == 1, f"expected shared-utils failure, got:\n{result.stdout}"
-    for path in (atomic_bad, sha_bad, json_bad):
+    for path in (atomic_bad, sha_bad, json_bad, delete_bad):
         assert path in result.stdout, f"expected {path} in output:\n{result.stdout}"
+    assert delete_delegate_ok not in result.stdout, (
+        f"delegating wrapper must be ignored:\n{result.stdout}"
+    )
     assert comment_ok not in result.stdout, f"comments must be ignored:\n{result.stdout}"
 
 

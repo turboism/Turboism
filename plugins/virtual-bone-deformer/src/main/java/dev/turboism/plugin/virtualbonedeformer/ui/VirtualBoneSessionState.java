@@ -1,21 +1,23 @@
-package dev.turboism.plugin.virtualbonedeformer.storage;
+package dev.turboism.plugin.virtualbonedeformer.ui;
 
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
-import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayBuilder;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayInteractionController;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
+import dev.turboism.plugin.virtualbonedeformer.overlay.LazyOverlayCache;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigEvaluator;
 import dev.turboism.plugin.virtualbonedeformer.solver.RigPoseState;
 import dev.turboism.plugin.virtualbonedeformer.solver.SkeletalPhysicsState;
+import dev.turboism.plugin.virtualbonedeformer.storage.BoneDeformerProjectRecognizer;
+import dev.turboism.plugin.virtualbonedeformer.storage.VirtualBoneRigStore;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.storage.StorageReadResult;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Holds in-memory rig state, sidecar persistence, live parameter values, physics state, and
- * evaluated canvas overlay scenes for open Cubism models.
+ * lazily evaluated canvas overlay scenes for open Cubism models.
  */
 public final class VirtualBoneSessionState {
 
@@ -34,7 +36,7 @@ public final class VirtualBoneSessionState {
     private final Map<String, Set<String>> recognizedBoneDeformerIdsByModel = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Double>> liveParamValuesByModel = new ConcurrentHashMap<>();
     private final Map<String, SkeletalPhysicsState> physicsStateByModel = new ConcurrentHashMap<>();
-    private final Map<String, BoneOverlayScene> overlaySceneByModel = new ConcurrentHashMap<>();
+    private final LazyOverlayCache overlayCache = new LazyOverlayCache();
     private final Map<String, String> documentIdToModelGuid = new ConcurrentHashMap<>();
     private volatile String selectedBoneNodeId;
 
@@ -90,13 +92,34 @@ public final class VirtualBoneSessionState {
     }
 
     /**
-     * Returns the latest evaluated overlay scene for {@code modelGuid}.
+     * Returns the latest evaluated overlay scene for {@code modelGuid}, lazily rebuilding only
+     * dirty rig slices on demand.
      *
      * @param modelGuid owning model GUID
-     * @return overlay scene when evaluated
+     * @return overlay scene when rigs are loaded for {@code modelGuid}
      */
     public Optional<BoneOverlayScene> overlaySceneForModel(final String modelGuid) {
-        return Optional.ofNullable(overlaySceneByModel.get(modelGuid));
+        return Optional.ofNullable(overlayCache.ensureUpToDate(
+                modelGuid, rigsByModel.get(modelGuid), liveParamValuesByModel, selectedBoneNodeId));
+    }
+
+    /**
+     * Returns the cumulative count of lazy overlay rig evaluations performed.
+     *
+     * @return overlay evaluation count
+     */
+    public long overlayEvaluationCount() {
+        return overlayCache.evaluationCount();
+    }
+
+    /**
+     * Returns the set of rig IDs currently marked dirty for {@code modelGuid}.
+     *
+     * @param modelGuid owning model GUID
+     * @return immutable set of dirty rig IDs
+     */
+    public Set<String> dirtyRigIdsForModel(final String modelGuid) {
+        return overlayCache.dirtyRigIdsForModel(modelGuid);
     }
 
     /**
@@ -121,16 +144,16 @@ public final class VirtualBoneSessionState {
     }
 
     /**
-     * Records a live parameter value update for {@code modelGuid}.
+     * Records a live parameter value update for {@code modelGuid} and marks only dependent enabled
+     * rigs dirty for lazy overlay evaluation.
      *
      * @param modelGuid owning model GUID
      * @param paramId parameter identifier
      * @param value updated parameter value
      */
-    public void recordLiveParamValue(final String modelGuid, final String paramId, final double value) {
-        liveParamValuesByModel
-                .computeIfAbsent(modelGuid, ignored -> new ConcurrentHashMap<>())
-                .put(paramId, value);
+    public void onParameterValueChanged(final String modelGuid, final String paramId, final double value) {
+        overlayCache.onParameterValueChanged(
+                modelGuid, paramId, value, liveParamValuesByModel, rigsByModel.get(modelGuid));
     }
 
     /**
@@ -145,12 +168,27 @@ public final class VirtualBoneSessionState {
     }
 
     /**
-     * Sets the currently selected bone tree node id.
+     * Returns the currently selected bone tree node id, if any.
      *
-     * @param nodeId encoded node id, or {@code null}
+     * @return encoded node id, or {@code null}
      */
-    public void setSelectedBoneNodeId(final String nodeId) {
-        this.selectedBoneNodeId = nodeId;
+    public String selectedBoneNodeId() {
+        return selectedBoneNodeId;
+    }
+
+    /**
+     * Updates the selected bone tree node id and marks only affected rig overlay slices dirty.
+     *
+     * @param modelGuid owning model GUID
+     * @param nextSelectedNodeId newly selected encoded node id, or {@code null}
+     */
+    public void updateSelectedBoneNode(final String modelGuid, final String nextSelectedNodeId) {
+        final String previousSelected = selectedBoneNodeId;
+        selectedBoneNodeId = nextSelectedNodeId;
+        if (Objects.equals(previousSelected, nextSelectedNodeId)) {
+            return;
+        }
+        overlayCache.markSelectionChanged(modelGuid, previousSelected, nextSelectedNodeId, rigsByModel.get(modelGuid));
     }
 
     /**
@@ -226,6 +264,7 @@ public final class VirtualBoneSessionState {
         }
         rigsByModel.put(modelGuid, modelMap);
         resetPhysics(modelGuid);
+        overlayCache.rebuildModelIndexAndMarkAllDirty(modelGuid, modelMap);
         return true;
     }
 
@@ -263,12 +302,12 @@ public final class VirtualBoneSessionState {
         recognizedBoneDeformerIdsByModel.remove(modelGuid);
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
-        overlaySceneByModel.remove(modelGuid);
+        overlayCache.removeModel(modelGuid);
         return removed == null ? List.of() : List.copyOf(removed.values());
     }
 
     /**
-     * Stores or replaces a rig in memory.
+     * Stores or replaces a rig in memory and marks it dirty in the lazy overlay cache.
      *
      * @param rig rig to store
      */
@@ -276,10 +315,11 @@ public final class VirtualBoneSessionState {
         rigsByModel
                 .computeIfAbsent(rig.modelGuid(), ignored -> new ConcurrentHashMap<>())
                 .put(rig.rigId(), rig);
+        overlayCache.indexAndMarkRigDirty(rig);
     }
 
     /**
-     * Removes a single rig from memory for {@code modelGuid}.
+     * Removes a single rig from memory and the lazy overlay cache for {@code modelGuid}.
      *
      * @param modelGuid owning model GUID
      * @param rigId rig identifier
@@ -289,6 +329,7 @@ public final class VirtualBoneSessionState {
         if (modelMap != null) {
             modelMap.remove(rigId);
         }
+        overlayCache.removeRig(modelGuid, rigId);
     }
 
     /** Clears all in-memory state on plugin disable. */
@@ -297,47 +338,14 @@ public final class VirtualBoneSessionState {
         recognizedBoneDeformerIdsByModel.clear();
         liveParamValuesByModel.clear();
         physicsStateByModel.clear();
-        overlaySceneByModel.clear();
+        overlayCache.clear();
         documentIdToModelGuid.clear();
         selectedBoneNodeId = null;
     }
 
     /**
-     * Re-evaluates all enabled rigs for {@code modelGuid} and updates the cached overlay scene.
-     *
-     * @param modelGuid owning model GUID
-     */
-    public void rebuildOverlayScene(final String modelGuid) {
-        final Map<String, VirtualBoneRig> modelRigs = rigsByModel.get(modelGuid);
-        if (modelRigs == null || modelRigs.isEmpty()) {
-            overlaySceneByModel.remove(modelGuid);
-            return;
-        }
-        final Map<String, Double> paramValues = liveParamValuesByModel.getOrDefault(modelGuid, Map.of());
-        final List<BoneOverlayScene.BoneShape> allShapes = new ArrayList<>();
-        final List<BoneOverlayScene.IkTargetMarker> allIk = new ArrayList<>();
-        final List<BoneOverlayScene.ConstraintLink> allLinks = new ArrayList<>();
-        final List<BoneOverlayScene.ManipulationHandle> allHandles = new ArrayList<>();
-        for (final VirtualBoneRig rig : modelRigs.values()) {
-            if (!rig.enabled()) {
-                continue;
-            }
-            final RigPoseState pose = RigEvaluator.evaluateKinematic(rig, paramValues);
-            final Set<String> selectedIds = decodeBoneIdForRig(selectedBoneNodeId, rig.rigId())
-                    .map(Set::of)
-                    .orElseGet(Set::of);
-            final BoneOverlayScene scene = BoneOverlayBuilder.build(rig, pose, selectedIds);
-            allShapes.addAll(scene.bones());
-            allIk.addAll(scene.ikTargets());
-            allLinks.addAll(scene.constraintLinks());
-            allHandles.addAll(scene.handles());
-        }
-        overlaySceneByModel.put(modelGuid, new BoneOverlayScene(allShapes, allIk, allLinks, allHandles));
-    }
-
-    /**
-     * Evaluates a canvas pointer drag against the current overlay scene and returns the updated
-     * rig if a manipulation handle was hit.
+     * Evaluates a canvas pointer drag against the lazily refreshed overlay scene and returns the
+     * updated rig if a manipulation handle was hit.
      *
      * @param modelGuid owning model GUID
      * @param canvasX pointer X
@@ -352,7 +360,8 @@ public final class VirtualBoneSessionState {
             final double canvasY,
             final double deltaX,
             final double deltaY) {
-        final BoneOverlayScene scene = overlaySceneByModel.get(modelGuid);
+        final BoneOverlayScene scene = overlayCache.ensureUpToDate(
+                modelGuid, rigsByModel.get(modelGuid), liveParamValuesByModel, selectedBoneNodeId);
         if (scene == null) {
             return Optional.empty();
         }

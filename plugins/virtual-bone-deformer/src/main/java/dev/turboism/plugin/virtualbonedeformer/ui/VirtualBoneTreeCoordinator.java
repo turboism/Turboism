@@ -9,7 +9,6 @@ import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
-import dev.turboism.plugin.virtualbonedeformer.storage.VirtualBoneSessionState;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -317,11 +316,11 @@ public final class VirtualBoneTreeCoordinator {
     }
 
     /**
-     * Synchronizes Parts tree nodes, Deformer tree nodes, and canvas overlay scene for {@code modelGuid}.
+     * Synchronizes Parts tree nodes and Deformer tree nodes for {@code modelGuid}.
      *
      * @param modelGuid owning model GUID
      */
-    public void syncTreesAndOverlay(final String modelGuid) {
+    public void syncTrees(final String modelGuid) {
         final Map<String, VirtualBoneRig> modelRigs = state.rigMapForModel(modelGuid);
         if (partsTreeRegistry != null && partsTreeRegistry.isAvailable()) {
             for (final VirtualBoneRig rig : modelRigs.values()) {
@@ -379,7 +378,6 @@ public final class VirtualBoneTreeCoordinator {
                 }
             }
         }
-        state.rebuildOverlayScene(modelGuid);
     }
 
     /**
@@ -406,8 +404,7 @@ public final class VirtualBoneTreeCoordinator {
 
         @Override
         public void onSelected(final PartsTreeCustomObject object) {
-            state.setSelectedBoneNodeId(object.objectId());
-            state.rebuildOverlayScene(object.modelGuid());
+            state.updateSelectedBoneNode(object.modelGuid(), object.objectId());
         }
 
         @Override
@@ -453,8 +450,7 @@ public final class VirtualBoneTreeCoordinator {
 
         @Override
         public void onSelected(final DeformerTreeCustomObject object) {
-            state.setSelectedBoneNodeId(object.objectId());
-            state.rebuildOverlayScene(object.modelGuid());
+            state.updateSelectedBoneNode(object.modelGuid(), object.objectId());
         }
 
         @Override
@@ -789,7 +785,6 @@ public final class VirtualBoneTreeCoordinator {
             }
             if (remaining.isEmpty()) {
                 state.removeRig(modelGuid, pair.rig().rigId());
-                state.rebuildOverlayScene(modelGuid);
                 host.persistModelRigs(modelGuid);
             } else {
                 host.upsertRig(pair.rig().withBones(remaining));

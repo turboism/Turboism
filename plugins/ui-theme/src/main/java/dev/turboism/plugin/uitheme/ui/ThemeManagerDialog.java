@@ -1,9 +1,9 @@
 package dev.turboism.plugin.uitheme.ui;
 
-import dev.turboism.plugin.uitheme.model.ThemeItem;
-import dev.turboism.plugin.uitheme.model.ThemeKind;
-import dev.turboism.plugin.uitheme.model.ThemeManagerActions;
-import dev.turboism.plugin.uitheme.model.ThemeManagerView;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.Actions;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeItem;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeKind;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -67,9 +67,6 @@ public final class ThemeManagerDialog implements ThemeManagerView {
     private static final int DEFAULT_HEIGHT = 540;
     private static final int MIN_WIDTH = 720;
     private static final int MIN_HEIGHT = 460;
-
-    /** Callbacks invoked when the user triggers actions inside the dialog. */
-    public interface Actions extends ThemeManagerActions {}
 
     /** Factory seam defaulting to {@link TurboismWindowFactory#dialog(Window, String, boolean)}. */
     @FunctionalInterface
@@ -136,7 +133,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final JDialog dialog,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final ThemeManagerActions actions,
+            final Actions actions,
             final UrlOpener urlOpener,
             final Predicate<String> clipboardCopier) {
         this.dialog = Objects.requireNonNull(dialog, "dialog");
@@ -236,24 +233,6 @@ public final class ThemeManagerDialog implements ThemeManagerView {
     }
 
     /**
-     * Creates a new {@link ThemeManagerView} via {@link TurboismWindowFactory#dialog}, returning
-     * empty when running in a headless JVM.
-     *
-     * @param owner the owner
-     * @param localization the localization
-     * @param colorMode the color mode
-     * @param actions the actions
-     * @return the created view
-     */
-    public static Optional<ThemeManagerView> createView(
-            final Window owner,
-            final PluginLocalization localization,
-            final UiHostColorMode colorMode,
-            final ThemeManagerActions actions) {
-        return create(owner, localization, colorMode, actions).map(dialog -> dialog);
-    }
-
-    /**
      * Creates a new {@link ThemeManagerDialog} via {@link TurboismWindowFactory#dialog}, returning
      * empty when running in a headless JVM.
      *
@@ -267,7 +246,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final ThemeManagerActions actions) {
+            final Actions actions) {
         return create(
                 TurboismWindowFactory::dialog,
                 owner,
@@ -292,7 +271,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final ThemeManagerActions actions) {
+            final Actions actions) {
         return create(dialogFactory, owner, localization, colorMode, actions, ThemeManagerDialog::defaultOpenUrl);
     }
 
@@ -312,7 +291,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final ThemeManagerActions actions,
+            final Actions actions,
             final UrlOpener urlOpener) {
         return create(
                 dialogFactory,
@@ -329,7 +308,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final Window owner,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final ThemeManagerActions actions,
+            final Actions actions,
             final UrlOpener urlOpener,
             final Predicate<String> clipboardCopier) {
         Objects.requireNonNull(dialogFactory, "dialogFactory");
@@ -345,7 +324,6 @@ public final class ThemeManagerDialog implements ThemeManagerView {
                 new ThemeManagerDialog(created, localization, colorMode, actions, urlOpener, clipboardCopier));
     }
 
-    /** Shows the dialog and brings it to front. Must be called on the EDT. */
     @Override
     public void showDialog() {
         if (!dialog.isVisible()) {
@@ -360,12 +338,6 @@ public final class ThemeManagerDialog implements ThemeManagerView {
         dialog.dispose();
     }
 
-    /**
-     * Replaces the list items and selects {@code preferredSelectionId} if present.
-     *
-     * @param items the items
-     * @param preferredSelectionId the preferred selection id
-     */
     @Override
     public void updateItems(final List<ThemeItem> items, final String preferredSelectionId) {
         final String currentId = selectedItem().map(ThemeItem::id).orElse(null);
@@ -936,7 +908,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
         return footer;
     }
 
-    private void wireEvents(final ThemeManagerActions actions) {
+    private void wireEvents(final Actions actions) {
         themeList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 updateSelectionDetails();
@@ -1208,11 +1180,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
      * @param task the task
      */
     public static void runOnEdt(final Runnable task) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
-        }
+        ThemeManagerView.runOnEdt(task);
     }
 
     private final class ThemeCellRenderer implements ListCellRenderer<ThemeItem> {

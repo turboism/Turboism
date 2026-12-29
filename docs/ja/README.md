@@ -48,7 +48,7 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 
 ### ファーストパーティプラグイン
 
-標準パッケージには **42 個のファーストパーティプラグイン**が含まれます。`parameter-lock` など、標準パッケージに含まれないプラグインはプラグインマーケットからダウンロードできます。対応バージョンと実機テストの結果は[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)をご覧ください。
+標準パッケージには **44 個のファーストパーティプラグイン**が含まれます。これらのプラグインはプラグインマーケットでも独立して配信されます。対応バージョンと実機テストの結果は[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)をご覧ください。
 
 | 用途 | 同梱プラグイン |
 | --- | --- |
@@ -61,6 +61,7 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 | 最近のプロジェクトの再表示、取り消し履歴、マスク、性能、作業時間の確認 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV バックアップと保護付き書き出し | `webdav-backup`, `protected-export` |
 | ローカル MCP サーバーによる編集の自動化と ACP エージェントとの対話 | `mcp`, `acp` |
+| 自由角度のモデリングガイドとパラメータの誤編集防止ロック | `modeling-guide`, `parameter-lock` |
 
 ### GraalVM と Python SDK
 

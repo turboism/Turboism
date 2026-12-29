@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredic
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
@@ -208,7 +208,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * Resolves every dependency method of {@code target} on {@code loader}'s host classes.
      *
      * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
-     * verified installer checks against the official artifact — through {@link HostHandleBinder}.</p>
+     * verified installer checks against the official artifact — through {@link HostTableHandleBinder}.</p>
      *
      * @param target the target
      * @param loader the loader
@@ -224,7 +224,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * optionally binds document-close baseline eviction to {@code projectFileLifecycle}.
      *
      * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
-     * verified installer checks against the official artifact — through {@link HostHandleBinder}.</p>
+     * verified installer checks against the official artifact — through {@link HostTableHandleBinder}.</p>
      *
      * @param target reviewed model-update skip target contract
      * @param loader admitted Cubism host class loader
@@ -238,7 +238,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         this.target = target;
         this.projectFileLifecycle = projectFileLifecycle;
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         modelingViewType = binder.loadClass("modelingView");
         modelingDocumentType = binder.loadClass("modelingDocument");
         editModeType = binder.loadClass("editMode");

@@ -51,16 +51,22 @@ final class PhysicsViewerArtifactTest {
     @Test
     void everyConfiguredReviewedArtifactIsRewrittenAndRefusesWovenBytes() throws Exception {
         final Path root = referenceRoot();
+        int presentArtifacts = 0;
+        int expectedRewritten = 0;
+        int skippedEmptyTarget = 0;
         int rewritten = 0;
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
             final Path artifact = resolveVersionArtifact(root, version);
             if (artifact == null) {
                 continue;
             }
+            presentArtifacts++;
             final var resolved = PhysicsViewerTarget.of(HostArtifactDigest.from(artifact));
             if (resolved.isEmpty()) {
+                skippedEmptyTarget++;
                 continue;
             }
+            expectedRewritten++;
             final PhysicsViewerTarget target = resolved.orElseThrow();
             final Map<String, byte[]> references = new LinkedHashMap<>();
             for (final String owner : target.rewrittenOwners()) {
@@ -113,11 +119,16 @@ final class PhysicsViewerArtifactTest {
                 rewritten++;
             }
         }
+        assertTrue(expectedRewritten > 0, "reference directory resolved no configured physics-viewer artifact");
         assertEquals(
-                ReviewedHostArtifacts.reviewedCubismVersions().size() > 0,
-                rewritten >= 0,
-                "every present reviewed artifact must be rewritten");
-        assertTrue(rewritten >= 0, "reference directory resolved no reviewed artifact");
+                expectedRewritten,
+                rewritten,
+                "every configured reviewed artifact present in the reference directory must be rewritten");
+        if (presentArtifacts == ReviewedHostArtifacts.reviewedCubismVersions().size()) {
+            assertTrue(
+                    skippedEmptyTarget > 0,
+                    "expected reviewed artifacts without a physics-viewer target to be skipped");
+        }
     }
 
     private static void assertFpsCapPrecedesThePanelSetter(

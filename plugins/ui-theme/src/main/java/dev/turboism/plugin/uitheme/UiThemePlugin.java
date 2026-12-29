@@ -78,7 +78,7 @@ public final class UiThemePlugin implements TurboismPlugin {
                 logger,
                 this.context.localization(),
                 this.themeEditorService,
-                ThemeManagerDialog::createView);
+                ThemeManagerDialog::create);
         this.themeEditorService.setBackToManager(this.themeManagerService::open);
         this.themeEditorService.setOnSaved(this.themeManagerService::refreshCache);
         logger.info("UiThemePlugin initialized");

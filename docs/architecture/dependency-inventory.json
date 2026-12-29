@@ -916,7 +916,6 @@
       "packages": [
         "dev.turboism.plugin.uitheme",
         "dev.turboism.plugin.uitheme.domain",
-        "dev.turboism.plugin.uitheme.model",
         "dev.turboism.plugin.uitheme.service",
         "dev.turboism.plugin.uitheme.ui"
       ]

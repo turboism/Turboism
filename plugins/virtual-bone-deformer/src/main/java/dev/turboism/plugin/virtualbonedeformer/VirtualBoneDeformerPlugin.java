@@ -9,7 +9,7 @@ import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneRigCompilerFaca
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
-import dev.turboism.plugin.virtualbonedeformer.storage.VirtualBoneSessionState;
+import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneSessionState;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneTreeCoordinator;
 import dev.turboism.plugin.virtualbonedeformer.ui.VirtualBoneUiRegistrations;
 import dev.turboism.sdk.cubism.CubismPlugin;
@@ -190,13 +190,22 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Returns the latest evaluated canvas overlay scene for {@code modelGuid}.
+     * Returns the latest evaluated canvas overlay scene for {@code modelGuid}, lazily refreshing
+     * any dirty rig slices on demand.
      *
      * @param modelGuid owning model GUID
-     * @return overlay scene when evaluated
+     * @return overlay scene when rigs are loaded for {@code modelGuid}
      */
     public Optional<BoneOverlayScene> overlaySceneForModel(final String modelGuid) {
         return state.overlaySceneForModel(modelGuid);
+    }
+
+    long overlayEvaluationCount() {
+        return state.overlayEvaluationCount();
+    }
+
+    Set<String> dirtyRigIdsForModel(final String modelGuid) {
+        return state.dirtyRigIdsForModel(modelGuid);
     }
 
     /**
@@ -233,7 +242,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         if (state.loadModelRigs(context, logger, modelGuid) && treeCoordinator != null) {
-            treeCoordinator.syncTreesAndOverlay(modelGuid);
+            treeCoordinator.syncTrees(modelGuid);
         }
     }
 
@@ -263,8 +272,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Adds or replaces a {@link VirtualBoneRig} in memory, updates Parts tree &amp; overlay, and
-     * persists the external sidecar JSON.
+     * Adds or replaces a {@link VirtualBoneRig} in memory, updates Parts/Deformer trees, marks
+     * the rig dirty for lazy overlay evaluation, and persists the external sidecar JSON.
      *
      * @param rig rig to upsert
      */
@@ -275,9 +284,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         }
         state.putRig(rig);
         if (treeCoordinator != null) {
-            treeCoordinator.syncTreesAndOverlay(rig.modelGuid());
-        } else {
-            state.rebuildOverlayScene(rig.modelGuid());
+            treeCoordinator.syncTrees(rig.modelGuid());
         }
         persistModelRigs(rig.modelGuid());
     }
@@ -359,22 +366,14 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     }
 
     /**
-     * Reacts to live parameter value changes by re-evaluating affected rigs and updating the
-     * canvas overlay scene without any polling loop.
+     * Reacts to live parameter value changes by recording the latest parameter value and marking
+     * only dependent enabled rigs dirty for on-demand lazy overlay evaluation.
      *
-     * @param event parameter value event
+     * @param event post-write parameter value event
      */
     @SubscribeEvent
-    public void onParameterValue(final ParameterValueEvent event) {
-        if (!enabled.get()) {
-            return;
-        }
-        final double newValue;
-        if (event instanceof ParameterValueEvent.On onEvent) {
-            newValue = onEvent.newValue();
-        } else if (event instanceof ParameterValueEvent.After afterEvent) {
-            newValue = afterEvent.finalValue();
-        } else {
+    public void onParameterValue(final ParameterValueEvent.After event) {
+        if (!enabled.get() || event == null) {
             return;
         }
         final String paramId = event.parameter().id().value();
@@ -382,12 +381,11 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         if (modelGuid == null || !state.hasModel(modelGuid)) {
             return;
         }
-        state.recordLiveParamValue(modelGuid, paramId, newValue);
-        state.rebuildOverlayScene(modelGuid);
+        state.onParameterValueChanged(modelGuid, paramId, event.finalValue());
     }
 
     /**
-     * Reacts to host selection changes by refreshing overlay highlight state.
+     * Reacts to host selection changes by marking only affected rig overlay slices dirty.
      *
      * @param event selection changed event
      */
@@ -397,16 +395,20 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             return;
         }
         activeModelGuid().ifPresent(modelGuid -> {
+            String nextSelected = state.selectedBoneNodeId();
             if (event != null && event.currentSelection() != null) {
                 for (final DeformerId deformerId : event.currentSelection().selectedDeformerIds()) {
                     if (BoneDeformerIdentity.isBoneDeformerId(deformerId.value())) {
-                        state.findNodeIdByBackingDeformerId(modelGuid, deformerId.value())
-                                .ifPresent(state::setSelectedBoneNodeId);
+                        final Optional<String> found =
+                                state.findNodeIdByBackingDeformerId(modelGuid, deformerId.value());
+                        if (found.isPresent()) {
+                            nextSelected = found.get();
+                        }
                         break;
                     }
                 }
             }
-            state.rebuildOverlayScene(modelGuid);
+            state.updateSelectedBoneNode(modelGuid, nextSelected);
         });
     }
 

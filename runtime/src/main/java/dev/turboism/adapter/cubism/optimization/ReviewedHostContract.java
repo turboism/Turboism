@@ -345,7 +345,7 @@ public final class ReviewedHostContract {
          * @throws IllegalStateException if it differs from the probed artifact
          */
         public void requireUnchanged(final Path artifact) throws IOException {
-            if (!probe.identity().orElseThrow().artifact().equals(HostArtifactDigest.cached(artifact))) {
+            if (!probe.identity().orElseThrow().artifact().equals(HostArtifactDigest.verifyCached(artifact))) {
                 throw new IllegalStateException("host artifact changed after contract binding");
             }
         }
@@ -556,7 +556,8 @@ public final class ReviewedHostContract {
                     resolution = bindStructurally(jar, probe, candidates, false);
                 }
             }
-            if (resolution instanceof Bound<T> && !identity.artifact().equals(HostArtifactDigest.cached(artifact))) {
+            if (resolution instanceof Bound<T>
+                    && !identity.artifact().equals(HostArtifactDigest.verifyCached(artifact))) {
                 return new Refused<>("host artifact changed during contract inspection");
             }
             return resolution;
