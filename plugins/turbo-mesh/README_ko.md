@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.5
+version: 0.1.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.5` |
+| 버전 | `0.1.6` |
 | 플러그인 ID | `dev.turboism.plugin.turbo-mesh` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing |
@@ -52,7 +52,7 @@ interface: embedded
 
 ## 설치 및 활성화
 
-이 공식 플러그인은 **스토어 후보**이며 아직 스토어에 게시되지 않았습니다. 마켓플레이스 게시 전에는 Turboism 공식 릴리스 패키지로 설치한 뒤 **플러그인 관리**에서 활성화하세요. 필요하지 않을 때는 같은 창에서 비활성화하거나 제거할 수 있습니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치된 플러그인의 활성화, 비활성화 또는 제거는 **플러그인 관리(Plugin Management)**에서 수행할 수 있습니다.
 
 ## 사용 방법
 
@@ -144,6 +144,10 @@ interface: embedded
 | 메시에 변화가 없음 | 메시의 삼각형 토폴로지가 유효하고 잠겨 있지 않은지 확인하세요. |
 
 ## 변경 이력
+
+### 0.1.6
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.1.0
 

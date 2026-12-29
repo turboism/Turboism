@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.12` |
+| Version | `0.68.13` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -55,7 +55,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Bundled with the official Turboism distribution. Select it in the installer or enable and disable it in **Plugin Management**.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Select it in the installer, or enable and disable it in **Plugin Management**.
 
 ## How to use
 
@@ -121,6 +121,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.13
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.12
 

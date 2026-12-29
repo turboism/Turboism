@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 属性 | 内容 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.frame-animation-import` |
 | 分类 | `modeling` (建模) |
 | 标签 | animation, frame-animation, sprite-sheet, parameter |
@@ -52,7 +52,7 @@ interface: swing
 
 ## 安装与启用
 
-本官方插件是**应用市场候选插件 (Store Candidate)**。在正式上架应用商店前，您可通过 Turboism 的官方发布包进行安装，并在**插件管理**窗口中启用。在无需使用时亦可随时在该窗口禁用或卸载。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -114,6 +114,10 @@ interface: swing
 | 导入操作失败 | 查看状态通知与运行时日志排查具体校验信息。 |
 
 ## 更新日志
+
+### 0.68.9
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.8
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Generate name suggestions for Warp and Rotation Deformers in the current model f
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.deformer-batch-rename` |
 | Category | `modeling` |
 | Tags | deformer, rename, batch-edit |
@@ -44,7 +44,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Build with `./gradlew :plugins:deformer-batch-rename:jar`, then install the JAR through Turboism plugin management and enable it.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**.
 
 ## How to use
 
@@ -98,6 +98,10 @@ Release candidate. The preview and both native deformer icon types were verified
 Open a model first. If you switch models or change hierarchy, names or parameter bindings while the preview is open, cancel and reopen it. Confirmation rejects a stale preview. For failed transactions, check the plugin log and the reported transaction outcome.
 
 ## Changelog
+
+### 0.68.9
+
+- Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 
 ### 0.68.8
 

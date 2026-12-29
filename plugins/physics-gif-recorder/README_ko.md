@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.1` |
+| 버전 | `0.1.2` |
 | 플러그인 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 카테고리 | `modeling` |
 | 태그 | physics, simulation, recording |
@@ -53,7 +53,7 @@ interface: swing
 
 ## 설치 및 활성화
 
-1. Turboism 공식 릴리스 패키지 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
+1. Turboism 공식 릴리스 패키지, **플러그인 마켓(Plugin Market)**, 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
 2. **플러그인 관리**에서 **Physics GIF Recorder**를 활성화합니다.
 3. **모델링 → 물리/장면 블렌드 설정 열기**를 열고 미리보기 영역에 포커스를 맞춥니다.
 
@@ -111,6 +111,10 @@ interface: swing
 | 디스크 또는 권한 오류로 내보내기 실패 | 쓰기 가능한 출력 디렉터리를 선택하세요. 폐기하거나 미리보기를 닫기 전까지 캡처된 프레임이 유지됩니다. |
 
 ## 변경 이력
+
+### 0.1.2
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.1.1
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor-group-batch
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism の「物理演算・シーンブレンド設定」ダイアログの物�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.2` |
+| バージョン | `0.1.3` |
 | プラグイン ID | `dev.turboism.plugin.physics-editor-group-batch` |
 | カテゴリ | `modeling` |
 | タグ | physics, editing |
@@ -52,7 +52,7 @@ Cubism の「物理演算・シーンブレンド設定」ダイアログの物�
 
 ## インストールと有効化
 
-1. Turboism 公式リリースパッケージまたは **プラグイン管理** からインストールします。
+1. Turboism 公式リリースパッケージ、**プラグインマーケット**、または **プラグイン管理** からインストールします。
 2. **プラグイン管理** で **Physics Group Batch Control** を有効にします。
 3. Cubism Editor で **モデリング → 物理演算・シーンブレンド設定** を開きます。
 
@@ -105,6 +105,10 @@ Cubism の「物理演算・シーンブレンド設定」ダイアログの物�
 | ヘッダーにハイフンが表示される | 一部のグループのみ有効な不確定状態です。1 回クリックすると全グループが有効になります。 |
 
 ## 変更履歴
+
+### 0.1.3
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.1.2
 

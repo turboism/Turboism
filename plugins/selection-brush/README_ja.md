@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.selection-brush` |
 | カテゴリ | `modeling` |
 | タグ | mesh, selection, brush |
@@ -52,7 +52,7 @@ interface: embedded
 
 ## インストールと有効化
 
-Turboism 公式 Full または Thin インストーラー、あるいは Full アーカイブを使用してください。インストーラーで選択ブラシを選ぶか、プラグイン管理で有効化します。有効状態を変更した後は Editor を再起動してください。変更は次回起動時に適用されます。配布区分はストア候補です。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストーラーで選択ブラシを選ぶか、**プラグイン管理**で有効化します。有効状態を変更した後は Editor を再起動してください。変更は次回起動時に適用されます。
 
 ## 使い方
 
@@ -99,6 +99,10 @@ Turboism 公式 Full または Thin インストーラー、あるいは Full �
 | 半径変更がすぐ反映されない | 半径は開始時に固定され、新しい値は次のストロークで使われます。 |
 
 ## 変更履歴
+
+### 0.68.6
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.5
 

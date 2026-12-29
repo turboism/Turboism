@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.selection-brush` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, selection, brush |
@@ -53,7 +53,7 @@ interface: embedded
 
 ## 설치 및 활성화
 
-Turboism 공식 Full 또는 Thin 설치 프로그램을 통해 설치하거나 Full 아카이브를 사용하세요. 설치 프로그램에서 Selection Brush를 선택하거나 **플러그인 관리(Plugin Management)**에서 활성화할 수 있습니다. 플러그인 활성화 상태를 변경한 후에는 Editor를 다시 시작해야 합니다. 현재 관리자는 다음 실행 시 변경 사항을 적용합니다. 배포 상태는 store candidate입니다.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치 프로그램에서 Selection Brush를 선택하거나 **플러그인 관리(Plugin Management)**에서 활성화할 수 있습니다. 플러그인 활성화 상태를 변경한 후에는 Editor를 다시 시작해야 합니다. 현재 관리자는 다음 실행 시 변경 사항을 적용합니다.
 
 ## 사용 방법
 
@@ -101,6 +101,10 @@ Turboism 공식 Full 또는 Thin 설치 프로그램을 통해 설치하거나 F
 | 반경 변경이 나중에 적용됨 | 반경은 스트로크가 시작될 때 고정되므로 새 값은 다음 스트로크부터 적용됩니다. |
 
 ## 변경 이력
+
+### 0.68.6
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.5
 

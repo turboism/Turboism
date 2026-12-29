@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 카테고리 | `workflow` |
 | 태그 | psd, import, clip-mask |
@@ -50,7 +50,7 @@ interface: embedded
 
 ## 설치 및 활성화
 
-이 플러그인은 Turboism Full 릴리스에 포함되어 있습니다. Full 패키지를 설치하고 **플러그인 관리(Plugin Management)**에서 활성화하세요. 작업 및 패널 섹션은 런타임 폐기 가능 범위에 등록되며, 활성 정확한 버전 호스트가 필요한 검토 완료 서비스를 모두 노출하지 않는 한 쓰기 작업은 사용할 수 없습니다.
+이 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. Full 패키지 또는 마켓 버전을 설치하고 **플러그인 관리(Plugin Management)**에서 활성화하세요. 작업 및 패널 섹션은 런타임 폐기 가능 범위에 등록되며, 활성 정확한 버전 호스트가 필요한 검토 완료 서비스를 모두 노출하지 않는 한 쓰기 작업은 사용할 수 없습니다.
 
 ## 사용 방법
 
@@ -137,6 +137,10 @@ interface: embedded
 | 가져오기가 안전하게 실패함 | 현지화된 상태 요약과 플러그인 로그를 확인하고 필수 PSD, 클리핑 마스크, 대화 상자, 쓰기/실행 취소 및 상태 서비스가 있는지 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.9
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.8
 

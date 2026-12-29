@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | カテゴリ | `workflow` |
 | タグ | psd, import, clip-mask |
@@ -50,7 +50,7 @@ interface: embedded
 
 ## インストールと有効化
 
-このプラグインは Turboism Full リリースに含まれます。Full パッケージをインストールし、**プラグイン管理**で有効にしてください。現在の厳密なバージョンのホストが、レビュー済みの必要サービスをすべて提供する場合にのみ操作と書き込みを利用できます。
+このプラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。Full パッケージまたはマーケット版をインストールし、**プラグイン管理**で有効にしてください。現在の厳密なバージョンのホストが、レビュー済みの必要サービスをすべて提供する場合にのみ操作と書き込みを利用できます。
 
 ## 使い方
 
@@ -118,6 +118,10 @@ interface: embedded
 | インポートが安全に失敗する | ローカライズされた状態概要とプラグインログを確認し、PSD、クリッピングマスク、ダイアログ、書き込み/Undo、状態サービスが利用可能か確認してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.68.8
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-nesting
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Independent current-page texture-atlas nesting using material-local concave cont
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-nesting` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, polygon, auto-layout |
@@ -44,7 +44,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Build with `./gradlew :plugins:atlas-bitmask-nesting:jar`, then install the JAR through Turboism plugin management and enable Bitmask Nesting. This development module is not in the release bundle.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**.
 
 ## How to use
 
@@ -64,13 +64,18 @@ The plugin processes geometry in memory. It does not export source images, write
 
 ## Status and limitations
 
-Development build. Native invocations pack the current page with real contours. Complete-atlas SDK requests, including Folder Atlas Layout, use available mesh contours at source size without rotation (full-image bounds when contours are unavailable); overflow creates pages within the budget or raises a typed packing failure. Unavailable contours use the SDK rectangular fallback. Closed holes are filled conservatively by the SDK; open concavities remain available. Finite grid positions and angles trade density for speed. The default mask grid has at most 512 cells per side (8px cells on 4096 pages); DENSE SDK requests use 1024 cells. Explicit padding remains independent of grid resolution. Mesh contours are not reconstructed from image alpha: a circular picture with a rectangular mesh remains a rectangle. Search is deterministic, serial and heuristic; it does not prove optimal density or maximum scale. The parallel checkbox is disabled.
+Preview build. Native invocations pack the current page with real contours. Complete-atlas SDK requests, including Folder Atlas Layout, use available mesh contours at source size without rotation (full-image bounds when contours are unavailable); overflow creates pages within the budget or raises a typed packing failure. Unavailable contours use the SDK rectangular fallback. Closed holes are filled conservatively by the SDK; open concavities remain available. Finite grid positions and angles trade density for speed. The default mask grid has at most 512 cells per side (8px cells on 4096 pages); DENSE SDK requests use 1024 cells. Explicit padding remains independent of grid resolution. Mesh contours are not reconstructed from image alpha: a circular picture with a rectangular mesh remains a rectangle. Search is deterministic, serial and heuristic; it does not prove optimal density or maximum scale. The parallel checkbox is disabled.
 
 ## Troubleshooting
 
 If the selector is missing, check plugin enablement, host compatibility and the runtime log. Overflow at fixed scale is left to the runtime current-page contract. Run `./gradlew :plugins:atlas-bitmask-nesting:test` for collision and geometry regressions. `:plugins:atlas-bitmask-nesting:nestingBenchmark` measures synthetic planner time; it is separate from Cubism UI time.
 
 ## Changelog
+
+### 0.68.7
+
+- Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
+- Align the status section wording with the declared preview status.
 
 ### 0.68.6
 

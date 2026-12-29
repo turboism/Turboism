@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.12` |
+| 버전 | `0.68.13` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -54,7 +54,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 ## 설치 및 활성화
 
-Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자에서 선택하거나 **플러그인 관리**에서 활성화/비활성화하십시오.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치 관리자에서 선택하거나 **플러그인 관리**에서 활성화, 비활성화 또는 제거하십시오.
 
 ## 사용 방법
 
@@ -117,6 +117,10 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.13
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.12
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.36` |
+| 版本 | `0.68.37` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -68,7 +68,7 @@ interface: swing
 
 ## 安装与启用
 
-- 插件随 Turboism 捆绑，默认启用。
+- 插件随 Turboism 捆绑发布，默认启用，并同步上架**插件市场**。
 - 在输入框中选择 Agent；自定义命令在 **管理 Agent…** 中配置。
 
 ## 使用方法
@@ -159,6 +159,10 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.37
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.36
 

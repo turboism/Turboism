@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry, boundingbox |
@@ -51,7 +51,7 @@ interface: none
 
 ## 安装与启用
 
-随 Turboism 发行包捆绑交付。可在安装器或插件管理界面中启用或禁用；启用期间包围框叠加层显示镜像按钮。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。可在安装器或**插件管理**中启用、禁用或卸载；启用期间包围框叠加层显示镜像按钮。
 
 ## 使用方法
 
@@ -88,6 +88,10 @@ interface: none
 - 目标提示被阻断：请查看提示框中的具体原因（锁定状态、存在胶水、插值编辑上下文或无法求解补偿）。
 
 ## 更新日志
+
+### 0.68.7
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.6
 

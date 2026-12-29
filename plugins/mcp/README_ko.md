@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.42
+version: 0.68.43
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.42` |
+| 버전 | `0.68.43` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 235 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -60,7 +60,7 @@ interface: swing
 
 ## 설치 및 활성화
 
-1. Turboism 공식 릴리스 패키지 및 **플러그인 관리(Plugin Management)**를 통해 플러그인을 설치하고 활성화합니다.
+1. Turboism 공식 릴리스 패키지, **플러그인 마켓(Plugin Market)**, 또는 **플러그인 관리(Plugin Management)**를 통해 플러그인을 설치하고 활성화합니다.
 2. **Turboism → MCP 연결**을 엽니다. 이 창에는 현재 로컬 주소와 범위가 제한된 프로세스 내 연결/요청 이력이 표시됩니다.
 3. **stdio 클라이언트 설정** 항목을 로컬 MCP 클라이언트에 복사합니다(권장). 또는 직접 HTTP 클라이언트에 HTTP 주소를 복사합니다. 기본 우선 주소는 `http://127.0.0.1:43123/mcp`이며, 해당 포트가 이미 사용 중인 경우(예: 여러 Cubism 인스턴스를 동시에 실행할 때) 자동으로 다음 빈 루프백 포트로 폴백합니다(플러그인 설정 또는 `-Dturboism.mcp.autoPortFallback=true|false`, `-Dturboism.mcp.maxPortProbeCount=64`로 제어 가능). stdio 클라이언트는 토큰을 직접 관리하지 않아도 되며, 직접 HTTP 클라이언트는 변경 도구 호출 및 세션 종료 시 `Authorization: Bearer <토큰>`(플러그인 상태 디렉터리의 `mcp.token` 내용)이 필요합니다.
 4. 연결을 진단할 때는 창을 열어 둔 채 **새로 고침**으로 최신 이력을 불러옵니다.
@@ -602,6 +602,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.43
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.42
 

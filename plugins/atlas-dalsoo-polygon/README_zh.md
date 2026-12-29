@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -23,7 +23,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | 分类 | `modeling` |
 | 标签 | texture-atlas, packing, polygon, auto-layout |
@@ -78,8 +78,8 @@ interface: none
 
 ## 安装与启用
 
-本官方插件为**商店候选**，尚未上架。通过 Turboism 官方发布包安装后，在
-**插件管理**中启用。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。在**插件管理**中启用、
+禁用或卸载已安装的插件。
 
 ## 使用方法
 
@@ -186,6 +186,10 @@ Dalsoo 使用 `QUARTER` 旋转。
 | 排版未应用 | 查看 Turboism 日志中的校验失败；计划是原子拒绝的。 |
 
 ## 更新日志
+
+### 0.68.9
+
+- 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.8
 

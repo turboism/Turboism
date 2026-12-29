@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry |
@@ -51,7 +51,7 @@ interface: none
 
 ## 安装与启用
 
-随 Turboism 正式发行包捆绑提供。可在安装器中勾选或在 **插件管理** 中启用与禁用。
+此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。可在安装器中勾选，或在**插件管理**中启用、禁用或卸载。
 
 ## 使用方法
 
@@ -111,6 +111,10 @@ interface: none
 | 未显示画布提示 | 检查是否已授予画布提示权限，以及宿主是否提供原生提示表面。 |
 
 ## 更新日志
+
+### 0.68.8
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.7
 

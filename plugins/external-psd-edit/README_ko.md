@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ ArtMesh를 우클릭해 설정된 편집기 또는 시스템 기본 앱에서 �
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.external-psd-edit` |
 | 카테고리 | `modeling` |
 | 태그 | psd, texture, external-edit |
@@ -58,7 +58,7 @@ Turboism 플러그인 설정에서 **외부 PSD 편집(External PSD Edit)**을 �
 
 ## 설치 및 활성화
 
-Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자에서 선택하거나 **플러그인 관리**에서 활성화/비활성화하십시오.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치 관리자에서 선택하거나 **플러그인 관리**에서 활성화, 비활성화 또는 제거하십시오.
 
 ## 사용 방법
 
@@ -121,6 +121,10 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 | 확인 후 아무것도 열리지 않음 | 권한이 철회되었거나 네이티브 내보내기가 원시 이미지를 사용할 수 없다고 보고했을 수 있습니다. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.7
 

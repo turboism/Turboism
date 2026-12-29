@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-folders
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-folders` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, auto-layout |
@@ -44,7 +44,7 @@ Java 17+, Turboism API `[0.67.4,)`, 편집 가능한 활성 Cubism 모델이 필
 
 ## 설치 및 활성화
 
-Turboism 플러그인 관리에서 JAR을 설치하고 **Folder Atlas Layout**을 활성화합니다. MaxRects-BSSF, Bitmask Nesting 또는 Dalsoo 같은 전체 아틀라스 지원 알고리즘 플러그인을 함께 활성화하십시오.
+이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다. 설치된 플러그인의 활성화, 비활성화 또는 제거는 **플러그인 관리(Plugin Management)**에서 수행할 수 있습니다. MaxRects-BSSF, Bitmask Nesting 또는 Dalsoo 같은 전체 아틀라스 지원 알고리즘 플러그인도 함께 활성화하십시오.
 
 Bitmask Nesting과 Dalsoo는 가능한 경우 머티리얼 로컬 메시 윤곽을 사용하고, 미지원 소스는 전체 이미지 직사각형으로 명시적 폴백합니다. 패킹은 회전 없이 원본 크기를 유지하며, 폴더 순서에 따라 그룹화하되 남은 여백을 재사용하고 새 페이지를 만들기 전에 기존 페이지에 우선 배치합니다.
 
@@ -82,6 +82,10 @@ Bitmask Nesting과 Dalsoo는 가능한 경우 머티리얼 로컬 메시 윤곽�
 사용 가능한 알고리즘이 없으면 호환되는 알고리즘 플러그인을 활성화하십시오. 열린 아틀라스가 없으면 활성 모델에 아틀라스를 생성하거나 여십시오. 이전 레이아웃으로 되돌리려면 실행 취소(Undo)를 사용하십시오.
 
 ## 변경 이력
+
+### 0.68.7
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.6
 

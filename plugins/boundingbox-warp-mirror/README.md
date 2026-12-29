@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -23,7 +23,7 @@ mirror), which is untouched by this plugin.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, symmetry, boundingbox |
@@ -62,8 +62,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Bundled with the Turboism distribution. Enable or disable the plugin from the plugin
-management surface; the overlay button appears while the plugin is enabled.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall it in **Plugin Management**; the overlay button appears while the plugin is enabled.
 
 ## How to use
 
@@ -105,6 +104,10 @@ preserve-descendants checkbox preference in plugin config, and sends nothing any
   presence, interpolated edit context, or unsolvable compensation).
 
 ## Changelog
+
+### 0.68.7
+
+- Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.6
 

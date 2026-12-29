@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-runtime-parameter-monitor
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 물리 시뮬레이터 파라미터 목록 상단에 접을 수 있는 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.1` |
+| 버전 | `0.1.2` |
 | 플러그인 ID | `dev.turboism.plugin.physics-runtime-parameter-monitor` |
 | 카테고리 | `modeling` |
 | 태그 | physics, simulation |
@@ -51,7 +51,7 @@ Cubism 물리 시뮬레이터 파라미터 목록 상단에 접을 수 있는 �
 
 ## 설치 및 활성화
 
-1. Turboism 공식 릴리스 패키지 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
+1. Turboism 공식 릴리스 패키지, **플러그인 마켓(Plugin Market)**, 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
 2. **플러그인 관리**에서 **Physics Runtime Parameter Monitor**를 활성화합니다.
 3. Cubism Editor에서 **모델링 → 물리/장면 블렌드 설정 열기**를 엽니다.
 
@@ -101,6 +101,10 @@ Cubism 물리 시뮬레이터 파라미터 목록 상단에 접을 수 있는 �
 | 출력 파라미터가 움직이지 않음 | 활성 물리 그룹이 활성화되어 있고 시뮬레이터가 실행 중인지 확인하세요. |
 
 ## 변경 이력
+
+### 0.1.2
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.1.1
 

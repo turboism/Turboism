@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-folders
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-folders` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, auto-layout |
@@ -46,7 +46,7 @@ Java 17 以降、Turboism API [0.67.4,)、編集可能な Cubism モデルが必
 
 ## インストールと有効化
 
-Turboism のプラグイン管理で JAR をインストールし、このプラグインと、MaxRects-BSSF、Bitmask Nesting、Dalsoo などアトラス全体に対応するアルゴリズムを有効にします。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。MaxRects-BSSF、Bitmask Nesting、Dalsoo などアトラス全体に対応するアルゴリズムプラグインも有効にしてください。
 
 Bitmask Nesting と Dalsoo は画像ローカル座標のメッシュ輪郭を使用し、取得できない場合は画像全体の矩形に戻します。原寸・回転なしで、フォルダー順を優先しながら空き領域を共有し、新しいページを作る前に既存ページを充填します。
 
@@ -82,6 +82,10 @@ Bitmask Nesting と Dalsoo は画像ローカル座標のメッシュ輪郭を�
 利用可能なアルゴリズムがない場合は、対応するプラグインを有効にしてください。アトラスがない場合は現在のモデルで作成するか開いてください。元に戻す操作で以前の配置を復元できます。
 
 ## 変更履歴
+
+### 0.68.7
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.6
 

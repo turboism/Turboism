@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | カテゴリ | `modeling` |
 | タグ | deformer, warp, editing, symmetry, boundingbox |
@@ -51,7 +51,7 @@ interface: none
 
 ## インストールと有効化
 
-Turboism ディストリビューションに同梱されています。インストーラーまたはプラグイン管理画面から有効化・無効化できます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストーラーまたは**プラグイン管理**から有効化・無効化・アンインストールできます。
 
 ## 使い方
 
@@ -88,6 +88,10 @@ Turboism ディストリビューションに同梱されています。イン�
 - 対象がブロックされたと報告される：通知内の理由（ロック状態、グルーの有無、補間中の編集コンテキスト、補償計算不能）を確認してください。
 
 ## 変更履歴
+
+### 0.68.7
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.68.6
 

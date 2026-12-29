@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor-group-batch
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 물리 연산 설정 대화상자의 물리 그룹 목록 헤더에 3상�
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.2` |
+| 버전 | `0.1.3` |
 | 플러그인 ID | `dev.turboism.plugin.physics-editor-group-batch` |
 | 카테고리 | `modeling` |
 | 태그 | physics, editing |
@@ -52,7 +52,7 @@ Cubism 물리 연산 설정 대화상자의 물리 그룹 목록 헤더에 3상�
 
 ## 설치 및 활성화
 
-1. Turboism 공식 릴리스 패키지 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
+1. Turboism 공식 릴리스 패키지, **플러그인 마켓(Plugin Market)**, 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
 2. **플러그인 관리**에서 **Physics Group Batch Control**을 활성화합니다.
 3. Cubism Editor에서 **모델링 → 물리/장면 블렌드 설정 열기**를 엽니다.
 
@@ -105,6 +105,10 @@ Cubism 물리 연산 설정 대화상자의 물리 그룹 목록 헤더에 3상�
 | 헤더에 대시(-)가 표시됨 | 일부 그룹만 활성화된 불확정 상태입니다. 한 번 클릭하면 모든 그룹이 활성화됩니다. |
 
 ## 변경 이력
+
+### 0.1.3
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.1.2
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | カテゴリ | `modeling` |
 | タグ | deformer, warp, editing, symmetry |
@@ -50,7 +50,7 @@ Cubism ネイティブのバウンディングボックスにおける Alt 対�
 
 ## インストールと有効化
 
-Turboism 公式リリースパッケージに同梱されています。インストーラーで選択するか、**プラグイン管理** から有効化・無効化できます。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストーラーで選択するか、**プラグイン管理**から有効化・無効化・アンインストールできます。
 
 ## 使い方
 
@@ -107,6 +107,10 @@ Turboism 公式リリースパッケージに同梱されています。イン�
 | ヒントが表示されない | キャンバスヒント権限が付与されているか、ホストがネイティブヒント領域を提供しているかを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
 ### 0.68.7
 

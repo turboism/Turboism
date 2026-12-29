@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ The official Selection Brush contributes tools for ordinary modeling and mesh ed
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.selection-brush` |
 | Category | `modeling` |
 | Tags | mesh, selection, brush |
@@ -53,7 +53,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Install the plugin through Turboism's official Full or Thin installer, or use the Full archive. Select Selection Brush in the installer or enable it in Plugin Management. Restart the Editor after changing plugin enabled state; the current manager applies these changes on the next launch. Its delivery status is store candidate.
+This official plugin is bundled with Turboism and is available through **Plugin Market**. Select Selection Brush in the installer, or enable it in Plugin Management. Select Selection Brush in the installer or enable it in Plugin Management. Restart the Editor after changing plugin enabled state; the current manager applies these changes on the next launch.
 
 ## How to use
 
@@ -101,6 +101,10 @@ The plugin has Preview status and is included in official release packages. Its 
 | Radius change takes effect later | Radius is locked when the stroke starts; the new value applies to the next stroke. |
 
 ## Changelog
+
+### 0.68.6
+
+- Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 
 ### 0.68.5
 

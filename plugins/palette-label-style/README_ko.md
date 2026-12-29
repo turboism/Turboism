@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.palette-label-style` |
 | 카테고리 | `appearance` |
 | 태그 | palette, labels, typography |
@@ -115,6 +115,10 @@ interface: embedded
 | 사용자 지정 색상이 거부됨 | 제공된 대화 상자에서 유효한 6자리 RGB 색상을 입력하십시오. |
 
 ## 변경 이력
+
+### 0.68.7
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.6
 

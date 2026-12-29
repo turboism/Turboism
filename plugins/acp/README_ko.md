@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.36` |
+| 버전 | `0.68.37` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -64,7 +64,7 @@ interface: swing
 
 ## 설치 및 활성화
 
-- 이 플러그인은 Turboism에 기본 포함되어 있으며 기본적으로 활성화되어 있습니다.
+- 이 플러그인은 Turboism에 기본 포함되어 기본적으로 활성화되며 **플러그인 마켓(Plugin Market)**에도 게시됩니다.
 - 작성기에서 에이전트를 선택하거나 **에이전트 관리…**에서 사용자 정의 명령을 설정하십시오.
 
 ## 사용 방법
@@ -148,6 +148,10 @@ interface: swing
 - **세션을 불러올 수 없음**: 저장된 영구 세션이 만료되었을 수 있으며 플러그인이 자동으로 새 세션으로 폴백합니다.
 
 ## 변경 이력
+
+### 0.68.37
+
+- 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.36
 

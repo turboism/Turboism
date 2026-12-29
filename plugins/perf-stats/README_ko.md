@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.perf-stats
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.perf-stats` |
 | 카테고리 | `performance` |
 | 태그 | metrics, diagnostics |
@@ -105,6 +105,10 @@ interface: swing
 | CPU 레이블이 사라짐 | 상태 알림 사용 가능 여부와 플러그인이 비활성화되었거나 다시 로드되었는지 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.7
 

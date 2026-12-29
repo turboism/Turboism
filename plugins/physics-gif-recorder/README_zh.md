@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.1` |
+| 版本 | `0.1.2` |
 | 插件 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 分类 | `modeling` |
 | 标签 | physics, simulation, recording |
@@ -53,7 +53,7 @@ interface: swing
 
 ## 安装与启用
 
-1. 通过 Turboism 官方发行包或 **插件管理** 安装此插件。
+1. 通过 Turboism 官方发行包、**插件市场** 或 **插件管理** 安装此插件。
 2. 在 **插件管理** 中启用 **Physics GIF Recorder**。
 3. 打开 **建模 → 物理/场景混合设置** 并点击预览区域使其获得焦点。
 
@@ -111,6 +111,10 @@ interface: swing
 | 因磁盘或权限错误导致导出失败 | 选择可写的输出目录；在丢弃或关闭预览前，已捕获帧会一直保留以便重试。 |
 
 ## 更新日志
+
+### 0.1.2
+
+- 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.1.1
 

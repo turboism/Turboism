@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.deformer-batch-rename` |
 | カテゴリ | `modeling` |
 | タグ | deformer, rename, batch-edit |
@@ -44,7 +44,7 @@ Turboism 0.67.0 以降と開いたモデルが必要です。以下の互換性�
 
 ## インストールと有効化
 
-`./gradlew :plugins:deformer-batch-rename:jar` でビルドし、プラグイン管理から JAR をインストールして有効にします。
+この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。インストール済みプラグインの有効化、無効化、アンインストールは**プラグイン管理**で行います。
 
 ## 使い方
 
@@ -98,6 +98,10 @@ Turboism 0.67.0 以降と開いたモデルが必要です。以下の互換性�
 モデルを開いてください。プレビュー中にモデル、階層、名前、パラメータの関連付けを変更した場合は、キャンセルして開き直してください。古いプレビューの適用は拒否されます。失敗時はプラグインログを確認してください。
 
 ## 変更履歴
+
+### 0.68.9
+
+- 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.1
 
