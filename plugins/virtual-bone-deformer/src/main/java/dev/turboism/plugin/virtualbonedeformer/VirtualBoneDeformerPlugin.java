@@ -15,6 +15,7 @@ import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
+import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneTargetBinder;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayInteractionController;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
