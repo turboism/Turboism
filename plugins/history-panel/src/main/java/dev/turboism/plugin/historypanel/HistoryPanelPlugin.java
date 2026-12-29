@@ -260,7 +260,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         if (moveActionRegistration != null) {
             return;
         }
-        moveActionRegistration = registerAction(
+        moveActionRegistration = registerInternalWidgetAction(
                 HistoryPanelService.MOVE_ACTION_ID, localization.text("history.panel.title"), this::handleMoveAction);
     }
 
@@ -594,6 +594,11 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private Registration registerAction(
             final String id, final String label, final Consumer<ActionRegistry.ActionContext> handler) {
         return context.actions().register(id, ActionRegistry.Action.of(id, label, null, handler));
+    }
+
+    private Registration registerInternalWidgetAction(
+            final String id, final String label, final Consumer<ActionRegistry.ActionContext> handler) {
+        return context.actions().register(id, ActionRegistry.Action.internalWidget(id, label, handler));
     }
 
     private static final class ActiveNavigation {

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.parameter-lock` |
 | カテゴリ | `workflow` |
 | タグ | parameter, lock, palette, safety |
@@ -66,7 +66,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 
 ## インストールと有効化
 
-このプレビュープラグインは **Plugin Market** を通じて配布され、Turboism の標準インストーラーにはバンドルされていません。プラグインマーケットから直接インストールするか、`./gradlew :plugins:parameter-lock:jar` で JAR をビルドし、**プラグイン管理**で有効化してください。
+このプレビュープラグインは Turboism インストーラーに同梱され、**Plugin Market** を通じて配信されます。プラグインマーケットからインストールするか、**プラグイン管理**で同梱版を有効化してください。ローカル開発時のみ `./gradlew :plugins:parameter-lock:jar` で JAR をビルドします。無効化すると保存済みロックを保持したまま書き込みインターセプトを解除します。
 
 ## 使い方
 
@@ -131,6 +131,10 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 | 再起動後にロックが復元されない | モデルが保存されており、`.cmo3` ファイルのネイティブ GUID が改変されていないことを確認します。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- 標準インストーラーに同梱し、Plugin Market での配信を継続します。
 
 ### 0.68.7
 

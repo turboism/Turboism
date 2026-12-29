@@ -3,6 +3,7 @@ package dev.turboism.plugin.virtualbonedeformer.model;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * Complete immutable sidecar definition of one Virtual Bone Deformer rig owned by a Cubism model.
@@ -71,9 +73,13 @@ public record VirtualBoneRig(
         }
         parentPartId = Objects.requireNonNull(parentPartId, "parentPartId");
         bones = List.copyOf(Objects.requireNonNull(bones, "bones"));
-        ikConstraints = List.copyOf(Objects.requireNonNull(ikConstraints, "ikConstraints"));
-        transformConstraints = List.copyOf(Objects.requireNonNull(transformConstraints, "transformConstraints"));
-        physicsConfigs = List.copyOf(Objects.requireNonNull(physicsConfigs, "physicsConfigs"));
+        ikConstraints =
+                sortedCopy(Objects.requireNonNull(ikConstraints, "ikConstraints"), IkConstraintDefinition::order);
+        transformConstraints = sortedCopy(
+                Objects.requireNonNull(transformConstraints, "transformConstraints"),
+                TransformConstraintDefinition::order);
+        physicsConfigs =
+                sortedCopy(Objects.requireNonNull(physicsConfigs, "physicsConfigs"), SkeletalPhysicsConfig::order);
         warpBindings = List.copyOf(Objects.requireNonNull(warpBindings, "warpBindings"));
         parameterMappings = List.copyOf(Objects.requireNonNull(parameterMappings, "parameterMappings"));
 
@@ -301,6 +307,28 @@ public record VirtualBoneRig(
                 warpBindings,
                 parameterMappings,
                 enabled);
+    }
+
+    private static <T> List<T> sortedCopy(final List<T> source, final ToIntFunction<T> orderExtractor) {
+        if (source.size() <= 1) {
+            return List.copyOf(source);
+        }
+        boolean alreadySorted = true;
+        int prevOrder = orderExtractor.applyAsInt(source.get(0));
+        for (int i = 1; i < source.size(); i++) {
+            final int currentOrder = orderExtractor.applyAsInt(source.get(i));
+            if (currentOrder < prevOrder) {
+                alreadySorted = false;
+                break;
+            }
+            prevOrder = currentOrder;
+        }
+        if (alreadySorted) {
+            return List.copyOf(source);
+        }
+        final List<T> sorted = new ArrayList<>(source);
+        sorted.sort(Comparator.comparingInt(orderExtractor));
+        return List.copyOf(sorted);
     }
 
     private static void validateBoneHierarchy(final List<BoneDefinition> bones) {

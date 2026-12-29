@@ -18,9 +18,11 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class DeformerFormListUndoDecoderTest {
@@ -476,6 +478,63 @@ class DeformerFormListUndoDecoderTest {
                 NativeHistoryOperations.resolve(opacityDetail).operation());
     }
 
+    @Test
+    void cachesMorphTargetIndexPerSourceAcrossMaxScaleDeformerFormLists() {
+        final int count = NativeHistoryDecodeContext.MAX_NODES;
+        final Parameter angleX = new Parameter(new HostId("ParamAngleX"), "Angle X");
+        final Binding stdBinding = new Binding(angleX);
+        final Parameter blendParam = new Parameter(new HostId("ParamBlendWarp"), "Blend Warp");
+
+        final MorphAccessCounters counters = new MorphAccessCounters();
+        final Map<String, List<KeyformOnGrid>> gridRows = new HashMap<>();
+        final List<MorphTarget> morphTargets = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            gridRows.put(
+                    "warp-grid-" + i,
+                    List.of(new KeyformOnGrid(new AccessKey(List.of(new KeyOnParameter(stdBinding, (float) i))))));
+            morphTargets.add(new MorphTarget(new Guid("warp-morph-" + i), 1.0F, blendParam, counters));
+        }
+        final Source source = new Source(
+                new HostId("Warp1"),
+                "Body warp",
+                new Grid(List.of(stdBinding), gridRows),
+                new MorphTargetSet(morphTargets, counters),
+                counters);
+
+        final List<WarpForm> before = new ArrayList<>(count);
+        final List<WarpForm> after = new ArrayList<>(count);
+        for (int i = 0; i < count - 2; i++) {
+            before.add(warp(source, "warp-grid-" + i, 1.0F, QUAD));
+            after.add(warp(source, "warp-grid-" + i, i == 0 ? 0.5F : 1.0F, QUAD));
+        }
+        // Include one removed morph form and one added morph form to exercise all three decodeForms loops.
+        before.add(warp(source, "warp-morph-0", 1.0F, QUAD));
+        after.add(warp(source, "warp-morph-1", 1.0F, QUAD));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolverWithMorph(), new ListEntry(before, after), "Edit And Swap Warp Morphs")
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(3, detail.changes().size());
+        assertEquals(HistoryChange.Operation.SET, detail.changes().get(0).operation());
+        assertEquals(
+                HistoryEditContext.Kind.KEYFORM,
+                detail.changes().get(0).context().kind());
+        assertEquals(HistoryChange.Operation.ADD, detail.changes().get(1).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                detail.changes().get(1).context().kind());
+        assertEquals(HistoryChange.Operation.REMOVE, detail.changes().get(2).operation());
+        assertEquals(
+                HistoryEditContext.Kind.MORPH_KEYFORM,
+                detail.changes().get(2).context().kind());
+        assertEquals(1, counters.morphTargetSetCalls.get());
+        assertEquals(1, counters.morphTargetsCalls.get());
+        assertEquals(count, counters.keyformGuidCalls.get());
+    }
+
     private static VerifiedMemberResolver resolver() {
         return resolverWithMorph(false);
     }
@@ -753,19 +812,117 @@ class DeformerFormListUndoDecoderTest {
         }
     }
 
-    record Source(HostId id, String name, Grid grid, MorphTargetSet morphTargetSet) {
+    static final class MorphAccessCounters {
+        final AtomicInteger morphTargetSetCalls = new AtomicInteger();
+        final AtomicInteger morphTargetsCalls = new AtomicInteger();
+        final AtomicInteger keyformGuidCalls = new AtomicInteger();
+    }
+
+    static final class Source {
+        private final HostId id;
+        private final String name;
+        private final Grid grid;
+        private final MorphTargetSet morphTargetSet;
+        private final MorphAccessCounters counters;
+
         Source(final String id, final String name, final Grid grid) {
-            this(new HostId(id), name, grid, null);
+            this(new HostId(id), name, grid, null, null);
         }
 
         Source(final String id, final String name, final Grid grid, final MorphTargetSet morphTargetSet) {
-            this(new HostId(id), name, grid, morphTargetSet);
+            this(new HostId(id), name, grid, morphTargetSet, null);
+        }
+
+        Source(
+                final HostId id,
+                final String name,
+                final Grid grid,
+                final MorphTargetSet morphTargetSet,
+                final MorphAccessCounters counters) {
+            this.id = id;
+            this.name = name;
+            this.grid = grid;
+            this.morphTargetSet = morphTargetSet;
+            this.counters = counters;
+        }
+
+        public HostId id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Grid grid() {
+            return grid;
+        }
+
+        public MorphTargetSet morphTargetSet() {
+            if (counters != null) {
+                counters.morphTargetSetCalls.incrementAndGet();
+            }
+            return morphTargetSet;
         }
     }
 
-    record MorphTargetSet(List<MorphTarget> targets) {}
+    static final class MorphTargetSet {
+        private final List<MorphTarget> targets;
+        private final MorphAccessCounters counters;
 
-    record MorphTarget(Guid keyformGuid, float keyValue, Parameter parameterSource) {}
+        MorphTargetSet(final List<MorphTarget> targets) {
+            this(targets, null);
+        }
+
+        MorphTargetSet(final List<MorphTarget> targets, final MorphAccessCounters counters) {
+            this.targets = targets;
+            this.counters = counters;
+        }
+
+        public List<MorphTarget> targets() {
+            if (counters != null) {
+                counters.morphTargetsCalls.incrementAndGet();
+            }
+            return targets;
+        }
+    }
+
+    static final class MorphTarget {
+        private final Guid keyformGuid;
+        private final float keyValue;
+        private final Parameter parameterSource;
+        private final MorphAccessCounters counters;
+
+        MorphTarget(final Guid keyformGuid, final float keyValue, final Parameter parameterSource) {
+            this(keyformGuid, keyValue, parameterSource, null);
+        }
+
+        MorphTarget(
+                final Guid keyformGuid,
+                final float keyValue,
+                final Parameter parameterSource,
+                final MorphAccessCounters counters) {
+            this.keyformGuid = keyformGuid;
+            this.keyValue = keyValue;
+            this.parameterSource = parameterSource;
+            this.counters = counters;
+        }
+
+        public Guid keyformGuid() {
+            if (counters != null) {
+                counters.keyformGuidCalls.incrementAndGet();
+            }
+            return keyformGuid;
+        }
+
+        public float keyValue() {
+            return keyValue;
+        }
+
+        public Parameter parameterSource() {
+            return parameterSource;
+        }
+    }
 
     record Guid(String value) {}
 

@@ -710,27 +710,28 @@ function Write-CubismInstallerImportReport {
         [string]$OutputPath,
         [string]$Root,
         [string]$PreviousSnapshot = '',
-        [string]$PreviousSnapshotSha256 = ''
+        [string]$PreviousSnapshotSha256 = '',
+        [string]$InstalledTurboismHome = ''
     )
     # Installation recognition uses required names and layout, never an artifact
     # digest allowlist. Snapshot digests only protect the scan-to-install handoff.
     if (-not (Test-CubismRequiredFileShape $Root)) {
-        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
+        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
     }
     foreach ($relative in @('', 'app', 'app/lib', 'app/jre', 'app/jre/bin')) {
         $directory = if ($relative -eq '') { $Root } else { Join-Path $Root $relative }
         if (-not (Test-CubismNormalDirectory $directory)) {
-            return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
+            return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
         }
     }
     foreach ($relative in @('CubismEditor5.bat', 'app/jre/bin/java.exe', 'app/lib/Live2D_Cubism.jar')) {
         if (-not (Test-CubismNormalFile (Join-Path $Root $relative))) {
-            return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
+            return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
         }
     }
     $candidate = New-CubismInstallationCandidate -Root $Root -Source 'manual' -TurboismHome $TurboismHome
     if ($candidate.Status -eq 'Invalid') {
-        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
+        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -FailureCode 'InvalidCubismRoot'
     }
     $existing = @()
     $extraDisplays = @()
@@ -753,11 +754,30 @@ function Write-CubismInstallerImportReport {
     }
     $merged = @($existing | Where-Object { $_.Key -ine $candidate.Key }) + @($candidate)
     if ($merged.Count + $extraDisplays.Count -gt $script:CubismMaxRoots) {
-        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -FailureCode 'TooManyInstallations'
+        return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -FailureCode 'TooManyInstallations'
     }
-    return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -OutputPath $OutputPath -VerifiedCandidates $merged -ExtraDisplayRecords $extraDisplays
+    return Write-CubismInstallerDiscoveryReport -TurboismHome $TurboismHome -InstalledTurboismHome $InstalledTurboismHome -OutputPath $OutputPath -VerifiedCandidates $merged -ExtraDisplayRecords $extraDisplays
 }
 
+
+function Get-CubismTurboismBuildVersion {
+    param([string]$TurboismHome)
+    if ([string]::IsNullOrWhiteSpace($TurboismHome) -or $TurboismHome -match '[\r\n"%]') { return '' }
+    $buildFile = Join-Path $TurboismHome 'installed-build.json'
+    if (-not (Test-CubismNormalFile $buildFile)) { return '' }
+    try {
+        $buildItem = Get-Item -LiteralPath $buildFile -ErrorAction Stop
+        if ($buildItem.Length -le 0 -or $buildItem.Length -gt 65536) { return '' }
+        $buildDoc = [System.IO.File]::ReadAllText($buildFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $buildDoc -and $buildDoc.PSObject.Properties['version'] -and
+            $buildDoc.version -is [string] -and $buildDoc.version -match '^[0-9A-Za-z._+-]{1,64}$') {
+            return $buildDoc.version
+        }
+    }
+    catch {
+    }
+    return ''
+}
 
 function Get-CubismInstalledTurboismInfo {
     param([object]$Candidate)
@@ -776,24 +796,7 @@ function Get-CubismInstalledTurboismInfo {
         $homeMatch = [regex]::Match($content, '\Arem TURBOISM MANAGED BEGIN\r?\nset "TURBOISM_HOME=(?<home>[^"\r\n]+)"\r?\n')
         if (-not $homeMatch.Success) { continue }
         $boundHome = $homeMatch.Groups['home'].Value.Trim()
-        $version = ''
-        if (-not [string]::IsNullOrWhiteSpace($boundHome) -and $boundHome -notmatch '[\r\n"%]') {
-            $buildFile = Join-Path $boundHome 'installed-build.json'
-            if (Test-CubismNormalFile $buildFile) {
-                try {
-                    $buildItem = Get-Item -LiteralPath $buildFile -ErrorAction Stop
-                    if ($buildItem.Length -gt 0 -and $buildItem.Length -le 65536) {
-                        $buildDoc = [System.IO.File]::ReadAllText($buildFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
-                        if ($null -ne $buildDoc -and $buildDoc.PSObject.Properties['version'] -and
-                            $buildDoc.version -is [string] -and $buildDoc.version -match '^[0-9A-Za-z._+-]{1,64}$') {
-                            $version = $buildDoc.version
-                        }
-                    }
-                }
-                catch {
-                }
-            }
-        }
+        $version = Get-CubismTurboismBuildVersion -TurboismHome $boundHome
         return [pscustomobject]@{ Installed = $true; Home = $boundHome; Version = $version }
     }
     return $none
@@ -806,7 +809,8 @@ function Write-CubismInstallerDiscoveryReport {
         [AllowNull()][string[]]$Roots = $null,
         [string]$FailureCode = "",
         [object[]]$VerifiedCandidates = $null,
-        [string[]]$ExtraDisplayRecords = @()
+        [string[]]$ExtraDisplayRecords = @(),
+        [string]$InstalledTurboismHome = ""
     )
     $canonicalHome = ConvertTo-CubismCanonicalRoot $TurboismHome
     if ($null -eq $canonicalHome -or -not (Test-CubismNormalDirectory $canonicalHome)) {
@@ -844,12 +848,25 @@ function Write-CubismInstallerDiscoveryReport {
             $snapshotSha256 = Write-CubismInstallerSnapshot -TurboismHome $canonicalHome -SnapshotPath ($output + '.json') -Candidates $candidates
             $supported = @($candidates | Where-Object { $_.Selectable }).Count
             $other = $candidates.Count - $supported + $ExtraDisplayRecords.Count
+            $installedHomeCanonical = if (-not [string]::IsNullOrWhiteSpace($InstalledTurboismHome)) {
+                ConvertTo-CubismCanonicalRoot $InstalledTurboismHome
+            } else {
+                $canonicalHome
+            }
+            $installedState = $null
+            $installedVersion = ''
+            if ($null -ne $installedHomeCanonical -and (Test-CubismNormalDirectory $installedHomeCanonical)) {
+                $installedState = Read-CubismInstallationState -StatePath (Join-Path $installedHomeCanonical 'cubism-installations.json')
+                if ($installedState.Valid) {
+                    $installedVersion = Get-CubismTurboismBuildVersion -TurboismHome $installedHomeCanonical
+                }
+            }
             $language = [System.Threading.Thread]::CurrentThread.CurrentUICulture.TwoLetterISOLanguageName
             $labels = switch ($language) {
-                "zh" { @{ Installed = "已安装"; NotInstalled = "未安装"; Unsupported = "不支持" } }
-                "ja" { @{ Installed = "導入済み"; NotInstalled = "未導入"; Unsupported = "未対応" } }
-                "ko" { @{ Installed = "설치됨"; NotInstalled = "미설치"; Unsupported = "미지원" } }
-                default { @{ Installed = "Installed"; NotInstalled = "Not installed"; Unsupported = "Unsupported" } }
+                "zh" { @{ Integrated = "已集成"; Installed = "已安装"; NotInstalled = "未安装"; Unsupported = "不支持" } }
+                "ja" { @{ Integrated = "統合済み"; Installed = "導入済み"; NotInstalled = "未導入"; Unsupported = "未対応" } }
+                "ko" { @{ Integrated = "통합됨"; Installed = "설치됨"; NotInstalled = "미설치"; Unsupported = "미지원" } }
+                default { @{ Integrated = "Integrated"; Installed = "Installed"; NotInstalled = "Not installed"; Unsupported = "Unsupported" } }
             }
             $lines = [System.Collections.Generic.List[string]]::new()
             [void]$lines.Add("TURBOISM_CUBISM_SCAN_V1")
@@ -861,10 +878,31 @@ function Write-CubismInstallerDiscoveryReport {
                     $turboismInfo = Get-CubismInstalledTurboismInfo -Candidate $candidate
                     if ($turboismInfo.Installed) {
                         if (-not [string]::IsNullOrWhiteSpace($turboismInfo.Version)) {
-                            $label = "$($labels.Installed) | Turboism $($turboismInfo.Version)"
+                            $label = "$($labels.Integrated) | Turboism $($turboismInfo.Version)"
                         }
                         else {
-                            $label = "$($labels.Installed) | Turboism"
+                            $label = "$($labels.Integrated) | Turboism"
+                        }
+                    }
+                    elseif ($null -ne $installedState -and $installedState.Valid) {
+                        $selectableInstalled = $false
+                        foreach ($entry in @($installedState.Installations)) {
+                            if ($null -ne $entry -and $entry.Selected -and
+                                [string]::Equals($entry.Root, $candidate.CanonicalRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                                $selectableInstalled = $true
+                                break
+                            }
+                        }
+                        if ($selectableInstalled) {
+                            if (-not [string]::IsNullOrWhiteSpace($installedVersion)) {
+                                $label = "$($labels.Installed) | Turboism $installedVersion"
+                            }
+                            else {
+                                $label = "$($labels.Installed) | Turboism"
+                            }
+                        }
+                        else {
+                            $label = $labels.NotInstalled
                         }
                     }
                     else {

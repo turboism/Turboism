@@ -36,7 +36,6 @@ import java.util.function.Supplier;
 final class NativeMirrorOperations {
 
     private static final float KEY_MATCH_EPSILON = MirrorGridIndex.KEY_MATCH_EPSILON;
-    private static final int APPEND_INDEX = -1;
     private static final String UNDO_DUPLICATE_LABEL = "Mirror Duplicate";
     private static final String UNDO_SYNC_LABEL = "Mirror Sync";
     private static final String SELECTION_SOURCE_TOKEN = "turboism.mirror-relation";

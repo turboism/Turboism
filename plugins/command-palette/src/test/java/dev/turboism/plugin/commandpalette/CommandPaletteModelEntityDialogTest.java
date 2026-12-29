@@ -252,12 +252,30 @@ class CommandPaletteModelEntityDialogTest {
         };
         final HierarchyNode root = new HierarchyNode(
                 new ModelObjectId("ModelRoot"), "Model", HierarchyNode.Kind.MODEL, Optional.empty(), List.of());
+        final HierarchyNode artMesh = new HierarchyNode(
+                new ModelObjectId("ArtMeshHair"),
+                "Hair Front",
+                HierarchyNode.Kind.ART_MESH,
+                Optional.of(root.id()),
+                List.of());
+        final HierarchyNode deformer = new HierarchyNode(
+                new ModelObjectId("D_Head"),
+                "Head Warp",
+                HierarchyNode.Kind.DEFORMER,
+                Optional.of(root.id()),
+                List.of());
+        final HierarchyNode part = new HierarchyNode(
+                new ModelObjectId("PartFace"), "Face Part", HierarchyNode.Kind.PART, Optional.of(root.id()), List.of());
         final HierarchyNode param = new HierarchyNode(
-                new ModelObjectId("ParamAngleX"), "Angle X", HierarchyNode.Kind.PARAMETER, Optional.empty(), List.of());
+                new ModelObjectId("ParamAngleX"),
+                "Angle X",
+                HierarchyNode.Kind.PARAMETER,
+                Optional.of(root.id()),
+                List.of());
         final ModelHierarchyQueryService hierarchyService = new ModelHierarchyQueryService() {
             @Override
             public Optional<ModelHierarchy> currentHierarchy() {
-                return Optional.of(new ModelHierarchy(root, List.of(root, param)));
+                return Optional.of(new ModelHierarchy(root, List.of(root, artMesh, deformer, part, param)));
             }
 
             @Override
