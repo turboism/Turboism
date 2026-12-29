@@ -271,8 +271,8 @@ final class VerifiedCanvasOverlayHostOperationsTest {
         private final FakeShader pointShader = new FakeShader("point");
         private final Object uiSortingLayer = new Object();
 
-        VerifiedCanvasOverlayHostOperations.Bindings buildBindings(
-                final boolean useThreeArgMaterial, final boolean useUpdateMeshData) throws Throwable {
+        CanvasOverlayHostBindings buildBindings(final boolean useThreeArgMaterial, final boolean useUpdateMeshData)
+                throws Throwable {
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
             final MethodType objToBool = MethodType.methodType(boolean.class, Object.class);
@@ -317,7 +317,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
                             MethodType.methodType(void.class, Object.class, Object.class, int.class, Object.class))
                     .bindTo(this);
 
-            return new VerifiedCanvasOverlayHostOperations.Bindings(
+            return new CanvasOverlayHostBindings(
                     FakeModelingView.class,
                     view -> ((FakeModelingView) view).model,
                     view -> ((FakeModelingView) view).repaints++,
