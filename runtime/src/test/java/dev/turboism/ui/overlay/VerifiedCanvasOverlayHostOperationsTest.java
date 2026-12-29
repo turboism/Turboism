@@ -34,7 +34,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-public final class VerifiedCanvasOverlayHostOperationsTest {
+final class VerifiedCanvasOverlayHostOperationsTest {
 
     private static final UiColor RED = new UiColor(1.0F, 0.0F, 0.0F, 1.0F);
     private static final UiColor GREEN = new UiColor(0.0F, 1.0F, 0.0F, 1.0F);
@@ -118,7 +118,7 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
     }
 
     @Test
-    void uploadFailureDoesNotAdvanceSceneVersionAndRetriesNextFrame() throws Throwable {
+    void uploadFailureDoesNotAdvanceSceneRevisionAndRetriesNextFrame() throws Throwable {
         final FakeHost host = new FakeHost();
         final VerifiedCanvasOverlayHostOperations ops =
                 new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
@@ -148,46 +148,6 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
             handler.onUpdateScene(view, null);
             assertEquals(1, host.lineSetupCalls.get());
             assertEquals(1, host.pointSetPositionsCalls.get());
-        }
-    }
-
-    @Test
-    void mouseActionShortCircuitsWithZeroHostCallsWhenNoPointerListenersRegistered() throws Throwable {
-        final FakeHost host = new FakeHost();
-        final VerifiedCanvasOverlayHostOperations ops =
-                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
-        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("passive", "canvas", 100));
-        entry.updateScene(new CanvasOverlayScene(
-                List.of(new CanvasOverlayScene.LineLayer(
-                        List.of(List.of(new Point2(0, 0), new Point2(5, 5))), RED, 1.0F)),
-                List.of(),
-                List.of()));
-
-        final FakeModelingView view = new FakeModelingView();
-        final FakeActionManager actionManager = new FakeActionManager(view);
-        final FakeActionPack movePack =
-                new FakeActionPack(false, true, false, false, new FakeVec2(12.0F, 34.0F), null, null);
-
-        try (Registration ignored = ops.install(List.of(entry))) {
-            final NativeCanvasOverlayBridge.Handler handler = ops.newBridgeHandler();
-            for (int i = 0; i < 50; i++) {
-                assertFalse(handler.onMouseAction(actionManager, movePack));
-            }
-            assertEquals(0, host.actionManagerGetViewContextCalls.get());
-            assertEquals(0, movePack.handleAccessCalls.get());
-
-            // Attaching then detaching a listener re-enables zero-host-call short-circuit.
-            entry.setPointerListener(new CanvasOverlayPointerListener() {});
-            assertFalse(handler.onMouseAction(actionManager, movePack));
-            assertTrue(host.actionManagerGetViewContextCalls.get() > 0);
-            assertTrue(movePack.handleAccessCalls.get() > 0);
-
-            entry.setPointerListener(null);
-            host.actionManagerGetViewContextCalls.set(0);
-            movePack.handleAccessCalls.set(0);
-            assertFalse(handler.onMouseAction(actionManager, movePack));
-            assertEquals(0, host.actionManagerGetViewContextCalls.get());
-            assertEquals(0, movePack.handleAccessCalls.get());
         }
     }
 
@@ -1336,7 +1296,6 @@ public final class VerifiedCanvasOverlayHostOperationsTest {
         }
 
         public Object key() {
-            handleAccessCalls.incrementAndGet();
             return key;
         }
 

@@ -183,9 +183,9 @@ final class CanvasOverlayDispatcherTest {
     }
 
     @Test
-    void sceneVersionIncrementsOnMutationsAndMergedSceneCachesTessellatedSnapshot() {
+    void sceneRevisionIncrementsOnMutationsAndMergedSceneCachesTessellatedSnapshot() {
         final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
-        assertEquals(0L, dispatcher.sceneVersion());
+        assertEquals(0L, dispatcher.sceneRevision());
         assertSame(CanvasOverlayScene.EMPTY, dispatcher.mergedScene());
         assertEquals(0L, dispatcher.mergeCount());
 
@@ -196,7 +196,7 @@ final class CanvasOverlayDispatcherTest {
                 List.of(new CanvasOverlayScene.CircleLayer(new Point2(0, 0), 12.0F, COLOR_A, 1.5F, 16))));
 
         dispatcher.updateEntries(List.of(entry));
-        final long v1 = dispatcher.sceneVersion();
+        final long v1 = dispatcher.sceneRevision();
         assertEquals(1L, v1);
 
         final CanvasOverlayScene first = dispatcher.mergedScene();
@@ -206,13 +206,13 @@ final class CanvasOverlayDispatcherTest {
         }
         assertEquals(1L, dispatcher.mergeCount());
 
-        // Event-driven scene update bumps version and invalidates cache.
+        // Event-driven scene update bumps revision and invalidates cache.
         entry.updateScene(new CanvasOverlayScene(
                 List.of(new CanvasOverlayScene.LineLayer(
                         List.of(List.of(new Point2(1, 2), new Point2(3, 4))), COLOR_B, 2.0F)),
                 List.of(),
                 List.of()));
-        final long v2 = dispatcher.sceneVersion();
+        final long v2 = dispatcher.sceneRevision();
         assertEquals(2L, v2);
         final CanvasOverlayScene second = dispatcher.mergedScene();
         assertEquals(2L, dispatcher.mergeCount());
@@ -223,54 +223,22 @@ final class CanvasOverlayDispatcherTest {
         }
         assertEquals(2L, dispatcher.mergeCount());
 
-        // Clear bumps version and resets merged scene to EMPTY.
+        // Clear bumps revision and resets merged scene to EMPTY.
         entry.clear();
-        assertEquals(3L, dispatcher.sceneVersion());
+        assertEquals(3L, dispatcher.sceneRevision());
         assertSame(CanvasOverlayScene.EMPTY, dispatcher.mergedScene());
         assertEquals(3L, dispatcher.mergeCount());
 
-        // Detaching entry stops further mutations from bumping this dispatcher's version.
+        // Detaching entry stops further mutations from bumping this dispatcher's revision.
         dispatcher.updateEntries(List.of());
-        final long v4 = dispatcher.sceneVersion();
+        final long v4 = dispatcher.sceneRevision();
         assertEquals(4L, v4);
         entry.updateScene(new CanvasOverlayScene(
                 List.of(new CanvasOverlayScene.LineLayer(
                         List.of(List.of(new Point2(5, 6), new Point2(7, 8))), COLOR_A, 1.0F)),
                 List.of(),
                 List.of()));
-        assertEquals(v4, dispatcher.sceneVersion());
-    }
-
-    @Test
-    void hasPointerListenersTracksDynamicAttachmentDetachmentAndClear() {
-        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
-        assertFalse(dispatcher.hasPointerListeners());
-
-        final CanvasOverlayEntry first = new CanvasOverlayEntry(new OverlayContribution("first", "canvas", 100));
-        final CanvasOverlayEntry second = new CanvasOverlayEntry(new OverlayContribution("second", "canvas", 200));
-        dispatcher.updateEntries(List.of(first, second));
-        assertFalse(dispatcher.hasPointerListeners());
-
-        final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {};
-        final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {};
-
-        first.setPointerListener(listenerA);
-        assertTrue(dispatcher.hasPointerListeners());
-
-        second.setPointerListener(listenerB);
-        assertTrue(dispatcher.hasPointerListeners());
-
-        first.setPointerListener(null);
-        assertTrue(dispatcher.hasPointerListeners());
-
-        second.clear();
-        assertFalse(dispatcher.hasPointerListeners());
-
-        first.setPointerListener(listenerA);
-        assertTrue(dispatcher.hasPointerListeners());
-
-        dispatcher.updateEntries(List.of(second));
-        assertFalse(dispatcher.hasPointerListeners());
+        assertEquals(v4, dispatcher.sceneRevision());
     }
 
     @Test

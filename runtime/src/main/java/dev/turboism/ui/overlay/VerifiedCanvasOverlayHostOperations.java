@@ -59,7 +59,7 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     private final List<PointEntitySlot> pointSlots = new ArrayList<>();
     private int attachedLineCount;
     private int attachedPointCount;
-    private long lastUploadedSceneVersion = Long.MIN_VALUE;
+    private long lastUploadedRevision = Long.MIN_VALUE;
     private volatile Object boundModelingView;
     private volatile List<CanvasOverlayEntry> boundEntries = List.of();
     private volatile HostRegistration activeRegistration;
@@ -184,7 +184,7 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 pointSlots.clear();
                 attachedLineCount = 0;
                 attachedPointCount = 0;
-                lastUploadedSceneVersion = Long.MIN_VALUE;
+                lastUploadedRevision = Long.MIN_VALUE;
                 final Object view = boundModelingView;
                 boundModelingView = null;
                 if (view != null) {
@@ -231,9 +231,9 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             }
             boolean switchedInLock = false;
             synchronized (renderLock) {
-                final long targetVersion = dispatcher.sceneVersion();
+                final long targetRevision = dispatcher.sceneRevision();
                 final boolean viewChanged = boundModelingView != modelingView;
-                if (!viewChanged && targetVersion == lastUploadedSceneVersion) {
+                if (!viewChanged && targetRevision == lastUploadedRevision) {
                     return;
                 }
                 if (viewChanged) {
@@ -242,10 +242,10 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                     boundModelingView = modelingView;
                     attachedLineCount = 0;
                     attachedPointCount = 0;
-                    lastUploadedSceneVersion = Long.MIN_VALUE;
+                    lastUploadedRevision = Long.MIN_VALUE;
                 }
                 if (renderSceneLocked(modelingView)) {
-                    lastUploadedSceneVersion = targetVersion;
+                    lastUploadedRevision = targetRevision;
                 }
             }
             if (switchedInLock && !switchedBeforeLock) {
