@@ -15147,6 +15147,17 @@
         "memberKind": "method",
         "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer;)I"
       },
+      "nativeArtMeshSymmetryBridge.getArtMesh": {
+        "owner": "com/live2d/cubism/doc/model/CModel",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CDrawableGuid;)Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;",
+        "additionalDescriptors": [ "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;" ]
+      },
+      "nativeArtMeshSymmetryBridge.transformField": {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;"
+      },
       "nativeDeformPathBridge.pointRefClearMethod": {
         "owner": "@cubism.doc.model.deformer.k",
         "memberKind": "method",
@@ -15164,6 +15175,16 @@
         "owner": "@graphics3d.a.d",
         "memberKind": "method",
         "descriptor": "()V"
+      },
+      "nativeMeshMirrorReflectionOps.moveToOnLocal": {
+        "owner": "com/live2d/doc/selection/IPointRef",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;F)V"
+      },
+      "nativeMeshMirrorReflectionOps.plusAssign": {
+        "owner": "com/live2d/undo/GroupUndo",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/undo/ACUndoable;)V"
       },
       "nativeModelTemplateResolver.companionField": {
         "owner": "com/live2d/cubism/doc/model/CLabelColorType",
@@ -15935,6 +15956,11 @@
         "owner": "@cubism.appCtrlImpl.ui.physicsPreset.b",
         "memberKind": "method",
         "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/ui/physicsPreset/b;Ljava/lang/String;)Lcom/live2d/type/CParameterGuid;"
+      },
+      "sharedDrawable.getSharedDrawable": {
+        "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper",
+        "memberKind": "method",
+        "descriptor": "()Lcom/jogamp/opengl/GLAutoDrawable;"
       },
       "sharedDrawable.wrapper": {
         "owner": "@graphics3d.view.glWrapper.GLJPanelWrapper.b",
