@@ -155,6 +155,8 @@ _REQUIRED_AST_RULE_KEYS = (
     "dynamicModules",
     "dynamicBuiltins",
     "reflectionBuiltins",
+    "namespaceReflectionBuiltins",
+    "allowedPep263Encodings",
     "sensitiveDunderAttrs",
     "extraSensitiveBuiltins",
     "osWriteAttrs",
@@ -656,9 +658,14 @@ _NATIVE_UNSAFE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["nativeUnsafeM
 _DYNAMIC_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicModules"])
 _DYNAMIC_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicBuiltins"])
 _REFLECTION_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["reflectionBuiltins"])
+_NAMESPACE_REFLECTION_BUILTINS: frozenset[str] = frozenset(
+    _AST_RULE_SETS["namespaceReflectionBuiltins"]
+)
+_ALLOWED_PEP263_ENCODINGS: frozenset[str] = frozenset(
+    str(enc).strip().lower() for enc in _AST_RULE_SETS["allowedPep263Encodings"]
+)
 _SENSITIVE_DUNDER_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sensitiveDunderAttrs"])
 _EXTRA_SENSITIVE_BUILTINS: frozenset[str] = frozenset(_AST_RULE_SETS["extraSensitiveBuiltins"])
-_REFLECTION_EXTRA_BUILTINS: frozenset[str] = _EXTRA_SENSITIVE_BUILTINS - frozenset({"open"})
 _PATHLIB_PATH_CLASSES: frozenset[str] = frozenset(
     {
         "pathlib.Path",
