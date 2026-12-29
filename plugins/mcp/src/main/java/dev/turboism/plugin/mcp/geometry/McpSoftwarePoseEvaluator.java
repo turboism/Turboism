@@ -52,7 +52,6 @@ public final class McpSoftwarePoseEvaluator {
     /** Cross-package constant or field for renderer id. */
     public static final String RENDERER_ID = "software.pose_evaluator";
 
-    private static final double DEFAULT_CANVAS_SIZE = 1000.0;
     static final int MAX_DEFORMER_DEPTH = 128;
 
     private McpSoftwarePoseEvaluator() {}

@@ -2085,6 +2085,68 @@ def check_affected_selector_root_gate_coverage(
     )
 
 
+def check_integration_members(manifest: Manifest) -> set[str]:
+    """Return declared members of `checkIntegration` in `gradle/gates.txt` (excluding `devCheck`)."""
+    assert "checkIntegration" in manifest.aggregates, (
+        "gradle/gates.txt must declare the checkIntegration aggregate"
+    )
+    return {
+        member for member in manifest.aggregates["checkIntegration"].members if member != "devCheck"
+    }
+
+
+def check_affected_selector_integration_gate_coverage(
+    manifest: Manifest,
+    rules: dict[str, object],
+    tracked_files: set[str] | None = None,
+) -> None:
+    """Assert every `INTEGRATION_GATE_RULES` entry targets a declared `checkIntegration` member
+    and every path matcher hits at least one tracked file."""
+    empty_rules = sorted(
+        name
+        for name, rule in rules.items()
+        if not (
+            getattr(rule, "exact", None)
+            or getattr(rule, "prefixes", None)
+            or getattr(rule, "globs", None)
+        )
+    )
+    assert not empty_rules, (
+        "select_affected_tests.py INTEGRATION_GATE_RULES entries must declare at least one "
+        f"path matcher: {empty_rules}"
+    )
+
+    allowed_members = check_integration_members(manifest)
+    unknown = sorted(set(rules) - allowed_members)
+    assert not unknown, (
+        "scripts/select_affected_tests.py INTEGRATION_GATE_RULES lists gate(s) not declared as "
+        f"checkIntegration members in gradle/gates.txt: {unknown}"
+    )
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import select_affected_tests
+
+    tracked = _git_tracked_files(ROOT) if tracked_files is None else tracked_files
+    dead_matchers: list[str] = []
+    for gate_name, rule in sorted(rules.items()):
+        for exact_path in sorted(getattr(rule, "exact", ())):
+            normalized = select_affected_tests._normalize_repo_path(exact_path)
+            if normalized not in tracked:
+                dead_matchers.append(f"{gate_name}: exact '{exact_path}'")
+        for prefix in getattr(rule, "prefixes", ()):
+            bare = select_affected_tests._normalize_repo_path(prefix)
+            if not any(path == bare or path.startswith(bare + "/") for path in tracked):
+                dead_matchers.append(f"{gate_name}: prefix '{prefix}'")
+        for pattern in getattr(rule, "globs", ()):
+            if not any(select_affected_tests._glob_matches(pattern, path) for path in tracked):
+                dead_matchers.append(f"{gate_name}: glob '{pattern}'")
+    assert not dead_matchers, (
+        "scripts/select_affected_tests.py INTEGRATION_GATE_RULES contains stale path matcher(s) "
+        f"matching 0 tracked files (update INTEGRATION_GATE_RULES): {dead_matchers}"
+    )
+
+
 def self_test_affected_selector() -> None:
     """Verify deterministic PR affected-module test and root-gate selection plus fail-closed fallbacks."""
     if str(ROOT) not in sys.path:
@@ -2096,6 +2158,7 @@ def self_test_affected_selector() -> None:
     all_module_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
     all_plugin_javadocs = select_affected_tests.all_plugin_javadoc_tasks(dir_to_project)
     all_root_gates = select_affected_tests.all_root_gate_tasks()
+    all_integration_gates = select_affected_tests.all_integration_gate_tasks()
     all_fallback_tasks = select_affected_tests.all_fallback_tasks(dir_to_project)
     reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(
         ROOT, dir_to_project
@@ -2120,9 +2183,12 @@ def self_test_affected_selector() -> None:
         "checkFrameworkUpdateTooling" in all_root_gates
         and "checkHostToolingSelfTest" in all_root_gates
     )
+    assert "checkPreviewBundleLayout" in all_integration_gates
+    assert "checkPreviewBundleLayout" not in all_root_gates
     assert set(all_module_tasks).issubset(all_fallback_tasks)
     assert set(all_plugin_javadocs).issubset(all_fallback_tasks)
     assert set(all_root_gates).issubset(all_fallback_tasks)
+    assert set(all_integration_gates).issubset(all_fallback_tasks)
 
     # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck),
     # and always include the plugin's own :javadoc task for immediate PR feedback.
@@ -2295,6 +2361,31 @@ def self_test_affected_selector() -> None:
         "checkNativeHookHandles",
         "checkNativeTextureFactorySelection",
     ]
+
+    # Integration packaging gate selection for :bootstrap and preview bundle inputs.
+    assert select(
+        [
+            "bootstrap/src/main/java/dev/turboism/bootstrap/installer/PerformanceFpsHookInstaller.java"
+        ]
+    ) == [
+        ":bootstrap:test",
+        ":runtime:test",
+        ":testing:integration-tests:test",
+        "checkPreviewBundleLayout",
+    ]
+    assert select(["scripts/preview/launch-cubism-turboism.ps1"]) == [
+        "checkHostToolingSelfTest",
+        "checkPreviewBundleLayout",
+    ]
+    assert select(["packaging/README-preview.md"]) == [
+        "checkFrameworkUpdateTooling",
+        "checkPreviewBundleLayout",
+    ]
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["gradle/distribution-preview.gradle.kts"]
+    ) == ["checkPreviewBundleLayout"]
+    assert "checkPreviewBundleLayout" in select(["gradle/distribution-preview.gradle.kts"])
+    assert select(["gradle/distribution-preview.gradle.kts"]) == all_fallback_tasks
 
     # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(["docs/README.md"]) == []
@@ -2851,6 +2942,75 @@ def self_test_affected_selector() -> None:
         else:
             raise AssertionError(f"stale {label} matcher in ROOT_GATE_RULES was silently accepted")
 
+    # Negative contract checks for INTEGRATION_GATE_RULES: non-checkIntegration gates and stale matchers must fail loudly.
+    check_affected_selector_integration_gate_coverage(
+        real_manifest,
+        select_affected_tests.INTEGRATION_GATE_RULES,
+        tracked_files=tracked,
+    )
+    try:
+        check_affected_selector_integration_gate_coverage(
+            real_manifest,
+            {
+                **select_affected_tests.INTEGRATION_GATE_RULES,
+                "checkNotAnIntegrationGate": select_affected_tests.RootGateRule(
+                    prefixes=("bootstrap/",),
+                ),
+            },
+            tracked_files=tracked,
+        )
+    except AssertionError as err:
+        assert "checkNotAnIntegrationGate" in str(err), str(err)
+    else:
+        raise AssertionError(
+            "non-checkIntegration gate in INTEGRATION_GATE_RULES was silently accepted"
+        )
+    integration_base_rule = select_affected_tests.INTEGRATION_GATE_RULES["checkPreviewBundleLayout"]
+    for label, stale_rule, expected_token in (
+        (
+            "exact",
+            select_affected_tests.RootGateRule(
+                exact=integration_base_rule.exact
+                | frozenset({"gradle/does-not-exist-preview.gradle.kts"}),
+                prefixes=integration_base_rule.prefixes,
+                globs=integration_base_rule.globs,
+            ),
+            "gradle/does-not-exist-preview.gradle.kts",
+        ),
+        (
+            "prefix",
+            select_affected_tests.RootGateRule(
+                exact=integration_base_rule.exact,
+                prefixes=integration_base_rule.prefixes + ("bootstrap-nonexistent/",),
+                globs=integration_base_rule.globs,
+            ),
+            "bootstrap-nonexistent/",
+        ),
+        (
+            "glob",
+            select_affected_tests.RootGateRule(
+                exact=integration_base_rule.exact,
+                prefixes=integration_base_rule.prefixes,
+                globs=integration_base_rule.globs + ("scripts/preview/nonexistent_*.ps1",),
+            ),
+            "scripts/preview/nonexistent_*.ps1",
+        ),
+    ):
+        mutated_integration_rules = dict(select_affected_tests.INTEGRATION_GATE_RULES)
+        mutated_integration_rules["checkPreviewBundleLayout"] = stale_rule
+        try:
+            check_affected_selector_integration_gate_coverage(
+                real_manifest,
+                mutated_integration_rules,
+                tracked_files=tracked,
+            )
+        except AssertionError as err:
+            assert expected_token in str(err), f"{label} stale check missing token: {err}"
+        else:
+            raise AssertionError(
+                f"stale {label} matcher in INTEGRATION_GATE_RULES was silently accepted"
+            )
+
     # Negative contract checks: omitting any rule from DEFAULT_CODE_QUALITY_RULES or dropping
     # the reflection guardrail allowlist from checkCodeQuality inputs.files must fail loudly.
     from scripts.test import check_code_quality
@@ -2972,6 +3132,10 @@ def contract(root: Path) -> None:
         manifest,
         select_affected_tests.ROOT_GATE_RULES,
         select_affected_tests.ROOT_GATE_EXCLUSIONS,
+    )
+    check_affected_selector_integration_gate_coverage(
+        manifest,
+        select_affected_tests.INTEGRATION_GATE_RULES,
     )
 
 

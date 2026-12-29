@@ -9,7 +9,9 @@ import java.util.Set;
  */
 public final class EditorInspectorDrawableWriteSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.inspector-write";
 
     /**
@@ -29,6 +31,7 @@ public final class EditorInspectorDrawableWriteSelectorContract {
             "cubism.editor-model.alpha-composition.values",
             "cubism.editor-model.art-mesh-source.set-alpha-composition");
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = aliases();
 
     private static Set<String> aliases() {
