@@ -21,6 +21,7 @@ final class MotionExportNativeContract {
 
     static final String RESOURCE_PATH = "dev/turboism/adapter/cubism/command/motion-export-contract.json";
     private static final String EXPECTED_FORMAT = "turboism.motion-export-contract/v1";
+    private static final int EXPECTED_SCHEMA_VERSION = 1;
     private static final int FIRST_OPTION_PARAM_INDEX = 2;
     private static final int EXPECTED_OPTION_COUNT = 9;
 
@@ -68,6 +69,10 @@ final class MotionExportNativeContract {
         final Object format = root.get("format");
         if (!EXPECTED_FORMAT.equals(format)) {
             throw new IllegalStateException("Unexpected motion export contract format: " + format);
+        }
+        final int schemaVersion = requireInt(root.get("schemaVersion"), "schemaVersion");
+        if (schemaVersion != EXPECTED_SCHEMA_VERSION) {
+            throw new IllegalStateException("Unexpected motion export contract schemaVersion: " + schemaVersion);
         }
         final Object rawParams = root.get("parameters");
         if (!(rawParams instanceof List<?> list) || list.size() != EXPECTED_OPTION_COUNT) {

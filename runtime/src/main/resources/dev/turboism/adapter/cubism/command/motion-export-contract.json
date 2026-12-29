@@ -1,5 +1,6 @@
 {
   "format": "turboism.motion-export-contract/v1",
+  "schemaVersion": 1,
   "selectorAlias": "cubism.editor-command.file.motion.export-json",
   "descriptorPrefix": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;ZIIIIIZZZ)",
   "parameters": [ {

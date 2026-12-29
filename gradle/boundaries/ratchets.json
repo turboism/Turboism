@@ -196,7 +196,6 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpDrawableDomain.java": 1013,
         "dev/turboism/plugin/mcp/domain/mesh/McpMeshEditDomain.java": 1500,
         "dev/turboism/plugin/mcp/domain/mesh/McpTextureDomain.java": 1945,
-        "dev/turboism/plugin/mcp/domain/session/McpDocumentFileDomain.java": 1099,
         "dev/turboism/plugin/mcp/domain/session/McpDraftDomain.java": 1871,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
