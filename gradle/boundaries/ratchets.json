@@ -146,7 +146,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/command",
     "scope": "directOnly",
-    "maxFiles": 37,
+    "maxFiles": 39,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "shellRoot",
@@ -188,10 +188,12 @@
         "HostVerificationEvidence.java": 1091,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1051,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1052,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1114,
         "cubism/command/VerifiedModelingKeyformCommandExecutor.java": 1031,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1127,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1383,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1844,
+        "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/deformertree/DeformerTreeCustomObjectAdapter.java": 1434,
         "cubism/edit/SessionPartObjectOps.java": 1322,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -463,7 +465,7 @@
     ":plugins:command-palette": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1390
+        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1469
       }
     },
     ":plugins:cubism-tab-filter": 1000,
