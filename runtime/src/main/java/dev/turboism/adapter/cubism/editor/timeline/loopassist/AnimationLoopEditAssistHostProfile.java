@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.adapter.cubism.editor.timeline.loopassist;
 
 import dev.turboism.mapping.verification.CubismVersionAdapter;
 import java.util.List;

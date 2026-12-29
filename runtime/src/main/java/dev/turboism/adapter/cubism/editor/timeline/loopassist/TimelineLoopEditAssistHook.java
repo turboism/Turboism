@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.adapter.cubism.editor.timeline.loopassist;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
@@ -30,12 +30,13 @@ import java.util.function.Supplier;
  * <p>All calls run serially on the Editor Host Thread (EDT). A re-entrancy guard ensures nested
  * writes never overwrite or prematurely clear an enclosing transaction's native static state.</p>
  */
-class TimelineLoopEditAssistHook {
+public class TimelineLoopEditAssistHook {
 
     private static final MethodType SCENE_SOURCE_CALL_SHAPE =
             MethodType.methodType(void.class, Object.class, Object.class);
 
-    static final Session NOOP_SESSION = new Session() {
+    /** Shared no-op session returned when loop edit assist is disabled, unsupported, or re-entrant. */
+    public static final Session NOOP_SESSION = new Session() {
         @Override
         public void afterPrimaryMutation() {}
 
@@ -44,7 +45,7 @@ class TimelineLoopEditAssistHook {
     };
 
     /** One transaction-scoped loop edit assist invocation. */
-    interface Session extends AutoCloseable {
+    public interface Session extends AutoCloseable {
 
         /** Runs the post-mutation native loop mirror inside the active {@code ACEditMode}. */
         void afterPrimaryMutation();
@@ -85,6 +86,13 @@ class TimelineLoopEditAssistHook {
     private volatile Binding cachedBinding;
     private boolean active;
 
+    /**
+     * Creates a no-op base hook for subclasses overriding {@link #begin(Object)} in tests.
+     */
+    protected TimelineLoopEditAssistHook() {
+        this(Optional::empty, TimelineLoopEditAssistHook.class.getClassLoader(), null, s -> false);
+    }
+
     TimelineLoopEditAssistHook(
             final Supplier<Optional<AnimationLoopEditAssistHostProfile>> profileSupplier,
             final ClassLoader hostClassLoader,
@@ -96,7 +104,16 @@ class TimelineLoopEditAssistHook {
         this.loopAssistEnabled = Objects.requireNonNull(loopAssistEnabled, "loopAssistEnabled");
     }
 
-    static TimelineLoopEditAssistHook forResolver(
+    /**
+     * Creates a loop edit assist hook bound to the admitted host version and classloader of the
+     * given resolver.
+     *
+     * @param resolver verified member resolver supplying the admitted Cubism version and host loader
+     * @param loopAssistEnabled predicate checking whether loop motion edit assist is enabled on a
+     *     {@code CSceneSource}
+     * @return a transaction-boundary loop edit assist hook
+     */
+    public static TimelineLoopEditAssistHook forResolver(
             final VerifiedMemberResolver resolver, final Predicate<Object> loopAssistEnabled) {
         Objects.requireNonNull(resolver, "resolver");
         return new TimelineLoopEditAssistHook(
@@ -117,7 +134,15 @@ class TimelineLoopEditAssistHook {
                 () -> profile, hostClassLoader, sceneSourceInternalName, loopAssistEnabled);
     }
 
-    void runAroundMutation(final Object sceneSource, final Runnable primaryMutationAndVerify) {
+    /**
+     * Executes {@code primaryMutationAndVerify} wrapped by native loop edit assist pre/post hooks
+     * and unconditional static-state cleanup.
+     *
+     * @param sceneSource host {@code CSceneSource} instance, or {@code null} to bypass loop assist
+     * @param primaryMutationAndVerify primary mutation and postcondition check to execute inside
+     *     the active edit transaction
+     */
+    public void runAroundMutation(final Object sceneSource, final Runnable primaryMutationAndVerify) {
         if (sceneSource == null) {
             primaryMutationAndVerify.run();
             return;
@@ -151,7 +176,13 @@ class TimelineLoopEditAssistHook {
         }
     }
 
-    Session begin(final Object sceneSource) {
+    /**
+     * Begins a transaction-scoped loop edit assist session for {@code sceneSource}.
+     *
+     * @param sceneSource host {@code CSceneSource} instance, or {@code null}
+     * @return an active session, or {@link #NOOP_SESSION} when disabled, unsupported, or re-entrant
+     */
+    public Session begin(final Object sceneSource) {
         if (sceneSource == null || active) {
             return NOOP_SESSION;
         }

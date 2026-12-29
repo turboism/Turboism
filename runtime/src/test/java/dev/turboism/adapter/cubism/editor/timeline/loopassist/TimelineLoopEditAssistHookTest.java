@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.timeline;
+package dev.turboism.adapter.cubism.editor.timeline.loopassist;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

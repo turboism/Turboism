@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
@@ -980,7 +981,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     Point2 point2Value(final Object rawVector, final String label) {
-        return EditorTimelineValueCodec.point2Value(handles(), rawVector, label);
+        return TimelineProjectionValues.point2Value(handles(), rawVector, label);
     }
 
     Object vector2(final Point2 point) {
@@ -989,15 +990,15 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {
-        return EditorTimelineValueCodec.pointValueOf(handles(), attribute, frame);
+        return TimelineProjectionValues.pointValueOf(handles(), attribute, frame);
     }
 
     AnimationCurveType curveType(final Object rawType) {
-        return EditorTimelineValueCodec.curveType(handles(), rawType);
+        return TimelineProjectionValues.curveType(handles(), rawType);
     }
 
     AnimationTargetVersion animationTargetVersion(final Object rawVersion) {
-        return EditorTimelineValueCodec.animationTargetVersion(handles(), rawVersion);
+        return TimelineProjectionValues.animationTargetVersion(handles(), rawVersion);
     }
 
     Object hostAnimationTargetVersion(final AnimationTargetVersion version) {
@@ -1006,7 +1007,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     AnimationFrameIndexType frameIndexType(final Object rawType) {
-        return EditorTimelineValueCodec.frameIndexType(handles(), rawType);
+        return TimelineProjectionValues.frameIndexType(handles(), rawType);
     }
 
     Object hostFrameIndexType(final AnimationFrameIndexType frameIndexType) {
@@ -1015,23 +1016,19 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     Color colorValue(final Object rawColor, final String label) {
-        return EditorTimelineValueCodec.colorValue(handles(), rawColor, label);
+        return TimelineProjectionValues.colorValue(handles(), rawColor, label);
     }
 
     Object hostColor(final Color color) {
-        return EditorTimelineValueCodec.hostColor(handles(), color);
+        return TimelineProjectionValues.hostColor(handles(), color);
     }
 
     static void validateUnitColor(final Color color) {
-        EditorTimelineValueCodec.validateUnitColor(color);
+        TimelineProjectionValues.validateUnitColor(color);
     }
 
     static boolean sameColor(final Color actual, final Color expected) {
-        return EditorTimelineValueCodec.sameColor(actual, expected);
-    }
-
-    boolean sameInstance(final Object value, final String fieldAlias) {
-        return EditorTimelineValueCodec.sameInstance(handles(), value, fieldAlias);
+        return TimelineProjectionValues.sameColor(actual, expected);
     }
 
     String guidValue(final Object rawGuid, final String label) {
@@ -1048,39 +1045,39 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     List<?> list(final Object value, final String label) {
-        return EditorTimelineValueCodec.list(value, label);
+        return TimelineProjectionValues.list(value, label);
     }
 
     List<Object> objectArray(final Object value, final String label) {
-        return EditorTimelineValueCodec.objectArray(value, label);
+        return TimelineProjectionValues.objectArray(value, label);
     }
 
     List<Integer> intArray(final Object value, final String label) {
-        return EditorTimelineValueCodec.intArray(value, label);
+        return TimelineProjectionValues.intArray(value, label);
     }
 
     int[] rawIntArray(final Object value, final String label) {
-        return EditorTimelineValueCodec.rawIntArray(value, label);
+        return TimelineProjectionValues.rawIntArray(value, label);
     }
 
     String text(final Object value, final String label) {
-        return EditorTimelineValueCodec.text(value, label);
+        return TimelineProjectionValues.text(value, label);
     }
 
     boolean flag(final Object value, final String label) {
-        return EditorTimelineValueCodec.flag(value, label);
+        return TimelineProjectionValues.flag(value, label);
     }
 
     int intValue(final Object value, final String label) {
-        return EditorTimelineValueCodec.intValue(value, label);
+        return TimelineProjectionValues.intValue(value, label);
     }
 
     float floatValue(final Object value, final String label) {
-        return EditorTimelineValueCodec.floatValue(value, label);
+        return TimelineProjectionValues.floatValue(value, label);
     }
 
     double doubleValue(final Object value, final String label) {
-        return EditorTimelineValueCodec.doubleValue(value, label);
+        return TimelineProjectionValues.doubleValue(value, label);
     }
 
     IllegalStateException unavailable(final String message) {

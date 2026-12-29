@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -368,13 +369,9 @@ class EditorTimelineAccessCoreTest {
 
     private static TimelineLoopEditAssistHook recordingLoopHook(
             final List<String> loopEvents, final List<String> hostEvents) {
-        return new TimelineLoopEditAssistHook(
-                java.util.Optional::empty,
-                EditorTimelineAccessCoreTest.class.getClassLoader(),
-                EditorTestFixtures.internal(FakeSceneSource.class),
-                s -> true) {
+        return new TimelineLoopEditAssistHook() {
             @Override
-            Session begin(final Object sceneSource) {
+            public Session begin(final Object sceneSource) {
                 loopEvents.add("before");
                 hostEvents.add("loop.before");
                 return new Session() {
