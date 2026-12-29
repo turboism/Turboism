@@ -382,6 +382,18 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             PluginDescriptor descriptor,
             Optional<String> requiresPython,
             CubismVersionSidecar.Read cubismSidecar) {
+        /**
+         * Creates a new {@code PythonZipInspection} instance, defaulting a {@code null} sidecar verdict to
+         * {@link CubismVersionSidecar.Read.Absent}.
+         *
+         * @param valid whether the archive passed offline validation
+         * @param code machine-readable status or error code
+         * @param message diagnostic summary message
+         * @param descriptor validated descriptor when {@code valid} is {@code true}, otherwise {@code null}
+         * @param requiresPython optional Python interpreter constraint declared by the archive
+         * @param cubismSidecar parsed Cubism version sidecar verdict, or {@code null} to default to
+         *     {@link CubismVersionSidecar.Read.Absent}
+         */
         public PythonZipInspection {
             cubismSidecar = cubismSidecar != null ? cubismSidecar : new CubismVersionSidecar.Read.Absent();
         }
