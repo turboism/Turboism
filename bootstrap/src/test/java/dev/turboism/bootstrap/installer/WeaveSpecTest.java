@@ -261,16 +261,10 @@ class WeaveSpecTest {
                 new WeavePlan<>((contract, source) -> List.of(), WeavePlan.PostCheck.NONE);
         assertFalse(defaultPlan.parallelPrepare(), "default WeavePlan must stay on the serial prepare path");
 
-        // Deferred GL error check reads earlier hooks' side effects and must remain serial.
-        assertFalse(
-                VerifiedDeferredGlErrorCheckInstaller.SPEC.plan().parallelPrepare(),
-                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID);
-        assertFalse(
-                VerifiedDeferredGlErrorCheckInstaller.STANDALONE_SPEC.plan().parallelPrepare(),
-                VerifiedDeferredGlErrorCheckInstaller.HOOK_ID + " (standalone)");
-
         // Audited static-SPEC installers proven to have read-only target factories explicitly opt in.
         final List<WeaveSpec<?>> auditedParallelSpecs = List.of(
+                VerifiedDeferredGlErrorCheckInstaller.SPEC,
+                VerifiedDeferredGlErrorCheckInstaller.STANDALONE_SPEC,
                 VerifiedAsyncReadbackInstaller.SPEC,
                 VerifiedTextureUploadPreparationInstaller.SPEC,
                 VerifiedFloatArrayParseCacheInstaller.SPEC,
@@ -295,7 +289,7 @@ class WeaveSpecTest {
                             + spec.admission().hookId());
         }
 
-        // Audited instance-spec installers whose static targets factories are read-only also opt in.
+        // Audited instance-spec installers whose target factories are read-only also opt in.
         final List<WeavePlan<?>> auditedParallelPlans = List.of(
                 VerifiedPhysicsAccelerationInstaller.PLAN,
                 VerifiedAnimationAccelerationInstaller.PLAN,
@@ -309,8 +303,16 @@ class WeaveSpecTest {
                 VerifiedLineRendererUploadSplitInstaller.PLAN,
                 VerifiedMemoryLeakMitigationInstaller.PLAN,
                 VerifiedRedundantStateElisionInstaller.PLAN,
-                VerifiedSceneHandlerCacheInstaller.PLAN);
-        assertEquals(13, auditedParallelPlans.size());
+                VerifiedSceneHandlerCacheInstaller.PLAN,
+                VerifiedCanvasCompositeElisionInstaller.PLAN,
+                VerifiedIncrementalUpdateInstaller.PLAN,
+                VerifiedInputPathElisionInstaller.PLAN,
+                VerifiedInspectorPropertyBypassInstaller.PLAN,
+                VerifiedModelUpdateSkipInstaller.PLAN,
+                VerifiedSkippedFrameMeshSetupElisionInstaller.PLAN,
+                VerifiedSkippedFrameUploadElisionInstaller.PLAN,
+                new VerifiedWarpDeformEditAccelerationInstaller(null).plan());
+        assertEquals(21, auditedParallelPlans.size());
         for (int index = 0; index < auditedParallelPlans.size(); index++) {
             assertTrue(
                     auditedParallelPlans.get(index).parallelPrepare(),
