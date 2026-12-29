@@ -160,7 +160,7 @@ abstract class EditorModelAccessSupport {
         this.parameterStructureAccess.bindLifecycleEvents(events);
     }
 
-    final class EditorModel implements CubismModel {
+    final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         final String identity;
         final String modelId;
         final Object source;

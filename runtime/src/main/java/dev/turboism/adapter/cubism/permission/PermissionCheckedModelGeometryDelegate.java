@@ -70,7 +70,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.drawables.create");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.Drawable created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Drawable created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DRAWABLES,
                         delegate.id().value(),
                         () -> values.create(name, unwrappedParent, index, geometry));
@@ -87,7 +88,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.drawables.createWithSourceGeometry");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.Drawable created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Drawable created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DRAWABLES,
                         delegate.id().value(),
                         () -> values.createWithSourceGeometry(
@@ -101,7 +103,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.drawables.createManyWithSourceGeometry");
                 final List<dev.turboism.sdk.cubism.model.Drawables.SourceGeometryRequest> checked =
                         List.copyOf(requests);
-                final List<dev.turboism.sdk.cubism.model.Drawable> created = facade.runSemanticWithOutcome(
+                final List<dev.turboism.sdk.cubism.model.Drawable> created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DRAWABLES,
                         delegate.id().value(),
                         () -> values.createManyWithSourceGeometry(checked));
@@ -117,8 +120,11 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.drawables.createHitTest");
                 final dev.turboism.sdk.cubism.model.Drawables.HitTestArtMeshRequest checked =
                         java.util.Objects.requireNonNull(request, "request");
-                final dev.turboism.sdk.cubism.model.Drawable created = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_DRAWABLES, delegate.id().value(), () -> values.createHitTest(checked));
+                final dev.turboism.sdk.cubism.model.Drawable created = facade.runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MANAGE_DRAWABLES,
+                        delegate.id().value(),
+                        () -> values.createHitTest(checked));
                 return new PermissionCheckedDrawable(facade, wrapperOwner, created);
             }
 
@@ -127,8 +133,11 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.drawables.remove");
                 final dev.turboism.sdk.cubism.model.Drawable unwrapped =
                         PermissionCheckedUnwrappers.unwrapDrawable(drawable);
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_DRAWABLES, unwrapped.id().value(), () -> values.remove(unwrapped));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
+                        CubismOperation.MANAGE_DRAWABLES,
+                        unwrapped.id().value(),
+                        () -> values.remove(unwrapped));
             }
         };
     }
@@ -161,7 +170,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.deformers.createWarp");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.WarpDeformer created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.WarpDeformer created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DEFORMERS,
                         delegate.id().value(),
                         () -> values.createWarp(name, unwrappedParent, index, rows, columns));
@@ -178,7 +188,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.deformers.createWarp");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.WarpDeformer created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.WarpDeformer created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DEFORMERS,
                         delegate.id().value(),
                         () -> values.createWarp(name, unwrappedParent, index, target, grid));
@@ -191,7 +202,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.deformers.createRotation");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.RotationDeformer created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.RotationDeformer created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_DEFORMERS,
                         delegate.id().value(),
                         () -> values.createRotation(name, unwrappedParent, index));
@@ -203,8 +215,11 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.deformers.remove");
                 final dev.turboism.sdk.cubism.model.Deformer unwrapped =
                         PermissionCheckedUnwrappers.unwrapDeformer(wrapperOwner, deformer);
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_DEFORMERS, unwrapped.id().value(), () -> values.remove(unwrapped));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
+                        CubismOperation.MANAGE_DEFORMERS,
+                        unwrapped.id().value(),
+                        () -> values.remove(unwrapped));
             }
 
             @Override
@@ -225,8 +240,11 @@ final class PermissionCheckedModelGeometryDelegate {
                                     dev.turboism.sdk.cubism.model.AutoDeformerSlot>
                             assignments) {
                 facade.requireModelWrite("model.deformers.autoCreate");
-                return facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), () -> values.autoCreate(assignments));
+                return facade.runVetoGuardedSemantic(
+                        delegate,
+                        CubismOperation.MANAGE_DEFORMERS,
+                        delegate.id().value(),
+                        () -> values.autoCreate(assignments));
             }
 
             @Override
@@ -324,7 +342,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 final String checkedName = Objects.requireNonNull(name, "name");
                 final dev.turboism.sdk.cubism.id.ArtMeshId checkedA = Objects.requireNonNull(drawableA, "drawableA");
                 final dev.turboism.sdk.cubism.id.ArtMeshId checkedB = Objects.requireNonNull(drawableB, "drawableB");
-                final dev.turboism.sdk.cubism.model.Glue created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Glue created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_GLUES,
                         delegate.id().value(),
                         () -> values.create(checkedName, checkedA, checkedB));
@@ -343,7 +362,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 final dev.turboism.sdk.cubism.id.ArtMeshId checkedB = Objects.requireNonNull(drawableB, "drawableB");
                 final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> checkedBindings =
                         Objects.requireNonNull(vertexBindings, "vertexBindings");
-                final dev.turboism.sdk.cubism.model.Glue created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Glue created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_GLUES,
                         delegate.id().value(),
                         () -> values.create(checkedName, checkedA, checkedB, checkedBindings));
@@ -357,16 +377,16 @@ final class PermissionCheckedModelGeometryDelegate {
                         Objects.requireNonNull(glue, "glue") instanceof PermissionCheckedGlue wrapped
                                 ? wrapped.delegate
                                 : glue;
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_GLUES, target.id().value(), () -> values.remove(target));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_GLUES, target.id().value(), () -> values.remove(target));
             }
 
             @Override
             public void remove(final dev.turboism.sdk.cubism.model.GlueId id) {
                 facade.requireModelWrite("model.glues.remove");
                 final dev.turboism.sdk.cubism.model.GlueId checked = Objects.requireNonNull(id, "id");
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_GLUES, checked.value(), () -> values.remove(checked));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_GLUES, checked.value(), () -> values.remove(checked));
             }
         };
     }
@@ -476,7 +496,8 @@ final class PermissionCheckedModelGeometryDelegate {
                     final dev.turboism.sdk.cubism.model.ArtPathGeometry geometry) {
                 facade.requireModelWrite("model.artPaths.create");
                 final String targetName = Objects.requireNonNull(name, "name");
-                final dev.turboism.sdk.cubism.model.ArtPath created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.ArtPath created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.CREATE_ART_PATH,
                         targetName,
                         () -> values.create(targetName, parent, geometry),
@@ -491,16 +512,16 @@ final class PermissionCheckedModelGeometryDelegate {
                         Objects.requireNonNull(artPath, "artPath") instanceof PermissionCheckedArtPath wrapped
                                 ? wrapped.delegate
                                 : artPath;
-                facade.runSemanticConfirmed(
-                        CubismOperation.DELETE_ART_PATH, target.id().value(), () -> values.remove(target));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.DELETE_ART_PATH, target.id().value(), () -> values.remove(target));
             }
 
             @Override
             public void remove(final dev.turboism.sdk.cubism.id.ArtPathId id) {
                 facade.requireModelWrite("model.artPaths.remove");
                 final dev.turboism.sdk.cubism.id.ArtPathId targetId = Objects.requireNonNull(id, "id");
-                facade.runSemanticConfirmed(
-                        CubismOperation.DELETE_ART_PATH, targetId.value(), () -> values.remove(targetId));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.DELETE_ART_PATH, targetId.value(), () -> values.remove(targetId));
             }
         };
     }

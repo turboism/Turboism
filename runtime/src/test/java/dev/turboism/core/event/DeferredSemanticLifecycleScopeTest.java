@@ -146,4 +146,114 @@ final class DeferredSemanticLifecycleScopeTest {
                     return null;
                 });
     }
+
+    @Test
+    void withDeferredSemanticAsyncClaimsOnceOnAdmissionAndSkipsRunnerWhenVetoed() {
+        final AtomicInteger runnerCalls = new AtomicInteger();
+        final AtomicBoolean confirmedResult = new AtomicBoolean(false);
+        final DeferredSemanticLifecycleScope.AsyncConfirmedRunner runner =
+                new DeferredSemanticLifecycleScope.AsyncConfirmedRunner() {
+                    @Override
+                    public <T> java.util.concurrent.CompletionStage<T> run(
+                            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>>
+                                    admittedInvocation,
+                            final java.util.function.Predicate<T> confirmedPredicate) {
+                        runnerCalls.incrementAndGet();
+                        return admittedInvocation.get().whenComplete((value, err) -> {
+                            if (err == null) {
+                                confirmedResult.set(confirmedPredicate.test(value));
+                            }
+                        });
+                    }
+                };
+
+        // Vetoed: throws before calling enterAsyncIfPresent -> zero runner invocations.
+        assertThrows(
+                IllegalStateException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemanticAsync(runner, () -> {
+                    throw new IllegalStateException("vetoed");
+                }));
+        assertEquals(0, runnerCalls.get(), "Vetoed async invocation must never invoke async runner");
+
+        // Admitted: claims once; a second nested enterAsyncIfPresent falls through directly.
+        final String completed = DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
+                        runner,
+                        () -> DeferredSemanticLifecycleScope.enterAsyncIfPresent(
+                                () -> DeferredSemanticLifecycleScope.enterAsyncConfirmedIfPresent(
+                                        () -> java.util.concurrent.CompletableFuture.completedFuture("ok")),
+                                "ok"::equals))
+                .toCompletableFuture()
+                .join();
+        assertEquals("ok", completed);
+        assertEquals(1, runnerCalls.get(), "Async scope must be claimed at most once");
+        assertTrue(confirmedResult.get());
+    }
+
+    @Test
+    void syncAndAsyncDeferredScopesDoNotCrossClaim() {
+        final AtomicInteger syncCalls = new AtomicInteger();
+        final AtomicInteger asyncCalls = new AtomicInteger();
+        final DeferredSemanticLifecycleScope.AsyncConfirmedRunner asyncRunner =
+                new DeferredSemanticLifecycleScope.AsyncConfirmedRunner() {
+                    @Override
+                    public <T> java.util.concurrent.CompletionStage<T> run(
+                            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>>
+                                    admittedInvocation,
+                            final java.util.function.Predicate<T> confirmedPredicate) {
+                        asyncCalls.incrementAndGet();
+                        return admittedInvocation.get();
+                    }
+                };
+
+        // Sync scope must not be claimed by enterAsyncIfPresent.
+        final String fromSync = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    syncCalls.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                () -> DeferredSemanticLifecycleScope.enterAsyncConfirmedIfPresent(
+                                () -> java.util.concurrent.CompletableFuture.completedFuture("sync-bypass"))
+                        .toCompletableFuture()
+                        .join());
+        assertEquals("sync-bypass", fromSync);
+        assertEquals(0, syncCalls.get());
+
+        // Async scope must not be claimed by enterIfPresent.
+        final String fromAsync = DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
+                        asyncRunner,
+                        () -> java.util.concurrent.CompletableFuture.completedFuture(
+                                DeferredSemanticLifecycleScope.enterIfPresent(() -> "async-bypass", ignored -> true)))
+                .toCompletableFuture()
+                .join();
+        assertEquals("async-bypass", fromAsync);
+        assertEquals(0, asyncCalls.get());
+    }
+
+    @Test
+    void isVetoGuardedHandlesNullPlainMarkerProxyAndConditionalWrappers() {
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(null));
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(new Object()));
+
+        final DeferredSemanticLifecycleScope.VetoGuarded pureMarker =
+                new DeferredSemanticLifecycleScope.VetoGuarded() {};
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(pureMarker));
+
+        // JDK dynamic proxy implementing pure VetoGuarded with a null-returning handler must NOT throw NPE.
+        final Object proxyMarker = java.lang.reflect.Proxy.newProxyInstance(
+                DeferredSemanticLifecycleScopeTest.class.getClassLoader(),
+                new Class<?>[] {DeferredSemanticLifecycleScope.VetoGuarded.class},
+                (proxy, method, args) -> null);
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(proxyMarker));
+
+        final DeferredSemanticLifecycleScope.ConditionalVetoGuarded wrappingGuarded =
+                () -> DeferredSemanticLifecycleScope.isVetoGuarded(pureMarker);
+        final DeferredSemanticLifecycleScope.ConditionalVetoGuarded wrappingPlain =
+                () -> DeferredSemanticLifecycleScope.isVetoGuarded(new Object());
+        final DeferredSemanticLifecycleScope.ConditionalVetoGuarded doubleWrappedPlain =
+                () -> DeferredSemanticLifecycleScope.isVetoGuarded(wrappingPlain);
+
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(wrappingGuarded));
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(wrappingPlain));
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(doubleWrappedPlain));
+    }
 }
