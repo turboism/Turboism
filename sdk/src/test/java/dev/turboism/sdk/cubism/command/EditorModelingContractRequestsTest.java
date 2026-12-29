@@ -188,6 +188,22 @@ final class EditorModelingContractRequestsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorTextureAtlasRequest(1024, 1024, "Atlas", "Texture_01", 1));
+
+        for (int validDim : new int[] {32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16_384}) {
+            var req = new EditorTextureAtlasRequest(validDim, validDim, "Atlas_" + validDim);
+            assertEquals(validDim, req.width());
+            assertEquals(validDim, req.height());
+        }
+        for (int invalidDim : new int[] {-64, 0, 16, 31, 33, 100, 1000, 3000, 32_768}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorTextureAtlasRequest(invalidDim, 1024, "BadWidth"),
+                    "width=" + invalidDim + " must be rejected");
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorTextureAtlasRequest(1024, invalidDim, "BadHeight"),
+                    "height=" + invalidDim + " must be rejected");
+        }
     }
 
     @Test

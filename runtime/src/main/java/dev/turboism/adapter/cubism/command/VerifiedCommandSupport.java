@@ -174,10 +174,10 @@ final class VerifiedCommandSupport implements AutoCloseable {
 
     /**
      * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
-     * before mutating {@code copyableTarget}. Fails closed when {@code groupUndo} or
-     * {@code copyableTarget} is absent.
+     * before mutating {@code copyableTarget} and returns the admitted undoable for optional listener wiring.
+     * Fails closed when {@code groupUndo} or {@code copyableTarget} is absent.
      */
-    void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+    Object admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
         if (groupUndo == null) {
             throw new IllegalStateException("Active GroupUndo is required before mutating " + undoLabel);
         }
@@ -186,6 +186,21 @@ final class VerifiedCommandSupport implements AutoCloseable {
         }
         final Object undo = callSites(resolver).newCanvasSimpleUndo().construct(undoLabel, copyableTarget, null);
         callSites(resolver).canvasGroupAdd().invoke(groupUndo, undo);
+        return undo;
+    }
+
+    /**
+     * Admits a pre-constructed native {@code ACUndoable} (such as {@code Undo_atlasUpdate}) into
+     * {@code groupUndo}.
+     */
+    void admitUndoable(final Object groupUndo, final String undoLabel, final Object undoable) {
+        if (groupUndo == null) {
+            throw new IllegalStateException("Active GroupUndo is required before admitting " + undoLabel);
+        }
+        if (undoable == null) {
+            throw new IllegalStateException("Undoable must not be null for " + undoLabel);
+        }
+        callSites(resolver).canvasGroupAdd().invoke(groupUndo, undoable);
     }
 
     /**
