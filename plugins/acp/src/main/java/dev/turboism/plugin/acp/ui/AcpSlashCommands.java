@@ -58,7 +58,8 @@ public final class AcpSlashCommands {
         scroll.getViewport().setOpaque(false);
         results.setOpaque(false);
         results.setCellRenderer((list, value, index, selected, focused) -> {
-            final JPanel row = selected ? AcpChatWindow.paperPanel(new BorderLayout()) : new JPanel(new BorderLayout());
+            final JPanel row =
+                    selected ? new AcpChatLayoutBuilder.PaperPanel(new BorderLayout()) : new JPanel(new BorderLayout());
             row.setOpaque(false);
             row.setBorder(BorderFactory.createEmptyBorder(FIRST, TEXT_PAD, FIRST, TEXT_PAD));
             final JLabel name = new JLabel(value);

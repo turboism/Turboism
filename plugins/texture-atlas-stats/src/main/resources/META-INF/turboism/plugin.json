@@ -25,7 +25,11 @@
   }, {
     "id": "turboism.ui.panel.contribute",
     "scope": "application",
-    "reason": "Attach the statistics line to the native texture-atlas editor window."
+    "reason": "Attach the statistics bar to the native texture-atlas editor window."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register the action that opens the standalone texture-atlas statistics window."
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
