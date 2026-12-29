@@ -7952,31 +7952,48 @@
         "additionalProperties": false,
         "properties": {
           "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+            "description": "Legacy alias for startValue in [0, 1000] (provide either startValue or drawOrder).",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
           "kind": {
             "const": "change_mesh_draw_order"
-          }
-        },
-        "required": [ "drawOrder", "kind" ],
-        "type": "object"
-      }, {
-        "additionalProperties": false,
-        "properties": {
-          "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+          },
+          "startValue": {
+            "description": "Starting draw order in [0, 1000].",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
-          "kind": {
-            "const": "change_all_mesh_draw_order"
+          "stepValue": {
+            "description": "Optional per-mesh decrement in [0, 100] (defaults to 0).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "drawOrder", "kind" ],
+        "required": [ "kind" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "change_all_mesh_draw_order"
+          },
+          "stepMode": {
+            "description": "Step mode (AUTO uses Cubism's piecewise table; MANUAL uses stepValue). Defaults to AUTO.",
+            "enum": [ "AUTO", "MANUAL" ],
+            "type": "string"
+          },
+          "stepValue": {
+            "description": "Manual step decrement in [0, 100] (required when stepMode is MANUAL, omitted for AUTO).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -16898,6 +16915,223 @@
             "minLength": 1,
             "type": "string"
           },
+          "layerDiff": {
+            "additionalProperties": false,
+            "properties": {
+              "addedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "addedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "affectedArtMeshIds": {
+                "items": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "affectedModelImageIds": {
+                "items": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "afterAvailable": {
+                "type": "boolean"
+              },
+              "beforeAvailable": {
+                "type": "boolean"
+              },
+              "removedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "removedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "retainedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "retainedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [ "addedCount", "addedLayers", "affectedArtMeshIds", "affectedModelImageIds", "afterAvailable", "beforeAvailable", "removedCount", "removedLayers", "retainedCount", "retainedLayers" ],
+            "type": "object"
+          },
+          "meshCoverageSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "alphaThreshold": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "analyzedMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "budgetExceededMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxUncoveredOpaqueFraction": {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "maximumUncoveredOpaqueFraction": {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "meshes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "artMeshId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "coverageScope": {
+                      "enum": [ "MODEL_IMAGE_FULL", "ATLAS_UV_BOUNDS" ],
+                      "type": "string"
+                    },
+                    "coveredPixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "opaquePixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pixelCellsTested": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "sampledPixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": [ "ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED" ],
+                      "type": "string"
+                    },
+                    "uncoveredExceeded": {
+                      "type": "boolean"
+                    },
+                    "uncoveredOpaqueFraction": {
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "uncoveredOpaquePixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "artMeshId", "coverageScope", "coveredPixels", "opaquePixels", "pixelCellsTested", "sampledPixels", "status", "uncoveredExceeded", "uncoveredOpaqueFraction", "uncoveredOpaquePixels" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "pixelTestBudget": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "status": {
+                "enum": [ "ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED" ],
+                "type": "string"
+              },
+              "textureUnavailableMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "totalMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "totalPixelCellsTested": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "uncoveredAlertCount": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [ "alphaThreshold", "analyzedMeshes", "budgetExceededMeshes", "maxUncoveredOpaqueFraction", "maximumUncoveredOpaqueFraction", "meshes", "pixelTestBudget", "status", "textureUnavailableMeshes", "totalMeshes", "totalPixelCellsTested", "uncoveredAlertCount" ],
+            "type": "object"
+          },
           "ok": {
             "const": true
           },
@@ -17145,6 +17379,223 @@
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
+          },
+          "layerDiff": {
+            "additionalProperties": false,
+            "properties": {
+              "addedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "addedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "affectedArtMeshIds": {
+                "items": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "affectedModelImageIds": {
+                "items": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "afterAvailable": {
+                "type": "boolean"
+              },
+              "beforeAvailable": {
+                "type": "boolean"
+              },
+              "removedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "removedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "retainedCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "retainedLayers": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "entryKind": {
+                      "enum": [ "PIXEL", "GROUP" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "psdLayerId": {
+                      "type": [ "string", "null" ]
+                    },
+                    "rawLayerId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "entryKind", "name", "psdLayerId", "rawLayerId" ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [ "addedCount", "addedLayers", "affectedArtMeshIds", "affectedModelImageIds", "afterAvailable", "beforeAvailable", "removedCount", "removedLayers", "retainedCount", "retainedLayers" ],
+            "type": "object"
+          },
+          "meshCoverageSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "alphaThreshold": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "analyzedMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "budgetExceededMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxUncoveredOpaqueFraction": {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "maximumUncoveredOpaqueFraction": {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "meshes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "artMeshId": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "coverageScope": {
+                      "enum": [ "MODEL_IMAGE_FULL", "ATLAS_UV_BOUNDS" ],
+                      "type": "string"
+                    },
+                    "coveredPixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "opaquePixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pixelCellsTested": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "sampledPixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": [ "ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED" ],
+                      "type": "string"
+                    },
+                    "uncoveredExceeded": {
+                      "type": "boolean"
+                    },
+                    "uncoveredOpaqueFraction": {
+                      "minimum": 0.0,
+                      "type": "number"
+                    },
+                    "uncoveredOpaquePixels": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [ "artMeshId", "coverageScope", "coveredPixels", "opaquePixels", "pixelCellsTested", "sampledPixels", "status", "uncoveredExceeded", "uncoveredOpaqueFraction", "uncoveredOpaquePixels" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "pixelTestBudget": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "status": {
+                "enum": [ "ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED" ],
+                "type": "string"
+              },
+              "textureUnavailableMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "totalMeshes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "totalPixelCellsTested": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "uncoveredAlertCount": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [ "alphaThreshold", "analyzedMeshes", "budgetExceededMeshes", "maxUncoveredOpaqueFraction", "maximumUncoveredOpaqueFraction", "meshes", "pixelTestBudget", "status", "textureUnavailableMeshes", "totalMeshes", "totalPixelCellsTested", "uncoveredAlertCount" ],
+            "type": "object"
           },
           "ok": {
             "const": true
