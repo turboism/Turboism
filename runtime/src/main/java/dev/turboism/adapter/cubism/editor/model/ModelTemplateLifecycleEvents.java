@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.model;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,7 +14,8 @@ import java.util.Optional;
  */
 public final class ModelTemplateLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Model-template lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned model-template observations and vetoes.
@@ -22,13 +23,14 @@ public final class ModelTemplateLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Model-template lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -41,30 +43,21 @@ public final class ModelTemplateLifecycleEvents {
     public Optional<String> veto(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(templateId, "templateId");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(ModelTemplateLifecycleEvent.BeforeVeto.class, () -> {
-                final ModelTemplateLifecycleEvent.BeforeVeto.Callback callback =
-                        ModelTemplateLifecycleEvent.BeforeVeto.openCallback(operation, templateId);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public ModelTemplateLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(ModelTemplateLifecycleEvent.BeforeVeto.class, () -> {
+            final ModelTemplateLifecycleEvent.BeforeVeto.Callback callback =
+                    ModelTemplateLifecycleEvent.BeforeVeto.openCallback(operation, templateId);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public ModelTemplateLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -74,7 +67,7 @@ public final class ModelTemplateLifecycleEvents {
      * @param templateId target template identifier
      */
     public void before(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
-        publishSync(new ModelTemplateLifecycleEvent.Before(
+        publisher.publishSync(new ModelTemplateLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(templateId, "templateId")));
     }
 
@@ -85,7 +78,7 @@ public final class ModelTemplateLifecycleEvents {
      * @param templateId target template identifier
      */
     public void on(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
-        publish(new ModelTemplateLifecycleEvent.On(
+        publisher.publish(new ModelTemplateLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(templateId, "templateId")));
     }
 
@@ -98,33 +91,9 @@ public final class ModelTemplateLifecycleEvents {
      */
     public void after(
             final ModelTemplateLifecycleEvent.Operation operation, final String templateId, final boolean succeeded) {
-        publish(new ModelTemplateLifecycleEvent.After(
+        publisher.publish(new ModelTemplateLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(templateId, "templateId"),
                 succeeded));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }

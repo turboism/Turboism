@@ -60755,6 +60755,11 @@
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "geometrySafety",
+      "type": "string",
+      "required": false,
+      "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyRep..."
+    }, {
       "name": "operations",
       "type": "array",
       "required": true,
@@ -60764,6 +60769,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "geometrySafety": {
+          "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+          "enum": [ "enforce", "warn_only" ],
+          "type": "string"
+        },
         "operations": {
           "items": {
             "oneOf": [ {
@@ -61577,6 +61587,234 @@
           },
           "ok": {
             "const": true
+          },
+          "safetyReport": {
+            "additionalProperties": false,
+            "properties": {
+              "affectedCoordinates": {
+                "items": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "parameterId": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId", "value" ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "affectedTargets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "coverage": {
+                "additionalProperties": false,
+                "properties": {
+                  "checkedCoordinates": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "checkedTargets": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [ "scoped", "full" ],
+                    "type": "string"
+                  },
+                  "sampled": {
+                    "type": "boolean"
+                  },
+                  "totalCoordinates": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "totalTargets": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+                "type": "object"
+              },
+              "newCollapseCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newDegenerateCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newFlipCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newInvalidTopologyCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newNonFiniteCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "policy": {
+                "enum": [ "enforce", "warn_only" ],
+                "type": "string"
+              },
+              "preexistingCollapseCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingDegenerateCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingFlipCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingInvalidTopologyCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingNonFiniteCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "safe": {
+                "type": "boolean"
+              },
+              "violations": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "baselineCount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "candidateCount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "coordinates": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "parameterId": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "parameterId", "value" ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "count": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                      "type": "string"
+                    },
+                    "targetId": {
+                      "type": "string"
+                    },
+                    "targetName": {
+                      "type": "string"
+                    },
+                    "triangleIndices": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "warnings": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "checkedCoordinates": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "checkedTargets": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingCollapseCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingDegenerateCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingFlipCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingInvalidTopologyCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingNonFiniteCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalCoordinates": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalTargets": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "violationCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "code", "message" ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
+            "type": "object"
           }
         },
         "required": [ "appliedCount", "ok" ],
@@ -61596,6 +61834,234 @@
           },
           "ok": {
             "const": false
+          },
+          "safetyReport": {
+            "additionalProperties": false,
+            "properties": {
+              "affectedCoordinates": {
+                "items": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "parameterId": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId", "value" ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "affectedTargets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "coverage": {
+                "additionalProperties": false,
+                "properties": {
+                  "checkedCoordinates": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "checkedTargets": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [ "scoped", "full" ],
+                    "type": "string"
+                  },
+                  "sampled": {
+                    "type": "boolean"
+                  },
+                  "totalCoordinates": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "totalTargets": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+                "type": "object"
+              },
+              "newCollapseCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newDegenerateCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newFlipCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newInvalidTopologyCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newNonFiniteCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "policy": {
+                "enum": [ "enforce", "warn_only" ],
+                "type": "string"
+              },
+              "preexistingCollapseCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingDegenerateCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingFlipCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingInvalidTopologyCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preexistingNonFiniteCount": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "safe": {
+                "type": "boolean"
+              },
+              "violations": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "baselineCount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "candidateCount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "coordinates": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "parameterId": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "parameterId", "value" ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "count": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                      "type": "string"
+                    },
+                    "targetId": {
+                      "type": "string"
+                    },
+                    "targetName": {
+                      "type": "string"
+                    },
+                    "triangleIndices": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "warnings": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "checkedCoordinates": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "checkedTargets": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingCollapseCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingDegenerateCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingFlipCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingInvalidTopologyCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "preexistingNonFiniteCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalCoordinates": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totalTargets": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "violationCount": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "code", "message" ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
+            "type": "object"
           }
         },
         "required": [ "error", "message", "ok" ],
@@ -88084,6 +88550,11 @@
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
     "inputFields": [ {
+      "name": "geometrySafety",
+      "type": "string",
+      "required": false,
+      "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyRep..."
+    }, {
       "name": "label",
       "type": "string",
       "required": true,
@@ -88110,6 +88581,11 @@
       "description": ""
     } ],
     "outputFields": [ {
+      "name": "code",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
       "name": "diagnosticId",
       "type": "string",
       "required": false,
@@ -88215,6 +88691,186 @@
       "required": true,
       "description": ""
     }, {
+      "name": "safetyReport",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedCoordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedTargets",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.mode",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.sampled",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.policy",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.safe",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.baselineCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.candidateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.coordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.count",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.reason",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetName",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.triangleIndices",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.details",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
       "name": "steps",
       "type": "array",
       "required": true,
@@ -88243,6 +88899,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "geometrySafety": {
+          "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+          "enum": [ "enforce", "warn_only" ],
+          "type": "string"
+        },
         "label": {
           "maxLength": 128,
           "minLength": 1,
@@ -88278,6 +88939,9 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "code": {
+          "type": "string"
+        },
         "diagnosticId": {
           "type": "string"
         },
@@ -88352,6 +89016,234 @@
             }
           },
           "required": [ "historyAfter", "historyBefore", "label", "transactionId" ],
+          "type": "object"
+        },
+        "safetyReport": {
+          "additionalProperties": false,
+          "properties": {
+            "affectedCoordinates": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parameterId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "parameterId", "value" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "affectedTargets": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "checkedCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "checkedTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mode": {
+                  "enum": [ "scoped", "full" ],
+                  "type": "string"
+                },
+                "sampled": {
+                  "type": "boolean"
+                },
+                "totalCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "totalTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+              "type": "object"
+            },
+            "newCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "policy": {
+              "enum": [ "enforce", "warn_only" ],
+              "type": "string"
+            },
+            "preexistingCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "safe": {
+              "type": "boolean"
+            },
+            "violations": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "baselineCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "candidateCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "coordinates": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "parameterId": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ "parameterId", "value" ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "type": "string"
+                  },
+                  "targetName": {
+                    "type": "string"
+                  },
+                  "triangleIndices": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checkedCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "checkedTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingCollapseCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingDegenerateCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingFlipCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingInvalidTopologyCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingNonFiniteCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "violationCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [ "code", "message" ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
           "type": "object"
         },
         "steps": {
@@ -88976,6 +89868,11 @@
       "required": false,
       "description": ""
     }, {
+      "name": "geometrySafety",
+      "type": "string",
+      "required": false,
+      "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyRep..."
+    }, {
       "name": "mode",
       "type": "string",
       "required": false,
@@ -89217,6 +90114,186 @@
       "required": false,
       "description": ""
     }, {
+      "name": "safetyReport",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedCoordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedTargets",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.mode",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.sampled",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.policy",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.safe",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.baselineCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.candidateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.coordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.count",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.reason",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetName",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.triangleIndices",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.details",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
       "name": "stagedSteps",
       "type": "array",
       "required": false,
@@ -89368,6 +90445,11 @@
         "expectedDraftSequence": {
           "minimum": 1,
           "type": "integer"
+        },
+        "geometrySafety": {
+          "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+          "enum": [ "enforce", "warn_only" ],
+          "type": "string"
         },
         "mode": {
           "enum": [ "STRUCTURAL_NON_MUTATING", "EVALUATED_DRY_RUN" ],
@@ -89571,6 +90653,234 @@
         "rolledBack": {
           "type": "boolean"
         },
+        "safetyReport": {
+          "additionalProperties": false,
+          "properties": {
+            "affectedCoordinates": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parameterId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "parameterId", "value" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "affectedTargets": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "checkedCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "checkedTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mode": {
+                  "enum": [ "scoped", "full" ],
+                  "type": "string"
+                },
+                "sampled": {
+                  "type": "boolean"
+                },
+                "totalCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "totalTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+              "type": "object"
+            },
+            "newCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "policy": {
+              "enum": [ "enforce", "warn_only" ],
+              "type": "string"
+            },
+            "preexistingCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "safe": {
+              "type": "boolean"
+            },
+            "violations": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "baselineCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "candidateCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "coordinates": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "parameterId": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ "parameterId", "value" ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "type": "string"
+                  },
+                  "targetName": {
+                    "type": "string"
+                  },
+                  "triangleIndices": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checkedCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "checkedTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingCollapseCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingDegenerateCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingFlipCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingInvalidTopologyCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingNonFiniteCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "violationCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [ "code", "message" ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
+          "type": "object"
+        },
         "stagedSteps": {
           "items": {
             "additionalProperties": false,
@@ -89715,6 +91025,11 @@
       "type": "integer",
       "required": false,
       "description": ""
+    }, {
+      "name": "geometrySafety",
+      "type": "string",
+      "required": false,
+      "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyRep..."
     }, {
       "name": "label",
       "type": "string",
@@ -89902,6 +91217,186 @@
       "required": true,
       "description": ""
     }, {
+      "name": "safetyReport",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedCoordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedTargets",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.mode",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.sampled",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.policy",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.safe",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.baselineCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.candidateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.coordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.count",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.reason",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetName",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.triangleIndices",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.details",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
       "name": "steps",
       "type": "array",
       "required": true,
@@ -89938,6 +91433,11 @@
         "expectedDraftSequence": {
           "minimum": 1,
           "type": "integer"
+        },
+        "geometrySafety": {
+          "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+          "enum": [ "enforce", "warn_only" ],
+          "type": "string"
         },
         "label": {
           "maxLength": 128,
@@ -90089,6 +91589,234 @@
             }
           },
           "required": [ "historyAfter", "historyBefore", "label", "transactionId" ],
+          "type": "object"
+        },
+        "safetyReport": {
+          "additionalProperties": false,
+          "properties": {
+            "affectedCoordinates": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parameterId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "parameterId", "value" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "affectedTargets": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "checkedCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "checkedTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mode": {
+                  "enum": [ "scoped", "full" ],
+                  "type": "string"
+                },
+                "sampled": {
+                  "type": "boolean"
+                },
+                "totalCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "totalTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+              "type": "object"
+            },
+            "newCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "policy": {
+              "enum": [ "enforce", "warn_only" ],
+              "type": "string"
+            },
+            "preexistingCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "safe": {
+              "type": "boolean"
+            },
+            "violations": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "baselineCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "candidateCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "coordinates": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "parameterId": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ "parameterId", "value" ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "type": "string"
+                  },
+                  "targetName": {
+                    "type": "string"
+                  },
+                  "triangleIndices": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checkedCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "checkedTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingCollapseCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingDegenerateCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingFlipCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingInvalidTopologyCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingNonFiniteCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "violationCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [ "code", "message" ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
           "type": "object"
         },
         "steps": {
@@ -93393,7 +95121,7 @@
       "parentHeading": "3. Write a Python plugin",
       "startLine": 321,
       "endLine": 330,
-      "content": "### 3.4 Cross-plugin events (`PluginCustomEvent`) and `BeforeVeto` interception\n\n- **Cross-plugin `PluginCustomEvent` and `@subscribe_event` options**: Plugins using `schemaVersion` `4` or `5` can exchange pure-data envelopes across Java and Python plugins without sharing JVM bytecode by declaring `eventExports` on the publisher and `eventImports` on the subscriber. Decorate handlers on the plugin entrypoint class with `@subscribe_event(PluginCustomEvent, provider_id=..., event_id=..., thread_affinity=..., failure_boundary=..., no_failure_interception=...)`; the runtime automatically discovers and registers `@subscribe_event` handlers on the plugin entrypoint during plugin load, so do **not** also call `register_event_subscribers(ctx, self)` on the entrypoint or each event will fire twice. Call `register_event_subscribers(ctx, helper)` manually only for standalone non-entrypoint helper objects, and close the returned registration handle in `disable()` or enroll it in `ctx.disposable_scope()`. The `thread_affinity` parameter defaults to `EventThreadAffinity.ASYNC` (`EventThreadAffinity.UI` is rejected fail-fast for Python subscribers; marshal UI or model work via `UiScheduler.runOnUiThread` or `AuthoringTransactionService`). Pass `no_failure_interception=True` on `@subscribe_event(...)` only when a handler explicitly opts out of `@ExceptionAdvice` failure interception so failures fall through directly to runtime structured containment.\n- **Payload bounds**: `PluginCustomEvent` payloads must contain only pure data (`None`, booleans, numbers, strings, `bytes`, lists, and string-keyed dicts) within strict runtime limits: maximum nesting depth `16`, maximum `256` total entries, and maximum `256 KiB` estimated payload size.\n- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, `ModelObjectLifecycleEvent.BeforeVeto`, `AuthoringTransactionLifecycleEvent.BeforeVeto`, `PhysicsSettingsLifecycleEvent.BeforeVeto`, `PhysicsBakeLifecycleEvent.BeforeVeto`, `ModelTemplateLifecycleEvent.BeforeVeto`, `MeshEditLifecycleEvent.BeforeVeto`, `PsdTextureReplaceLifecycleEvent.BeforeVeto`, `AnimationResourceLifecycleEvent.BeforeVeto`, `ParameterStructureLifecycleEvent.BeforeVeto`, `ShapeCopyPasteLifecycleEvent.BeforeVeto`, `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, `OwViewerLifecycleEvent.BeforeVeto`, `MirrorRelationLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `82`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.archive.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`, `turboism.cubism.texture-atlas.intercept`, `turboism.cubism.backup.intercept`, `turboism.cubism.export.intercept`, `turboism.cubism.external-app-link.intercept`, `turboism.cubism.edit-session.intercept`, `turboism.cubism.temporary-deform.intercept`, `turboism.cubism.model-object.intercept`, `turboism.cubism.authoring-transaction.intercept`, `turboism.cubism.physics-settings.intercept`, `turboism.cubism.physics-bake.intercept`, `turboism.cubism.model-template.intercept`, `turboism.cubism.mesh-edit.intercept`, `turboism.cubism.psd-replace.intercept`, `turboism.cubism.animation-resource.intercept`, `turboism.cubism.parameter-structure.intercept`, `turboism.cubism.shape-copy-paste.intercept`, `turboism.cubism.animation-parameter-bookmark.intercept`, `turboism.cubism.ow-viewer.intercept`, `turboism.cubism.mirror-relation.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).\n- **Static SDK calls, `PluginContext.cubism()`, and host surface permission boundaries**:\n  - Python static SDK method calls are permission-checked by the gateway against the declarative manifest `scripts/python-sdk-static-permission-manifest.json` (`requiredAllPermissions`, `requiredAnyPermissions`, and `denyInNarrowed` rules; for example, `RuntimeAnimationExporter.*`, `RuntimeExportPreflightEngine.evaluate`, `DeformerContainmentValidator.*`, `ParameterMappingValidator.validateAll`, `ConditionalCanvasHint.whileTrue`, and blocking `PluginServices.of` in narrowed sessions).\n  - `PluginContext.cubism()` and returned `CubismFacade` handles are permission-narrowed per session so undeclared model, project, export, or atlas calls fail closed with `CubismPermissionException`.\n  - Host UI surface events (`HostTableEvent`, `HostPanelSurfaceEvent`) and their delivered surface handles (`HostTableSurface`, `HostPanelSurface`) enforce narrowed session surface permissions, separating read-only observation from write or mutation calls.\n",
+      "content": "### 3.4 Cross-plugin events (`PluginCustomEvent`) and `BeforeVeto` interception\n\n- **Cross-plugin `PluginCustomEvent` and `@subscribe_event` options**: Plugins using `schemaVersion` `4` or `5` can exchange pure-data envelopes across Java and Python plugins without sharing JVM bytecode by declaring `eventExports` on the publisher and `eventImports` on the subscriber. Decorate handlers on the plugin entrypoint class with `@subscribe_event(PluginCustomEvent, provider_id=..., event_id=..., thread_affinity=..., failure_boundary=..., no_failure_interception=...)`; the runtime automatically discovers and registers `@subscribe_event` handlers on the plugin entrypoint during plugin load, so do **not** also call `register_event_subscribers(ctx, self)` on the entrypoint or each event will fire twice. Call `register_event_subscribers(ctx, helper)` manually only for standalone non-entrypoint helper objects; it returns a `list[Registration]`, so iterate over the returned list to close each registration handle in `disable()` or enroll each handle in `ctx.disposable_scope()`. The `thread_affinity` parameter defaults to `EventThreadAffinity.ASYNC` (`EventThreadAffinity.UI` is rejected fail-fast for Python subscribers; marshal UI or model work via `UiScheduler.runOnUiThread` or `AuthoringTransactionService`). Pass `no_failure_interception=True` on `@subscribe_event(...)` only when a handler explicitly opts out of `@ExceptionAdvice` failure interception so failures fall through directly to runtime structured containment.\n- **Payload bounds**: `PluginCustomEvent` payloads must contain only pure data (`None`, booleans, numbers, strings, `bytes`, lists, and string-keyed dicts) within strict runtime limits: maximum nesting depth `16`, maximum `256` total entries, and maximum `256 KiB` estimated payload size.\n- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, `ModelObjectLifecycleEvent.BeforeVeto`, `AuthoringTransactionLifecycleEvent.BeforeVeto`, `PhysicsSettingsLifecycleEvent.BeforeVeto`, `PhysicsBakeLifecycleEvent.BeforeVeto`, `ModelTemplateLifecycleEvent.BeforeVeto`, `MeshEditLifecycleEvent.BeforeVeto`, `PsdTextureReplaceLifecycleEvent.BeforeVeto`, `AnimationResourceLifecycleEvent.BeforeVeto`, `ParameterStructureLifecycleEvent.BeforeVeto`, `ShapeCopyPasteLifecycleEvent.BeforeVeto`, `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, `AnimationParameterGroupLifecycleEvent.BeforeVeto`, `OwViewerLifecycleEvent.BeforeVeto`, `MirrorRelationLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `82`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.archive.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`, `turboism.cubism.texture-atlas.intercept`, `turboism.cubism.backup.intercept`, `turboism.cubism.export.intercept`, `turboism.cubism.external-app-link.intercept`, `turboism.cubism.edit-session.intercept`, `turboism.cubism.temporary-deform.intercept`, `turboism.cubism.model-object.intercept`, `turboism.cubism.authoring-transaction.intercept`, `turboism.cubism.physics-settings.intercept`, `turboism.cubism.physics-bake.intercept`, `turboism.cubism.model-template.intercept`, `turboism.cubism.mesh-edit.intercept`, `turboism.cubism.psd-replace.intercept`, `turboism.cubism.animation-resource.intercept`, `turboism.cubism.parameter-structure.intercept`, `turboism.cubism.shape-copy-paste.intercept`, `turboism.cubism.animation-parameter-bookmark.intercept`, `turboism.cubism.ow-viewer.intercept`, `turboism.cubism.mirror-relation.intercept`, or `turboism.action.invocation.intercept`; `AnimationParameterGroupLifecycleEvent.BeforeVeto` and model-mutation `Before` events require `turboism.cubism.model.intercept`).\n- **Static SDK calls, `PluginContext.cubism()`, and host surface permission boundaries**:\n  - Python static SDK method calls are permission-checked by the gateway against the declarative manifest `scripts/python-sdk-static-permission-manifest.json` (`requiredAllPermissions`, `requiredAnyPermissions`, and `denyInNarrowed` rules; for example, `RuntimeAnimationExporter.*`, `RuntimeExportPreflightEngine.evaluate`, `DeformerContainmentValidator.*`, `ParameterMappingValidator.validateAll`, `ConditionalCanvasHint.whileTrue`, and blocking `PluginServices.of` in narrowed sessions).\n  - `PluginContext.cubism()` and returned `CubismFacade` handles are permission-narrowed per session so undeclared model, project, export, or atlas calls fail closed with `CubismPermissionException`.\n  - Host UI surface events (`HostTableEvent`, `HostPanelSurfaceEvent`) and their delivered surface handles (`HostTableSurface`, `HostPanelSurface`) enforce narrowed session surface permissions, separating read-only observation from write or mutation calls.\n",
       "relatedOperations": [ ]
     }, {
       "id": "3-5-worker-isolation-and-pythonworkersandbox-boundaries",

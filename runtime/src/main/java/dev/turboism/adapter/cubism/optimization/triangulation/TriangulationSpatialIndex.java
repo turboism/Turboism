@@ -13,7 +13,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -28,35 +27,35 @@ public final class TriangulationSpatialIndex {
     /** Sentinel instructing woven call sites to execute the native host fallback loop. */
     public static final Object FALLBACK = new Object();
 
-    private static final Object[] EMPTY_OBJECTS = new Object[0];
+    static final Object[] EMPTY_OBJECTS = new Object[0];
     private static final int MIN_TRIANGLES_FOR_GRID = 24;
-    private static final int MIN_EDGES_FOR_GRID = 24;
-    private static final int MAX_GRID_DIMENSION = 96;
-    private static final int MAX_TOTAL_CELLS = 4096;
-    private static final int MAX_CELLS_PER_ITEM = 20;
-    private static final int GRID_SAMPLE_LIMIT = 64;
-    private static final int PERCENTILE_NUMERATOR = 3;
-    private static final int PERCENTILE_DENOMINATOR = 4;
-    private static final float CELL_SCALE_PADDING = 1.25f;
-    private static final float OUTLIER_SPAN_FACTOR = 16.0f;
+    static final int MIN_EDGES_FOR_GRID = 24;
+    static final int MAX_GRID_DIMENSION = 96;
+    static final int MAX_TOTAL_CELLS = 4096;
+    static final int MAX_CELLS_PER_ITEM = 20;
+    static final int GRID_SAMPLE_LIMIT = 64;
+    static final int PERCENTILE_NUMERATOR = 3;
+    static final int PERCENTILE_DENOMINATOR = 4;
+    static final float CELL_SCALE_PADDING = 1.25f;
+    static final float OUTLIER_SPAN_FACTOR = 16.0f;
     private static final int MIN_OVERSIZED_FOR_REBUILD = 24;
     private static final int REBUILD_OVERSIZED_DIVISOR = 6;
     private static final int MIN_GRID_REBUILD_MULTIPLIER = 2;
     private static final int SMALL_GRID_QUERY_CELL_LIMIT = 64;
     private static final int SORT_INSERTION_THRESHOLD = 32;
-    private static final int INITIAL_ENTRIES_CAPACITY = 32;
-    private static final int INITIAL_HASH_CAPACITY = 16;
-    private static final int HASH_LOAD_DIVISOR = 2;
-    private static final long HASH_MIX_CONSTANT = HashMix64.SPLITMIX_GAMMA;
-    private static final int INT_MASK_SHIFT = 32;
-    private static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
-    private static final float MIN_CELL_SPAN = 1.0e-4f;
+    static final int INITIAL_ENTRIES_CAPACITY = 32;
+    static final int INITIAL_HASH_CAPACITY = 16;
+    static final int HASH_LOAD_DIVISOR = 2;
+    static final long HASH_MIX_CONSTANT = HashMix64.SPLITMIX_GAMMA;
+    static final int INT_MASK_SHIFT = 32;
+    static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
+    static final float MIN_CELL_SPAN = 1.0e-4f;
     private static final float AABB_REL_PAD = 1.0e-3f;
     private static final float AABB_MIN_PAD = 1.0e-3f;
     private static final float GRID_CELL_MARGIN_RATIO = 1.0e-5f;
     private static final float CENTROID_DIVISOR = 3.0f;
-    private static final int CONTOUR_SLAB_MIN_EDGES = 64;
-    private static final int CONTOUR_SLAB_COUNT = 32;
+    static final int CONTOUR_SLAB_MIN_EDGES = 64;
+    static final int CONTOUR_SLAB_COUNT = 32;
     private static final double COLLINEAR_ATAN_SLOPE = 2.0e-6;
     private static final double COLLINEAR_NEG_UNDERFLOW_SLOPE = 1.0e-30;
     private static final int CONTAINS_TRUE = 1;
@@ -64,21 +63,22 @@ public final class TriangulationSpatialIndex {
     private static final int CONTAINS_FALLBACK = -1;
 
     private static final WeakIdentityMap<Object, TriGridState> TRI_STATES = new WeakIdentityMap<>();
-    private static final WeakIdentityMap<Object, EdgeSetState> EDGE_STATES = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<Object, TriangulationEdgeAndContourState.EdgeSetState> EDGE_STATES =
+            new WeakIdentityMap<>();
 
     private static final ReflectCaches.PerClassCache<TriangleAccess> TRIANGLE_ACCESS = ReflectCaches.perClass(type -> {
         return TriangleAccess.resolve(type);
     });
-    private static final ReflectCaches.PerClassCache<PointAccess> POINT_ACCESS = ReflectCaches.perClass(type -> {
+    static final ReflectCaches.PerClassCache<PointAccess> POINT_ACCESS = ReflectCaches.perClass(type -> {
         return PointAccess.resolve(type);
     });
-    private static final ReflectCaches.PerClassCache<EdgeAccess> EDGE_ACCESS = ReflectCaches.perClass(type -> {
+    static final ReflectCaches.PerClassCache<EdgeAccess> EDGE_ACCESS = ReflectCaches.perClass(type -> {
         return EdgeAccess.resolve(type);
     });
     private static final ReflectCaches.PerClassCache<MethodHandle> LIST_SIZE_ACCESS = ReflectCaches.perClass(type -> {
         return resolveIntMethod(type, OptimizationMeshHostNames.LIST_SIZE_ACCESS);
     });
-    private static final ReflectCaches.PerClassCache<MethodHandle> EDGE_LIST_ACCESS = ReflectCaches.perClass(type -> {
+    static final ReflectCaches.PerClassCache<MethodHandle> EDGE_LIST_ACCESS = ReflectCaches.perClass(type -> {
         return resolveObjectMethod(type, OptimizationMeshHostNames.EDGE_LIST_ACCESS);
     });
     private static final Comparator<TriEntry> BY_SEQ = Comparator.comparingLong(entry -> entry.seq);
@@ -246,7 +246,7 @@ public final class TriangulationSpatialIndex {
             if (state.activeCount == 0) {
                 return EMPTY_OBJECTS;
             }
-            final EdgeSetState edgeState = edgeState(edgeSet, null);
+            final TriangulationEdgeAndContourState.EdgeSetState edgeState = edgeState(edgeSet, null);
             final ArrayList<?> constraintList = edgeState.resolveList(edgeSet);
             if (constraintList == null || constraintList.isEmpty()) {
                 return EMPTY_OBJECTS;
@@ -287,7 +287,7 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final EdgeSetState state = EDGE_STATES.get(edgeSet);
+            final TriangulationEdgeAndContourState.EdgeSetState state = EDGE_STATES.get(edgeSet);
             if (state == null) {
                 return;
             }
@@ -316,7 +316,7 @@ public final class TriangulationSpatialIndex {
             return;
         }
         try {
-            final EdgeSetState state = EDGE_STATES.get(edgeSet);
+            final TriangulationEdgeAndContourState.EdgeSetState state = EDGE_STATES.get(edgeSet);
             if (state != null) {
                 state.bindList(list);
                 state.dirty = true;
@@ -347,7 +347,7 @@ public final class TriangulationSpatialIndex {
             return CONTAINS_FALSE;
         }
         try {
-            final EdgeSetState state = edgeState(edgeSet, list);
+            final TriangulationEdgeAndContourState.EdgeSetState state = edgeState(edgeSet, list);
             if (state.dirty || state.indexedSize != list.size()) {
                 state.rebuildHashFromList(list);
             }
@@ -378,7 +378,7 @@ public final class TriangulationSpatialIndex {
             return FALLBACK;
         }
         try {
-            final EdgeSetState state = edgeState(edgeSet, null);
+            final TriangulationEdgeAndContourState.EdgeSetState state = edgeState(edgeSet, null);
             final ArrayList<?> list = state.resolveList(edgeSet);
             if (list == null) {
                 return FALLBACK;
@@ -430,9 +430,10 @@ public final class TriangulationSpatialIndex {
             }
 
             final int contourCount = contours.size();
-            final ContourData[] compiled = new ContourData[contourCount];
+            final TriangulationEdgeAndContourState.ContourData[] compiled =
+                    new TriangulationEdgeAndContourState.ContourData[contourCount];
             for (int i = 0; i < contourCount; i++) {
-                compiled[i] = ContourData.compile(contours.get(i), px, py);
+                compiled[i] = TriangulationEdgeAndContourState.ContourData.compile(contours.get(i), px, py);
             }
 
             final Iterator<?> iterator = triangles.iterator();
@@ -485,8 +486,10 @@ public final class TriangulationSpatialIndex {
         return state;
     }
 
-    private static EdgeSetState edgeState(final Object edgeSet, final ArrayList<?> list) {
-        final EdgeSetState state = EDGE_STATES.getOrCompute(edgeSet, EdgeSetState::new);
+    private static TriangulationEdgeAndContourState.EdgeSetState edgeState(
+            final Object edgeSet, final ArrayList<?> list) {
+        final TriangulationEdgeAndContourState.EdgeSetState state =
+                EDGE_STATES.getOrCompute(edgeSet, TriangulationEdgeAndContourState.EdgeSetState::new);
         if (list != null) {
             state.bindList(list);
         }
@@ -525,7 +528,7 @@ public final class TriangulationSpatialIndex {
         return 0.0f <= f8 && f8 <= 1.0f && 0.0f <= f9 && f9 <= 1.0f;
     }
 
-    private static boolean rejectCollinear(final float cross, final float dot) {
+    static boolean rejectCollinear(final float cross, final float dot) {
         if (!Float.isFinite(cross) || !Float.isFinite(dot)) {
             return false;
         }
@@ -544,7 +547,7 @@ public final class TriangulationSpatialIndex {
         return Math.abs((double) cross) > (double) (-dot) * COLLINEAR_ATAN_SLOPE;
     }
 
-    private static float aabbPad(final float spanX, final float spanY) {
+    static float aabbPad(final float spanX, final float spanY) {
         return Math.max(AABB_MIN_PAD, AABB_REL_PAD * Math.max(spanX, spanY));
     }
 
@@ -565,7 +568,7 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    private static void sortInts(final int[] values, final int count) {
+    static void sortInts(final int[] values, final int count) {
         if (count <= SORT_INSERTION_THRESHOLD) {
             for (int i = 1; i < count; i++) {
                 final int key = values[i];
@@ -581,11 +584,11 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    private static int clamp(final int value, final int min, final int max) {
+    static int clamp(final int value, final int min, final int max) {
         return Math.max(min, Math.min(max, value));
     }
 
-    private static float quantile(final float[] sorted, final int length, final int num, final int den) {
+    static float quantile(final float[] sorted, final int length, final int num, final int den) {
         if (length <= 0) {
             return MIN_CELL_SPAN;
         }
@@ -650,7 +653,7 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    private static final class PointAccess {
+    static final class PointAccess {
         final MethodHandle x, y, index;
 
         private PointAccess(final MethodHandle x, final MethodHandle y, final MethodHandle index) {
@@ -679,7 +682,7 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    private static final class EdgeAccess {
+    static final class EdgeAccess {
         final MethodHandle a, b;
 
         private EdgeAccess(final MethodHandle a, final MethodHandle b) {
@@ -1362,652 +1365,6 @@ public final class TriangulationSpatialIndex {
                 stampGen = 1;
             }
             return stampGen;
-        }
-    }
-
-    private static final class EdgeSetState {
-        WeakReference<ArrayList<?>> listRef;
-        long[] directedKeys;
-        long[] undirectedKeys;
-        boolean hasZeroDirected;
-        boolean hasZeroUndirected;
-        int indexedSize;
-        boolean dirty;
-        long version;
-
-        long gridVersion = -1L;
-        int gridEdgeCount = -1;
-        int edgeCount;
-        Object[] edgeObjs = EMPTY_OBJECTS;
-        float[] eaX = new float[0], eaY = new float[0], ebX = new float[0], ebY = new float[0];
-        float[] minX = new float[0], maxX = new float[0], minY = new float[0], maxY = new float[0];
-        int[] eaIdx = new int[0], ebIdx = new int[0];
-        boolean edgeGridBuilt;
-        float gridOriginX, gridOriginY, gridInvW, gridInvH;
-        int gridW, gridH;
-        ArrayList<Integer>[] edgeCells;
-        final ArrayList<Integer> oversizedEdges = new ArrayList<>();
-        int[] edgeStamp = new int[INITIAL_ENTRIES_CAPACITY];
-        int edgeStampGen;
-        int[] hitIndices = new int[INITIAL_HASH_CAPACITY];
-
-        @SuppressWarnings("ReferenceEquality") // Avoids O(N) AbstractList.equals traversal on every edge update.
-        void bindList(final ArrayList<?> list) {
-            if (list != null && (listRef == null || listRef.get() != list)) {
-                listRef = new WeakReference<>(list);
-            }
-        }
-
-        ArrayList<?> resolveList(final Object edgeSet) throws Throwable {
-            final ArrayList<?> cached = listRef != null ? listRef.get() : null;
-            if (cached != null) {
-                return cached;
-            }
-            final Object raw = EDGE_LIST_ACCESS.get(edgeSet.getClass()).invokeExact(edgeSet);
-            final ArrayList<?> resolved = (ArrayList<?>) raw;
-            bindList(resolved);
-            return resolved;
-        }
-
-        void rebuildHashFromList(final ArrayList<?> list) throws Throwable {
-            final int size = list.size();
-            final int cap = tableCapacityFor(size);
-            directedKeys = new long[cap];
-            undirectedKeys = new long[cap];
-            hasZeroDirected = false;
-            hasZeroUndirected = false;
-            EdgeAccess edgeAccess = null;
-            PointAccess pointAccess = null;
-            for (int i = 0; i < size; i++) {
-                final Object edge = list.get(i);
-                if (edgeAccess == null) {
-                    edgeAccess = EDGE_ACCESS.get(edge.getClass());
-                }
-                final Object pa = edgeAccess.a(edge);
-                final Object pb = edgeAccess.b(edge);
-                if (pointAccess == null) {
-                    pointAccess = POINT_ACCESS.get(pa.getClass());
-                }
-                insertEdgeKeyNoGrow(pointAccess.getIndex(pa), pointAccess.getIndex(pb));
-            }
-            indexedSize = size;
-            dirty = false;
-        }
-
-        void insertEdgeKey(final int ia, final int ib) {
-            if (directedKeys == null) {
-                directedKeys = new long[INITIAL_HASH_CAPACITY];
-                undirectedKeys = new long[INITIAL_HASH_CAPACITY];
-            } else if ((indexedSize + 1) * HASH_LOAD_DIVISOR >= directedKeys.length) {
-                rehashBoth(directedKeys.length * 2);
-            }
-            insertEdgeKeyNoGrow(ia, ib);
-        }
-
-        private void insertEdgeKeyNoGrow(final int ia, final int ib) {
-            final long dirKey = (((long) ia) << INT_MASK_SHIFT) | (ib & LOW_INT_MASK);
-            if (dirKey == 0L) {
-                hasZeroDirected = true;
-            } else {
-                insertNonZero(directedKeys, dirKey);
-            }
-            final int lo = Math.min(ia, ib);
-            final int hi = Math.max(ia, ib);
-            final long undirKey = (((long) lo) << INT_MASK_SHIFT) | (hi & LOW_INT_MASK);
-            if (undirKey == 0L) {
-                hasZeroUndirected = true;
-            } else {
-                insertNonZero(undirectedKeys, undirKey);
-            }
-        }
-
-        boolean contains(final int ia, final int ib, final boolean directed) {
-            if (directed) {
-                final long key = (((long) ia) << INT_MASK_SHIFT) | (ib & LOW_INT_MASK);
-                return key == 0L ? hasZeroDirected : containsNonZero(directedKeys, key);
-            }
-            final int lo = Math.min(ia, ib);
-            final int hi = Math.max(ia, ib);
-            final long key = (((long) lo) << INT_MASK_SHIFT) | (hi & LOW_INT_MASK);
-            return key == 0L ? hasZeroUndirected : containsNonZero(undirectedKeys, key);
-        }
-
-        private void rehashBoth(final int newCap) {
-            final long[] nextDir = new long[newCap];
-            for (final long key : directedKeys) {
-                if (key != 0L) {
-                    insertNonZero(nextDir, key);
-                }
-            }
-            final long[] nextUndir = new long[newCap];
-            for (final long key : undirectedKeys) {
-                if (key != 0L) {
-                    insertNonZero(nextUndir, key);
-                }
-            }
-            directedKeys = nextDir;
-            undirectedKeys = nextUndir;
-        }
-
-        private static int tableCapacityFor(final int size) {
-            int cap = INITIAL_HASH_CAPACITY;
-            while (size * HASH_LOAD_DIVISOR >= cap) {
-                cap *= 2;
-            }
-            return cap;
-        }
-
-        private static int mixSlot(final long key, final int mask) {
-            final long mixed = key * HASH_MIX_CONSTANT;
-            return ((int) (mixed ^ (mixed >>> INT_MASK_SHIFT))) & mask;
-        }
-
-        private static void insertNonZero(final long[] table, final long key) {
-            final int mask = table.length - 1;
-            int slot = mixSlot(key, mask);
-            while (true) {
-                final long existing = table[slot];
-                if (existing == 0L || existing == key) {
-                    table[slot] = key;
-                    return;
-                }
-                slot = (slot + 1) & mask;
-            }
-        }
-
-        private static boolean containsNonZero(final long[] table, final long key) {
-            if (table == null) {
-                return false;
-            }
-            final int mask = table.length - 1;
-            int slot = mixSlot(key, mask);
-            while (true) {
-                final long existing = table[slot];
-                if (existing == 0L) {
-                    return false;
-                }
-                if (existing == key) {
-                    return true;
-                }
-                slot = (slot + 1) & mask;
-            }
-        }
-
-        // Spatial index operates on verified host edge ArrayList elements.
-        @SuppressWarnings("unchecked")
-        void ensureEdgeGrid(final ArrayList<?> list) throws Throwable {
-            final int size = list.size();
-            if (gridVersion == version && gridEdgeCount == size && edgeCount == size) {
-                return;
-            }
-            edgeCount = size;
-            if (edgeObjs.length < size) {
-                final int nextCap = Math.max(size, INITIAL_ENTRIES_CAPACITY);
-                edgeObjs = new Object[nextCap];
-                eaX = new float[nextCap];
-                eaY = new float[nextCap];
-                ebX = new float[nextCap];
-                ebY = new float[nextCap];
-                minX = new float[nextCap];
-                maxX = new float[nextCap];
-                minY = new float[nextCap];
-                maxY = new float[nextCap];
-                eaIdx = new int[nextCap];
-                ebIdx = new int[nextCap];
-                edgeStamp = new int[nextCap];
-            }
-            EdgeAccess edgeAccess = null;
-            PointAccess pointAccess = null;
-            for (int i = 0; i < size; i++) {
-                final Object edge = list.get(i);
-                if (edgeAccess == null) {
-                    edgeAccess = EDGE_ACCESS.get(edge.getClass());
-                }
-                final Object pa = edgeAccess.a(edge);
-                final Object pb = edgeAccess.b(edge);
-                if (pointAccess == null) {
-                    pointAccess = POINT_ACCESS.get(pa.getClass());
-                }
-                final float ax = pointAccess.getX(pa);
-                final float ay = pointAccess.getY(pa);
-                final float bx = pointAccess.getX(pb);
-                final float by = pointAccess.getY(pb);
-                final float absDx = Math.abs(bx - ax);
-                final float absDy = Math.abs(by - ay);
-                final float pad = aabbPad(absDx, absDy);
-                edgeObjs[i] = edge;
-                eaX[i] = ax;
-                eaY[i] = ay;
-                ebX[i] = bx;
-                ebY[i] = by;
-                eaIdx[i] = pointAccess.getIndex(pa);
-                ebIdx[i] = pointAccess.getIndex(pb);
-                // Symmetric bounds cover both forward projections and Cubism's +PI wrapped -180deg sector.
-                minX[i] = ax - absDx - pad;
-                maxX[i] = ax + absDx + pad;
-                minY[i] = ay - absDy - pad;
-                maxY[i] = ay + absDy + pad;
-            }
-            edgeGridBuilt = false;
-            oversizedEdges.clear();
-            if (edgeCells != null) {
-                Arrays.fill(edgeCells, null);
-            }
-            if (size >= MIN_EDGES_FOR_GRID) {
-                buildEdgeSpatialGrid(size);
-            }
-            gridVersion = version;
-            gridEdgeCount = size;
-        }
-
-        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw ArrayList[]
-        private void buildEdgeSpatialGrid(final int size) {
-            final int step = Math.max(1, size / GRID_SAMPLE_LIMIT);
-            final int maxSamples = Math.min(GRID_SAMPLE_LIMIT, size);
-            final float[] widths = new float[maxSamples];
-            final float[] heights = new float[maxSamples];
-            int samples = 0;
-            for (int i = 0; i < size && samples < maxSamples; i += step) {
-                if (!Float.isFinite(minX[i])
-                        || !Float.isFinite(maxX[i])
-                        || !Float.isFinite(minY[i])
-                        || !Float.isFinite(maxY[i])) {
-                    continue;
-                }
-                widths[samples] = maxX[i] - minX[i];
-                heights[samples] = maxY[i] - minY[i];
-                samples++;
-            }
-            if (samples == 0) {
-                return;
-            }
-            Arrays.sort(widths, 0, samples);
-            Arrays.sort(heights, 0, samples);
-            final float p75W = quantile(widths, samples, PERCENTILE_NUMERATOR, PERCENTILE_DENOMINATOR);
-            final float p75H = quantile(heights, samples, PERCENTILE_NUMERATOR, PERCENTILE_DENOMINATOR);
-            final float outlierW = Math.max(p75W * OUTLIER_SPAN_FACTOR, MIN_CELL_SPAN * OUTLIER_SPAN_FACTOR);
-            final float outlierH = Math.max(p75H * OUTLIER_SPAN_FACTOR, MIN_CELL_SPAN * OUTLIER_SPAN_FACTOR);
-
-            float gMinX = Float.POSITIVE_INFINITY;
-            float gMaxX = Float.NEGATIVE_INFINITY;
-            float gMinY = Float.POSITIVE_INFINITY;
-            float gMaxY = Float.NEGATIVE_INFINITY;
-            int coreCount = 0;
-            for (int i = 0; i < size; i++) {
-                if (!Float.isFinite(minX[i])
-                        || !Float.isFinite(maxX[i])
-                        || !Float.isFinite(minY[i])
-                        || !Float.isFinite(maxY[i])) {
-                    continue;
-                }
-                if (maxX[i] - minX[i] <= outlierW && maxY[i] - minY[i] <= outlierH) {
-                    gMinX = Math.min(gMinX, minX[i]);
-                    gMaxX = Math.max(gMaxX, maxX[i]);
-                    gMinY = Math.min(gMinY, minY[i]);
-                    gMaxY = Math.max(gMaxY, maxY[i]);
-                    coreCount++;
-                }
-            }
-            if (coreCount * 2 < size) {
-                return;
-            }
-            final float totalW = Math.max(gMaxX - gMinX, MIN_CELL_SPAN);
-            final float totalH = Math.max(gMaxY - gMinY, MIN_CELL_SPAN);
-            float cellW = Math.max(p75W * CELL_SCALE_PADDING, Math.max(totalW / MAX_GRID_DIMENSION, MIN_CELL_SPAN));
-            float cellH = Math.max(p75H * CELL_SCALE_PADDING, Math.max(totalH / MAX_GRID_DIMENSION, MIN_CELL_SPAN));
-            int gw = clamp((int) Math.ceil(totalW / cellW), 1, MAX_GRID_DIMENSION);
-            int gh = clamp((int) Math.ceil(totalH / cellH), 1, MAX_GRID_DIMENSION);
-            if (gw * gh > MAX_TOTAL_CELLS) {
-                final double scale = Math.sqrt((double) (gw * gh) / (double) MAX_TOTAL_CELLS);
-                cellW *= (float) scale;
-                cellH *= (float) scale;
-                gw = clamp((int) Math.ceil(totalW / cellW), 1, MAX_GRID_DIMENSION);
-                gh = clamp((int) Math.ceil(totalH / cellH), 1, MAX_GRID_DIMENSION);
-            }
-            final int totalCells = gw * gh;
-            if (edgeCells == null || edgeCells.length < totalCells) {
-                edgeCells = new ArrayList[totalCells];
-            }
-            gridOriginX = gMinX;
-            gridOriginY = gMinY;
-            gridInvW = 1.0f / cellW;
-            gridInvH = 1.0f / cellH;
-            gridW = gw;
-            gridH = gh;
-            edgeGridBuilt = true;
-
-            for (int i = 0; i < size; i++) {
-                if (!Float.isFinite(minX[i])
-                        || !Float.isFinite(maxX[i])
-                        || !Float.isFinite(minY[i])
-                        || !Float.isFinite(maxY[i])) {
-                    oversizedEdges.add(i);
-                    continue;
-                }
-                final int gx0 = (int) Math.floor((minX[i] - gridOriginX) * gridInvW);
-                final int gx1 = (int) Math.floor((maxX[i] - gridOriginX) * gridInvW);
-                final int gy0 = (int) Math.floor((minY[i] - gridOriginY) * gridInvH);
-                final int gy1 = (int) Math.floor((maxY[i] - gridOriginY) * gridInvH);
-                if (gx0 < 0
-                        || gx1 >= gw
-                        || gy0 < 0
-                        || gy1 >= gh
-                        || (gx1 - gx0 + 1) * (gy1 - gy0 + 1) > MAX_CELLS_PER_ITEM) {
-                    oversizedEdges.add(i);
-                    continue;
-                }
-                for (int gy = gy0; gy <= gy1; gy++) {
-                    final int rowOffset = gy * gw;
-                    for (int gx = gx0; gx <= gx1; gx++) {
-                        final int cellIdx = rowOffset + gx;
-                        ArrayList<Integer> bucket = edgeCells[cellIdx];
-                        if (bucket == null) {
-                            bucket = new ArrayList<>(4);
-                            edgeCells[cellIdx] = bucket;
-                        }
-                        bucket.add(i);
-                    }
-                }
-            }
-        }
-
-        Iterator<Object> queryCollinearCandidates(final float px, final float py, final int pointIndex) {
-            if (!edgeGridBuilt) {
-                ArrayList<Object> hits = null;
-                for (int i = 0; i < edgeCount; i++) {
-                    if (passesScalarEdgeFilter(i, px, py, pointIndex)) {
-                        if (hits == null) {
-                            hits = new ArrayList<>(2);
-                        }
-                        hits.add(edgeObjs[i]);
-                    }
-                }
-                return hits == null ? null : hits.iterator();
-            }
-
-            int hitCount = 0;
-            final int stampId = nextEdgeStamp();
-            final int gx = (int) Math.floor((px - gridOriginX) * gridInvW);
-            final int gy = (int) Math.floor((py - gridOriginY) * gridInvH);
-            if (gx >= 0 && gx < gridW && gy >= 0 && gy < gridH) {
-                final ArrayList<Integer> bucket = edgeCells[gy * gridW + gx];
-                if (bucket != null) {
-                    for (int i = bucket.size() - 1; i >= 0; i--) {
-                        final int idx = bucket.get(i);
-                        if (edgeStamp[idx] == stampId) {
-                            continue;
-                        }
-                        edgeStamp[idx] = stampId;
-                        if (passesScalarEdgeFilter(idx, px, py, pointIndex)) {
-                            hitCount = recordHit(hitCount, idx);
-                        }
-                    }
-                }
-            }
-            for (int i = oversizedEdges.size() - 1; i >= 0; i--) {
-                final int idx = oversizedEdges.get(i);
-                if (edgeStamp[idx] == stampId) {
-                    continue;
-                }
-                edgeStamp[idx] = stampId;
-                if (passesScalarEdgeFilter(idx, px, py, pointIndex)) {
-                    hitCount = recordHit(hitCount, idx);
-                }
-            }
-            if (hitCount == 0) {
-                return null;
-            }
-            if (hitCount == 1) {
-                return Collections.singletonList(edgeObjs[hitIndices[0]]).iterator();
-            }
-            sortInts(hitIndices, hitCount);
-            final ArrayList<Object> hits = new ArrayList<>(hitCount);
-            for (int i = 0; i < hitCount; i++) {
-                hits.add(edgeObjs[hitIndices[i]]);
-            }
-            return hits.iterator();
-        }
-
-        private int recordHit(final int hitCount, final int edgeIndex) {
-            if (hitCount == hitIndices.length) {
-                hitIndices = Arrays.copyOf(hitIndices, hitIndices.length * 2);
-            }
-            hitIndices[hitCount] = edgeIndex;
-            return hitCount + 1;
-        }
-
-        private int nextEdgeStamp() {
-            if (++edgeStampGen == 0) {
-                Arrays.fill(edgeStamp, 0);
-                edgeStampGen = 1;
-            }
-            return edgeStampGen;
-        }
-
-        private boolean passesScalarEdgeFilter(final int idx, final float px, final float py, final int pointIndex) {
-            if (pointIndex == eaIdx[idx] || pointIndex == ebIdx[idx]) {
-                return false;
-            }
-            if (px < minX[idx] || px > maxX[idx] || py < minY[idx] || py > maxY[idx]) {
-                return false;
-            }
-            final float ax = eaX[idx];
-            final float ay = eaY[idx];
-            final float dx1 = ebX[idx] - ax;
-            final float dy1 = ebY[idx] - ay;
-            final float dx2 = px - ax;
-            final float dy2 = py - ay;
-            final float cross = dx1 * dy2 - dy1 * dx2;
-            final float dot = dx1 * dx2 + dy1 * dy2;
-            return !rejectCollinear(cross, dot);
-        }
-    }
-
-    private static final class ContourData {
-        final float minX, maxX, minY, maxY;
-        final float[] segMinX, segMaxX, segMinY, segMaxY;
-        final float[] upX, upY, downX, downY;
-        final int[] slabOffsets, slabCounts, slabEdges;
-        final float slabOriginY, slabInvH;
-        final boolean hasSlabs;
-
-        private ContourData(
-                final float minX,
-                final float maxX,
-                final float minY,
-                final float maxY,
-                final float[] segMinX,
-                final float[] segMaxX,
-                final float[] segMinY,
-                final float[] segMaxY,
-                final float[] upX,
-                final float[] upY,
-                final float[] downX,
-                final float[] downY,
-                final int[] slabOffsets,
-                final int[] slabCounts,
-                final int[] slabEdges,
-                final float slabOriginY,
-                final float slabInvH) {
-            this.minX = minX;
-            this.maxX = maxX;
-            this.minY = minY;
-            this.maxY = maxY;
-            this.segMinX = segMinX;
-            this.segMaxX = segMaxX;
-            this.segMinY = segMinY;
-            this.segMaxY = segMaxY;
-            this.upX = upX;
-            this.upY = upY;
-            this.downX = downX;
-            this.downY = downY;
-            this.slabOffsets = slabOffsets;
-            this.slabCounts = slabCounts;
-            this.slabEdges = slabEdges;
-            this.slabOriginY = slabOriginY;
-            this.slabInvH = slabInvH;
-            this.hasSlabs = slabEdges != null;
-        }
-
-        static ContourData compile(final int[] indices, final float[] px, final float[] py) {
-            final int n = indices.length;
-            if (n == 0) {
-                return new ContourData(
-                        Float.POSITIVE_INFINITY,
-                        Float.NEGATIVE_INFINITY,
-                        Float.POSITIVE_INFINITY,
-                        Float.NEGATIVE_INFINITY,
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        new float[0],
-                        null,
-                        null,
-                        null,
-                        0.0f,
-                        0.0f);
-            }
-            final float[] segMinX = new float[n];
-            final float[] segMaxX = new float[n];
-            final float[] segMinY = new float[n];
-            final float[] segMaxY = new float[n];
-            final float[] upX = new float[n];
-            final float[] upY = new float[n];
-            final float[] downX = new float[n];
-            final float[] downY = new float[n];
-            float cMinX = Float.POSITIVE_INFINITY;
-            float cMaxX = Float.NEGATIVE_INFINITY;
-            float cMinY = Float.POSITIVE_INFINITY;
-            float cMaxY = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i < n; i++) {
-                final int i1 = indices[i];
-                final int i2 = indices[(i + 1) % n];
-                final float x1 = px[i1];
-                final float y1 = py[i1];
-                final float x2 = px[i2];
-                final float y2 = py[i2];
-                cMinX = Math.min(cMinX, x1);
-                cMaxX = Math.max(cMaxX, x1);
-                cMinY = Math.min(cMinY, y1);
-                cMaxY = Math.max(cMaxY, y1);
-                segMinX[i] = Math.min(x1, x2);
-                segMaxX[i] = Math.max(x1, x2);
-                segMinY[i] = Math.min(y1, y2);
-                segMaxY[i] = Math.max(y1, y2);
-                if (y1 > y2) {
-                    upX[i] = x1;
-                    upY[i] = y1;
-                    downX[i] = x2;
-                    downY[i] = y2;
-                } else {
-                    upX[i] = x2;
-                    upY[i] = y2;
-                    downX[i] = x1;
-                    downY[i] = y1;
-                }
-            }
-            final float pad = aabbPad(cMaxX - cMinX, cMaxY - cMinY);
-            final float paddedMinX = Float.isFinite(cMinX) ? cMinX - pad : Float.NEGATIVE_INFINITY;
-            final float paddedMaxX = Float.isFinite(cMaxX) ? cMaxX + pad : Float.POSITIVE_INFINITY;
-            final float paddedMinY = Float.isFinite(cMinY) ? cMinY - pad : Float.NEGATIVE_INFINITY;
-            final float paddedMaxY = Float.isFinite(cMaxY) ? cMaxY + pad : Float.POSITIVE_INFINITY;
-
-            int[] slabOffsets = null;
-            int[] slabCounts = null;
-            int[] slabEdges = null;
-            float slabOriginY = 0.0f;
-            float slabInvH = 0.0f;
-            final float spanY = cMaxY - cMinY;
-            if (n >= CONTOUR_SLAB_MIN_EDGES && Float.isFinite(spanY) && spanY > MIN_CELL_SPAN) {
-                slabOriginY = cMinY;
-                slabInvH = (float) CONTOUR_SLAB_COUNT / spanY;
-                slabCounts = new int[CONTOUR_SLAB_COUNT];
-                int totalRefs = 0;
-                for (int i = 0; i < n; i++) {
-                    final int s0 =
-                            clamp((int) Math.floor((segMinY[i] - slabOriginY) * slabInvH), 0, CONTOUR_SLAB_COUNT - 1);
-                    final int s1 =
-                            clamp((int) Math.floor((segMaxY[i] - slabOriginY) * slabInvH), 0, CONTOUR_SLAB_COUNT - 1);
-                    for (int s = s0; s <= s1; s++) {
-                        slabCounts[s]++;
-                        totalRefs++;
-                    }
-                }
-                slabOffsets = new int[CONTOUR_SLAB_COUNT];
-                final int[] cursors = new int[CONTOUR_SLAB_COUNT];
-                int offset = 0;
-                for (int s = 0; s < CONTOUR_SLAB_COUNT; s++) {
-                    slabOffsets[s] = offset;
-                    cursors[s] = offset;
-                    offset += slabCounts[s];
-                }
-                slabEdges = new int[totalRefs];
-                for (int i = 0; i < n; i++) {
-                    final int s0 =
-                            clamp((int) Math.floor((segMinY[i] - slabOriginY) * slabInvH), 0, CONTOUR_SLAB_COUNT - 1);
-                    final int s1 =
-                            clamp((int) Math.floor((segMaxY[i] - slabOriginY) * slabInvH), 0, CONTOUR_SLAB_COUNT - 1);
-                    for (int s = s0; s <= s1; s++) {
-                        slabEdges[cursors[s]++] = i;
-                    }
-                }
-            }
-            return new ContourData(
-                    paddedMinX,
-                    paddedMaxX,
-                    paddedMinY,
-                    paddedMaxY,
-                    segMinX,
-                    segMaxX,
-                    segMinY,
-                    segMaxY,
-                    upX,
-                    upY,
-                    downX,
-                    downY,
-                    slabOffsets,
-                    slabCounts,
-                    slabEdges,
-                    slabOriginY,
-                    slabInvH);
-        }
-
-        boolean contains(final float cx, final float cy) {
-            if (cx < minX || cx > maxX || cy < minY || cy > maxY) {
-                return false;
-            }
-            int crossings = 0;
-            if (hasSlabs) {
-                final int slab = clamp((int) Math.floor((cy - slabOriginY) * slabInvH), 0, CONTOUR_SLAB_COUNT - 1);
-                final int start = slabOffsets[slab];
-                final int end = start + slabCounts[slab];
-                for (int k = start; k < end; k++) {
-                    crossings += edgeCrossing(slabEdges[k], cx, cy);
-                }
-            } else {
-                final int n = segMaxX.length;
-                for (int i = 0; i < n; i++) {
-                    crossings += edgeCrossing(i, cx, cy);
-                }
-            }
-            return (crossings & 1) != 0;
-        }
-
-        private int edgeCrossing(final int i, final float cx, final float cy) {
-            if (cx > segMaxX[i]) {
-                return 0;
-            }
-            if (cy < segMinY[i] || cy >= segMaxY[i]) {
-                return 0;
-            }
-            final float ux = upX[i];
-            final float uy = upY[i];
-            final float cross = (downX[i] - ux) * (cy - uy) - (downY[i] - uy) * (cx - ux);
-            return cross < 0.0f ? 1 : 0;
         }
     }
 }

@@ -1,0 +1,15 @@
+id: no-host-handle-binder-string-passthrough
+valid:
+  - 'class A { MethodHandle f(Method m, MethodType t) throws Exception { return HostHandleBinder.virtual(m, t); } }'
+  - 'class A { MethodHandle f(Method m) throws Exception { return HostHandleBinder.unreflect(m); } }'
+  - 'class A { Object f(HostTableHandleBinder b) throws Exception { return b.virtual("foo", MethodType.methodType(void.class)); } }'
+invalid:
+  - 'class A { Class<?> f(ClassLoader cl) throws Exception { return HostHandleBinder.load(cl, "com/live2d/Host"); } }'
+  - 'class A { MethodHandle f(Class<?> c, MethodType t) throws Exception { return HostHandleBinder.virtual(c, "m", "()V", t); } }'
+  - 'class A { MethodHandle f(Class<?> c, MethodType t) throws Exception { return HostHandleBinder.staticCall(c, "s", "()V", t); } }'
+  - 'class A { MethodHandle f(Class<?> c, MethodType t) throws Exception { return HostHandleBinder.construct(c, "()V", t); } }'
+  - 'class A { MethodHandle f(Class<?> c, MethodType t) throws Exception { return HostHandleBinder.getter(c, "f", "I", t); } }'
+  - 'class A { MethodHandle f(Class<?> c, MethodType t) throws Exception { return HostHandleBinder.setter(c, "f", "I", t); } }'
+  - 'class A { Object f(Class<?> c) throws Exception { return HostHandleBinder.field(c, "f"); } }'
+  - 'class A { Object f(Class<?> c) throws Exception { return HostHandleBinder.field(c, "f", "I"); } }'
+  - 'class A { Object f(Class<?> c) throws Exception { return dev.turboism.core.reflect.HostHandleBinder.field(c, "f"); } }'

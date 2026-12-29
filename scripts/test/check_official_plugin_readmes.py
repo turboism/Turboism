@@ -33,6 +33,7 @@ PLUGINS = ROOT / "plugins"
 RELEASE_PLUGINS = ROOT / "packaging/release-plugins.txt"
 MARKET_PLUGINS = ROOT / "packaging/market-plugins.txt"
 REVIEWED_CUBISM_RELEASES = ROOT / "compatibility/cubism/reviewed-releases.json"
+PERMISSION_IDS_PATH = ROOT / "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
 DESCRIPTOR = Path("src/main/resources/META-INF/turboism/plugin.json")
 PRIMARY_README = "README.md"
 # The four README files the Windows installer stages for a release plugin
@@ -47,6 +48,11 @@ CHANGELOG_SECTION_RE = re.compile(
     r"(?m)^##\s+(?:Changelog|更新日志|变更日志|変更履歴|변경\s*(?:이력|기록|로그|내역)).*?(?=^##\s+|\Z)",
     re.DOTALL,
 )
+PERMISSIONS_SECTION_RE = re.compile(
+    r"(?m)^##\s+[^\n]*(?:Permissions|权限|權限|権限|권한)[^\n]*$.*?(?=^##\s+|\Z)",
+    re.DOTALL | re.IGNORECASE,
+)
+PERMISSION_TOKEN_RE = re.compile(r"`(turboism\.[a-z0-9]+(?:\.[a-z0-9-]+)+)`")
 FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 URL_RE = re.compile(r"https?://\S+")
@@ -98,6 +104,7 @@ MAX_FOREIGN_SCRIPT_CHARS = 5
 MIN_LOCALIZED_BYTE_RATIO = 0.50
 MIN_LOCALIZED_HEADING_RATIO = 0.50
 _LATEST_REVIEWED_CUBISM: str | None = None
+_KNOWN_PERMISSION_IDS: frozenset[str] | None = None
 PRIMARY_HEADINGS = (
     "## What it does",
     "## Requirements and compatibility",
@@ -231,6 +238,51 @@ def latest_reviewed_cubism_version() -> str:
             raise ValueError(f"{REVIEWED_CUBISM_RELEASES} declares no reviewed Cubism releases")
         _LATEST_REVIEWED_CUBISM = str(releases[-1]["version"])
     return _LATEST_REVIEWED_CUBISM
+
+
+def known_permission_ids() -> frozenset[str]:
+    """Return the canonical permission ID vocabulary from the SDK resource file."""
+    global _KNOWN_PERMISSION_IDS
+    if _KNOWN_PERMISSION_IDS is None:
+        _KNOWN_PERMISSION_IDS = frozenset(
+            line.strip()
+            for line in PERMISSION_IDS_PATH.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        )
+    return _KNOWN_PERMISSION_IDS
+
+
+def extract_documented_permissions(
+    text: str, expected_permissions: set[str] | frozenset[str] = frozenset()
+) -> set[str]:
+    """Extract backticked permission IDs from a README, excluding front matter and changelogs.
+
+    When a Permissions section is present, all backticked ``turboism.*`` tokens inside that
+    section are extracted so even unknown/removed ghost permission IDs are caught. When a
+    localized README omits or renames the heading, falls back to matching canonical/expected
+    permission IDs across the non-changelog body so translators are not locked to heading text.
+    """
+    active = CHANGELOG_SECTION_RE.sub("", strip_effective_body(text))
+    without_fenced = FENCED_CODE_RE.sub("", active)
+    sections = PERMISSIONS_SECTION_RE.findall(without_fenced)
+    if sections:
+        return {token for section in sections for token in PERMISSION_TOKEN_RE.findall(section)}
+    vocabulary = known_permission_ids() | set(expected_permissions)
+    return {token for token in PERMISSION_TOKEN_RE.findall(without_fenced) if token in vocabulary}
+
+
+def check_permission_inventory(text: str, descriptor: dict[str, object]) -> list[str]:
+    """Bidirectionally verify README permission IDs match descriptor permissions."""
+    expected = {str(permission["id"]) for permission in descriptor.get("permissions", [])}
+    documented = extract_documented_permissions(text, expected)
+    errors: list[str] = []
+    missing = sorted(expected - documented)
+    if missing:
+        errors.append("permissions missing from README: " + ", ".join(missing))
+    extra = sorted(documented - expected)
+    if extra:
+        errors.append("undeclared permissions listed in README: " + ", ".join(extra))
+    return errors
 
 
 def _cubism_version_key(version: str) -> tuple[int, ...]:
@@ -408,11 +460,14 @@ def validate_localized_readme(
         errors.extend(documented_version_errors(metadata["version"], descriptor["version"]))
     if "pluginId" in metadata:
         expect(metadata["pluginId"], descriptor["id"], "pluginId", errors)
+    if "interface" in metadata:
+        expect(metadata["interface"], descriptor["environment"]["ui"], "interface", errors)
     errors.extend(check_table_version(text, descriptor["version"]))
     errors.extend(check_encoding_and_mojibake(text))
     errors.extend(check_localized_script(filename, text))
     errors.extend(check_localized_coverage(module, text))
     errors.extend(check_stale_cubism_ranges(text))
+    errors.extend(check_permission_inventory(text, descriptor))
     return errors
 
 
@@ -552,6 +607,7 @@ def validate_primary_readme(
         token = f"`{permission['id']}`"
         if text.count(token) != 1:
             errors.append(f"permission {token} must appear exactly once")
+    errors.extend(check_permission_inventory(text, descriptor))
     for capability in descriptor["capabilities"]:
         token = f"`{capability}`"
         if text.count(token) != 1:
@@ -602,12 +658,11 @@ def validate_module(module: Path) -> list[tuple[str, str]]:
         (PRIMARY_README, error)
         for error in validate_primary_readme(module, descriptor, expected_role)
     ]
-    if module.name in store_candidates:
-        failures.extend(
-            (filename, error)
-            for filename in LOCALIZED_READMES
-            for error in validate_localized_readme(module, filename, descriptor)
-        )
+    failures.extend(
+        (filename, error)
+        for filename in LOCALIZED_READMES
+        for error in validate_localized_readme(module, filename, descriptor)
+    )
     return failures
 
 

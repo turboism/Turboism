@@ -15,6 +15,7 @@ import dev.turboism.plugin.mcp.domain.mesh.McpTextureDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureStore;
 import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
+import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -35,6 +36,22 @@ import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.FloatSequence;
+import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -1211,6 +1228,189 @@ final class McpDraftDomainTest {
         assertEquals(0, animWrites.get());
     }
 
+    @Test
+    void evaluatedDryRunPreviewReportsGeometrySafetyAndPublishBlocksAndRollsBackUnsafeDraft() {
+        final List<Point2> cleanTri = List.of(new Point2(0f, 0f), new Point2(10f, 0f), new Point2(0f, 10f));
+        final List<Point2> flippedTri = List.of(new Point2(0f, 0f), new Point2(0f, 10f), new Point2(10f, 0f));
+        final AtomicReference<List<Point2>> m1Positions = new AtomicReference<>(cleanTri);
+
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        cubism.liveModel = geometryModel(m1Positions);
+
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        tools.register(
+                "turboism.test.flip_mesh",
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> {
+                    m1Positions.set(Boolean.TRUE.equals(args.get("flip")) ? flippedTri : cleanTri);
+                    return envelope(Map.of("ok", true));
+                });
+
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        transactions.onDryRunRollback = () -> m1Positions.set(cleanTri);
+        transactions.onExecuteRollback = () -> m1Positions.set(cleanTri);
+
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-geom", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "Geom Draft"))));
+        final String draftId = (String) created.get("draftId");
+
+        final Map<String, Object> staged = McpRequestRegistry.inSession(
+                "session-geom",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        "turboism.test.flip_mesh",
+                                        "arguments",
+                                        Map.of("artMeshId", "mesh-1", "flip", true)))))));
+        assertEquals(true, staged.get("ok"), staged.toString());
+
+        // 1. EVALUATED_DRY_RUN preview returns full safetyReport with safe=false and zero Undo pollution
+        final Map<String, Object> preview = McpRequestRegistry.inSession(
+                "session-geom",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW,
+                        Map.of("draftId", draftId, "mode", McpDraftDomain.PREVIEW_MODE_EVALUATED_DRY_RUN))));
+        assertEquals(true, preview.get("ok"), preview.toString());
+        assertEquals(true, preview.get("rolledBack"));
+        assertEquals(4L, cubism.revision.get(), "Dry-run preview must not advance Undo history");
+        assertEquals(cleanTri, m1Positions.get(), "Dry-run preview must roll back live mesh");
+        final Map<String, Object> previewSafety = object(preview.get("safetyReport"));
+        assertNotNull(previewSafety);
+        assertEquals(false, previewSafety.get("safe"));
+        assertEquals(1, ((Number) previewSafety.get("newFlipCount")).intValue());
+
+        // 2. Publish with default ENFORCE blocks, rolls back, keeps draft unpublished, zero Undo pollution
+        final Map<String, Object> rejectedPublish = McpRequestRegistry.inSession(
+                "session-geom", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId))));
+        assertEquals(false, rejectedPublish.get("ok"), rejectedPublish.toString());
+        assertEquals(McpPreCommitGeometryGate.ERROR_CODE, rejectedPublish.get("code"));
+        assertEquals("ROLLED_BACK", rejectedPublish.get("outcome"));
+        assertEquals(4L, cubism.revision.get(), "Rejected publish must not advance Undo history");
+        assertEquals(cleanTri, m1Positions.get(), "Rejected publish must roll back live mesh");
+        final Map<String, Object> publishSafety = object(rejectedPublish.get("safetyReport"));
+        assertNotNull(publishSafety);
+        assertEquals(false, publishSafety.get("safe"));
+        assertEquals(1, ((Number) publishSafety.get("newFlipCount")).intValue());
+
+        // 3. Publish with explicit warn_only succeeds and retains full safetyReport
+        final Map<String, Object> warnPublish = McpRequestRegistry.inSession(
+                "session-geom",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId, "geometrySafety", "warn_only"))));
+        assertEquals(true, warnPublish.get("ok"), warnPublish.toString());
+        assertEquals("COMMITTED", warnPublish.get("outcome"));
+        assertEquals(5L, cubism.revision.get());
+        final Map<String, Object> warnSafety = object(warnPublish.get("safetyReport"));
+        assertEquals(false, warnSafety.get("safe"));
+        assertEquals("warn_only", warnSafety.get("policy"));
+        assertEquals(1, ((Number) warnSafety.get("newFlipCount")).intValue());
+    }
+
+    private static CubismModel geometryModel(final AtomicReference<List<Point2>> m1Positions) {
+        final List<Point2> restTri = List.of(new Point2(0f, 0f), new Point2(10f, 0f), new Point2(0f, 10f));
+        final var axis = new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), 0f, 0f, 1f, List.of(0f, 1f));
+        final var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell("m0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "m1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 1f))));
+        final Parameter paramX = proxy(Parameter.class, (m, a) -> switch (m) {
+            case "id" -> new ParameterId("X");
+            case "name" -> "X";
+            case "getMinimumValue" -> 0f;
+            case "getMaximumValue" -> 1f;
+            case "getDefaultValue", "getValue" -> 0f;
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final Drawable mesh = proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mesh-1");
+            case "name" -> "mesh-1";
+            case "parentDeformerId", "parentPartId" -> Optional.empty();
+            case "isVisible" -> true;
+            case "getOpacity" -> 1.0f;
+            case "getDrawOrder" -> 500;
+            case "getVertexPositions" -> floats(0f, 0f, 10f, 0f, 0f, 10f);
+            case "getTriangleIndices" -> ints(0, 1, 2);
+            case "authoringSnapshot" ->
+                new ArtMeshAuthoringSnapshot(
+                        new ArtMeshId("mesh-1"),
+                        "mesh-1-guid",
+                        new ArtMeshGeometry(restTri, restTri, List.of(0, 1, 2)),
+                        List.of(axis),
+                        cells,
+                        List.of(
+                                new ArtMeshAuthoringSnapshot.Form("m0", restTri, 500, Optional.of(1f)),
+                                new ArtMeshAuthoringSnapshot.Form("m1", m1Positions.get(), 500, Optional.of(1f))),
+                        List.of());
+            default -> throw new UnsupportedOperationException(m);
+        });
+        return proxy(CubismModel.class, (m, a) -> switch (m) {
+            case "parameters" -> proxy(Parameters.class, (n, b) -> List.of(paramX));
+            case "drawables" -> proxy(Drawables.class, (n, b) -> List.of(mesh));
+            case "deformers" -> proxy(Deformers.class, (n, b) -> List.of());
+            case "parts" -> proxy(Parts.class, (n, b) -> List.of());
+            case "glues" -> proxy(Glues.class, (n, b) -> List.of());
+            default -> throw new UnsupportedOperationException(m);
+        });
+    }
+
+    private static FloatSequence floats(final float... values) {
+        return new FloatSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public float get(final int index) {
+                return values[index];
+            }
+        };
+    }
+
+    private static IntSequence ints(final int... values) {
+        return new IntSequence() {
+            @Override
+            public int size() {
+                return values.length;
+            }
+
+            @Override
+            public int get(final int index) {
+                return values[index];
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(
+            final Class<T> type, final java.util.function.BiFunction<String, Object[], Object> handler) {
+        return (T) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> {
+            if (m.getDeclaringClass() == Object.class) {
+                return switch (m.getName()) {
+                    case "equals" -> p == a[0];
+                    case "hashCode" -> System.identityHashCode(p);
+                    case "toString" -> type.getSimpleName();
+                    default -> throw new UnsupportedOperationException(m.getName());
+                };
+            }
+            return handler.apply(m.getName(), a);
+        });
+    }
+
     private static final class FakeToolSource implements McpTransactionDomain.ToolSource {
         private final Map<String, McpTransactionDomain.ToolDescriptor> descriptors = new LinkedHashMap<>();
         private final Map<String, Function<Map<String, Object>, Map<String, Object>>> handlers = new LinkedHashMap<>();
@@ -1247,6 +1447,7 @@ final class McpDraftDomainTest {
         private final AtomicInteger rollbacks = new AtomicInteger();
         private final AtomicReference<String> lastLabel = new AtomicReference<>();
         private Runnable onDryRunRollback;
+        private Runnable onExecuteRollback;
         private boolean failRecoveryOnDryRun;
 
         private FakeTransactionService(final FakeCubismFacade cubism) {
@@ -1308,6 +1509,9 @@ final class McpDraftDomainTest {
                 return AuthoringTransactionResult.committed(value, receipt);
             } catch (Exception failure) {
                 rollbacks.incrementAndGet();
+                if (onExecuteRollback != null) {
+                    onExecuteRollback.run();
+                }
                 final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
                         "tx-" + executions.get(), options.label(), before, before, Optional.empty());
                 return AuthoringTransactionResult.rolledBack(receipt, "mcp.transaction.step_failed");
@@ -1320,6 +1524,7 @@ final class McpDraftDomainTest {
         private final AtomicReference<String> modelId;
         private final AtomicLong generation;
         private final AtomicLong revision;
+        private CubismModel liveModel;
 
         private FakeCubismFacade(
                 final String documentId, final String modelId, final long generation, final long revision) {
@@ -1359,6 +1564,11 @@ final class McpDraftDomainTest {
         @Override
         public Optional<ModelSnapshot> activeModel() {
             return activeDocument().flatMap(DocumentSnapshot::model);
+        }
+
+        @Override
+        public CubismModelAccess model() {
+            return liveModel == null ? CubismModelAccess.unavailable() : () -> liveModel;
         }
 
         @Override

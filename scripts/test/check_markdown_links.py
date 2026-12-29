@@ -22,7 +22,9 @@ INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
 # Matches standard Markdown links and images, including nested image-in-link syntax
 # such as `[![alt](img.png)](target.md)`.
 INLINE_LINK_RE = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(([^)\n]+)\)")
-REF_LINK_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(\S+)")
+REF_LINK_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(\S+)")
+CHANGELOG_HEADING_RE = re.compile(r"^## \[([^\]]+)\](?: - (\d{4}-\d{2}-\d{2}))?$")
+UNRELEASED_COMPARE_RE = re.compile(r"/compare/v?([^/\s]+)\.\.\.HEAD$")
 EXTERNAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
@@ -78,7 +80,7 @@ def extract_relative_links(text: str) -> list[tuple[int, str]]:
 
         ref_match = REF_LINK_DEF_RE.match(line)
         if ref_match:
-            dest = _extract_destination(ref_match.group(1))
+            dest = _extract_destination(ref_match.group(2))
             if _is_relative_local_target(dest):
                 results.append((lineno, dest))
             continue
@@ -103,6 +105,85 @@ def extract_relative_links(text: str) -> list[tuple[int, str]]:
     return results
 
 
+def is_localized_changelog(path: Path, root: Path) -> bool:
+    """Return True for docs/*/CHANGELOG.md files."""
+    rel_parts = path.relative_to(root).parts
+    return len(rel_parts) == 3 and rel_parts[0] == "docs" and rel_parts[2] == "CHANGELOG.md"
+
+
+def check_changelog_references(text: str, rel_file: str) -> list[str]:
+    """Validate that every ## [<label>] heading in a CHANGELOG has a matching ref link
+    and that [Unreleased]: compares against the latest released version heading.
+    """
+    headings: list[tuple[int, str]] = []
+    ref_defs: dict[str, tuple[int, str]] = {}
+    fence_char: str | None = None
+    fence_len = 0
+
+    for lineno, line in enumerate(text.splitlines(), 1):
+        fence_match = FENCE_OPEN_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence_char is None:
+                fence_char = marker[0]
+                fence_len = len(marker)
+                continue
+            if (
+                marker[0] == fence_char
+                and len(marker) >= fence_len
+                and not line[fence_match.end() :].strip()
+            ):
+                fence_char = None
+                fence_len = 0
+                continue
+        if fence_char is not None:
+            continue
+
+        heading_match = CHANGELOG_HEADING_RE.match(line.rstrip())
+        if heading_match:
+            headings.append((lineno, heading_match.group(1)))
+            continue
+
+        ref_match = REF_LINK_DEF_RE.match(line)
+        if ref_match:
+            label = ref_match.group(1)
+            dest = _extract_destination(ref_match.group(2))
+            if label not in ref_defs:
+                ref_defs[label] = (lineno, dest)
+
+    errors: list[str] = []
+    for lineno, label in headings:
+        if label not in ref_defs:
+            errors.append(
+                f"{rel_file}:{lineno}: missing reference link definition for heading '[{label}]'"
+            )
+
+    unreleased_index = next(
+        (idx for idx, (_, label) in enumerate(headings) if label == "Unreleased"),
+        None,
+    )
+    if (
+        unreleased_index is not None
+        and unreleased_index + 1 < len(headings)
+        and "Unreleased" in ref_defs
+    ):
+        latest_version = headings[unreleased_index + 1][1]
+        unreleased_lineno, unreleased_dest = ref_defs["Unreleased"]
+        compare_match = UNRELEASED_COMPARE_RE.search(unreleased_dest)
+        if not compare_match:
+            errors.append(
+                f"{rel_file}:{unreleased_lineno}: [Unreleased] reference link {unreleased_dest!r}"
+                f" does not compare against latest version 'v{latest_version}'"
+            )
+        elif compare_match.group(1) != latest_version:
+            errors.append(
+                f"{rel_file}:{unreleased_lineno}: [Unreleased] compare base"
+                f" 'v{compare_match.group(1)}' does not match latest version 'v{latest_version}'"
+            )
+
+    return errors
+
+
 def check_file(path: Path, root: Path) -> list[str]:
     """Validate all relative local links in a single Markdown file."""
     text = path.read_text(encoding="utf-8", errors="strict")
@@ -119,6 +200,8 @@ def check_file(path: Path, root: Path) -> list[str]:
             target = (path.parent / decoded).resolve()
         if not target.exists():
             errors.append(f"{rel_file}:{lineno}: broken relative link {destination!r}")
+    if is_localized_changelog(path, root):
+        errors.extend(check_changelog_references(text, rel_file))
     return errors
 
 

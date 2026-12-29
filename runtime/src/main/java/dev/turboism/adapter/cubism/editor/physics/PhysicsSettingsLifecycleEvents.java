@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,7 +14,8 @@ import java.util.Optional;
  */
 public final class PhysicsSettingsLifecycleEvents {
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final RuntimeLifecycleEventPublisher publisher =
+            new RuntimeLifecycleEventPublisher("Physics-settings lifecycle events");
 
     /**
      * Attaches the session broker used for runtime-owned physics-settings observations and vetoes.
@@ -22,13 +23,14 @@ public final class PhysicsSettingsLifecycleEvents {
      * @param broker the session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (this) {
-            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
-                throw new IllegalStateException("Physics-settings lifecycle events already belong to another broker.");
-            }
-            eventBroker = value;
-        }
+        publisher.attachEventBroker(broker);
+    }
+
+    /**
+     * Disconnects the currently attached session broker on session close or detach.
+     */
+    public void detachEventBroker() {
+        publisher.detachEventBroker();
     }
 
     /**
@@ -47,31 +49,22 @@ public final class PhysicsSettingsLifecycleEvents {
             final int settingFps) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(modelIdentity, "modelIdentity");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return Optional.empty();
-        }
-        try {
-            return broker.publishRuntimeCancellableScoped(PhysicsSettingsLifecycleEvent.BeforeVeto.class, () -> {
-                final PhysicsSettingsLifecycleEvent.BeforeVeto.Callback callback =
-                        PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(
-                                operation, modelIdentity, groupCount, settingFps);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public PhysicsSettingsLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+        return publisher.veto(PhysicsSettingsLifecycleEvent.BeforeVeto.class, () -> {
+            final PhysicsSettingsLifecycleEvent.BeforeVeto.Callback callback =
+                    PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(
+                            operation, modelIdentity, groupCount, settingFps);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public PhysicsSettingsLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
     }
 
     /**
@@ -87,7 +80,7 @@ public final class PhysicsSettingsLifecycleEvents {
             final String modelIdentity,
             final int groupCount,
             final int settingFps) {
-        publishSync(new PhysicsSettingsLifecycleEvent.Before(
+        publisher.publishSync(new PhysicsSettingsLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 groupCount,
@@ -107,7 +100,7 @@ public final class PhysicsSettingsLifecycleEvents {
             final String modelIdentity,
             final int groupCount,
             final int settingFps) {
-        publish(new PhysicsSettingsLifecycleEvent.On(
+        publisher.publish(new PhysicsSettingsLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 groupCount,
@@ -129,35 +122,11 @@ public final class PhysicsSettingsLifecycleEvents {
             final int groupCount,
             final int settingFps,
             final boolean succeeded) {
-        publish(new PhysicsSettingsLifecycleEvent.After(
+        publisher.publish(new PhysicsSettingsLifecycleEvent.After(
                 Objects.requireNonNull(operation, "operation"),
                 Objects.requireNonNull(modelIdentity, "modelIdentity"),
                 groupCount,
                 settingFps,
                 succeeded));
-    }
-
-    private void publish(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntime(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        try {
-            broker.publishRuntimeSync(event);
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 }
