@@ -39,6 +39,9 @@ class BoundaryConfigLoaderTest {
         assertTrue(ratchets.moduleRatchets().containsKey(":persistence-core"));
         assertTrue(ratchets.moduleRatchets().containsKey(":compatibility-policy"));
         assertTrue(ratchets.moduleRatchets().containsKey(":event-processor"));
+        assertEquals(2, ratchets.packageCycleBaselines().size());
+        assertEquals(1, ratchets.packageCycleBaselines().get(":bootstrap").size());
+        assertEquals(1, ratchets.packageCycleBaselines().get(":sdk").size());
         assertEquals(1000, ratchets.deployablePlugins().get(":plugins:acp").maxFileLines());
         assertTrue(!ratchets.deployablePlugins()
                 .get(":plugins:acp")
@@ -235,5 +238,45 @@ class BoundaryConfigLoaderTest {
         GradleException sharedEx =
                 assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(badShared, Set.of()));
         assertTrue(sharedEx.getMessage().contains("invalid shared plugin library path ':plugins:not-shared'"));
+    }
+
+    @Test
+    void rejectsMalformedPackageCycleBaselines(@TempDir Path tempDir) throws IOException {
+        Path tooSmall = tempDir.resolve("small-cycle.json");
+        Files.writeString(
+                tooSmall,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageCycleBaselines\": {\":bootstrap\": [[\"dev.turboism.bootstrap\"]]},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException smallEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(tooSmall, Set.of()));
+        assertTrue(smallEx.getMessage().contains("must contain at least 2 packages"));
+
+        Path overlapping = tempDir.resolve("overlapping-cycle.json");
+        Files.writeString(
+                overlapping,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageCycleBaselines\": {\":bootstrap\": ["
+                        + "[\"dev.turboism.a\", \"dev.turboism.b\"],"
+                        + "[\"dev.turboism.b\", \"dev.turboism.c\"]"
+                        + "]},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException overlapEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(overlapping, Set.of()));
+        assertTrue(overlapEx.getMessage().contains("appears in multiple baseline cycles"));
     }
 }

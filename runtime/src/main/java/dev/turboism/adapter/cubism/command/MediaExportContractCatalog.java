@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
@@ -38,12 +39,13 @@ final class MediaExportContractCatalog {
         if (cubismVersion == null || cubismVersion.isBlank()) {
             return Optional.empty();
         }
-        final int[] target = parseVersion(cubismVersion);
-        if (target == null) {
+        final Optional<CubismVersion> target = parseVersion(cubismVersion);
+        if (target.isEmpty()) {
             return Optional.empty();
         }
+        final CubismVersion version = target.orElseThrow();
         for (final VersionedProfile entry : profiles) {
-            if (entry.matches(target)) {
+            if (entry.matches(version)) {
                 return Optional.of(entry.profile());
             }
         }
@@ -135,14 +137,13 @@ final class MediaExportContractCatalog {
         }
     }
 
-    private record VersionedProfile(int[] minVersion, int[] maxVersion, MediaExportProfile profile) {
-        boolean matches(final int[] version) {
-            return compareVersions(version, minVersion) >= 0 && compareVersions(version, maxVersion) <= 0;
+    private record VersionedProfile(CubismVersion minVersion, CubismVersion maxVersion, MediaExportProfile profile) {
+        boolean matches(final CubismVersion version) {
+            return version.compareTo(minVersion) >= 0 && version.compareTo(maxVersion) <= 0;
         }
 
         boolean overlaps(final VersionedProfile other) {
-            return compareVersions(minVersion, other.maxVersion) <= 0
-                    && compareVersions(other.minVersion, maxVersion) <= 0;
+            return minVersion.compareTo(other.maxVersion) <= 0 && other.minVersion.compareTo(maxVersion) <= 0;
         }
     }
 
@@ -175,9 +176,11 @@ final class MediaExportContractCatalog {
                 if (sep <= 0 || sep + 2 >= range.length()) {
                     return new MediaExportContractCatalog(List.of());
                 }
-                final int[] minVersion = parseVersion(range.substring(0, sep));
-                final int[] maxVersion = parseVersion(range.substring(sep + 2));
-                if (minVersion == null || maxVersion == null || compareVersions(minVersion, maxVersion) > 0) {
+                final Optional<CubismVersion> minVersion = parseVersion(range.substring(0, sep));
+                final Optional<CubismVersion> maxVersion = parseVersion(range.substring(sep + 2));
+                if (minVersion.isEmpty()
+                        || maxVersion.isEmpty()
+                        || minVersion.orElseThrow().compareTo(maxVersion.orElseThrow()) > 0) {
                     return new MediaExportContractCatalog(List.of());
                 }
                 final JsonNode renderCtx = node.path("renderContext");
@@ -210,7 +213,9 @@ final class MediaExportContractCatalog {
                         requireInt(gifExport, "firstListArgIndex"),
                         requireInt(gifExport, "secondListArgIndex"));
                 final VersionedProfile candidate = new VersionedProfile(
-                        minVersion, maxVersion, new MediaExportProfile(renderContextContract, gifExportContract));
+                        minVersion.orElseThrow(),
+                        maxVersion.orElseThrow(),
+                        new MediaExportProfile(renderContextContract, gifExportContract));
                 for (final VersionedProfile existing : parsed) {
                     if (existing.overlaps(candidate)) {
                         return new MediaExportContractCatalog(List.of());
@@ -238,32 +243,10 @@ final class MediaExportContractCatalog {
                 node, field, ignored -> new IllegalArgumentException("Missing int field: " + field));
     }
 
-    private static int[] parseVersion(final String raw) {
-        final String[] parts = raw.trim().split("\\.");
-        if (parts.length != 3) {
-            return null;
+    private static Optional<CubismVersion> parseVersion(final String raw) {
+        if (raw == null) {
+            return Optional.empty();
         }
-        final int[] parsed = new int[3];
-        for (int i = 0; i < 3; i++) {
-            try {
-                parsed[i] = Integer.parseInt(parts[i]);
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-            if (parsed[i] < 0) {
-                return null;
-            }
-        }
-        return parsed;
-    }
-
-    private static int compareVersions(final int[] left, final int[] right) {
-        for (int i = 0; i < 3; i++) {
-            final int cmp = Integer.compare(left[i], right[i]);
-            if (cmp != 0) {
-                return cmp;
-            }
-        }
-        return 0;
+        return CubismVersion.tryParse(raw.trim());
     }
 }

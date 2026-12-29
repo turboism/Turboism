@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -795,14 +796,12 @@ class ClosureUndoProjectionClassificationTest {
         assertTrue(
                 matchRule(catalog, NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO, "5.3.00", sharedClass)
                         .isEmpty());
-        assertTrue(catalog.matchRule(null, NativeHistoryClosureRuleCatalog.VersionTuple.parse("5.3.00"), sharedClass)
+        assertTrue(catalog.matchRule(null, CubismVersion.parse("5.3.00"), sharedClass)
                 .isEmpty());
         assertTrue(catalog.matchRule(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, null, sharedClass)
                 .isEmpty());
         assertTrue(catalog.matchRule(
-                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
-                        NativeHistoryClosureRuleCatalog.VersionTuple.parse("5.3.00"),
-                        null)
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, CubismVersion.parse("5.3.00"), null)
                 .isEmpty());
     }
 
@@ -810,21 +809,19 @@ class ClosureUndoProjectionClassificationTest {
     void versionTupleTryParseAndVersionCacheHandleEdgeCasesCrossVersionSwitchAndSecondaryClosure() {
         // Valid versions (including surrounding whitespace and leading zeros)
         assertEquals(
-                Optional.of(new NativeHistoryClosureRuleCatalog.VersionTuple(5, 3, 5)),
-                NativeHistoryClosureRuleCatalog.VersionTuple.tryParse("5.3.05"));
+                Optional.of(CubismVersion.parse("5.3.05")), NativeHistoryClosureRuleCatalog.tryParseVersion("5.3.05"));
         assertEquals(
-                Optional.of(new NativeHistoryClosureRuleCatalog.VersionTuple(5, 0, 0)),
-                NativeHistoryClosureRuleCatalog.VersionTuple.tryParse("  5.0.00 \t"));
+                Optional.of(CubismVersion.parse("5.0.00")),
+                NativeHistoryClosureRuleCatalog.tryParseVersion("  5.0.00 \t"));
 
         // Invalid versions: null, blank, missing/extra segments, trailing dot, non-numeric
         for (final String invalid : List.of(
                 "", "   ", "5", "5.3", "5.3.", "5.3.05.", "5.3.05.1", ".3.05", "5..05", "5.3.x", "5. 3.05", "abc")) {
             assertTrue(
-                    NativeHistoryClosureRuleCatalog.VersionTuple.tryParse(invalid)
-                            .isEmpty(),
+                    NativeHistoryClosureRuleCatalog.tryParseVersion(invalid).isEmpty(),
                     "Expected invalid version to be rejected: '" + invalid + "'");
         }
-        assertTrue(NativeHistoryClosureRuleCatalog.VersionTuple.tryParse(null).isEmpty());
+        assertTrue(NativeHistoryClosureRuleCatalog.tryParseVersion(null).isEmpty());
 
         // Cross-version switching on the same catalog instance + secondaryClosure fallback
         final NativeHistoryClosureRuleCatalog catalog = new NativeHistoryClosureRuleCatalog(
@@ -892,9 +889,7 @@ class ClosureUndoProjectionClassificationTest {
             final String version,
             final String closureClassName) {
         return catalog.matchRule(
-                kind,
-                NativeHistoryClosureRuleCatalog.VersionTuple.tryParse(version).orElseThrow(),
-                closureClassName);
+                kind, NativeHistoryClosureRuleCatalog.tryParseVersion(version).orElseThrow(), closureClassName);
     }
 
     private static NativeHistoryClosureRuleCatalog.ClosureRule rule(
