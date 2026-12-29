@@ -25,11 +25,21 @@ public final class SurfaceImportGeometry {
      * use an invertible interior transform to avoid transparent texture-border
      * filtering. This mode is not a texture-image resampling policy. */
     public enum UvMode {
+        /** Source option. */
         SOURCE,
+        /** Image pixels option. */
         IMAGE_PIXELS,
+        /** Edge padded image pixels option. */
         EDGE_PADDED_IMAGE_PIXELS,
+        /** Flat color interior option. */
         FLAT_COLOR_INTERIOR;
 
+        /**
+         * Returns or handles map.
+         *
+         * @param source the source
+         * @return the map result
+         */
         public List<Point2> map(List<Point2> source) {
             if (this == EDGE_PADDED_IMAGE_PIXELS)
                 return source.stream()
@@ -43,20 +53,42 @@ public final class SurfaceImportGeometry {
         }
     }
 
+    /** BoundPatch for 3D model import. */
     public record BoundPatch(SurfacePatchPlan.Patch source, ArtMeshId meshId, SurfaceKeyformBake.Plan bake) {}
 
+    /** Created for 3D model import. */
     public record Created(List<BoundPatch> patches) {
+        /**
+         * Creates a new {@code Created} instance.
+         *
+         * @param patches the patches
+         */
         public Created {
             patches = List.copyOf(patches);
         }
 
-        /** Run in the caller's authoring transaction; one bulk contribution per mesh. */
+        /**
+         * Run in the caller's authoring transaction; one bulk contribution per mesh.
+         *
+         * @param model the model
+         */
         public void bake(CubismModel model) {
             for (var patch : patches) patch.bake().write(model.drawables().find(patch.meshId()));
             for (var patch : patches) patch.bake().verify(model.drawables().find(patch.meshId()));
         }
     }
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param parent the parent
+     * @param name the name
+     * @return the create result
+     */
     public static Created create(
             CubismModel model,
             SurfaceImportPlan.Plan plan,
@@ -67,6 +99,18 @@ public final class SurfaceImportGeometry {
         return create(model, plan, yaw, pitch, parent, name, UvMode.SOURCE);
     }
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param parent the parent
+     * @param name the name
+     * @param uvMode the uv mode
+     * @return the create result
+     */
     public static Created create(
             CubismModel model,
             SurfaceImportPlan.Plan plan,
@@ -86,6 +130,18 @@ public final class SurfaceImportGeometry {
                 java.util.Collections.nCopies(plan.patches().size(), uvMode));
     }
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param parent the parent
+     * @param name the name
+     * @param uvModes the uv modes
+     * @return the create result
+     */
     public static Created create(
             CubismModel model,
             SurfaceImportPlan.Plan plan,
@@ -97,6 +153,19 @@ public final class SurfaceImportGeometry {
         return create(model, plan, yaw, pitch, parent, name, index -> name + "_" + (index + 1), uvModes);
     }
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param parent the parent
+     * @param name the name
+     * @param meshNames the mesh names
+     * @param uvModes the uv modes
+     * @return the create result
+     */
     public static Created create(
             CubismModel model,
             SurfaceImportPlan.Plan plan,

@@ -13,7 +13,14 @@ import javax.imageio.ImageIO;
 public final class SurfaceDerivedTexturePlan {
     private SurfaceDerivedTexturePlan() {}
 
+    /** Texture for 3D model import. */
     public record Texture(byte[] png, int coveredPixels) {
+        /**
+         * Creates a new {@code Texture} instance.
+         *
+         * @param png the png
+         * @param coveredPixels the covered pixels
+         */
         public Texture {
             png = png.clone();
         }
@@ -23,12 +30,26 @@ public final class SurfaceDerivedTexturePlan {
             return png.clone();
         }
 
+        /**
+         * Returns or handles new grant.
+         *
+         * @param name the name
+         * @return the new grant result
+         */
         public AuthorizedImageContent newGrant(String name) {
             return AuthorizedImageContent.ofDimensions(
                     png, name, SurfaceDerivedPlanePlan.IMAGE_SIZE, SurfaceDerivedPlanePlan.IMAGE_SIZE);
         }
     }
 
+    /**
+     * Returns or handles bake.
+     *
+     * @param plane the plane
+     * @param originalImage the original image
+     * @param source the source
+     * @return the bake result
+     */
     public static Texture bake(SurfaceDerivedPlanePlan.Plan plane, ArtMeshGeometry originalImage, BufferedImage source)
             throws IOException {
         Objects.requireNonNull(plane);
@@ -41,6 +62,16 @@ public final class SurfaceDerivedTexturePlan {
         return bake(plane, originalImage, sourceArgb, width, height);
     }
 
+    /**
+     * Returns or handles bake.
+     *
+     * @param plane the plane
+     * @param originalImage the original image
+     * @param sourceArgb the source argb
+     * @param sourceWidth the source width
+     * @param sourceHeight the source height
+     * @return the bake result
+     */
     public static Texture bake(
             SurfaceDerivedPlanePlan.Plan plane,
             ArtMeshGeometry originalImage,

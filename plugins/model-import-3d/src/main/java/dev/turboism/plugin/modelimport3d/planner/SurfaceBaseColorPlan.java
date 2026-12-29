@@ -15,14 +15,19 @@ import javax.imageio.ImageIO;
 public final class SurfaceBaseColorPlan {
     private SurfaceBaseColorPlan() {}
 
+    /** Appearance for 3D model import. */
     public enum Appearance {
+        /** Source material option. */
         SOURCE_MATERIAL,
+        /** Face colors option. */
         FACE_COLORS
     }
 
+    /** Face palette value. */
     public static final List<Integer> FACE_PALETTE =
             List.of(0xffdc3232, 0xff32c850, 0xff325adc, 0xffdcb432, 0xffbe3cc8, 0xff32c8c8);
 
+    /** Material for 3D model import. */
     public static final class Material {
         private final int argb;
         private final byte[] png;
@@ -38,47 +43,100 @@ public final class SurfaceBaseColorPlan {
             this.textured = textured;
         }
 
+        /**
+         * Returns or handles textured.
+         *
+         * @return the textured result
+         */
         public boolean textured() {
             return textured;
         }
 
+        /**
+         * Returns or handles argb.
+         *
+         * @return the argb result
+         */
         public int argb() {
             return argb;
         }
 
+        /**
+         * Returns or handles png.
+         *
+         * @return the png result
+         */
         public byte[] png() {
             return png.clone();
         }
 
+        /**
+         * Returns or handles width.
+         *
+         * @return the width result
+         */
         public int width() {
             return java.nio.ByteBuffer.wrap(png).getInt(16);
         }
 
+        /**
+         * Returns or handles height.
+         *
+         * @return the height result
+         */
         public int height() {
             return java.nio.ByteBuffer.wrap(png).getInt(20);
         }
 
+        /**
+         * Returns or handles new grant.
+         *
+         * @return the new grant result
+         */
         public AuthorizedImageContent newGrant() {
             return AuthorizedImageContent.ofDimensions(
                     png, "GLB base color " + Integer.toHexString(argb), width(), height());
         }
     }
 
+    /** PatchMaterial for 3D model import. */
     public record PatchMaterial(
             SurfacePatchPlan.Patch source, int surfaceIndex, int sourceMaterial, Material material) {}
 
+    /** Plan for 3D model import. */
     public record Plan(List<PatchMaterial> patches, List<Material> materials) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param patches the patches
+         * @param materials the materials
+         */
         public Plan {
             patches = List.copyOf(patches);
             materials = List.copyOf(materials);
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param surfaces the surfaces
+     * @param geometry the geometry
+     * @return the compile result
+     */
     public static Plan compile(List<GlbSurfaceReader.Surface> surfaces, SurfaceImportPlan.Plan geometry)
             throws IOException {
         return compile(surfaces, geometry, Appearance.SOURCE_MATERIAL);
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param surfaces the surfaces
+     * @param geometry the geometry
+     * @param appearance the appearance
+     * @return the compile result
+     */
     public static Plan compile(
             List<GlbSurfaceReader.Surface> surfaces, SurfaceImportPlan.Plan geometry, Appearance appearance)
             throws IOException {
@@ -124,27 +182,51 @@ public final class SurfaceBaseColorPlan {
         return new Plan(patches, List.copyOf(materials.values()));
     }
 
+    /** MaterialPixels for 3D model import. */
     public record MaterialPixels(int width, int height, int[] pixels) {}
 
-    /** One source material, preserving the existing texture/factor conversion exactly. */
+    /**
+     * One source material, preserving the existing texture/factor conversion exactly.
+     *
+     * @param texture the texture
+     * @param factor the factor
+     * @return the source material result
+     */
     public static Material sourceMaterial(EmbeddedBaseColorTexture texture, List<Double> factor) throws IOException {
         int color = argb(factor);
         return new Material(
                 color, texture == null ? png(color) : encodePng(texturedPixels(texture, factor)), texture != null);
     }
 
-    /** One source material rendered into a packed ARGB array without PNG encoding. */
+    /**
+     * One source material rendered into a packed ARGB array without PNG encoding.
+     *
+     * @param texture the texture
+     * @param factor the factor
+     * @return the source material pixels result
+     */
     public static MaterialPixels sourceMaterialPixels(EmbeddedBaseColorTexture texture, List<Double> factor) {
         int color = argb(factor);
         return texture == null ? solidPixels(color) : texturedPixels(texture, factor);
     }
 
-    /** Fixed diagnostic colors for visibility probes; never substitutes for a decoded source material. */
+    /**
+     * Fixed diagnostic colors for visibility probes; never substitutes for a decoded source material.
+     *
+     * @param argb the argb
+     * @return the diagnostic srgb result
+     */
     public static Material diagnosticSrgb(int argb) throws IOException {
         if ((argb >>> 24) != 255) throw new IllegalArgumentException("opaque diagnostic color required");
         return new Material(argb, png(argb));
     }
 
+    /**
+     * Returns or handles argb.
+     *
+     * @param linear the linear
+     * @return the argb result
+     */
     public static int argb(List<Double> linear) {
         if (linear.size() != 4
                 || linear.stream().anyMatch(v -> v == null || !Double.isFinite(v) || v < 0 || v > 1)

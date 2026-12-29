@@ -6,6 +6,8 @@ import dev.turboism.plugin.virtualbonedeformer.export.IsolatedExportHostOperatio
 import dev.turboism.plugin.virtualbonedeformer.export.SdkIsolatedExportHostOperations;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneExportOrchestrator;
 import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneRigCompilerFacade;
+import dev.turboism.plugin.virtualbonedeformer.export.VirtualBoneTargetBinder;
+import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDeformerIdentity;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.overlay.BoneOverlayScene;
@@ -20,6 +22,7 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -66,6 +69,8 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
     public static final String ACTION_CREATE_RIG = "virtual-bone-deformer.create-rig";
 
     static final String NODE_ACTION_CREATE_CHILD = VirtualBoneTreeCoordinator.NODE_ACTION_CREATE_CHILD;
+    static final String NODE_ACTION_EDIT = VirtualBoneTreeCoordinator.NODE_ACTION_EDIT;
+    static final String NODE_ACTION_BIND_TARGET = VirtualBoneTreeCoordinator.NODE_ACTION_BIND_TARGET;
     static final String NODE_ACTION_ADD_IK = VirtualBoneTreeCoordinator.NODE_ACTION_ADD_IK;
     static final String NODE_ACTION_ADD_TRANSFORM = VirtualBoneTreeCoordinator.NODE_ACTION_ADD_TRANSFORM;
     static final String NODE_ACTION_CONFIGURE_PHYSICS = VirtualBoneTreeCoordinator.NODE_ACTION_CONFIGURE_PHYSICS;
@@ -397,6 +402,7 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
         activeModelGuid().ifPresent(modelGuid -> {
             String nextSelected = state.selectedBoneNodeId();
             if (event != null && event.currentSelection() != null) {
+                state.recordSelection(modelGuid, event.currentSelection());
                 for (final DeformerId deformerId : event.currentSelection().selectedDeformerIds()) {
                     if (BoneDeformerIdentity.isBoneDeformerId(deformerId.value())) {
                         final Optional<String> found =
@@ -502,6 +508,36 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
 
     static String encodeNodeId(final String rigId, final String boneId) {
         return VirtualBoneSessionState.encodeNodeId(rigId, boneId);
+    }
+
+    void bindSelectedTargetsToBone(final String modelGuid, final VirtualBoneRig rig, final BoneDefinition bone) {
+        final SelectionSummary selection = state.lastSelection(modelGuid);
+        final Optional<VirtualBoneTargetBinder.BindResult> result =
+                VirtualBoneTargetBinder.bindSelectedTargets(rig, bone, selection, activeModel());
+        if (result.isEmpty()) {
+            notifyStatus("WARNING", i18n.text("status.bind_target_none_selected"));
+            return;
+        }
+        upsertRig(result.get().updatedRig());
+        notifyStatus(
+                "INFO",
+                i18n.format(
+                        "status.bind_target_updated",
+                        bone.name(),
+                        String.valueOf(result.get().boundCount())));
+    }
+
+    List<String> resolveTargetArtMeshIds(final VirtualBoneRig rig) {
+        return VirtualBoneTargetBinder.resolveTargetArtMeshIds(
+                rig, state.lastSelection(rig.modelGuid()), activeModel());
+    }
+
+    private Optional<CubismModel> activeModel() {
+        try {
+            return Optional.ofNullable(context.cubism().model().active());
+        } catch (final RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private void loadActiveModelRigsIfPresent() {

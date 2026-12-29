@@ -100,7 +100,7 @@ public final class VirtualBoneRigCompilerFacade {
         final AuthoringTransactionService tx = authoringTransactions();
         if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
             statusNotifier.accept(
-                    "WARNING", i18n.text("status.bake_failed", "AuthoringTransactionService unavailable"));
+                    "WARNING", i18n.format("status.bake_failed", "AuthoringTransactionService unavailable"));
             return List.of();
         }
         final List<String> missingDeformers = new ArrayList<>();
@@ -127,7 +127,7 @@ public final class VirtualBoneRigCompilerFacade {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             logger.warn("Virtual bone WarpDeformer bake failed: " + reason);
-            statusNotifier.accept("WARNING", i18n.text("status.bake_failed", reason));
+            statusNotifier.accept("WARNING", i18n.format("status.bake_failed", reason));
             return List.of();
         }
 
@@ -136,7 +136,7 @@ public final class VirtualBoneRigCompilerFacade {
                     ? "transaction unavailable"
                     : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
             logger.warn("Virtual bone WarpDeformer bake did not commit: " + diagnostic);
-            statusNotifier.accept("WARNING", i18n.text("status.bake_failed", diagnostic));
+            statusNotifier.accept("WARNING", i18n.format("status.bake_failed", diagnostic));
             return List.of();
         }
 
@@ -150,7 +150,7 @@ public final class VirtualBoneRigCompilerFacade {
         }
         final int totalKeyforms =
                 plans.stream().mapToInt(p -> p.samples().size()).sum();
-        statusNotifier.accept("INFO", i18n.text("status.baked", String.valueOf(totalKeyforms)));
+        statusNotifier.accept("INFO", i18n.format("status.baked", String.valueOf(totalKeyforms)));
         return plans;
     }
 
@@ -172,14 +172,14 @@ public final class VirtualBoneRigCompilerFacade {
 
         final Optional<CubismModel> activeModelOpt = activeModel();
         if (activeModelOpt.isEmpty()) {
-            statusNotifier.accept("WARNING", i18n.text("status.compile_failed", "No active Cubism model"));
+            statusNotifier.accept("WARNING", i18n.format("status.compile_failed", "No active Cubism model"));
             return plan;
         }
         final CubismModel model = activeModelOpt.get();
         final AuthoringTransactionService tx = authoringTransactions();
         if (tx == null || tx == AuthoringTransactionService.Unavailable.INSTANCE) {
             statusNotifier.accept(
-                    "WARNING", i18n.text("status.compile_failed", "AuthoringTransactionService unavailable"));
+                    "WARNING", i18n.format("status.compile_failed", "AuthoringTransactionService unavailable"));
             return plan;
         }
         final SkinningService skinning = resolveSkinningService();
@@ -187,7 +187,7 @@ public final class VirtualBoneRigCompilerFacade {
                 && (skinning == null
                         || skinning.inspect() == null
                         || !skinning.inspect().available())) {
-            statusNotifier.accept("WARNING", i18n.text("status.compile_failed", "SkinningService unavailable"));
+            statusNotifier.accept("WARNING", i18n.format("status.compile_failed", "SkinningService unavailable"));
             return plan;
         }
 
@@ -238,7 +238,7 @@ public final class VirtualBoneRigCompilerFacade {
             final String reason =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             logger.warn("Virtual bone native compilation failed: " + reason);
-            statusNotifier.accept("WARNING", i18n.text("status.compile_failed", reason));
+            statusNotifier.accept("WARNING", i18n.format("status.compile_failed", reason));
             return plan;
         }
 
@@ -247,12 +247,18 @@ public final class VirtualBoneRigCompilerFacade {
                     ? "transaction unavailable"
                     : txResult.outcome() + ": " + txResult.diagnosticId().orElse("unknown");
             logger.warn("Virtual bone native compilation did not commit: " + diagnostic);
-            statusNotifier.accept("WARNING", i18n.text("status.compile_failed", diagnostic));
+            statusNotifier.accept("WARNING", i18n.format("status.compile_failed", diagnostic));
             return plan;
         }
 
         lastCompilationSucceeded = true;
-        statusNotifier.accept("INFO", i18n.text("status.compiled"));
+        if (!plan.skinningRequests().isEmpty()) {
+            statusNotifier.accept("INFO", i18n.text("status.compiled"));
+        } else if (plan.rotationDeformers().size() < 2) {
+            statusNotifier.accept("INFO", i18n.text("status.compiled_skinning_skipped_short_chain"));
+        } else {
+            statusNotifier.accept("INFO", i18n.text("status.compiled_skinning_skipped_no_mesh"));
+        }
         return plan;
     }
 

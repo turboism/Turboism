@@ -9,6 +9,15 @@ import java.util.Optional;
 public final class SurfacePlacementAuthoring {
     private SurfacePlacementAuthoring() {}
 
+    /**
+     * Returns or handles wrap.
+     *
+     * @param model the model
+     * @param part the part
+     * @param request the request
+     * @param root the root
+     * @return the wrap result
+     */
     public static RotationDeformer wrap(CubismModel model, Part part, SurfaceImportRequest request, Deformer root) {
         var camera = request.camera();
         return wrapAt(
@@ -20,6 +29,15 @@ public final class SurfacePlacementAuthoring {
                 (float) (camera.centerY() - camera.scale() * camera.pivot().y()));
     }
 
+    /**
+     * Returns or handles wrap.
+     *
+     * @param model the model
+     * @param part the part
+     * @param name the name
+     * @param root the root
+     * @return the wrap result
+     */
     public static RotationDeformer wrap(CubismModel model, Part part, String name, Deformer root) {
         float x = 0, y = 0;
         if (root instanceof RotationDeformer rotation) {
@@ -114,6 +132,14 @@ public final class SurfacePlacementAuthoring {
         }
     }
 
+    /**
+     * Returns or handles rebased.
+     *
+     * @param before the before
+     * @param x the x
+     * @param y the y
+     * @return the rebased result
+     */
     public static Object rebased(Object before, float x, float y) {
         if (before instanceof RotationAuthoringSnapshot b)
             return new RotationAuthoringSnapshot(
@@ -154,7 +180,13 @@ public final class SurfacePlacementAuthoring {
                         .toList());
     }
 
-    /** Map the normalized projection workspace into a document, without changing stored projection banks. */
+    /**
+     * Map the normalized projection workspace into a document, without changing stored projection banks.
+     *
+     * @param width the width
+     * @param height the height
+     * @return the canvas form result
+     */
     public static RotationDeformerForm canvasForm(double width, double height) {
         if (!Double.isFinite(width) || !Double.isFinite(height) || width <= 0 || height <= 0)
             throw new IllegalArgumentException("Canvas dimensions must be finite and positive");
@@ -162,6 +194,12 @@ public final class SurfacePlacementAuthoring {
         return new RotationDeformerForm(0, (float) (width / 2), (float) (height / 2), scale, false, false);
     }
 
+    /**
+     * Returns or handles deformer ids.
+     *
+     * @param model the model
+     * @return the deformer ids result
+     */
     public static java.util.Set<dev.turboism.sdk.cubism.id.DeformerId> deformerIds(CubismModel model) {
         var ids = new java.util.HashSet<dev.turboism.sdk.cubism.id.DeformerId>();
         for (var d : model.deformers().all()) ids.add(d.id());
@@ -169,6 +207,14 @@ public final class SurfacePlacementAuthoring {
         return ids;
     }
 
+    /**
+     * Returns or handles fit canvas.
+     *
+     * @param model the model
+     * @param existing the existing
+     * @param meshIds the mesh ids
+     * @param name the name
+     */
     public static void fitCanvas(
             CubismModel model,
             java.util.Set<dev.turboism.sdk.cubism.id.DeformerId> existing,

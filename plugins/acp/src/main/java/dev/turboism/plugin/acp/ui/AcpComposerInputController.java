@@ -144,26 +144,34 @@ final class AcpComposerInputController {
     }
 
     void dispatchPrompt(final String text, final boolean fromComposer) {
-        final int selected = window.sessionList.getSelectedIndex();
-        if (selected >= 0) {
-            final SessionItem current = window.sessions.get(selected);
-            final String preview =
-                    (text.isEmpty() ? window.pendingAttachments.get(0).name() : text).replaceAll("\\s+", " ");
-            final String fallback = window.localization.format("session.label", selected + 1);
-            final String title = current.label().equals(fallback)
-                    ? preview.substring(
-                            0, AcpTranscriptRenderer.safePrefixLength(preview, Math.min(48, preview.length())))
-                    : current.label();
-            final SessionItem updated = new SessionItem(
-                    current.sessionId(),
-                    title,
-                    AcpWindowThemeSupport.sessionDateTime(Instant.now().toString(), ZoneId.systemDefault()));
-            window.sessionDisplay.put(updated.sessionId(), updated);
-            window.applyingSessions = true;
-            try {
-                window.sessions.set(selected, updated);
-            } finally {
-                window.applyingSessions = false;
+        final String targetId = window.activeSessionId != null
+                ? window.activeSessionId
+                : (window.sessionList.getSelectedValue() == null
+                        ? null
+                        : window.sessionList.getSelectedValue().sessionId());
+        if (targetId != null) {
+            for (int index = 0; index < window.allSessions.size(); index++) {
+                final SessionItem current = window.allSessions.get(index);
+                if (!targetId.equals(current.sessionId())) continue;
+                final String preview =
+                        (text.isEmpty() ? window.pendingAttachments.get(0).name() : text).replaceAll("\\s+", " ");
+                final String fallback = window.localization.format("session.label", index + 1);
+                final String title = current.label().equals(fallback)
+                        ? preview.substring(
+                                0, AcpTranscriptRenderer.safePrefixLength(preview, Math.min(48, preview.length())))
+                        : current.label();
+                final String now = Instant.now().toString();
+                final SessionItem updated = new SessionItem(
+                        current.sessionId(),
+                        title,
+                        window.themeSupport.relativeSessionTime(now),
+                        current.model(),
+                        AcpWindowThemeSupport.sessionDateTime(now, ZoneId.systemDefault()),
+                        current.pinned());
+                window.sessionDisplay.put(updated.sessionId(), updated);
+                window.allSessions.set(index, updated);
+                window.sessionPresenter.applySessionFilter();
+                break;
             }
         }
         window.submittedPrompt = fromComposer ? text : null;

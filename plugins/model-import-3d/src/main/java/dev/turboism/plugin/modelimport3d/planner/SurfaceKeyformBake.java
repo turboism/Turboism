@@ -16,19 +16,40 @@ import java.util.List;
 public final class SurfaceKeyformBake {
     private SurfaceKeyformBake() {}
 
+    /** Target for 3D model import. */
     public record Target(List<Coordinate> coordinates, String formGuid, boolean defaultForm, List<Point2> positions) {
+        /**
+         * Creates a new {@code Target} instance.
+         *
+         * @param coordinates the coordinates
+         * @param formGuid the form guid
+         * @param defaultForm the default form
+         * @param positions the positions
+         */
         public Target {
             coordinates = List.copyOf(coordinates);
             positions = List.copyOf(positions);
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(ArtMeshAuthoringSnapshot before, List<Target> targets, ArtMeshAuthoringSnapshot expected) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param before the before
+         * @param targets the targets
+         * @param expected the expected
+         */
         public Plan {
             targets = List.copyOf(targets);
         }
 
-        /** Must run within the caller's EDT authoring transaction. Does not claim batch atomicity. */
+        /**
+         * Must run within the caller's EDT authoring transaction. Does not claim batch atomicity.
+         *
+         * @param mesh the mesh
+         */
         public void write(Drawable mesh) {
             require(mesh.authoringSnapshot().equals(before), "bake source/grid changed before write");
             mesh.setOrdinaryKeyformPositions(
@@ -40,11 +61,27 @@ public final class SurfaceKeyformBake {
                             .toList());
         }
 
+        /**
+         * Returns or handles verify.
+         *
+         * @param mesh the mesh
+         */
         public void verify(Drawable mesh) {
             require(mesh.authoringSnapshot().equals(expected), "bake readback/protected state mismatch");
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param before the before
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param source the source
+     * @param camera the camera
+     * @param grid the grid
+     * @return the compile result
+     */
     public static Plan compile(
             ArtMeshAuthoringSnapshot before,
             ParameterId yaw,
@@ -106,7 +143,12 @@ public final class SurfaceKeyformBake {
         return new Plan(before, targets, expected);
     }
 
-    /** Validate SDK float conversion before binding or any other host mutation. */
+    /**
+     * Validate SDK float conversion before binding or any other host mutation.
+     *
+     * @param keys the keys
+     * @return the binding keys result
+     */
     public static List<Float> bindingKeys(List<Double> keys) {
         require(!keys.isEmpty() && keys.size() <= 4096, "invalid key count");
         var result = new ArrayList<Float>();

@@ -657,7 +657,7 @@ public final class McpDocumentFileDomain {
                 boolean openImportedScenes = booleanArg(args, "openImportedScenes", false);
                 yield Optional.of(new EditorSceneImportOptions(sceneNames, sceneGuids, tagSuffix, openImportedScenes));
             }
-            default -> Optional.empty();
+            default -> McpCsvOptionsParser.parse(command, args);
         };
     }
 

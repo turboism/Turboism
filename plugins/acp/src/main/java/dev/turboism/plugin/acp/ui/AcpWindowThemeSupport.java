@@ -3,21 +3,15 @@ package dev.turboism.plugin.acp.ui;
 import static dev.turboism.plugin.acp.ui.AcpChatWindow.*;
 import static dev.turboism.plugin.acp.ui.AcpChatWindowConstants.*;
 
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.Font;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import javax.swing.BorderFactory;
-import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -29,6 +23,22 @@ final class AcpWindowThemeSupport {
 
     AcpWindowThemeSupport(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    java.beans.PropertyChangeListener createUiDefaultsListener() {
+        return event -> {
+            if ("lookAndFeel".equals(event.getPropertyName())) {
+                installFallbackSwingUis(UIManager.getDefaults());
+                if (window.themeReady && window.acceptingEvents.get()) {
+                    javax.swing.SwingUtilities.invokeLater(this::refreshTheme);
+                }
+            }
+        };
+    }
+
+    static java.util.function.LongSupplier ensureSwingUis(final java.util.function.LongSupplier taskClock) {
+        installFallbackSwingUis(UIManager.getDefaults());
+        return Objects.requireNonNull(taskClock, "taskClock");
     }
 
     static void installFallbackSwingUis(final javax.swing.UIDefaults defaults) {
@@ -116,6 +126,7 @@ final class AcpWindowThemeSupport {
         window.sessionList.setSelectionForeground(Color.WHITE);
         if (window.activePermissionDialog != null) applyThemeTree(window.activePermissionDialog.getContentPane());
         if (window.activeCustomCommandDialog != null) applyThemeTree(window.activeCustomCommandDialog.getContentPane());
+        if (window.activeRenameDialog != null) applyThemeTree(window.activeRenameDialog.getContentPane());
         for (Component child : window.agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
                     && split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
@@ -149,6 +160,7 @@ final class AcpWindowThemeSupport {
         window.settingsFrame.repaint();
         if (window.activePermissionDialog != null) window.activePermissionDialog.repaint();
         if (window.activeCustomCommandDialog != null) window.activeCustomCommandDialog.repaint();
+        if (window.activeRenameDialog != null) window.activeRenameDialog.repaint();
     }
 
     static void applyThemeTree(final Component component) {
@@ -184,149 +196,6 @@ final class AcpWindowThemeSupport {
         } catch (DateTimeParseException invalid) {
             // "active" and "unknown" are local placeholders, not user-facing dates.
             return "active".equals(timestamp) || "unknown".equals(timestamp) ? "" : timestamp;
-        }
-    }
-
-    /**
-     * Sidebar row in the reference layout: conversation title, the model document the chat is bound
-     * to, and the relative activity stamp pinned to the right edge.
-     */
-    static class SessionRenderer extends JPanel implements javax.swing.ListCellRenderer<SessionItem> {
-        /** One family draws both scripts, so Chinese and Latin read at the same visual size. */
-        private static final String[] CJK_FAMILIES = {
-            "Microsoft YaHei UI",
-            "Microsoft YaHei",
-            "Microsoft JhengHei UI",
-            "Yu Gothic UI",
-            "Meiryo UI",
-            "Malgun Gothic",
-            "PingFang SC",
-            "Noto Sans CJK SC",
-            "Source Han Sans SC"
-        };
-
-        private final JLabel title = new JLabel();
-        private final JLabel model = new JLabel();
-        private final JLabel stamp = new JLabel();
-        private int swipeOffsetX;
-        private float rowAlpha = 1.0F;
-
-        SessionRenderer() {
-            super(new BorderLayout(8, 0));
-            setBorder(BorderFactory.createEmptyBorder(
-                    SESSION_TEXT_PADDING, SESSION_TITLE_PADDING, SESSION_TEXT_PADDING, SESSION_TITLE_PADDING));
-            for (JLabel label : List.of(title, model, stamp)) {
-                label.putClientProperty("html.disable", true);
-            }
-            title.setFont(rowFont(title.getFont(), Font.PLAIN, title.getFont().getSize2D() + 0.5F));
-            model.setFont(rowFont(
-                    model.getFont(), Font.PLAIN, Math.max(10.5F, model.getFont().getSize2D() - 0.5F)));
-            stamp.setFont(rowFont(
-                    stamp.getFont(), Font.PLAIN, Math.max(10F, stamp.getFont().getSize2D() - 1F)));
-            stamp.setHorizontalAlignment(javax.swing.SwingConstants.TRAILING);
-            stamp.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-            stamp.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-            final JPanel text = new JPanel(new BorderLayout(0, 1));
-            text.setOpaque(false);
-            text.add(title, BorderLayout.NORTH);
-            text.add(model, BorderLayout.CENTER);
-            add(text, BorderLayout.CENTER);
-            add(stamp, BorderLayout.EAST);
-        }
-
-        /**
-         * Picks a font that draws CJK and Latin glyphs from the same physical family. Logical
-         * fonts such as {@code Dialog} fall back to a differently sized CJK face, which makes the
-         * Chinese and English parts of one row look like different font sizes.
-         */
-        private static Font rowFont(final Font base, final int style, final float size) {
-            if (drawsCjkNatively(base)) return base.deriveFont(style, size);
-            for (String family : CJK_FAMILIES) {
-                final Font candidate = new Font(family, style, 12).deriveFont(size);
-                // An unknown family resolves to the logical Dialog font.
-                if (candidate.getFamily().equalsIgnoreCase(Font.DIALOG)) continue;
-                if (candidate.canDisplayUpTo("猫") != -1) continue;
-                return candidate;
-            }
-            return base.deriveFont(style, size);
-        }
-
-        private static boolean drawsCjkNatively(final Font font) {
-            final String family = font.getFamily();
-            if (family.equalsIgnoreCase(Font.DIALOG)
-                    || family.equalsIgnoreCase(Font.DIALOG_INPUT)
-                    || family.equalsIgnoreCase(Font.SANS_SERIF)
-                    || family.equalsIgnoreCase(Font.SERIF)
-                    || family.equalsIgnoreCase(Font.MONOSPACED)) {
-                return false;
-            }
-            return font.canDisplayUpTo("猫") == -1;
-        }
-
-        JLabel titleLabel() {
-            return title;
-        }
-
-        JLabel modelLabel() {
-            return model;
-        }
-
-        JLabel stampLabel() {
-            return stamp;
-        }
-
-        @Override
-        public Component getListCellRendererComponent(
-                final JList<? extends SessionItem> list,
-                final SessionItem value,
-                final int index,
-                final boolean selected,
-                final boolean focus) {
-            if (list instanceof AcpAnimatedSessionList animated) {
-                swipeOffsetX = animated.swipeOffsetForRow(index);
-                rowAlpha = animated.alphaForRow(index);
-            } else {
-                swipeOffsetX = 0;
-                rowAlpha = 1.0F;
-            }
-            final String modelName = value.model();
-            final boolean hasModel = !modelName.isBlank();
-            final Color secondary = selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk();
-            title.setText(value.label());
-            model.setVisible(hasModel);
-            model.setText(hasModel ? modelName : "");
-            stamp.setText(value.dateTime());
-            setOpaque(!(list instanceof AcpAnimatedSessionList));
-            setBackground(selected ? list.getSelectionBackground() : list.getBackground());
-            title.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
-            model.setForeground(secondary);
-            stamp.setForeground(secondary);
-            setToolTipText(value.label()
-                    + (hasModel ? " · " + modelName : "")
-                    + (value.stamp().isBlank() ? "" : " · " + value.stamp()));
-            getAccessibleContext().setAccessibleName(getToolTipText());
-            return this;
-        }
-
-        @Override
-        protected void paintChildren(final java.awt.Graphics graphics) {
-            if (swipeOffsetX == 0 && rowAlpha >= 0.999F) {
-                super.paintChildren(graphics);
-                return;
-            }
-            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
-            try {
-                if (rowAlpha < 0.999F) {
-                    g.setComposite(java.awt.AlphaComposite.getInstance(
-                            java.awt.AlphaComposite.SRC_OVER, Math.max(0.0F, Math.min(1.0F, rowAlpha))));
-                }
-                if (swipeOffsetX != 0) {
-                    g.translate(swipeOffsetX, 0);
-                }
-                super.paintChildren(g);
-            } finally {
-                g.dispose();
-            }
         }
     }
 }

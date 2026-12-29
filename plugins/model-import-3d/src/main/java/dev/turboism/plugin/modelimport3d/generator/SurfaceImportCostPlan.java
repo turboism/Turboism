@@ -13,8 +13,10 @@ import java.util.*;
 public final class SurfaceImportCostPlan {
     private SurfaceImportCostPlan() {}
 
+    /** Total error pixels value. */
     public static final double TOTAL_ERROR_PIXELS = 5;
 
+    /** Candidate for 3D model import. */
     public record Candidate(
             SurfaceSimplifier.Result simplified,
             SurfaceVertexPlan.Plan geometry,
@@ -23,6 +25,14 @@ public final class SurfaceImportCostPlan {
             long cacheSlots,
             long storageBytes) {}
 
+    /**
+     * Returns or handles choose.
+     *
+     * @param sources the sources
+     * @param request the request
+     * @param maximumMeshes the maximum meshes
+     * @return the choose result
+     */
     public static Candidate choose(
             List<GlbSurfaceReader.Surface> sources, SurfaceImportRequest request, int maximumMeshes) {
         return choose(sources, request, maximumMeshes, 0);
@@ -30,6 +40,12 @@ public final class SurfaceImportCostPlan {
 
     /** Compare complete editable partitions before spending the image allocation
      * budget. Source winding and aliased UV corners can change the cheapest
+     *
+     * @param sources the sources
+     * @param request the request
+     * @param originalMeshes the original meshes
+     * @param maximumEditableMeshes the maximum editable meshes
+     * @return the choose editable result
      * geometry candidate; selecting first and splitting later misses that cost. */
     public static Candidate chooseEditable(
             List<GlbSurfaceReader.Surface> sources,
@@ -117,6 +133,13 @@ public final class SurfaceImportCostPlan {
         return best;
     }
 
+    /**
+     * Returns or handles compare.
+     *
+     * @param a the a
+     * @param b the b
+     * @return the compare result
+     */
     public static int compare(Candidate a, Candidate b) {
         int result = Long.compare(a.storageBytes(), b.storageBytes());
         if (result == 0)

@@ -12,6 +12,7 @@ import dev.turboism.plugin.virtualbonedeformer.solver.SkeletalPhysicsState;
 import dev.turboism.plugin.virtualbonedeformer.storage.BoneDeformerProjectRecognizer;
 import dev.turboism.plugin.virtualbonedeformer.storage.VirtualBoneRigStore;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.storage.StorageReadResult;
@@ -37,6 +38,7 @@ public final class VirtualBoneSessionState {
     private final Map<String, Map<String, Double>> liveParamValuesByModel = new ConcurrentHashMap<>();
     private final Map<String, SkeletalPhysicsState> physicsStateByModel = new ConcurrentHashMap<>();
     private final LazyOverlayCache overlayCache = new LazyOverlayCache();
+    private final Map<String, SelectionSummary> lastSelectionByModel = new ConcurrentHashMap<>();
     private final Map<String, String> documentIdToModelGuid = new ConcurrentHashMap<>();
     private volatile String selectedBoneNodeId;
 
@@ -177,6 +179,29 @@ public final class VirtualBoneSessionState {
     }
 
     /**
+     * Records the latest selection summary for {@code modelGuid}.
+     *
+     * @param modelGuid owning model GUID
+     * @param selection current selection summary
+     */
+    public void recordSelection(final String modelGuid, final SelectionSummary selection) {
+        if (modelGuid != null && selection != null) {
+            lastSelectionByModel.put(modelGuid, selection);
+        }
+    }
+
+    /**
+     * Returns the latest cached selection summary for {@code modelGuid}, or {@code null} when none
+     * has been observed yet.
+     *
+     * @param modelGuid owning model GUID
+     * @return last selection summary, or {@code null}
+     */
+    public SelectionSummary lastSelection(final String modelGuid) {
+        return modelGuid == null ? null : lastSelectionByModel.get(modelGuid);
+    }
+
+    /**
      * Updates the selected bone tree node id and marks only affected rig overlay slices dirty.
      *
      * @param modelGuid owning model GUID
@@ -303,6 +328,7 @@ public final class VirtualBoneSessionState {
         liveParamValuesByModel.remove(modelGuid);
         physicsStateByModel.remove(modelGuid);
         overlayCache.removeModel(modelGuid);
+        lastSelectionByModel.remove(modelGuid);
         return removed == null ? List.of() : List.copyOf(removed.values());
     }
 
@@ -339,6 +365,7 @@ public final class VirtualBoneSessionState {
         liveParamValuesByModel.clear();
         physicsStateByModel.clear();
         overlayCache.clear();
+        lastSelectionByModel.clear();
         documentIdToModelGuid.clear();
         selectedBoneNodeId = null;
     }

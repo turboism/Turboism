@@ -24,21 +24,36 @@ import java.util.function.IntFunction;
 
 /** Complete default-pose GLB import. The caller owns the document transaction. */
 public final class NativeModelImport {
+    /** Max bytes value. */
     public static final int MAX_BYTES = 128 * 1024 * 1024;
 
     private NativeModelImport() {}
 
+    /** Prepared for 3D model import. */
     public record Prepared(
             NativeCharacterPlan.Plan geometry,
             NativeMaterialPlan materials,
             NativeControlWarpPlan.Plan controls,
             boolean faceColors) {
+        /**
+         * Creates a new {@code Prepared} instance.
+         *
+         * @param geometry the geometry
+         * @param materials the materials
+         * @param controls the controls
+         */
         public Prepared(
                 NativeCharacterPlan.Plan geometry, NativeMaterialPlan materials, NativeControlWarpPlan.Plan controls) {
             this(geometry, materials, controls, false);
         }
     }
 
+    /**
+     * Returns or handles is glb.
+     *
+     * @param bytes the bytes
+     * @return the is glb result
+     */
     public static boolean isGlb(byte[] bytes) {
         return bytes != null
                 && bytes.length >= 4
@@ -48,6 +63,14 @@ public final class NativeModelImport {
                 && bytes[3] == 'F';
     }
 
+    /**
+     * Returns or handles prepare preset.
+     *
+     * @param preset the preset
+     * @param request the request
+     * @param cancelled the cancelled
+     * @return the prepare preset result
+     */
     public static Prepared preparePreset(ModelPreset preset, SurfaceImportRequest request, BooleanSupplier cancelled)
             throws IOException {
         byte[] bytes = preset.read();
@@ -58,11 +81,28 @@ public final class NativeModelImport {
         return prepareScene(localizedScene, request, SurfaceBaseColorPlan.Appearance.SOURCE_MATERIAL, cancelled);
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param bytes the bytes
+     * @param request the request
+     * @param cancelled the cancelled
+     * @return the prepare result
+     */
     public static Prepared prepare(byte[] bytes, SurfaceImportRequest request, BooleanSupplier cancelled)
             throws IOException {
         return prepare(bytes, request, SurfaceBaseColorPlan.Appearance.SOURCE_MATERIAL, cancelled);
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param bytes the bytes
+     * @param request the request
+     * @param appearance the appearance
+     * @param cancelled the cancelled
+     * @return the prepare result
+     */
     public static Prepared prepare(
             byte[] bytes,
             SurfaceImportRequest request,
@@ -115,6 +155,13 @@ public final class NativeModelImport {
         throw new IllegalArgumentException("Native control refinement did not converge");
     }
 
+    /**
+     * Returns or handles plan atlas.
+     *
+     * @param prepared the prepared
+     * @param pageNames the page names
+     * @return the plan atlas result
+     */
     public static ModelTextureAtlasPlanner.PlannedAtlas planAtlas(Prepared prepared, IntFunction<String> pageNames) {
         var items = new ArrayList<TextureAtlasLayoutItem>();
         var images = prepared.materials().images();
@@ -125,11 +172,28 @@ public final class NativeModelImport {
         return ModelTextureAtlasPlanner.plan(items, ModelTextureAtlasPlanner.Options.DEFAULT, pageNames);
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param atlas the atlas
+     * @return the assemble result
+     */
     public static NativeCharacterAuthoring.Created assemble(
             CubismModel model, Prepared prepared, ModelTextureAtlasPlanner.PlannedAtlas atlas) {
         return assemble(model, prepared, atlas, stage -> {});
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param atlas the atlas
+     * @param progress the progress
+     * @return the assemble result
+     */
     public static NativeCharacterAuthoring.Created assemble(
             CubismModel model,
             Prepared prepared,
@@ -138,6 +202,16 @@ public final class NativeModelImport {
         return assemble(model, prepared, atlas, progress, Runnable::run);
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param atlas the atlas
+     * @param progress the progress
+     * @param sourceBatch the source batch
+     * @return the assemble result
+     */
     public static NativeCharacterAuthoring.Created assemble(
             CubismModel model,
             Prepared prepared,
@@ -147,6 +221,17 @@ public final class NativeModelImport {
         return assemble(model, prepared, atlas, progress, sourceBatch, (done, count) -> {});
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param atlas the atlas
+     * @param progress the progress
+     * @param sourceBatch the source batch
+     * @param meshProgress the mesh progress
+     * @return the assemble result
+     */
     public static NativeCharacterAuthoring.Created assemble(
             CubismModel model,
             Prepared prepared,

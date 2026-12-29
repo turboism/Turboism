@@ -13,9 +13,18 @@ import java.util.List;
 public final class SurfaceImportAppearance {
     private SurfaceImportAppearance() {}
 
+    /** BoundMaterial for 3D model import. */
     public record BoundMaterial(
             ArtMeshId meshId, int sourceSurface, int sourceMaterial, int argb, ModelImageBinding binding) {}
 
+    /**
+     * Returns or handles bind.
+     *
+     * @param model the model
+     * @param geometry the geometry
+     * @param plan the plan
+     * @return the bind result
+     */
     public static List<BoundMaterial> bind(
             CubismModel model, SurfaceImportGeometry.Created geometry, SurfaceBaseColorPlan.Plan plan) {
         if (geometry.patches().size() != plan.patches().size()

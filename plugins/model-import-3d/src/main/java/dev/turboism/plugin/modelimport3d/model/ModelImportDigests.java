@@ -7,6 +7,12 @@ public final class ModelImportDigests {
 
     private ModelImportDigests() {}
 
+    /**
+     * Returns or handles sha256 hex.
+     *
+     * @param bytes the bytes
+     * @return the sha256 hex result
+     */
     public static String sha256Hex(final byte[] bytes) {
         return PluginSha256.hex(bytes);
     }

@@ -62,11 +62,32 @@ public final class ModelInputFiles {
         }
     }
 
+    /**
+     * Returns or handles normalize.
+     *
+     * @param input the input
+     * @param files the files
+     * @param requestId the request id
+     * @param active the active
+     * @param executor the executor
+     * @return the normalize result
+     */
     public static CompletionStage<Optional<byte[]>> normalize(
             byte[] input, UserFileAccessService files, String requestId, BooleanSupplier active, Executor executor) {
         return normalize(input, files, requestId, active, null, executor);
     }
 
+    /**
+     * Returns or handles normalize.
+     *
+     * @param input the input
+     * @param files the files
+     * @param requestId the request id
+     * @param active the active
+     * @param i18n the i18n
+     * @param executor the executor
+     * @return the normalize result
+     */
     public static CompletionStage<Optional<byte[]>> normalize(
             byte[] input,
             UserFileAccessService files,

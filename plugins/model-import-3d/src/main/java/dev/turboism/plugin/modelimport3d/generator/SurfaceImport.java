@@ -30,22 +30,35 @@ import java.util.function.Supplier;
 public final class SurfaceImport {
     private SurfaceImport() {}
 
+    /** Ideal tolerance pixels value. */
     public static final double IDEAL_TOLERANCE_PIXELS = .05;
 
+    /** VisibilityKind for 3D model import. */
     public enum VisibilityKind {
+        /** Closed convex option. */
         CLOSED_CONVEX,
+        /** Planar quad option. */
         PLANAR_QUAD,
+        /** Parallel sheets option. */
         PARALLEL_SHEETS
     }
 
+    /** Visibility for 3D model import. */
     public record Visibility(VisibilityKind kind, int sourceSlots, int triangles) {}
 
+    /** Prepared for 3D model import. */
     public static final class Prepared {
+        /** Request value. */
         public final SurfaceImportRequest request;
+        /** Input sha256 value. */
         public final String inputSha256;
+        /** Visibility value. */
         public final Visibility visibility;
+        /** Geometry value. */
         public final SurfaceImportPlan.Plan geometry;
+        /** Appearance value. */
         public final SurfaceBaseColorPlan.Plan appearance;
+        /** Sheet orders value. */
         public final ParallelSheetOrderPlan.Plan sheetOrders;
 
         private Prepared(
@@ -64,6 +77,7 @@ public final class SurfaceImport {
         }
     }
 
+    /** Imported for 3D model import. */
     public record Imported(
             String inputSha256,
             PartId partId,
@@ -71,30 +85,67 @@ public final class SurfaceImport {
             ParameterId pitch,
             SurfaceImportGeometry.Created geometry,
             List<SurfaceImportAppearance.BoundMaterial> materials) {
+        /**
+         * Creates a new {@code Imported} instance.
+         *
+         * @param inputSha256 the input sha256
+         * @param partId the part id
+         * @param yaw the yaw
+         * @param pitch the pitch
+         * @param geometry the geometry
+         * @param materials the materials
+         */
         public Imported {
             materials = List.copyOf(materials);
         }
     }
 
+    /** Stage for 3D model import. */
     public enum Stage {
+        /** Axes option. */
         AXES,
+        /** Group option. */
         GROUP,
+        /** Geometry option. */
         GEOMETRY,
+        /** Bake option. */
         BAKE,
+        /** Material option. */
         MATERIAL,
+        /** Visibility option. */
         VISIBILITY
     }
 
+    /** Observer for 3D model import. */
     @FunctionalInterface
     public interface Observer {
+        /**
+         * Returns or handles completed.
+         *
+         * @param stage the stage
+         */
         void completed(Stage stage);
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param glb the glb
+     * @param request the request
+     * @return the prepare result
+     */
     public static Prepared prepare(byte[] glb, SurfaceImportRequest request) throws IOException {
         return prepare(glb, request, SurfaceBaseColorPlan.Appearance.SOURCE_MATERIAL);
     }
 
-    /** Explicit face colors aid inspection; source materials remain the default. */
+    /**
+     * Explicit face colors aid inspection; source materials remain the default.
+     *
+     * @param glb the glb
+     * @param request the request
+     * @param appearanceMode the appearance mode
+     * @return the prepare result
+     */
     public static Prepared prepare(
             byte[] glb, SurfaceImportRequest request, SurfaceBaseColorPlan.Appearance appearanceMode)
             throws IOException {
@@ -104,7 +155,14 @@ public final class SurfaceImport {
         return prepareDecoded(frozen, surfaces, request, appearanceMode);
     }
 
-    /** User-entry framing is fitted once; direct probes can retain their explicit camera. */
+    /**
+     * User-entry framing is fitted once; direct probes can retain their explicit camera.
+     *
+     * @param glb the glb
+     * @param request the request
+     * @param appearanceMode the appearance mode
+     * @return the prepare framed result
+     */
     public static Prepared prepareFramed(
             byte[] glb, SurfaceImportRequest request, SurfaceBaseColorPlan.Appearance appearanceMode)
             throws IOException {
@@ -177,11 +235,27 @@ public final class SurfaceImport {
                 request, ModelImportDigests.sha256Hex(frozen), visibility, geometry, appearance, sheetOrders);
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param prepared the prepared
+     * @param current the current
+     * @param transactions the transactions
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<Imported> apply(
             Prepared prepared, Supplier<CubismModel> current, AuthoringTransactionService transactions) {
         return apply(prepared, current, transactions, stage -> {});
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param observer the observer
+     * @return the assemble result
+     */
     public static Imported assemble(CubismModel model, Prepared prepared, Observer observer) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(prepared, "prepared");
@@ -252,7 +326,15 @@ public final class SurfaceImport {
         return new Imported(prepared.inputSha256, part.id(), request.yaw(), request.pitch(), geometry, materials);
     }
 
-    /** Package-only observation points allow the native probe to inject failures in the actual importer. */
+    /**
+     * Package-only observation points allow the native probe to inject failures in the actual importer.
+     *
+     * @param prepared the prepared
+     * @param current the current
+     * @param transactions the transactions
+     * @param observer the observer
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<Imported> apply(
             Prepared prepared,
             Supplier<CubismModel> current,

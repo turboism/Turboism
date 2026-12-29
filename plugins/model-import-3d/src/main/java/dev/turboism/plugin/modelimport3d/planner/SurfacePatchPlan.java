@@ -16,6 +16,7 @@ import java.util.List;
 public final class SurfacePatchPlan {
     private SurfacePatchPlan() {}
 
+    /** Patch for 3D model import. */
     public record Patch(
             int node,
             int mesh,
@@ -25,6 +26,18 @@ public final class SurfacePatchPlan {
             List<SurfaceProjection.Vertex> positions,
             List<Point2> textureUvs,
             List<Integer> indices) {
+        /**
+         * Creates a new {@code Patch} instance.
+         *
+         * @param node the node
+         * @param mesh the mesh
+         * @param primitive the primitive
+         * @param sourceVertices the source vertices
+         * @param sourceTriangles the source triangles
+         * @param positions the positions
+         * @param textureUvs the texture uvs
+         * @param indices the indices
+         */
         public Patch {
             sourceVertices = List.copyOf(sourceVertices);
             sourceTriangles = List.copyOf(sourceTriangles);
@@ -36,6 +49,12 @@ public final class SurfacePatchPlan {
 
     private record Edge(int triangle, int from, int to) {}
 
+    /**
+     * Returns or handles plan.
+     *
+     * @param surface the surface
+     * @return the plan result
+     */
     public static List<Patch> plan(GlbSurfaceReader.Surface surface) {
         int count = surface.indices().size() / 3;
         int[] parent = new int[count];

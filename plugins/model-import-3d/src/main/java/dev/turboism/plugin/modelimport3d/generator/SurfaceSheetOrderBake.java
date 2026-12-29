@@ -9,6 +9,14 @@ import java.util.*;
 public final class SurfaceSheetOrderBake {
     private SurfaceSheetOrderBake() {}
 
+    /**
+     * Returns or handles write.
+     *
+     * @param mesh the mesh
+     * @param plan the plan
+     * @param surface the surface
+     * @param yaw the yaw
+     */
     public static void write(Drawable mesh, ParallelSheetOrderPlan.Plan plan, int surface, ParameterId yaw) {
         var before = mesh.authoringSnapshot();
         var axis = before.axes().stream()

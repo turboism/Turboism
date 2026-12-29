@@ -9,7 +9,6 @@ import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
 import dev.turboism.sdk.ui.resource.UiRasterImage;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
@@ -49,7 +48,7 @@ final class VirtualBoneTreeHostAdapter implements VirtualBoneTreeCoordinator.Hos
 
     @Override
     public void compileRigToNativeObjects(final VirtualBoneRig rig) {
-        plugin.compileRigToNativeObjects(rig, List.of());
+        plugin.compileRigToNativeObjects(rig, plugin.resolveTargetArtMeshIds(rig));
     }
 
     @Override
@@ -68,12 +67,22 @@ final class VirtualBoneTreeHostAdapter implements VirtualBoneTreeCoordinator.Hos
     }
 
     @Override
-    public Optional<VirtualBoneRig> applyInspectorMutation(
+    public void bindSelectedTargetsToBone(final String modelGuid, final VirtualBoneRig rig, final BoneDefinition bone) {
+        plugin.bindSelectedTargetsToBone(modelGuid, rig, bone);
+    }
+
+    @Override
+    public void handleInspectorMutation(
             final VirtualBoneRig rig,
             final BoneDefinition bone,
             final String actionId,
             final Optional<UiActionEvent> event) {
-        return VirtualBoneInspectorActions.applyMutation(rig, bone, actionId, event);
+        final VirtualBoneInspectorActions.ActionOutcome outcome =
+                VirtualBoneInspectorActions.apply(rig, bone, actionId, event);
+        outcome.updatedRig().ifPresent(plugin::upsertRig);
+        outcome.warning()
+                .ifPresent(warning -> statusNotifier.accept(
+                        "WARNING", i18n.format(warning.messageKey(), i18n.text(warning.fieldKey()))));
     }
 
     @Override

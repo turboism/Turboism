@@ -12,13 +12,32 @@ import java.util.List;
 public final class SurfaceKeyPlan {
     private SurfaceKeyPlan() {}
 
+    /** Grid for 3D model import. */
     public record Grid(List<Double> yawKeys, List<Double> pitchKeys, double errorBoundPixels) {
+        /**
+         * Creates a new {@code Grid} instance.
+         *
+         * @param yawKeys the yaw keys
+         * @param pitchKeys the pitch keys
+         * @param errorBoundPixels the error bound pixels
+         */
         public Grid {
             yawKeys = List.copyOf(yawKeys);
             pitchKeys = List.copyOf(pitchKeys);
         }
     }
 
+    /**
+     * Returns or handles linear.
+     *
+     * @param source the source
+     * @param camera the camera
+     * @param yawLimit the yaw limit
+     * @param pitchLimit the pitch limit
+     * @param tolerancePixels the tolerance pixels
+     * @param maxSamples the max samples
+     * @return the linear result
+     */
     public static Grid linear(
             List<SurfaceProjection.Vertex> source,
             SurfaceProjection.Camera camera,

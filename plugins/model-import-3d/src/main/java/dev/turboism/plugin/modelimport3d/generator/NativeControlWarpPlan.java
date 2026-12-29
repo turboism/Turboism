@@ -9,39 +9,81 @@ import java.util.*;
 
 /** Fits explicit source displacements to native bilinear Warp controls. Residuals are measured, not assumed. */
 public final class NativeControlWarpPlan {
+    /** Max residual pixels value. */
     public static final double MAX_RESIDUAL_PIXELS = 2.0;
     // Two float coordinates per stored point. This bounds coordinate payload, not JVM heap or CMO3 size.
+    /** Max authored coordinate bytes value. */
     public static final long MAX_AUTHORED_COORDINATE_BYTES = 256L * 1024 * 1024;
+    /** Bytes per point value. */
     public static final long BYTES_PER_POINT = 2L * Float.BYTES;
+    /** Max control samples value. */
     public static final long MAX_CONTROL_SAMPLES = MAX_AUTHORED_COORDINATE_BYTES / BYTES_PER_POINT;
 
+    /** Key for 3D model import. */
     public record Key(String parameter, float value, List<Point2> controls, double residualPixels) {
+        /**
+         * Creates a new {@code Key} instance.
+         *
+         * @param parameter the parameter
+         * @param value the value
+         * @param controls the controls
+         * @param residualPixels the residual pixels
+         */
         public Key {
             controls = List.copyOf(controls);
         }
     }
 
+    /** Patch for 3D model import. */
     public record Patch(int partition, int cells, Point2 origin, Point2 span, List<Key> keys) {
+        /**
+         * Creates a new {@code Patch} instance.
+         *
+         * @param partition the partition
+         * @param cells the cells
+         * @param origin the origin
+         * @param span the span
+         * @param keys the keys
+         */
         public Patch {
             keys = List.copyOf(keys);
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(
             List<ViewerScene.Control> controls,
             List<Patch> patches,
             long controlSamples,
             double maximumResidualPixels) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param controls the controls
+         * @param patches the patches
+         * @param controlSamples the control samples
+         * @param maximumResidualPixels the maximum residual pixels
+         */
         public Plan {
             controls = List.copyOf(controls);
             patches = List.copyOf(patches);
         }
     }
 
+    /** FitFailure for 3D model import. */
     public static final class FitFailure extends IllegalArgumentException {
+        /** Source mesh value. */
         public final int sourceMesh;
+        /** Triangles value. */
         public final List<Integer> triangles;
 
+        /**
+         * Creates a new {@code FitFailure} instance.
+         *
+         * @param sourceMesh the source mesh
+         * @param triangles the triangles
+         * @param message the message
+         */
         public FitFailure(int sourceMesh, List<Integer> triangles, String message) {
             super(message);
             this.sourceMesh = sourceMesh;
@@ -51,7 +93,14 @@ public final class NativeControlWarpPlan {
 
     private record Basis(int[] ids, double[] weights) {}
 
+    /** CacheKey for 3D model import. */
     public record CacheKey(int sourceMesh, List<Integer> triangles) {
+        /**
+         * Creates a new {@code CacheKey} instance.
+         *
+         * @param sourceMesh the source mesh
+         * @param triangles the triangles
+         */
         public CacheKey {
             triangles = List.copyOf(triangles);
         }
@@ -61,10 +110,25 @@ public final class NativeControlWarpPlan {
         private final Map<CacheKey, Patch> patches = new HashMap<>();
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param scene the scene
+     * @param geometry the geometry
+     * @return the prepare result
+     */
     public static Plan prepare(ViewerScene scene, NativeCharacterPlan.Plan geometry) {
         return prepare(scene, geometry, new FitCache());
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param scene the scene
+     * @param geometry the geometry
+     * @param cache the cache
+     * @return the prepare result
+     */
     public static Plan prepare(ViewerScene scene, NativeCharacterPlan.Plan geometry, FitCache cache) {
         if (scene.controls().isEmpty()) return new Plan(List.of(), List.of(), 0, 0);
         var frames = new HashMap<String, NativeCharacterAuthoring.Frame>();
@@ -208,6 +272,11 @@ public final class NativeControlWarpPlan {
 
     /** Binary-rational regular grids avoid introducing rounded, non-affine cells
      * into the native inverse-coordinate solver. The padded source interval is contained.
+     *
+     * @param min the min
+     * @param max the max
+     * @param pad the pad
+     * @return the dyadic frame result
      */
     public static float[] dyadicFrame(double min, double max, double pad) {
         double extent = max - min + 2 * pad;
@@ -224,6 +293,12 @@ public final class NativeControlWarpPlan {
         return new float[] {origin, span};
     }
 
+    /**
+     * Returns or handles check budget.
+     *
+     * @param controlSlots the control slots
+     * @param geometrySlots the geometry slots
+     */
     public static void checkBudget(long controlSlots, long geometrySlots) {
         long available = MAX_CONTROL_SAMPLES;
         if (controlSlots < 0
@@ -260,6 +335,12 @@ public final class NativeControlWarpPlan {
         return new Fit(List.copyOf(points), residual);
     }
 
+    /**
+     * Returns or handles identity.
+     *
+     * @param cells the cells
+     * @return the identity result
+     */
     public static WarpGrid identity(int cells) {
         var points = new ArrayList<Point2>();
         for (int y = 0; y <= cells; y++)

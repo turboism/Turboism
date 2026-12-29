@@ -15,26 +15,59 @@ import java.util.function.Function;
 public final class SurfaceEditableTopologyPlan {
     private SurfaceEditableTopologyPlan() {}
 
+    /** Limits for 3D model import. */
     public record Limits(int maximumParts, int maximumQueries, int maximumTotalSlots) {
+        /**
+         * Creates a new {@code Limits} instance.
+         *
+         * @param maximumParts the maximum parts
+         * @param maximumQueries the maximum queries
+         * @param maximumTotalSlots the maximum total slots
+         */
         public Limits {
             if (maximumParts < 1 || maximumQueries < 1 || maximumTotalSlots < 3)
                 throw new IllegalArgumentException("positive topology planning budgets required");
         }
     }
 
+    /** Part for 3D model import. */
     public record Part(int firstFace, int endFace, List<Integer> sourceSlots, ArtMeshGeometry geometry) {
+        /**
+         * Creates a new {@code Part} instance.
+         *
+         * @param firstFace the first face
+         * @param endFace the end face
+         * @param sourceSlots the source slots
+         * @param geometry the geometry
+         */
         public Part {
             sourceSlots = List.copyOf(sourceSlots);
             Objects.requireNonNull(geometry);
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(List<Part> parts, int nativeQueries, int totalSlots) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param parts the parts
+         * @param nativeQueries the native queries
+         * @param totalSlots the total slots
+         */
         public Plan {
             parts = List.copyOf(parts);
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param source the source
+     * @param limits the limits
+     * @param nativePreview the native preview
+     * @return the compile result
+     */
     public static Plan compile(
             ArtMeshGeometry source,
             Limits limits,

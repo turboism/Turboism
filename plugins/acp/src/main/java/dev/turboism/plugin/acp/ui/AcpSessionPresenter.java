@@ -18,11 +18,14 @@ import dev.turboism.plugin.acp.support.AcpToolImageLabel;
 import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.awt.Color;
+import java.awt.Window;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
+import javax.swing.JDialog;
 import javax.swing.JPopupMenu;
 
 final class AcpSessionPresenter {
@@ -31,6 +34,13 @@ final class AcpSessionPresenter {
 
     AcpSessionPresenter(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    boolean claimAutoConnect() {
+        if (window.connected || window.connecting) return false;
+        window.connecting = true;
+        setConnectionButtonsEnabled(false);
+        return true;
     }
 
     void showConnecting(final String agentLabel) {
@@ -132,42 +142,52 @@ final class AcpSessionPresenter {
             final List<AcpSessionSummary> available, final String activeSessionId, final boolean durableSessions) {
         if (!window.acceptingEvents.get()) return;
         window.durableSessionsAvailable = durableSessions;
+        window.activeSessionId = activeSessionId;
         final Map<String, AcpSessionSummary> unique = new LinkedHashMap<>();
         for (AcpSessionSummary summary : available) unique.putIfAbsent(summary.sessionId(), summary);
         if (activeSessionId != null && !unique.containsKey(activeSessionId)) {
             unique.put(activeSessionId, new AcpSessionSummary(activeSessionId, "unknown"));
         }
+        window.allSessions.clear();
+        int row = 0;
+        for (AcpSessionSummary summary : unique.values()) {
+            final SessionItem previous = window.sessionDisplay.get(summary.sessionId());
+            final String fallback = window.localization.format("session.label", row + 1);
+            final String relative = window.themeSupport.relativeSessionTime(summary.updatedAt());
+            final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
+            final String absolute = AcpWindowThemeSupport.sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
+            final SessionItem item = new SessionItem(
+                    summary.sessionId(),
+                    summary.title().isBlank() ? fallback : summary.title(),
+                    date,
+                    summary.model(),
+                    absolute,
+                    summary.pinned());
+            window.sessionDisplay.put(item.sessionId(), item);
+            window.allSessions.add(item);
+            row++;
+        }
+        window.sessionDisplay.keySet().retainAll(unique.keySet());
+        applySessionFilter();
+        setConversationControls(window.connected, window.prompting || window.dispatchingFollowUp);
+    }
+
+    void applySessionFilter() {
         window.applyingSessions = true;
         try {
-            int row = 0;
-            SessionItem selected = null;
-            for (AcpSessionSummary summary : unique.values()) {
-                final SessionItem previous = window.sessionDisplay.get(summary.sessionId());
-                final String fallback = window.localization.format("session.label", row + 1);
-                final String relative = window.themeSupport.relativeSessionTime(summary.updatedAt());
-                final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
-                final String absolute =
-                        AcpWindowThemeSupport.sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
-                final SessionItem item = new SessionItem(
-                        summary.sessionId(),
-                        summary.title().isBlank() ? fallback : summary.title(),
-                        date,
-                        summary.model(),
-                        absolute);
-                window.sessionDisplay.put(item.sessionId(), item);
-                if (row == window.sessions.size()) window.sessions.addElement(item);
-                else if (!item.equals(window.sessions.get(row))) window.sessions.set(row, item);
-                row++;
-                if (item.sessionId().equals(activeSessionId)) selected = item;
-            }
-            if (row < window.sessions.size()) window.sessions.removeRange(row, window.sessions.size() - 1);
-            window.sessionDisplay.keySet().retainAll(unique.keySet());
-            if (!Objects.equals(selected, window.sessionList.getSelectedValue()))
-                window.sessionList.setSelectedValue(selected, true);
+            AcpSessionActions.applyFilter(
+                    window.sessionSearch,
+                    window.sessionList,
+                    window.allSessions,
+                    window.sessions,
+                    window.activeSessionId,
+                    window.sessionListCards,
+                    window.sessionListContainer,
+                    SESSION_CARD_LIST,
+                    SESSION_CARD_EMPTY);
         } finally {
             window.applyingSessions = false;
         }
-        setConversationControls(window.connected, window.prompting || window.dispatchingFollowUp);
     }
 
     void showDetectionResults(final Map<String, AgentAvailability.Detection> results) {
@@ -495,14 +515,99 @@ final class AcpSessionPresenter {
 
     void showSessionContextMenu(final java.awt.event.MouseEvent event, final SessionItem item) {
         if (!window.acceptingEvents.get() || item == null) return;
-        final JPopupMenu menu = new JPopupMenu();
-        menu.setName("turboism-acp.session-context-menu");
-        final javax.swing.JMenuItem deleteItem = new javax.swing.JMenuItem(window.localization.text("session.delete"));
-        deleteItem.setName("turboism-acp.session-delete-item");
-        deleteItem.setEnabled(window.sessionList.isEnabled() && !window.prompting);
-        deleteItem.addActionListener(ignored -> window.sessionList.animateDeleteSession(item.sessionId()));
-        menu.add(deleteItem);
+        final JPopupMenu menu = buildSessionContextMenu(item);
         menu.show(event.getComponent(), event.getX(), event.getY());
+    }
+
+    JPopupMenu buildSessionContextMenu(final SessionItem item) {
+        return AcpSessionActions.buildContextMenu(
+                window.localization,
+                item,
+                window.sessionList.isEnabled() && !window.prompting,
+                window.prompting,
+                this::showRenameSessionDialog,
+                (sessionId, pinned) -> {
+                    if (window.acceptingEvents.get() && !window.prompting)
+                        window.onPinSession.accept(sessionId, pinned);
+                },
+                this::copySessionMarkdown,
+                this::exportSessionMarkdownFile,
+                window.sessionList::animateDeleteSession);
+    }
+
+    void showExportPopup() {
+        if (!window.acceptingEvents.get() || !window.exportSession.isEnabled()) return;
+        final String targetId = window.activeSessionId;
+        if (targetId == null || targetId.isBlank()) return;
+        AcpSessionActions.showExportPopup(
+                window.exportSession,
+                window.localization,
+                targetId,
+                this::copySessionMarkdown,
+                this::exportSessionMarkdownFile);
+    }
+
+    void showRenameSessionDialog(final SessionItem item) {
+        if (!window.acceptingEvents.get() || item == null || window.prompting) return;
+        final JDialog dialog = createRenameSessionDialog(window.agentFrame, item, title -> {
+            if (window.acceptingEvents.get() && !window.prompting) {
+                window.onRenameSession.accept(item.sessionId(), title);
+            }
+        });
+        window.activeRenameDialog = dialog;
+        try {
+            dialog.setVisible(true);
+        } finally {
+            if (window.activeRenameDialog == dialog) window.activeRenameDialog = null;
+            dialog.dispose();
+        }
+    }
+
+    JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
+        return AcpSessionActions.createRenameDialog(
+                owner, window.localization, item, AcpWindowThemeSupport::applyThemeTree, onConfirm);
+    }
+
+    void copySessionMarkdown(final String sessionId) {
+        if (!window.acceptingEvents.get() || window.prompting) return;
+        AcpSessionActions.copyMarkdown(
+                sessionId,
+                window.acceptingEvents::get,
+                window.localization,
+                window.onExportSession,
+                this::showSessionActionStatus);
+    }
+
+    void exportSessionMarkdownFile(final String sessionId) {
+        if (!window.acceptingEvents.get() || window.prompting) return;
+        AcpSessionActions.exportMarkdownFile(
+                window.agentFrame,
+                sessionId,
+                window.acceptingEvents::get,
+                window.localization,
+                window.onExportSession,
+                this::showSessionActionStatus);
+    }
+
+    void showSessionActionStatus(final String message) {
+        window.agentStatus.setText(message);
+        window.agentStatus.setToolTipText(message);
+    }
+
+    void updateExportButtonEnabled() {
+        window.exportSession.setEnabled(!window.prompting
+                && window.activeSessionId != null
+                && !window.activeSessionId.isBlank()
+                && hasExportableTranscript());
+    }
+
+    private boolean hasExportableTranscript() {
+        for (AcpTranscriptRenderer.TranscriptEntry entry : window.transcriptEntries) {
+            if (entry.sender == Sender.USER || entry.sender == Sender.AGENT || entry.sender == Sender.TOOL) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void selectAgentItem(final String agentId) {
@@ -660,6 +765,7 @@ final class AcpSessionPresenter {
         window.composerPermissionMode.setEnabled(true);
         window.newSession.setEnabled(connectionReady && !busy && !window.creatingSession);
         window.reloadSession.setEnabled(connectionReady && !busy && window.durableSessionsAvailable);
+        updateExportButtonEnabled();
         window.sessionList.setEnabled(!window.connecting
                 && !busy
                 && (window.localHistory || connectionReady && window.durableSessionsAvailable));

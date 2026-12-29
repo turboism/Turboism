@@ -166,7 +166,12 @@ public record NativeMaterialPlan(ViewerScene scene, List<Integer> meshImageIndic
 
     /* ---------------- Factory entry points ---------------- */
 
-    /** Opaque inspection palette; source geometry, sidedness and controls stay intact. */
+    /**
+     * Opaque inspection palette; source geometry, sidedness and controls stay intact.
+     *
+     * @param scene the scene
+     * @return the face colors result
+     */
     public static NativeMaterialPlan faceColors(ViewerScene scene) {
         var images = new ArrayList<Image>();
         for (int color : SurfaceBaseColorPlan.FACE_PALETTE) {

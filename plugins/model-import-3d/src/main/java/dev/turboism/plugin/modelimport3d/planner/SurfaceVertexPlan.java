@@ -9,16 +9,28 @@ import java.util.*;
 public final class SurfaceVertexPlan {
     private SurfaceVertexPlan() {}
 
+    /** Slot for 3D model import. */
     public record Slot(int surface, int sourceSlot) {}
 
+    /** Triangle for 3D model import. */
     public record Triangle(int surface, int sourceTriangle) {}
 
+    /** Mesh for 3D model import. */
     public record Mesh(
             List<SurfaceProjection.Vertex> positions,
             List<Point2> uvs,
             List<Slot> slots,
             List<Integer> indices,
             List<Triangle> triangles) {
+        /**
+         * Creates a new {@code Mesh} instance.
+         *
+         * @param positions the positions
+         * @param uvs the uvs
+         * @param slots the slots
+         * @param indices the indices
+         * @param triangles the triangles
+         */
         public Mesh {
             positions = List.copyOf(positions);
             uvs = List.copyOf(uvs);
@@ -28,7 +40,15 @@ public final class SurfaceVertexPlan {
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(List<GlbSurfaceReader.Surface> sources, List<Mesh> meshes, long repeatedSlots) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param sources the sources
+         * @param meshes the meshes
+         * @param repeatedSlots the repeated slots
+         */
         public Plan {
             sources = List.copyOf(sources);
             meshes = List.copyOf(meshes);
@@ -41,6 +61,13 @@ public final class SurfaceVertexPlan {
 
     private record Visit(int triangle, int side, double distance) {}
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param input the input
+     * @param maximumMeshes the maximum meshes
+     * @return the compile result
+     */
     public static Plan compile(List<GlbSurfaceReader.Surface> input, int maximumMeshes) {
         if (input.isEmpty() || input.size() > maximumMeshes || maximumMeshes < 1 || maximumMeshes > 1001)
             throw new IllegalArgumentException("source partition mesh budget");

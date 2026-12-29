@@ -16,7 +16,14 @@ import java.util.List;
 public final class SurfaceBspMerge {
     private SurfaceBspMerge() {}
 
+    /** Domain for 3D model import. */
     public record Domain(double yawLimit, double pitchLimit) {
+        /**
+         * Creates a new {@code Domain} instance.
+         *
+         * @param yawLimit the yaw limit
+         * @param pitchLimit the pitch limit
+         */
         public Domain {
             require(
                     Double.isFinite(yawLimit)
@@ -29,7 +36,15 @@ public final class SurfaceBspMerge {
         }
     }
 
+    /** Patch for 3D model import. */
     public record Patch(int id, List<Integer> fragments, int corners) {
+        /**
+         * Creates a new {@code Patch} instance.
+         *
+         * @param id the id
+         * @param fragments the fragments
+         * @param corners the corners
+         */
         public Patch {
             fragments = List.copyOf(fragments);
         }
@@ -51,21 +66,41 @@ public final class SurfaceBspMerge {
 
     private record Branch(SurfaceSourceSplit.Plane plane, Op lower, Op on, Op upper) implements Op {}
 
+    /** Plan for 3D model import. */
     public static final class Plan {
         private final Domain domain;
         private final Op root;
         private final List<Patch> patches;
 
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param domain the domain
+         * @param root the root
+         * @param patches the patches
+         */
         public Plan(Domain domain, Op root, List<Patch> patches) {
             this.domain = domain;
             this.root = root;
             this.patches = List.copyOf(patches);
         }
 
+        /**
+         * Returns or handles patches.
+         *
+         * @return the patches result
+         */
         public List<Patch> patches() {
             return patches;
         }
 
+        /**
+         * Returns or handles back to front.
+         *
+         * @param yaw the yaw
+         * @param pitch the pitch
+         * @return the back to front result
+         */
         public List<Integer> backToFront(double yaw, double pitch) {
             require(
                     Double.isFinite(yaw)
@@ -94,13 +129,27 @@ public final class SurfaceBspMerge {
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param bsp the bsp
+     * @param domain the domain
+     * @param maxCornersPerPatch the max corners per patch
+     * @return the compile result
+     */
     public static Plan compile(SurfaceBspPlan.Plan bsp, Domain domain, int maxCornersPerPatch) {
         require(maxCornersPerPatch >= 64 && maxCornersPerPatch <= 65535, "merged patch corner budget");
         var expression = expression(bsp.root(), domain);
         var patches = new ArrayList<Patch>();
         return new Plan(domain, pack(expression, bsp, patches, maxCornersPerPatch), patches);
     }
-    /** 0 means unproved sign, never permission to merge a changing order. */
+    /**
+     * 0 means unproved sign, never permission to merge a changing order.
+     *
+     * @param plane the plane
+     * @param domain the domain
+     * @return the invariant sign result
+     */
     public static int invariantSign(SurfaceSourceSplit.Plane plane, Domain domain) {
         var y = upperRadians(domain.yawLimit());
         var p = upperRadians(domain.pitchLimit());

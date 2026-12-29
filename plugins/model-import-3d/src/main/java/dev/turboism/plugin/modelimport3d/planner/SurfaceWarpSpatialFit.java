@@ -11,9 +11,18 @@ import java.util.Objects;
 public final class SurfaceWarpSpatialFit {
     private SurfaceWarpSpatialFit() {}
 
+    /** Max cells value. */
     public static final int MAX_CELLS = 32, MAX_SAMPLES = 65535;
 
+    /** Sample for 3D model import. */
     public record Sample(double u, double v, SurfaceProjection.Vertex position) {
+        /**
+         * Creates a new {@code Sample} instance.
+         *
+         * @param u the u
+         * @param v the v
+         * @param position the position
+         */
         public Sample {
             Objects.requireNonNull(position, "position");
             if (!Double.isFinite(u) || !Double.isFinite(v) || u < 0 || u > 1 || v < 0 || v > 1 || !finite(position))
@@ -23,11 +32,25 @@ public final class SurfaceWarpSpatialFit {
         }
     }
 
+    /** Fit for 3D model import. */
     public record Fit(int cells, List<SurfaceProjection.Vertex> controls, double maximumSourceResidual) {
+        /**
+         * Creates a new {@code Fit} instance.
+         *
+         * @param cells the cells
+         * @param controls the controls
+         * @param maximumSourceResidual the maximum source residual
+         */
         public Fit {
             controls = List.copyOf(controls);
         }
 
+        /**
+         * Returns or handles projected residual bound.
+         *
+         * @param scale the scale
+         * @return the projected residual bound result
+         */
         public double projectedResidualBound(double scale) {
             if (!Double.isFinite(scale) || scale <= 0)
                 throw new IllegalArgumentException("positive finite projection scale");
@@ -36,6 +59,13 @@ public final class SurfaceWarpSpatialFit {
             return bound;
         }
 
+        /**
+         * Returns or handles evaluate.
+         *
+         * @param u the u
+         * @param v the v
+         * @return the evaluate result
+         */
         public SurfaceProjection.Vertex evaluate(double u, double v) {
             var basis = basis(u, v, cells);
             double x = 0, y = 0, z = 0;
@@ -54,6 +84,13 @@ public final class SurfaceWarpSpatialFit {
 
     private record Basis(int[] indices, double[] weights) {}
 
+    /**
+     * Returns or handles fit.
+     *
+     * @param source the source
+     * @param cells the cells
+     * @return the fit result
+     */
     public static Fit fit(List<Sample> source, int cells) {
         Objects.requireNonNull(source, "source");
         if (cells < 1 || cells > MAX_CELLS || source.isEmpty() || source.size() > MAX_SAMPLES)
@@ -140,6 +177,10 @@ public final class SurfaceWarpSpatialFit {
         return new Fit(cells, controls, residual);
     }
     /** Promote a coarser source-aligned bilinear grid exactly to the requested grid.
+     *
+     * @param source the source
+     * @param targetCells the target cells
+     * @return the fit promoted result
      * This preserves its complete function, including shared sampled boundaries. */
     public static Fit fitPromoted(List<Sample> source, int targetCells) {
         Objects.requireNonNull(source, "source");

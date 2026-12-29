@@ -7,6 +7,14 @@ import java.util.*;
 
 /** Source control authoring uses native Warp blend shapes; no runtime pose evaluator is needed after save. */
 public final class NativeControlAuthoring {
+    /**
+     * Returns or handles apply.
+     *
+     * @param model the model
+     * @param created the created
+     * @param scene the scene
+     * @param plan the plan
+     */
     public static void apply(
             CubismModel model,
             NativeCharacterAuthoring.Created created,
@@ -15,6 +23,15 @@ public final class NativeControlAuthoring {
         apply(model, created, scene, plan, stage -> {});
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param model the model
+     * @param created the created
+     * @param scene the scene
+     * @param plan the plan
+     * @param progress the progress
+     */
     public static void apply(
             CubismModel model,
             NativeCharacterAuthoring.Created created,
@@ -31,6 +48,17 @@ public final class NativeControlAuthoring {
                 created.rootPartId().value() + "_Control_");
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param model the model
+     * @param created the created
+     * @param scene the scene
+     * @param plan the plan
+     * @param progress the progress
+     * @param parameterGroup the parameter group
+     * @param prefix the prefix
+     */
     public static void apply(
             CubismModel model,
             NativeCharacterAuthoring.Created created,
@@ -42,7 +70,18 @@ public final class NativeControlAuthoring {
         prepare(model, created, scene, plan, progress, parameterGroup, prefix).run();
     }
 
-    /** Build every parent before materializing dense morph forms; finish inside the same root. */
+    /**
+     * Build every parent before materializing dense morph forms; finish inside the same root.
+     *
+     * @param model the model
+     * @param created the created
+     * @param scene the scene
+     * @param plan the plan
+     * @param progress the progress
+     * @param parameterGroup the parameter group
+     * @param prefix the prefix
+     * @return the prepare result
+     */
     public static Runnable prepare(
             CubismModel model,
             NativeCharacterAuthoring.Created created,
@@ -101,13 +140,32 @@ public final class NativeControlAuthoring {
         return prepared.finish();
     }
 
+    /** PreparedHierarchy for 3D model import. */
     public record PreparedHierarchy(List<Optional<DeformerId>> parents, Runnable finish) {
+        /**
+         * Creates a new {@code PreparedHierarchy} instance.
+         *
+         * @param parents the parents
+         * @param finish the finish
+         */
         public PreparedHierarchy {
             parents = List.copyOf(parents);
             Objects.requireNonNull(finish);
         }
     }
 
+    /**
+     * Returns or handles prepare hierarchy.
+     *
+     * @param model the model
+     * @param hierarchy the hierarchy
+     * @param scene the scene
+     * @param plan the plan
+     * @param progress the progress
+     * @param parameterGroup the parameter group
+     * @param prefix the prefix
+     * @return the prepare hierarchy result
+     */
     public static PreparedHierarchy prepareHierarchy(
             CubismModel model,
             NativeCharacterAuthoring.Hierarchy hierarchy,
@@ -127,6 +185,19 @@ public final class NativeControlAuthoring {
                 index -> "Partition " + index + " Local Motion");
     }
 
+    /**
+     * Returns or handles prepare hierarchy.
+     *
+     * @param model the model
+     * @param hierarchy the hierarchy
+     * @param scene the scene
+     * @param plan the plan
+     * @param progress the progress
+     * @param parameterGroup the parameter group
+     * @param prefix the prefix
+     * @param localActionName the local action name
+     * @return the prepare hierarchy result
+     */
     public static PreparedHierarchy prepareHierarchy(
             CubismModel model,
             NativeCharacterAuthoring.Hierarchy hierarchy,
@@ -244,7 +315,12 @@ public final class NativeControlAuthoring {
         });
     }
 
-    /** Convert body-parent coordinates into the already-created affine local Warp. */
+    /**
+     * Convert body-parent coordinates into the already-created affine local Warp.
+     *
+     * @param plan the plan
+     * @return the rotation localizer result
+     */
     public static java.util.function.BiFunction<Integer, List<Point2>, List<Point2>> rotationLocalizer(
             NativeControlWarpPlan.Plan plan) {
         var patches = new HashMap<Integer, NativeControlWarpPlan.Patch>();
@@ -263,7 +339,12 @@ public final class NativeControlAuthoring {
         };
     }
 
-    /** Restore affine local-control coordinates to body-parent units for canvas error checks. */
+    /**
+     * Restore affine local-control coordinates to body-parent units for canvas error checks.
+     *
+     * @param plan the plan
+     * @return the rotation restorer result
+     */
     public static java.util.function.BiFunction<Integer, List<Point2>, List<Point2>> rotationRestorer(
             NativeControlWarpPlan.Plan plan) {
         var patches = new HashMap<Integer, NativeControlWarpPlan.Patch>();

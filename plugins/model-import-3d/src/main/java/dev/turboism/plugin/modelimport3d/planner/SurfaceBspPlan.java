@@ -14,7 +14,16 @@ import java.util.Objects;
 public final class SurfaceBspPlan {
     private SurfaceBspPlan() {}
 
+    /** Budget for 3D model import. */
     public record Budget(int maxFragments, int maxNodes, int maxDepth, long maxCornerEvaluations) {
+        /**
+         * Creates a new {@code Budget} instance.
+         *
+         * @param maxFragments the max fragments
+         * @param maxNodes the max nodes
+         * @param maxDepth the max depth
+         * @param maxCornerEvaluations the max corner evaluations
+         */
         public Budget {
             require(
                     maxFragments > 0
@@ -29,22 +38,49 @@ public final class SurfaceBspPlan {
         }
     }
 
+    /** Identity for 3D model import. */
     public record Identity(int node, int mesh, int primitive, int triangle) {}
 
+    /** Fragment for 3D model import. */
     public record Fragment(int id, SurfaceSourceSplit.Polygon polygon) {}
 
+    /** Node for 3D model import. */
     public record Node(SurfaceSourceSplit.Plane plane, List<Integer> coplanar, Node negative, Node positive) {
+        /**
+         * Creates a new {@code Node} instance.
+         *
+         * @param plane the plane
+         * @param coplanar the coplanar
+         * @param negative the negative
+         * @param positive the positive
+         */
         public Node {
             coplanar = List.copyOf(coplanar);
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(
             Node root, List<Fragment> fragments, long cornerEvaluations, int nodes, int depth, double tolerance) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param root the root
+         * @param fragments the fragments
+         * @param cornerEvaluations the corner evaluations
+         * @param nodes the nodes
+         * @param depth the depth
+         * @param tolerance the tolerance
+         */
         public Plan {
             fragments = List.copyOf(fragments);
         }
-        /** Direction points from the orthographic camera into the source scene. */
+        /**
+         * Direction points from the orthographic camera into the source scene.
+         *
+         * @param direction the direction
+         * @return the back to front result
+         */
         public List<Integer> backToFront(SurfaceProjection.Vertex direction) {
             Objects.requireNonNull(direction, "view direction");
             double length = Math.hypot(Math.hypot(direction.x(), direction.y()), direction.z());
@@ -69,6 +105,13 @@ public final class SurfaceBspPlan {
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param triangles the triangles
+     * @param budget the budget
+     * @return the compile result
+     */
     public static Plan compile(List<SurfaceSourceSplit.Source> triangles, Budget budget) {
         Objects.requireNonNull(budget, "budget");
         triangles = List.copyOf(triangles);

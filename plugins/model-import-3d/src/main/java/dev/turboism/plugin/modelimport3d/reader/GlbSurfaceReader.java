@@ -21,7 +21,9 @@ import java.util.Set;
  * Embedded opaque PNG base-color textures are bounded; other material maps, skins and extensions are refused.
  */
 public final class GlbSurfaceReader {
+    /** Max bytes value. */
     public static final int MAX_BYTES = 16 * 1024 * 1024;
+
     private static final int MAX_VERTICES = 100_000, MAX_INDICES = 600_000;
     private final Map<?, ?> document;
     private final ByteBuffer binary;
@@ -29,6 +31,7 @@ public final class GlbSurfaceReader {
     private int vertexCount, indexCount;
     private final Map<Integer, EmbeddedBaseColorTexture> textureCache = new java.util.HashMap<>();
 
+    /** Surface for 3D model import. */
     public record Surface(
             int node,
             int mesh,
@@ -42,6 +45,21 @@ public final class GlbSurfaceReader {
             boolean doubleSided,
             boolean reflected,
             EmbeddedBaseColorTexture texture) {
+        /**
+         * Creates a new {@code Surface} instance.
+         *
+         * @param node the node
+         * @param mesh the mesh
+         * @param primitive the primitive
+         * @param material the material
+         * @param positions the positions
+         * @param sourceNormals the source normals
+         * @param textureUvs the texture uvs
+         * @param indices the indices
+         * @param baseColor the base color
+         * @param doubleSided the double sided
+         * @param reflected the reflected
+         */
         public Surface(
                 int node,
                 int mesh,
@@ -69,6 +87,22 @@ public final class GlbSurfaceReader {
                     null);
         }
 
+        /**
+         * Creates a new {@code Surface} instance.
+         *
+         * @param node the node
+         * @param mesh the mesh
+         * @param primitive the primitive
+         * @param material the material
+         * @param positions the positions
+         * @param sourceNormals the source normals
+         * @param textureUvs the texture uvs
+         * @param indices the indices
+         * @param baseColor the base color
+         * @param doubleSided the double sided
+         * @param reflected the reflected
+         * @param texture the texture
+         */
         public Surface {
             positions = List.copyOf(positions);
             sourceNormals = List.copyOf(sourceNormals);
@@ -78,6 +112,12 @@ public final class GlbSurfaceReader {
         }
     }
 
+    /**
+     * Returns or handles read.
+     *
+     * @param input the input
+     * @return the read result
+     */
     public static List<Surface> read(byte[] input) {
         require(input != null && input.length >= 28 && input.length <= MAX_BYTES, "GLB container byte budget");
         ByteBuffer bytes = ByteBuffer.wrap(input.clone()).order(ByteOrder.LITTLE_ENDIAN);

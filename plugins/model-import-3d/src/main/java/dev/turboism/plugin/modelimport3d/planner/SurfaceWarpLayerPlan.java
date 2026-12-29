@@ -9,13 +9,26 @@ import java.util.*;
 public final class SurfaceWarpLayerPlan {
     private SurfaceWarpLayerPlan() {}
 
+    /** Orders for 3D model import. */
     public record Orders(List<List<Integer>> jointKeys, List<SurfaceProjection.Vertex> centroids) {
+        /**
+         * Creates a new {@code Orders} instance.
+         *
+         * @param jointKeys the joint keys
+         * @param centroids the centroids
+         */
         public Orders {
             jointKeys = jointKeys.stream().map(List::copyOf).toList();
             centroids = List.copyOf(centroids);
         }
     }
 
+    /**
+     * Returns or handles split charts.
+     *
+     * @param original the original
+     * @return the split charts result
+     */
     public static SurfaceWarpChartPlan.Plan splitCharts(SurfaceWarpChartPlan.Plan original) {
         var builders = new TreeMap<Integer, Builder>();
         var seen = new HashSet<SurfaceWarpChartPlan.Triangle>();
@@ -62,6 +75,15 @@ public final class SurfaceWarpLayerPlan {
                 original.controlSamples());
     }
 
+    /**
+     * Returns or handles orders.
+     *
+     * @param plan the plan
+     * @param camera the camera
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @return the orders result
+     */
     public static Orders orders(
             SurfaceWarpChartPlan.Plan plan, SurfaceProjection.Camera camera, List<Float> yaw, List<Float> pitch) {
         if (plan.meshes().size() > 126 || yaw.size() < 3 || pitch.size() < 3 || (long) yaw.size() * pitch.size() > 4096)

@@ -32,19 +32,33 @@ public final class SurfaceWarpImagePlan {
         }
     }
 
+    /** MeshInput for 3D model import. */
     public record MeshInput(ArtMeshGeometry imageGeometry, List<Point2> defaultLocal) {
+        /**
+         * Creates a new {@code MeshInput} instance.
+         *
+         * @param imageGeometry the image geometry
+         * @param defaultLocal the default local
+         */
         public MeshInput {
             Objects.requireNonNull(imageGeometry);
             defaultLocal = List.copyOf(defaultLocal);
         }
     }
 
+    /** Plan for 3D model import. */
     public static final class Plan {
+        /** Width value. */
         public final int width, height;
+        /** Source material tiles value. */
         public final List<Integer> sourceMaterialTiles;
+        /** Inputs value. */
         public final List<MeshInput> inputs;
+        /** Derived value. */
         public final boolean derived;
+        /** Mesh images value. */
         public final List<Integer> meshImages;
+
         private final List<byte[]> pngs;
 
         private Plan(int width, int height, List<Integer> tiles, List<MeshInput> inputs, byte[] png) {
@@ -72,31 +86,63 @@ public final class SurfaceWarpImagePlan {
                 throw new IllegalArgumentException("complete per-mesh image mapping required");
         }
 
+        /**
+         * Returns or handles image count.
+         *
+         * @return the image count result
+         */
         public int imageCount() {
             return pngs.size();
         }
 
+        /**
+         * Returns or handles png.
+         *
+         * @param image the image
+         * @return the png result
+         */
         public byte[] png(int image) {
             return pngs.get(image).clone();
         }
 
+        /**
+         * Returns or handles png.
+         *
+         * @return the png result
+         */
         public byte[] png() {
             if (pngs.size() != 1) throw new IllegalStateException("per-chart image index required");
             return png(0);
         }
 
+        /**
+         * Returns or handles new grant.
+         *
+         * @param image the image
+         * @return the new grant result
+         */
         public AuthorizedImageContent newGrant(int image) {
             return AuthorizedImageContent.ofDimensions(
                     pngs.get(image), "GLB original base-color material mapping", width, height);
         }
 
+        /**
+         * Returns or handles new grant.
+         *
+         * @return the new grant result
+         */
         public AuthorizedImageContent newGrant() {
             if (pngs.size() != 1) throw new IllegalStateException("per-chart image index required");
             return newGrant(0);
         }
     }
 
-    /** Changes only image colors, retaining image-space geometry and sampling. */
+    /**
+     * Changes only image colors, retaining image-space geometry and sampling.
+     *
+     * @param source the source
+     * @return the face colors result
+     */
     public static Plan faceColors(Plan source) throws IOException {
         var pngs = new ArrayList<byte[]>();
         for (int color : SurfaceBaseColorPlan.FACE_PALETTE) {
@@ -130,6 +176,12 @@ public final class SurfaceWarpImagePlan {
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param geometry the geometry
+     * @return the compile result
+     */
     public static Plan compile(SurfaceWarpChartPlan.Plan geometry) throws IOException {
         return compilePixels(geometry).toPlan();
     }
@@ -152,6 +204,9 @@ public final class SurfaceWarpImagePlan {
         return compileSourcesPixels(geometry.sources(), inputs);
     }
     /** Editable single-chart planes and original-corner texture baking. This
+     *
+     * @param geometry the geometry
+     * @return the compile derived result
      * preparation is pure; unsupported chart/material coverage fails before mutation. */
     public static Plan compileDerived(SurfaceWarpChartPlan.Plan geometry) throws IOException {
         var sourcePlan = compilePixels(geometry);
@@ -193,6 +248,9 @@ public final class SurfaceWarpImagePlan {
     }
     /** Reflect both the editable source plane and its bitmap, keeping the rendered
      * material mapping and original 3D forms unchanged. This does not repair mixed
+     *
+     * @param original the original
+     * @return the reflect vertically result
      * winding or zero-area UV faces: callers must partition those explicitly first. */
     public static Plan reflectVertically(Plan original) throws IOException {
         Objects.requireNonNull(original);
@@ -243,13 +301,21 @@ public final class SurfaceWarpImagePlan {
         return inputs;
     }
 
+    /** EditableVertex for 3D model import. */
     public record EditableVertex(
             SurfaceVertexPlan.Plan geometry, Plan images, SurfaceNativeSourceWindingPlan.Plan provenance) {}
 
+    /** EditableTopologyVertex for 3D model import. */
     public record EditableTopologyVertex(SurfaceVertexPlan.Plan geometry, Plan images, int nativeQueries) {}
 
     /** Refine only source planes rejected by the detached native triangulator.
      * Keep every source face/corner and reuse the same material images. No model
+     *
+     * @param geometry the geometry
+     * @param images the images
+     * @param limits the limits
+     * @param preview the preview
+     * @return the refine editable vertex result
      * objects are created here; callers must recompute authoring cost afterwards. */
     public static EditableTopologyVertex refineEditableVertex(
             SurfaceVertexPlan.Plan geometry,
@@ -309,6 +375,11 @@ public final class SurfaceWarpImagePlan {
     }
     /** Native source planes use a positive image-space winding. Original 3D faces
      * and UV corner attributes remain in geometry/provenance, including zero UV
+     *
+     * @param original the original
+     * @param camera the camera
+     * @param maximumMeshes the maximum meshes
+     * @return the compile editable vertex result
      * area faces whose material mapping needs its own nondegenerate image plane. */
     public static EditableVertex compileEditableVertex(
             SurfaceVertexPlan.Plan original, SurfaceProjection.Camera camera, int maximumMeshes) throws IOException {
@@ -455,6 +526,13 @@ public final class SurfaceWarpImagePlan {
         return encodePng(width, height, outArgb, "PNG", "derived triangle PNG encoder unavailable");
     }
 
+    /**
+     * Returns or handles compile vertex.
+     *
+     * @param geometry the geometry
+     * @param camera the camera
+     * @return the compile vertex result
+     */
     public static Plan compileVertex(SurfaceVertexPlan.Plan geometry, SurfaceProjection.Camera camera)
             throws IOException {
         return compileVertexPixels(geometry, camera).toPlan();

@@ -10,9 +10,13 @@ import java.util.*;
 public final class NativeCharacterVisibility {
     private NativeCharacterVisibility() {}
 
+    /** Max partitions value. */
     public static final int MAX_PARTITIONS = 1001;
+    /** Max depth slots value. */
     public static final int MAX_DEPTH_SLOTS = 40_000_000;
+    /** Max constraints value. */
     public static final int MAX_CONSTRAINTS = 250_000;
+    /** Max constraint projections value. */
     public static final long MAX_CONSTRAINT_PROJECTIONS = 20_000_000;
 
     private static void checkCancelled() {
@@ -20,6 +24,14 @@ public final class NativeCharacterVisibility {
             throw new java.util.concurrent.CancellationException("Native visibility cancelled");
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param partitions the partitions
+     * @param camera the camera
+     * @param scene the scene
+     * @return the compile result
+     */
     public static List<List<Integer>> compile(
             List<NativeCharacterPlan.Partition> partitions, SurfaceProjection.Camera camera, ViewerScene scene) {
         int n = partitions.size();
@@ -57,10 +69,19 @@ public final class NativeCharacterVisibility {
         return constrain(partitions, camera, scene, s, z, result);
     }
 
+    /** RefinementRequired for 3D model import. */
     public static final class RefinementRequired extends IllegalArgumentException {
+        /** Source mesh value. */
         public final int sourceMesh;
+        /** Triangles value. */
         public final List<Integer> triangles;
 
+        /**
+         * Creates a new {@code RefinementRequired} instance.
+         *
+         * @param partition the partition
+         * @param reason the reason
+         */
         public RefinementRequired(NativeCharacterPlan.Partition partition, String reason) {
             super(reason + "; sourceMesh=" + partition.sourceMeshIndex() + " triangles=" + partition.triangleCount());
             sourceMesh = partition.sourceMeshIndex();
@@ -78,8 +99,20 @@ public final class NativeCharacterVisibility {
                 : new IllegalArgumentException(reason + " between indivisible source triangles");
     }
 
+    /** Constraint for 3D model import. */
     public record Constraint(int front, int back, int[] keys, double[] weights) {}
 
+    /**
+     * Returns or handles constrain.
+     *
+     * @param partitions the partitions
+     * @param camera the camera
+     * @param scene the scene
+     * @param s the s
+     * @param z the z
+     * @param initial the initial
+     * @return the constrain result
+     */
     public static List<List<Integer>> constrain(
             List<NativeCharacterPlan.Partition> partitions,
             SurfaceProjection.Camera camera,
@@ -185,6 +218,17 @@ public final class NativeCharacterVisibility {
         return List.copyOf(result);
     }
 
+    /**
+     * Returns or handles order.
+     *
+     * @param partitions the partitions
+     * @param camera the camera
+     * @param scene the scene
+     * @param pose the pose
+     * @param s the s
+     * @param z the z
+     * @return the order result
+     */
     public static List<Integer> order(
             List<NativeCharacterPlan.Partition> partitions,
             SurfaceProjection.Camera camera,
@@ -271,6 +315,18 @@ public final class NativeCharacterVisibility {
         return rasterVotes(partitions, camera, scene, pose, s, z, null);
     }
 
+    /**
+     * Returns or handles raster votes.
+     *
+     * @param partitions the partitions
+     * @param camera the camera
+     * @param scene the scene
+     * @param pose the pose
+     * @param s the s
+     * @param z the z
+     * @param previousBounds the previous bounds
+     * @return the raster votes result
+     */
     public static long[][] rasterVotes(
             List<NativeCharacterPlan.Partition> partitions,
             SurfaceProjection.Camera camera,
@@ -364,7 +420,14 @@ public final class NativeCharacterVisibility {
         return coverageVotes(z, s, bounds);
     }
 
-    /** Same votes as the full scan; triangle bounds skip only guaranteed-empty pixels. */
+    /**
+     * Same votes as the full scan; triangle bounds skip only guaranteed-empty pixels.
+     *
+     * @param depth the depth
+     * @param size the size
+     * @param bounds the bounds
+     * @return the coverage votes result
+     */
     public static long[][] coverageVotes(float[][] depth, int size, int[][] bounds) {
         int n = depth.length, pixels = size * size;
         int[] front = new int[pixels];
@@ -396,7 +459,13 @@ public final class NativeCharacterVisibility {
         return votes;
     }
 
-    /** Row-contiguous passes preserve pixel voting and first-partition tie precedence. */
+    /**
+     * Row-contiguous passes preserve pixel voting and first-partition tie precedence.
+     *
+     * @param depth the depth
+     * @param pixels the pixels
+     * @return the coverage votes result
+     */
     public static long[][] coverageVotes(float[][] depth, int pixels) {
         int n = depth.length;
         int[] front = new int[pixels];

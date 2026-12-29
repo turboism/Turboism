@@ -12,6 +12,7 @@ import java.util.*;
 public final class PlanarQuadProof {
     private PlanarQuadProof() {}
 
+    /** Proof for 3D model import. */
     public record Proof(int sourceSlots, int geometricVertices, int triangles, int boundaryEdges) {}
 
     private record V(BigDecimal x, BigDecimal y, BigDecimal z) {
@@ -43,6 +44,12 @@ public final class PlanarQuadProof {
 
     private record Use(int from, int to) {}
 
+    /**
+     * Returns or handles verify.
+     *
+     * @param surfaces the surfaces
+     * @return the verify result
+     */
     public static Proof verify(List<GlbSurfaceReader.Surface> surfaces) {
         require(surfaces.size() == 1, "one plane primitive required");
         var surface = surfaces.get(0);

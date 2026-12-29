@@ -8,12 +8,21 @@ import java.util.*;
  * vertices, height and UV differences attain their extrema; barycentric maps
  * give a two-way surface correspondence rather than a vertex displacement bound. */
 public final class SurfacePatchCollapseProof {
+    /** Bound for 3D model import. */
     public record Bound(double geometry, double uv) {}
 
     private record V(double x, double y, double height, double u, double v) {}
 
     private record T(V a, V b, V c) {}
 
+    /**
+     * Returns or handles compare.
+     *
+     * @param source the source
+     * @param before the before
+     * @param after the after
+     * @return the compare result
+     */
     public static Optional<Bound> compare(GlbSurfaceReader.Surface source, List<int[]> before, List<int[]> after) {
         if (before.isEmpty() || after.isEmpty()) return Optional.empty();
         double[] normal = new double[3];

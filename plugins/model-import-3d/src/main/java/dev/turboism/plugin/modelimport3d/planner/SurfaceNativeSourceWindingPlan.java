@@ -12,25 +12,50 @@ import java.util.*;
 public final class SurfaceNativeSourceWindingPlan {
     private SurfaceNativeSourceWindingPlan() {}
 
+    /** Plane for 3D model import. */
     public enum Plane {
+        /** Original image option. */
         ORIGINAL_IMAGE,
+        /** Reflected image option. */
         REFLECTED_IMAGE,
+        /** Needs derived plane option. */
         NEEDS_DERIVED_PLANE
     }
 
+    /** Group for 3D model import. */
     public record Group(int originalPartition, Plane plane, SurfaceVertexPlan.Mesh mesh) {}
 
+    /** Plan for 3D model import. */
     public record Plan(List<GlbSurfaceReader.Surface> sources, List<Group> groups, long repeatedSlots) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param sources the sources
+         * @param groups the groups
+         * @param repeatedSlots the repeated slots
+         */
         public Plan {
             sources = List.copyOf(sources);
             groups = List.copyOf(groups);
         }
 
+        /**
+         * Returns or handles requires derived planes.
+         *
+         * @return the requires derived planes result
+         */
         public boolean requiresDerivedPlanes() {
             return groups.stream().anyMatch(g -> g.plane() == Plane.NEEDS_DERIVED_PLANE);
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param original the original
+     * @param maximumMeshes the maximum meshes
+     * @return the compile result
+     */
     public static Plan compile(SurfaceVertexPlan.Plan original, int maximumMeshes) {
         Objects.requireNonNull(original);
         if (maximumMeshes < 1 || maximumMeshes > 1001)

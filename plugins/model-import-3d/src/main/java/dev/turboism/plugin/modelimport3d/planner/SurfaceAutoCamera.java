@@ -11,6 +11,15 @@ import java.util.List;
 public final class SurfaceAutoCamera {
     private SurfaceAutoCamera() {}
 
+    /**
+     * Returns or handles fit.
+     *
+     * @param surfaces the surfaces
+     * @param centerX the center x
+     * @param centerY the center y
+     * @param radiusPixels the radius pixels
+     * @return the fit result
+     */
     public static SurfaceProjection.Camera fit(
             List<GlbSurfaceReader.Surface> surfaces, double centerX, double centerY, double radiusPixels) {
         if (surfaces.isEmpty() || !Double.isFinite(radiusPixels) || radiusPixels <= 0)

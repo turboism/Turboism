@@ -10,9 +10,17 @@ import java.util.*;
 public final class SurfaceQuadChartDiscovery {
     private SurfaceQuadChartDiscovery() {}
 
+    /** Chart for 3D model import. */
     public record Chart(int surface, int width, int height, int quads) {}
 
+    /** Result for 3D model import. */
     public record Result(List<SurfaceWarpChartPlan.ChartTriangle> attribution, List<Chart> charts) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param attribution the attribution
+         * @param charts the charts
+         */
         public Result {
             attribution = List.copyOf(attribution);
             charts = List.copyOf(charts);
@@ -41,10 +49,23 @@ public final class SurfaceQuadChartDiscovery {
         }
     }
 
+    /**
+     * Returns or handles discover.
+     *
+     * @param sources the sources
+     * @param maxSide the max side
+     * @return the discover result
+     */
     public static Result discover(List<GlbSurfaceReader.Surface> sources, int maxSide) {
         return discover(sources, maxSide, false);
     }
-    /** Optional source-preserving packing; default chart identities stay stable. */
+    /**
+     * Optional source-preserving packing; default chart identities stay stable.
+     *
+     * @param sources the sources
+     * @param maxSide the max side
+     * @return the discover rectangular result
+     */
     public static Result discoverRectangular(List<GlbSurfaceReader.Surface> sources, int maxSide) {
         return discover(sources, maxSide, true);
     }

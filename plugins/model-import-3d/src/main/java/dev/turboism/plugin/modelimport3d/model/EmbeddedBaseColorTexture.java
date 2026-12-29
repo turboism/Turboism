@@ -12,6 +12,15 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /** Decoded source texels in glTF UV order (top row first), never resized or flipped. */
 public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int width, int height, List<Integer> pixels) {
+    /**
+     * Creates a new {@code EmbeddedBaseColorTexture} instance.
+     *
+     * @param textureIndex the texture index
+     * @param imageIndex the image index
+     * @param width the width
+     * @param height the height
+     * @param pixels the pixels
+     */
     public EmbeddedBaseColorTexture {
         pixels = List.copyOf(pixels);
         if (textureIndex < 0
@@ -28,6 +37,14 @@ public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int wid
         }
     }
 
+    /**
+     * Returns or handles decode.
+     *
+     * @param texture the texture
+     * @param image the image
+     * @param png the png
+     * @return the decode result
+     */
     public static EmbeddedBaseColorTexture decode(int texture, int image, byte[] png) {
         // Validate dimensions before invoking a decoder. PNG chunks are bounded
         // and CRC-checked; unsupported profiles/animation are never ignored.

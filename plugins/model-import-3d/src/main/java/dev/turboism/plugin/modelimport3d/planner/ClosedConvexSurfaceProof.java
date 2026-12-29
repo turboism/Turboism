@@ -16,6 +16,7 @@ import java.util.List;
 public final class ClosedConvexSurfaceProof {
     private ClosedConvexSurfaceProof() {}
 
+    /** Proof for 3D model import. */
     public record Proof(int sourceSlots, int geometricVertices, int triangles, int edges, BigDecimal sixVolume) {}
 
     private record Position(double x, double y, double z) {
@@ -57,6 +58,12 @@ public final class ClosedConvexSurfaceProof {
 
     private record Use(int triangle, int from, int to) {}
 
+    /**
+     * Returns or handles verify.
+     *
+     * @param surfaces the surfaces
+     * @return the verify result
+     */
     public static Proof verify(List<GlbSurfaceReader.Surface> surfaces) {
         require(!surfaces.isEmpty(), "empty solid");
         long slots = surfaces.stream().mapToLong(s -> s.positions().size()).sum();

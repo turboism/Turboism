@@ -16,10 +16,25 @@ public final class ModelImportContracts {
 
     /** Exception marker carrying a localization key and arguments. */
     public interface LocalizedMessageCarrier {
+        /**
+         * Returns or handles message key.
+         *
+         * @return the message key result
+         */
         String messageKey();
 
+        /**
+         * Returns or handles message args.
+         *
+         * @return the message args result
+         */
         Object[] messageArgs();
 
+        /**
+         * Returns or handles get message.
+         *
+         * @return the get message result
+         */
         String getMessage();
     }
 
@@ -29,10 +44,25 @@ public final class ModelImportContracts {
         private final String key;
         private final Object[] args;
 
+        /**
+         * Creates a new {@code LocalizedIllegalStateException} instance.
+         *
+         * @param key the key
+         * @param fallback the fallback
+         * @param args the args
+         */
         public LocalizedIllegalStateException(String key, String fallback, Object... args) {
             this(key, null, fallback, args);
         }
 
+        /**
+         * Creates a new {@code LocalizedIllegalStateException} instance.
+         *
+         * @param key the key
+         * @param cause the cause
+         * @param fallback the fallback
+         * @param args the args
+         */
         public LocalizedIllegalStateException(String key, Throwable cause, String fallback, Object... args) {
             super(args.length == 0 ? fallback : MessageFormat.format(fallback, args), cause);
             this.key = Objects.requireNonNull(key, "key");
@@ -56,10 +86,25 @@ public final class ModelImportContracts {
         private final String key;
         private final Object[] args;
 
+        /**
+         * Creates a new {@code LocalizedIllegalArgumentException} instance.
+         *
+         * @param key the key
+         * @param fallback the fallback
+         * @param args the args
+         */
         public LocalizedIllegalArgumentException(String key, String fallback, Object... args) {
             this(key, null, fallback, args);
         }
 
+        /**
+         * Creates a new {@code LocalizedIllegalArgumentException} instance.
+         *
+         * @param key the key
+         * @param cause the cause
+         * @param fallback the fallback
+         * @param args the args
+         */
         public LocalizedIllegalArgumentException(String key, Throwable cause, String fallback, Object... args) {
             super(args.length == 0 ? fallback : MessageFormat.format(fallback, args), cause);
             this.key = Objects.requireNonNull(key, "key");

@@ -61,6 +61,7 @@ public final class ImportProgress implements AutoCloseable {
         return STAGES.size();
     }
 
+    /** Returns or handles show. */
     public void show() {
         dialog.show();
     }
@@ -72,13 +73,22 @@ public final class ImportProgress implements AutoCloseable {
         dialog.flush();
     }
 
-    /** Records one named stage of the character pipeline. */
+    /**
+     * Records one named stage of the character pipeline.
+     *
+     * @param rawStage the raw stage
+     */
     public void stage(final String rawStage) {
         final int index = STAGES.indexOf(rawStage);
         if (index >= 0) advance(index + 1);
     }
 
-    /** Advances inside the current stage while the native pipeline creates meshes. */
+    /**
+     * Advances inside the current stage while the native pipeline creates meshes.
+     *
+     * @param done the done
+     * @param count the count
+     */
     public void meshCreated(final int done, final int count) {
         if (total <= 0 || count <= 0 || completedStages <= 0) return;
         final int within = Math.min(SUBSTEPS, Math.max(0, done * SUBSTEPS / count));

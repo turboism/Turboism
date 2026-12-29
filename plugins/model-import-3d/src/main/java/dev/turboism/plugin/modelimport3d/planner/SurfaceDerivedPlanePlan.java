@@ -15,17 +15,31 @@ public final class SurfaceDerivedPlanePlan {
     private SurfaceDerivedPlanePlan() {}
     // Official SCALE_1 cache aligns dimensions to 64 texels. Raw pixels stay
     // unchanged; normalized UVs use the same rounded reciprocal as its affine.
+    /** Image size value. */
     public static final int IMAGE_SIZE = 576;
+    /** Content size value. */
     public static final int CONTENT_SIZE = 520;
+    /** Gutter value. */
     public static final int GUTTER = 4;
+    /** Lattice cells value. */
     public static final int LATTICE_CELLS = 256;
 
+    /** Plan for 3D model import. */
     public record Plan(
             SurfaceWarpChartPlan.Mesh original,
             ArtMeshGeometry geometry,
             List<Point2> defaultLocal,
             List<Integer> oldToNew,
             List<Integer> representatives) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param original the original
+         * @param geometry the geometry
+         * @param defaultLocal the default local
+         * @param oldToNew the old to new
+         * @param representatives the representatives
+         */
         public Plan {
             Objects.requireNonNull(original);
             Objects.requireNonNull(geometry);
@@ -37,6 +51,12 @@ public final class SurfaceDerivedPlanePlan {
 
     private record Attribute(SurfaceProjection.Vertex position, Point2 local) {}
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param mesh the mesh
+     * @return the compile result
+     */
     public static Plan compile(SurfaceWarpChartPlan.Mesh mesh) {
         Objects.requireNonNull(mesh);
         int count = mesh.sourcePositions().size();

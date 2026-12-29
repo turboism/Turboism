@@ -46,9 +46,16 @@ public final class ModelInputNormalizer {
     private static final int DATA_URI_SCHEME_PREFIX_LEN = "data:".length();
     private static final int DATA_URI_BASE64_SUFFIX_LEN = ";base64".length();
 
+    /** MissingResource for 3D model import. */
     public static final class MissingResource extends IllegalArgumentException {
         final String key, reference;
 
+        /**
+         * Creates a new {@code MissingResource} instance.
+         *
+         * @param key the key
+         * @param reference the reference
+         */
         public MissingResource(String key, String reference) {
             super("Model is missing referenced resource: " + reference + ". Select the file or package it in a ZIP.");
             this.key = key;
@@ -56,7 +63,13 @@ public final class ModelInputNormalizer {
         }
     }
 
-    /** Resources are separately granted bytes, not paths to read from the filesystem. */
+    /**
+     * Resources are separately granted bytes, not paths to read from the filesystem.
+     *
+     * @param input the input
+     * @param resources the resources
+     * @return the normalize selected result
+     */
     public static byte[] normalizeSelected(byte[] input, Map<String, byte[]> resources) throws IOException {
         require(input != null && input.length > 0 && input.length <= LIMIT, "Model input exceeds the 16 MiB limit.");
         long total = input.length;
@@ -70,6 +83,12 @@ public final class ModelInputNormalizer {
         return dispatchNormalization(input, resources, "model/");
     }
 
+    /**
+     * Returns or handles normalize.
+     *
+     * @param input the input
+     * @return the normalize result
+     */
     public static byte[] normalize(byte[] input) throws IOException {
         require(input != null && input.length > 0 && input.length <= LIMIT, "Model input exceeds the 16 MiB limit.");
         return dispatchNormalization(input, Map.of(), "");
@@ -220,6 +239,14 @@ public final class ModelInputNormalizer {
     }
 
     // Parsed glTF JSON root is verified to be a Map before narrowing to Map<String, Object>.
+    /**
+     * Returns or handles gltf.
+     *
+     * @param json the json
+     * @param files the files
+     * @param base the base
+     * @return the gltf result
+     */
     @SuppressWarnings("unchecked")
     public static byte[] gltf(byte[] json, Map<String, byte[]> files, String base) throws IOException {
         require(json.length <= LIMIT, "glTF JSON exceeds the 16 MiB limit.");
@@ -313,6 +340,14 @@ public final class ModelInputNormalizer {
         return packageResource(files, base, parsed.getPath());
     }
 
+    /**
+     * Returns or handles package resource.
+     *
+     * @param files the files
+     * @param base the base
+     * @param name the name
+     * @return the package resource result
+     */
     public static byte[] packageResource(Map<String, byte[]> files, String base, String name) {
         String resolved = packagePath(base, name);
         byte[] bytes = files.get(resolved);
@@ -320,6 +355,13 @@ public final class ModelInputNormalizer {
         return bytes;
     }
 
+    /**
+     * Returns or handles package path.
+     *
+     * @param base the base
+     * @param name the name
+     * @return the package path result
+     */
     public static String packagePath(String base, String name) {
         require(
                 name != null

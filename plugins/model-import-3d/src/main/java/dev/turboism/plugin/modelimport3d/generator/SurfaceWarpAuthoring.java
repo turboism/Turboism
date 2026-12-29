@@ -25,29 +25,55 @@ import java.util.function.Supplier;
 public final class SurfaceWarpAuthoring {
     private SurfaceWarpAuthoring() {}
 
+    /** Stage for 3D model import. */
     public enum Stage {
+        /** Identity option. */
         IDENTITY,
+        /** Material option. */
         MATERIAL,
+        /** Attached option. */
         ATTACHED,
+        /** Neutral option. */
         NEUTRAL,
+        /** Bound option. */
         BOUND,
+        /** Baked option. */
         BAKED
     }
 
+    /** Observer for 3D model import. */
     @FunctionalInterface
     public interface Observer {
+        /**
+         * Returns or handles completed.
+         *
+         * @param stage the stage
+         */
         void completed(Stage stage);
 
+        /**
+         * Returns or handles parent round trip.
+         *
+         * @param created the created
+         */
         default void parentRoundTrip(Created created) {}
     }
 
+    /** Prepared for 3D model import. */
     public static final class Prepared {
+        /** Request value. */
         public final SurfaceImportRequest request;
+        /** Geometry value. */
         public final SurfaceWarpChartPlan.Plan geometry;
+        /** Images value. */
         public final SurfaceWarpImagePlan.Plan images;
+        /** Grid value. */
         public final SurfaceKeyPlan.Grid grid;
+        /** Yaw keys value. */
         public final List<Float> yawKeys, pitchKeys;
+        /** Ideal error bound pixels value. */
         public final double idealErrorBoundPixels, maximumErrorPixels;
+
         private final float[] xy;
 
         private Prepared(
@@ -87,6 +113,13 @@ public final class SurfaceWarpAuthoring {
                     : 0;
         }
 
+        /**
+         * Returns or handles controls.
+         *
+         * @param yawIndex the yaw index
+         * @param pitchIndex the pitch index
+         * @return the controls result
+         */
         public List<Point2> controls(int yawIndex, int pitchIndex) {
             if (yawIndex < 0 || yawIndex >= yawKeys.size() || pitchIndex < 0 || pitchIndex >= pitchKeys.size())
                 throw new IndexOutOfBoundsException();
@@ -106,6 +139,7 @@ public final class SurfaceWarpAuthoring {
         }
     }
 
+    /** Created for 3D model import. */
     public record Created(
             PartId partId,
             DeformerId warpId,
@@ -114,6 +148,15 @@ public final class SurfaceWarpAuthoring {
             List<ModelImageBinding> imageBindings,
             double maximumParentLocalDrift,
             double parentRoundTripErrorBoundPixels) {
+        /**
+         * Creates a new {@code Created} instance.
+         *
+         * @param partId the part id
+         * @param warpId the warp id
+         * @param meshIds the mesh ids
+         * @param snapshots the snapshots
+         * @param bindings the bindings
+         */
         public Created(
                 PartId partId,
                 DeformerId warpId,
@@ -123,6 +166,17 @@ public final class SurfaceWarpAuthoring {
             this(partId, warpId, meshIds, snapshots, bindings, 0, 0);
         }
 
+        /**
+         * Creates a new {@code Created} instance.
+         *
+         * @param partId the part id
+         * @param warpId the warp id
+         * @param meshIds the mesh ids
+         * @param sourceSnapshots the source snapshots
+         * @param imageBindings the image bindings
+         * @param maximumParentLocalDrift the maximum parent local drift
+         * @param parentRoundTripErrorBoundPixels the parent round trip error bound pixels
+         */
         public Created {
             meshIds = List.copyOf(meshIds);
             sourceSnapshots = List.copyOf(sourceSnapshots);
@@ -130,6 +184,15 @@ public final class SurfaceWarpAuthoring {
         }
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param geometry the geometry
+     * @param request the request
+     * @param requestedGrid the requested grid
+     * @param maximumIdealErrorPixels the maximum ideal error pixels
+     * @return the prepare result
+     */
     public static Prepared prepare(
             SurfaceWarpChartPlan.Plan geometry,
             SurfaceImportRequest request,
@@ -199,6 +262,12 @@ public final class SurfaceWarpAuthoring {
                 xy);
     }
 
+    /**
+     * Returns or handles derived images.
+     *
+     * @param prepared the prepared
+     * @return the derived images result
+     */
     public static Prepared derivedImages(Prepared prepared) throws IOException {
         var images = SurfaceWarpImagePlan.compileDerived(prepared.geometry);
         return new Prepared(
@@ -213,6 +282,12 @@ public final class SurfaceWarpAuthoring {
                 prepared.xy);
     }
 
+    /**
+     * Returns or handles face colors.
+     *
+     * @param prepared the prepared
+     * @return the face colors result
+     */
     public static Prepared faceColors(Prepared prepared) throws IOException {
         return new Prepared(
                 prepared.request,
@@ -265,11 +340,28 @@ public final class SurfaceWarpAuthoring {
         return maximum * maximum;
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param prepared the prepared
+     * @param current the current
+     * @param transactions the transactions
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<Created> apply(
             Prepared prepared, Supplier<CubismModel> current, AuthoringTransactionService transactions) {
         return apply(prepared, current, transactions, stage -> {});
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param prepared the prepared
+     * @param current the current
+     * @param transactions the transactions
+     * @param observer the observer
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<Created> apply(
             Prepared prepared,
             Supplier<CubismModel> current,
@@ -284,6 +376,14 @@ public final class SurfaceWarpAuthoring {
                 () -> assemble(current.get(), prepared, observer));
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param p the p
+     * @param observer the observer
+     * @return the assemble result
+     */
     public static Created assemble(CubismModel model, Prepared p, Observer observer) {
         Objects.requireNonNull(model);
         Objects.requireNonNull(observer);
@@ -420,6 +520,14 @@ public final class SurfaceWarpAuthoring {
     // Native inverse mapping of an identity Warp has ordinary float round-off.
     // Accept it once at reparenting, then freeze the actual before image exactly.
     // A source/form/grid/UV/order change never qualifies as numeric round-off.
+    /**
+     * Returns or handles accept parent round trip.
+     *
+     * @param model the model
+     * @param created the created
+     * @param p the p
+     * @return the accept parent round trip result
+     */
     public static Created acceptParentRoundTrip(CubismModel model, Created created, Prepared p) {
         var snapshots = new ArrayList<ArtMeshAuthoringSnapshot>();
         double maximum = 0, dx = 0, dy = 0;
@@ -500,6 +608,14 @@ public final class SurfaceWarpAuthoring {
                 bound);
     }
 
+    /**
+     * Returns or handles verify inputs.
+     *
+     * @param model the model
+     * @param created the created
+     * @param inputs the inputs
+     * @param parent the parent
+     */
     public static void verifyInputs(
             CubismModel model,
             Created created,
@@ -597,6 +713,12 @@ public final class SurfaceWarpAuthoring {
         return List.copyOf(bindings);
     }
 
+    /**
+     * Returns or handles verify image inputs.
+     *
+     * @param model the model
+     * @param created the created
+     */
     public static void verifyImageInputs(CubismModel model, Created created) {
         if (created.meshIds().size() != created.imageBindings().size())
             throw new IllegalStateException("source image binding inventory");

@@ -46,6 +46,10 @@ public final class VirtualBoneTreeCoordinator {
 
     /** Node action identifier for creating a child bone. */
     public static final String NODE_ACTION_CREATE_CHILD = "create-child-bone";
+    /** Node action identifier for editing bone transform. */
+    public static final String NODE_ACTION_EDIT = "edit-bone";
+    /** Node action identifier for binding selected targets to a bone. */
+    public static final String NODE_ACTION_BIND_TARGET = "bind-target";
     /** Node action identifier for adding an IK constraint. */
     public static final String NODE_ACTION_ADD_IK = "add-ik-constraint";
     /** Node action identifier for adding a transform constraint. */
@@ -125,15 +129,23 @@ public final class VirtualBoneTreeCoordinator {
         PanelView buildInspectorView(VirtualBoneRig rig, BoneDefinition bone);
 
         /**
-         * Applies an Inspector mutation action to the rig/bone.
+         * Binds currently selected native targets to {@code bone} in {@code rig}.
+         *
+         * @param modelGuid owning model GUID
+         * @param rig owning virtual bone rig
+         * @param bone target bone
+         */
+        void bindSelectedTargetsToBone(String modelGuid, VirtualBoneRig rig, BoneDefinition bone);
+
+        /**
+         * Handles an Inspector mutation action on the rig/bone, including any validation warning.
          *
          * @param rig owning rig
          * @param bone selected bone
          * @param actionId inspector action id
          * @param event optional UI action event
-         * @return updated rig if mutated
          */
-        Optional<VirtualBoneRig> applyInspectorMutation(
+        void handleInspectorMutation(
                 VirtualBoneRig rig, BoneDefinition bone, String actionId, Optional<UiActionEvent> event);
 
         /**
@@ -224,6 +236,8 @@ public final class VirtualBoneTreeCoordinator {
         }
         final List<PartsTreeCustomObjectAction> actions = List.of(
                 PartsTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
+                PartsTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
+                PartsTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 PartsTreeCustomObjectAction.separatedItem(NODE_ACTION_ADD_IK, i18n.text("action.add_ik_constraint")),
                 PartsTreeCustomObjectAction.item(
                         NODE_ACTION_ADD_TRANSFORM, i18n.text("action.add_transform_constraint")),
@@ -253,6 +267,8 @@ public final class VirtualBoneTreeCoordinator {
         }
         final List<DeformerTreeCustomObjectAction> actions = List.of(
                 DeformerTreeCustomObjectAction.item(NODE_ACTION_CREATE_CHILD, i18n.text("action.create_child_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("action.edit_bone")),
+                DeformerTreeCustomObjectAction.item(NODE_ACTION_BIND_TARGET, i18n.text("action.bind_target")),
                 DeformerTreeCustomObjectAction.separatedItem(
                         NODE_ACTION_DETACH_PARENT, i18n.text("action.detach_parent")),
                 DeformerTreeCustomObjectAction.item(
@@ -312,7 +328,7 @@ public final class VirtualBoneTreeCoordinator {
                 List.of(),
                 true);
         host.upsertRig(rig);
-        host.notifyStatus("INFO", i18n.text("status.created"));
+        host.notifyStatus("INFO", i18n.format("status.created", rig.displayName()));
     }
 
     /**
@@ -501,6 +517,8 @@ public final class VirtualBoneTreeCoordinator {
         state.lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
             switch (actionId) {
                 case NODE_ACTION_CREATE_CHILD -> addChildBone(pair.rig(), pair.bone());
+                case NODE_ACTION_EDIT -> editBoneTransform(modelGuid, objectId, pair.bone());
+                case NODE_ACTION_BIND_TARGET -> host.bindSelectedTargetsToBone(modelGuid, pair.rig(), pair.bone());
                 case NODE_ACTION_ADD_IK -> addIkConstraint(pair.rig(), pair.bone());
                 case NODE_ACTION_ADD_TRANSFORM -> addTransformConstraint(pair.rig(), pair.bone());
                 case NODE_ACTION_CONFIGURE_PHYSICS -> enablePhysicsOnBone(pair.rig(), pair.bone());
@@ -531,10 +549,18 @@ public final class VirtualBoneTreeCoordinator {
             } else if (host.inspectorActionReset().equals(actionId)) {
                 resetRigPose(pair.rig());
             } else {
-                host.applyInspectorMutation(pair.rig(), pair.bone(), actionId, event)
-                        .ifPresent(host::upsertRig);
+                host.handleInspectorMutation(pair.rig(), pair.bone(), actionId, event);
             }
         });
+    }
+
+    private void editBoneTransform(final String modelGuid, final String objectId, final BoneDefinition bone) {
+        state.updateSelectedBoneNode(modelGuid, objectId);
+        if (bone.locked()) {
+            host.notifyStatus("WARNING", i18n.format("status.edit_bone_locked", bone.name()));
+        } else {
+            host.notifyStatus("INFO", i18n.format("status.edit_bone_ready", bone.name()));
+        }
     }
 
     private void reparentBoneInDeformerTree(
@@ -789,7 +815,7 @@ public final class VirtualBoneTreeCoordinator {
             } else {
                 host.upsertRig(pair.rig().withBones(remaining));
             }
-            host.notifyStatus("INFO", i18n.text("status.deleted"));
+            host.notifyStatus("INFO", i18n.format("status.deleted", pair.bone().name()));
         });
     }
 

@@ -16,7 +16,15 @@ import java.util.Objects;
 public final class SurfaceProjection {
     private SurfaceProjection() {}
 
+    /** Vertex for 3D model import. */
     public record Vertex(double x, double y, double z) {
+        /**
+         * Creates a new {@code Vertex} instance.
+         *
+         * @param x the x
+         * @param y the y
+         * @param z the z
+         */
         public Vertex {
             finite(x);
             finite(y);
@@ -24,14 +32,30 @@ public final class SurfaceProjection {
         }
     }
 
+    /** Pose for 3D model import. */
     public record Pose(double yaw, double pitch) {
+        /**
+         * Creates a new {@code Pose} instance.
+         *
+         * @param yaw the yaw
+         * @param pitch the pitch
+         */
         public Pose {
             finite(yaw);
             finite(pitch);
         }
     }
 
+    /** Camera for 3D model import. */
     public record Camera(double centerX, double centerY, double scale, Vertex pivot) {
+        /**
+         * Creates a new {@code Camera} instance.
+         *
+         * @param centerX the center x
+         * @param centerY the center y
+         * @param scale the scale
+         * @param pivot the pivot
+         */
         public Camera {
             finite(centerX);
             finite(centerY);
@@ -41,7 +65,15 @@ public final class SurfaceProjection {
         }
     }
 
+    /** Sample for 3D model import. */
     public record Sample(Pose pose, List<Point2> positions, List<Double> depths) {
+        /**
+         * Creates a new {@code Sample} instance.
+         *
+         * @param pose the pose
+         * @param positions the positions
+         * @param depths the depths
+         */
         public Sample {
             Objects.requireNonNull(pose);
             positions = List.copyOf(positions);
@@ -53,6 +85,14 @@ public final class SurfaceProjection {
         }
     }
 
+    /**
+     * Returns or handles project.
+     *
+     * @param vertices the vertices
+     * @param camera the camera
+     * @param pose the pose
+     * @return the project result
+     */
     public static Sample project(List<Vertex> vertices, Camera camera, Pose pose) {
         Objects.requireNonNull(camera);
         Objects.requireNonNull(pose);

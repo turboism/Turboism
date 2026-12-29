@@ -10,24 +10,38 @@ import java.util.List;
 public final class SurfaceImportPlan {
     private SurfaceImportPlan() {}
 
+    /** Max projected vertices value. */
     public static final long MAX_PROJECTED_VERTICES = 20_000_000;
+    /** Max keyforms value. */
     public static final long MAX_KEYFORMS = 131_072;
 
+    /** Allocation for 3D model import. */
     public record Allocation(long projectedVertices, long keyforms, long packedCoordinateBytes) {}
 
+    /** Key for 3D model import. */
     public record Key(float yaw, float pitch) {}
 
+    /** Patch for 3D model import. */
     public record Patch(
             int surfaceIndex,
             SurfacePatchPlan.Patch source,
             List<Integer> neutralCollapsedTriangles,
             List<List<Point2>> positionsByKey) {
+        /**
+         * Creates a new {@code Patch} instance.
+         *
+         * @param surfaceIndex the surface index
+         * @param source the source
+         * @param neutralCollapsedTriangles the neutral collapsed triangles
+         * @param positionsByKey the positions by key
+         */
         public Patch {
             neutralCollapsedTriangles = List.copyOf(neutralCollapsedTriangles);
             positionsByKey = positionsByKey.stream().map(List::copyOf).toList();
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(
             SurfaceProjection.Camera camera,
             SurfaceKeyPlan.Grid grid,
@@ -35,11 +49,26 @@ public final class SurfaceImportPlan {
             int neutralKey,
             List<Patch> patches,
             long projectedVertices) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param camera the camera
+         * @param grid the grid
+         * @param keys the keys
+         * @param neutralKey the neutral key
+         * @param patches the patches
+         * @param projectedVertices the projected vertices
+         */
         public Plan {
             keys = List.copyOf(keys);
             patches = List.copyOf(patches);
         }
 
+        /**
+         * Returns or handles allocation.
+         *
+         * @return the allocation result
+         */
         public Allocation allocation() {
             return new Allocation(
                     projectedVertices,
@@ -48,6 +77,17 @@ public final class SurfaceImportPlan {
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param surfaces the surfaces
+     * @param camera the camera
+     * @param yawLimit the yaw limit
+     * @param pitchLimit the pitch limit
+     * @param idealTolerancePixels the ideal tolerance pixels
+     * @param maxProjectedVertices the max projected vertices
+     * @return the compile result
+     */
     public static Plan compile(
             List<GlbSurfaceReader.Surface> surfaces,
             SurfaceProjection.Camera camera,

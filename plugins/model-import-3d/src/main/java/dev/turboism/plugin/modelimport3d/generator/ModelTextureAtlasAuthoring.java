@@ -20,12 +20,29 @@ public final class ModelTextureAtlasAuthoring {
 
     private ModelTextureAtlasAuthoring() {}
 
+    /** Result for 3D model import. */
     public record Result(List<TextureAtlasId> createdAtlasIds, AtlasPageAppendPlan appliedPlan) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param createdAtlasIds the created atlas ids
+         * @param appliedPlan the applied plan
+         */
         public Result {
             createdAtlasIds = List.copyOf(createdAtlasIds);
         }
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param model the model
+     * @param meshIds the mesh ids
+     * @param bindingsBySourceId the bindings by source id
+     * @param meshImageBindings the mesh image bindings
+     * @param plan the plan
+     * @return the apply result
+     */
     public static Result apply(
             CubismModel model,
             List<ArtMeshId> meshIds,

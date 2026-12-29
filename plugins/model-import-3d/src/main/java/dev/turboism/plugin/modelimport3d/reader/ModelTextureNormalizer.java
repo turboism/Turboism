@@ -15,6 +15,12 @@ public final class ModelTextureNormalizer {
 
     private ModelTextureNormalizer() {}
 
+    /**
+     * Returns or handles png.
+     *
+     * @param input the input
+     * @return the png result
+     */
     public static byte[] png(byte[] input) throws IOException {
         if (input == null || input.length < MIN_IMAGE_BYTES || input.length > AuthorizedImageContent.MAX_PNG_BYTES)
             throw new IllegalArgumentException("Texture file size exceeds limit.");

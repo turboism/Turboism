@@ -358,6 +358,14 @@ public final class NativeCharacterPlan {
         return prepare(scene, request, java.util.Map.of());
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param scene the scene
+     * @param request the request
+     * @param refinements the refinements
+     * @return the prepare result
+     */
     public static Plan prepare(
             ViewerScene scene,
             SurfaceImportRequest request,
@@ -367,6 +375,11 @@ public final class NativeCharacterPlan {
 
     /** Geometry used only for control fitting; rejected candidates never need visibility votes. */
     public record GeometryCandidate(Plan geometry, ViewerScene scene) {
+        /**
+         * Returns or handles finish.
+         *
+         * @return the finish result
+         */
         public Plan finish() {
             var p = geometry;
             return new Plan(
@@ -386,6 +399,14 @@ public final class NativeCharacterPlan {
         }
     }
 
+    /**
+     * Returns or handles prepare candidate.
+     *
+     * @param scene the scene
+     * @param request the request
+     * @param refinements the refinements
+     * @return the prepare candidate result
+     */
     public static GeometryCandidate prepareCandidate(
             ViewerScene scene,
             SurfaceImportRequest request,

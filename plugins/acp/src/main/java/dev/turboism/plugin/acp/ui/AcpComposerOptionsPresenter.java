@@ -34,6 +34,22 @@ final class AcpComposerOptionsPresenter {
         this.window = Objects.requireNonNull(window, "window");
     }
 
+    void bindExtendedControls(final java.util.function.Consumer<AcpChatController.PermissionMode> action) {
+        window.onSelectPermissionMode = Objects.requireNonNull(action, "selectPermissionModeAction");
+        window.extendedControlsBound = true;
+        updatePermissionModeSelector();
+        rebuildComposerOptions(window.currentConfigOptions);
+    }
+
+    void bindTargetSdkControl(
+            final java.util.function.Consumer<AcpTargetSdk> selectAction, final Runnable refreshAction) {
+        window.onSelectTargetSdk = Objects.requireNonNull(selectAction, "selectTargetSdkAction");
+        window.onRefreshTargetSdk = Objects.requireNonNull(refreshAction, "refreshTargetSdkAction");
+        window.targetSdkControlBound = true;
+        updateTargetSdkSelector();
+        rebuildComposerOptions(window.currentConfigOptions);
+    }
+
     void rebuildComposerOptions(final List<AcpConfigOption> options) {
         window.composerOptions.removeAll();
         window.approvalOptions.removeAll();

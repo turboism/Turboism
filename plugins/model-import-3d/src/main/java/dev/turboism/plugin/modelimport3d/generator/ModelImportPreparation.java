@@ -36,7 +36,14 @@ public final class ModelImportPreparation {
 
     private ModelImportPreparation() {}
 
-    /** Derives a file-specific import request with sanitized parameter identifiers. */
+    /**
+     * Derives a file-specific import request with sanitized parameter identifiers.
+     *
+     * @param base the base
+     * @param displayName the display name
+     * @param suffix the suffix
+     * @return the request for file result
+     */
     public static SurfaceImportRequest requestForFile(
             final SurfaceImportRequest base, final String displayName, final String suffix) {
         String name = displayName == null ? "Model" : displayName.strip();
@@ -64,6 +71,9 @@ public final class ModelImportPreparation {
     /**
      * Retains the frozen small-convex path only when its exact proof succeeds; concave, open, rigged,
      * and larger sources use the generic native visibility compiler.
+     *
+     * @param bytes the bytes
+     * @return the needs native source import result
      */
     public static boolean needsNativeSourceImport(final byte[] bytes) {
         if (!NativeModelImport.isGlb(bytes)) return false;
@@ -76,7 +86,14 @@ public final class ModelImportPreparation {
         }
     }
 
-    /** Prepares an import plan from normalized or raw model bytes. */
+    /**
+     * Prepares an import plan from normalized or raw model bytes.
+     *
+     * @param bytes the bytes
+     * @param request the request
+     * @param appearance the appearance
+     * @return the prepare result
+     */
     public static PreparedImport prepare(
             byte[] bytes, final SurfaceImportRequest request, final SurfaceBaseColorPlan.Appearance appearance)
             throws IOException {
@@ -192,7 +209,14 @@ public final class ModelImportPreparation {
         }
     }
 
-    /** Plans the texture atlas layout for a prepared import. */
+    /**
+     * Plans the texture atlas layout for a prepared import.
+     *
+     * @param target the target
+     * @param prepared the prepared
+     * @param pageNameProvider the page name provider
+     * @return the plan atlas result
+     */
     public static ModelTextureAtlasPlanner.PlannedAtlas planAtlas(
             final CubismModel target, final PreparedImport prepared, final IntFunction<String> pageNameProvider) {
         if (prepared.character() != null) return NativeModelImport.planAtlas(prepared.character(), pageNameProvider);
@@ -217,7 +241,13 @@ public final class ModelImportPreparation {
         return ModelTextureAtlasPlanner.plan(items, ModelTextureAtlasPlanner.Options.DEFAULT, pageNameProvider);
     }
 
-    /** Refines editable vertex meshes against host triangulation preview before commit. */
+    /**
+     * Refines editable vertex meshes against host triangulation preview before commit.
+     *
+     * @param prepared the prepared
+     * @param preview the preview
+     * @return the finalize editable vertices result
+     */
     public static PreparedImport finalizeEditableVertices(
             final PreparedImport prepared, final Function<ArtMeshGeometry, ArtMeshSourceTriangulation> preview) {
         var p = Objects.requireNonNull(prepared.vertices(), "direct vertex plan required");

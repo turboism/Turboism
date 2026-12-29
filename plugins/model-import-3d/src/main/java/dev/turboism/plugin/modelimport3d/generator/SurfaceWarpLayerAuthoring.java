@@ -11,16 +11,31 @@ import java.util.function.Supplier;
 public final class SurfaceWarpLayerAuthoring {
     private SurfaceWarpLayerAuthoring() {}
 
+    /** Prepared for 3D model import. */
     public record Prepared(
             SurfaceWarpAuthoring.Prepared surface,
             SurfaceWarpLayerPlan.Orders orders,
             List<Float> layerYawKeys,
             List<Float> layerPitchKeys) {
+        /**
+         * Creates a new {@code Prepared} instance.
+         *
+         * @param surface the surface
+         * @param orders the orders
+         * @param layerYawKeys the layer yaw keys
+         * @param layerPitchKeys the layer pitch keys
+         */
         public Prepared {
             layerYawKeys = List.copyOf(layerYawKeys);
             layerPitchKeys = List.copyOf(layerPitchKeys);
         }
 
+        /**
+         * Creates a new {@code Prepared} instance.
+         *
+         * @param surface the surface
+         * @param orders the orders
+         */
         public Prepared(SurfaceWarpAuthoring.Prepared surface, SurfaceWarpLayerPlan.Orders orders) {
             this(surface, orders, surface.yawKeys, surface.pitchKeys);
         }
@@ -28,13 +43,26 @@ public final class SurfaceWarpLayerAuthoring {
     // Cubism serializes every layer form's unchanged local positions into one
     // text entry. The real apple's 169 forms overflowed UTF-8 array sizing in
     // SAVE_AS; keep this repeated bank bounded independently of Warp accuracy.
+    /** Max repeated layer slots value. */
     public static final long MAX_REPEATED_LAYER_SLOTS = 6_000_000L;
 
+    /**
+     * Returns or handles prepare storage bounded.
+     *
+     * @param candidate the candidate
+     * @return the prepare storage bounded result
+     */
     public static Prepared prepareStorageBounded(SurfaceWarpImportCandidate.Prepared candidate)
             throws java.io.IOException {
         return prepareStorageBounded(candidate, false);
     }
 
+    /**
+     * Returns or handles prepare storage bounded derived.
+     *
+     * @param candidate the candidate
+     * @return the prepare storage bounded derived result
+     */
     public static Prepared prepareStorageBoundedDerived(SurfaceWarpImportCandidate.Prepared candidate)
             throws java.io.IOException {
         return prepareStorageBounded(candidate, true);
@@ -73,6 +101,12 @@ public final class SurfaceWarpLayerAuthoring {
         return List.copyOf(result);
     }
 
+    /**
+     * Returns or handles prepare.
+     *
+     * @param candidate the candidate
+     * @return the prepare result
+     */
     public static Prepared prepare(SurfaceWarpImportCandidate.Prepared candidate) throws java.io.IOException {
         var old = candidate.authoring();
         var split = SurfaceWarpLayerPlan.splitCharts(old.geometry);
@@ -81,6 +115,15 @@ public final class SurfaceWarpLayerAuthoring {
                 prepared, SurfaceWarpLayerPlan.orders(split, old.request.camera(), old.yawKeys, old.pitchKeys));
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param prepared the prepared
+     * @param current the current
+     * @param transactions the transactions
+     * @param observer the observer
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<SurfaceWarpAuthoring.Created> apply(
             Prepared prepared,
             Supplier<CubismModel> current,
@@ -92,6 +135,14 @@ public final class SurfaceWarpLayerAuthoring {
                 () -> assemble(current.get(), prepared, observer));
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param prepared the prepared
+     * @param observer the observer
+     * @return the assemble result
+     */
     public static SurfaceWarpAuthoring.Created assemble(
             CubismModel model, Prepared prepared, SurfaceWarpAuthoring.Observer observer) {
         var p = prepared.surface();

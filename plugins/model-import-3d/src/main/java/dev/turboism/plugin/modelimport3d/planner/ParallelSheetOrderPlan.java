@@ -12,7 +12,15 @@ import java.util.*;
 public final class ParallelSheetOrderPlan {
     private ParallelSheetOrderPlan() {}
 
+    /** Plan for 3D model import. */
     public record Plan(int leftSurface, double yawLimit, double transitionDegrees, BigDecimal separationLowerBound) {
+        /**
+         * Returns or handles draw order.
+         *
+         * @param surface the surface
+         * @param yaw the yaw
+         * @return the draw order result
+         */
         public int drawOrder(int surface, double yaw) {
             require(surface == 0 || surface == 1, "surface identity");
             require(Double.isFinite(yaw) && Math.abs(yaw) <= yawLimit, "yaw outside proved domain");
@@ -21,11 +29,16 @@ public final class ParallelSheetOrderPlan {
         }
     }
 
+    /** Rectangle for 3D model import. */
     public record Rectangle(BigDecimal x, BigDecimal radius) {}
     /** Each vertex-pair X gap is bilinear within a joint cell, hence a convex
      * combination of its four corner gaps. A positive gap at every corner proves
      * separation throughout both neutral-adjacent columns, including all pitches.
      * Reserve 0.1 px per sheet for the separately required native geometry bound.
+     *
+     * @param plan the plan
+     * @param geometry the geometry
+     * @return the verify stored transition result
      */
     public static BigDecimal verifyStoredTransition(Plan plan, SurfaceImportPlan.Plan geometry) {
         require(geometry.patches().size() == 2, "two stored sheet patches required");
@@ -56,6 +69,16 @@ public final class ParallelSheetOrderPlan {
         return minimum;
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param surfaces the surfaces
+     * @param camera the camera
+     * @param yawLimit the yaw limit
+     * @param pitchLimit the pitch limit
+     * @param transitionDegrees the transition degrees
+     * @return the compile result
+     */
     public static Plan compile(
             List<GlbSurfaceReader.Surface> surfaces,
             SurfaceProjection.Camera camera,

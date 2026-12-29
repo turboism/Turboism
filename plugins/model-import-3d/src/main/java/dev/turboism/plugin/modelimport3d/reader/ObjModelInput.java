@@ -57,6 +57,14 @@ public final class ObjModelInput {
         }
     }
 
+    /**
+     * Returns or handles normalize.
+     *
+     * @param input the input
+     * @param files the files
+     * @param base the base
+     * @return the normalize result
+     */
     public static byte[] normalize(byte[] input, Map<String, byte[]> files, String base) throws IOException {
         var positions = new ArrayList<double[]>();
         var uvs = new ArrayList<double[]>();

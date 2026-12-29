@@ -4,15 +4,25 @@ import java.io.IOException;
 
 /** Small, self-contained GLB primitives bundled with the plugin. */
 public enum ModelPreset {
+    /** Cube option. */
     CUBE("cube", "Cube"),
+    /** Tetrahedron option. */
     TETRAHEDRON("tetrahedron", "Regular tetrahedron (triangular pyramid)"),
+    /** Triangle option. */
     TRIANGLE("triangle", "Triangle"),
+    /** Cylinder option. */
     CYLINDER("cylinder", "Cylinder"),
+    /** Sphere option. */
     SPHERE("sphere", "Sphere"),
+    /** Square option. */
     SQUARE("square", "Square"),
+    /** Circle option. */
     CIRCLE("circle", "Circle"),
+    /** Inward ring option. */
     INWARD_RING("inward-ring", "Ring (flat, double-sided)"),
+    /** Annulus option. */
     ANNULUS("annulus", "Ring (flat)"),
+    /** Torus option. */
     TORUS("torus", "Donut (solid)");
 
     private static final int MAX_PRESET_BYTES = 256 * 1024;
@@ -25,18 +35,38 @@ public enum ModelPreset {
         this.label = label;
     }
 
+    /**
+     * Returns or handles id.
+     *
+     * @return the id result
+     */
     public String id() {
         return id;
     }
 
+    /**
+     * Returns or handles label key.
+     *
+     * @return the label key result
+     */
     public String labelKey() {
         return "preset." + id;
     }
 
+    /**
+     * Returns or handles fallback label.
+     *
+     * @return the fallback label result
+     */
     public String fallbackLabel() {
         return label;
     }
 
+    /**
+     * Returns or handles read.
+     *
+     * @return the read result
+     */
     public byte[] read() throws IOException {
         String resource = "/META-INF/turboism/model-import-3d/presets/" + id + ".glb";
         try (var stream = ModelPreset.class.getResourceAsStream(resource)) {

@@ -17,7 +17,16 @@ import java.util.*;
 public final class SurfaceWarpImportCandidate {
     private SurfaceWarpImportCandidate() {}
 
+    /** Config for 3D model import. */
     public record Config(int tileSide, int cells, int keysPerAxis, double maximumIdealErrorPixels) {
+        /**
+         * Creates a new {@code Config} instance.
+         *
+         * @param tileSide the tile side
+         * @param cells the cells
+         * @param keysPerAxis the keys per axis
+         * @param maximumIdealErrorPixels the maximum ideal error pixels
+         */
         public Config {
             if (tileSide < 1
                     || tileSide > 32
@@ -33,19 +42,38 @@ public final class SurfaceWarpImportCandidate {
         }
     }
 
+    /** Default value. */
     public static final Config DEFAULT = new Config(32, 16, 17, 1);
+    /** Full circle value. */
     public static final Config FULL_CIRCLE = new Config(32, 8, 49, 5);
 
+    /** Prepared for 3D model import. */
     public record Prepared(
             String inputSha256,
             SurfaceQuadChartDiscovery.Result discovery,
             List<SurfaceWarpChartPlan.Triangle> candidateOrder,
             SurfaceWarpAuthoring.Prepared authoring) {
+        /**
+         * Creates a new {@code Prepared} instance.
+         *
+         * @param inputSha256 the input sha256
+         * @param discovery the discovery
+         * @param candidateOrder the candidate order
+         * @param authoring the authoring
+         */
         public Prepared {
             candidateOrder = List.copyOf(candidateOrder);
         }
     }
 
+    /**
+     * Returns or handles prepare framed.
+     *
+     * @param glb the glb
+     * @param request the request
+     * @param config the config
+     * @return the prepare framed result
+     */
     public static Prepared prepareFramed(byte[] glb, SurfaceImportRequest request, Config config) throws IOException {
         Objects.requireNonNull(glb);
         Objects.requireNonNull(request);
@@ -94,6 +122,14 @@ public final class SurfaceWarpImportCandidate {
                 prepared.authoring());
     }
 
+    /**
+     * Returns or handles prepare decoded.
+     *
+     * @param sources the sources
+     * @param request the request
+     * @param config the config
+     * @return the prepare decoded result
+     */
     public static Prepared prepareDecoded(
             List<GlbSurfaceReader.Surface> sources, SurfaceImportRequest request, Config config) throws IOException {
         Objects.requireNonNull(sources);

@@ -18,7 +18,12 @@ import java.util.Optional;
  * protection and exact readback verification.
  */
 public final class NativeCharacterAuthoring {
-    /** Screen Y reverses source orientation. Compensate once at the native boundary. */
+    /**
+     * Screen Y reverses source orientation. Compensate once at the native boundary.
+     *
+     * @param source the source
+     * @return the target winding result
+     */
     public static List<Integer> targetWinding(List<Integer> source) {
         var result = new ArrayList<Integer>(source.size());
         for (int i = 0; i < source.size(); i += 3) {
@@ -29,6 +34,7 @@ public final class NativeCharacterAuthoring {
         return List.copyOf(result);
     }
 
+    /** Mesh creation batch size value. */
     public static final int MESH_CREATION_BATCH_SIZE = 32;
 
     private NativeCharacterAuthoring() {}
@@ -227,7 +233,18 @@ public final class NativeCharacterAuthoring {
         return assemble(model, plan, binder, imageDimensions, appearanceGroups, bodyParts, created -> {});
     }
 
-    /** Completes composed source writes before the expensive interpolation caches are initialized. */
+    /**
+     * Completes composed source writes before the expensive interpolation caches are initialized.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @return the assemble result
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -240,6 +257,19 @@ public final class NativeCharacterAuthoring {
                 model, plan, binder, imageDimensions, appearanceGroups, bodyParts, sourceWrites, Optional.empty());
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @param parameterGroup the parameter group
+     * @return the assemble result
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -262,6 +292,21 @@ public final class NativeCharacterAuthoring {
                 (partition, points) -> points);
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @param parameterGroup the parameter group
+     * @param beforeRotation the before rotation
+     * @param rotationLocalizer the rotation localizer
+     * @return the assemble result
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -287,6 +332,22 @@ public final class NativeCharacterAuthoring {
                 Runnable::run);
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @param parameterGroup the parameter group
+     * @param beforeRotation the before rotation
+     * @param rotationLocalizer the rotation localizer
+     * @param sourceBatch the source batch
+     * @return the assemble result
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -317,6 +378,13 @@ public final class NativeCharacterAuthoring {
 
     /** Parent identities are complete before any imported ArtMesh is materialized. */
     public record Hierarchy(PartId rootPartId, List<Integer> sourceIndices, List<Optional<DeformerId>> parents) {
+        /**
+         * Creates a new {@code Hierarchy} instance.
+         *
+         * @param rootPartId the root part id
+         * @param sourceIndices the source indices
+         * @param parents the parents
+         */
         public Hierarchy {
             sourceIndices = List.copyOf(sourceIndices);
             parents = List.copyOf(parents);
@@ -324,6 +392,24 @@ public final class NativeCharacterAuthoring {
         }
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @param parameterGroup the parameter group
+     * @param beforeRotation the before rotation
+     * @param rotationLocalizer the rotation localizer
+     * @param sourceBatch the source batch
+     * @param prepareHierarchy the prepare hierarchy
+     * @param rotationRestorer the rotation restorer
+     * @return the assemble result
+     */
     public static Created assemble(
             CubismModel model,
             NativeCharacterPlan.Plan plan,
@@ -359,6 +445,20 @@ public final class NativeCharacterAuthoring {
      * Reports every finished mesh, because mesh creation dominates the write time.
      *
      * @param meshProgress receives {@code {done, total}} after each mesh is created and verified
+     * @param model the model
+     * @param plan the plan
+     * @param binder the binder
+     * @param imageDimensions the image dimensions
+     * @param appearanceGroups the appearance groups
+     * @param bodyParts the body parts
+     * @param sourceWrites the source writes
+     * @param parameterGroup the parameter group
+     * @param beforeRotation the before rotation
+     * @param rotationLocalizer the rotation localizer
+     * @param sourceBatch the source batch
+     * @param prepareHierarchy the prepare hierarchy
+     * @param rotationRestorer the rotation restorer
+     * @return the assemble result
      */
     public static Created assemble(
             CubismModel model,
@@ -774,10 +874,19 @@ public final class NativeCharacterAuthoring {
         return created;
     }
 
+    /** Frame for 3D model import. */
     public static final class Frame {
+        /** Min x value. */
         public float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        /** Max x value. */
         public float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
 
+        /**
+         * Returns or handles include.
+         *
+         * @param x the x
+         * @param y the y
+         */
         public void include(float x, float y) {
             minX = Math.min(minX, x);
             minY = Math.min(minY, y);
@@ -785,6 +894,7 @@ public final class NativeCharacterAuthoring {
             maxY = Math.max(maxY, y);
         }
 
+        /** Returns or handles pad. */
         public void pad() {
             minX -= 16;
             minY -= 16;
@@ -807,6 +917,12 @@ public final class NativeCharacterAuthoring {
             return new WarpGrid(2, 2, true, points);
         }
 
+        /**
+         * Returns or handles normalize.
+         *
+         * @param positions the positions
+         * @return the normalize result
+         */
         public List<Point2> normalize(List<Point2> positions) {
             return positions.stream()
                     .map(p -> new Point2((p.x() - minX) / (maxX - minX), (p.y() - minY) / (maxY - minY)))

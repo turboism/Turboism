@@ -17,11 +17,15 @@ import java.util.function.Supplier;
 public final class SurfaceVertexAuthoring {
     private SurfaceVertexAuthoring() {}
 
+    /** Keys value. */
     public static final List<Float> KEYS = List.of(-180f, -135f, -90f, -45f, 0f, 45f, 90f, 135f, 180f);
+    /** Interpolation value. */
     public static final ParameterInterpolation INTERPOLATION =
             new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 3, 1);
+    /** Max cache slots value. */
     public static final long MAX_CACHE_SLOTS = 64_000_000L;
 
+    /** Prepared for 3D model import. */
     public record Prepared(
             SurfaceImportRequest request,
             SurfaceVertexPlan.Plan geometry,
@@ -29,18 +33,42 @@ public final class SurfaceVertexAuthoring {
             List<List<Integer>> orders,
             double interpolationErrorBoundPixels,
             List<Sampling> sampling) {
+        /**
+         * Creates a new {@code Prepared} instance.
+         *
+         * @param request the request
+         * @param geometry the geometry
+         * @param images the images
+         * @param orders the orders
+         * @param interpolationErrorBoundPixels the interpolation error bound pixels
+         * @param sampling the sampling
+         */
         public Prepared {
             sampling = List.copyOf(sampling);
         }
     }
 
+    /** Sampling for 3D model import. */
     public record Sampling(
             ParameterInterpolation yaw, ParameterInterpolation pitch, long grid, double errorBoundPixels) {}
 
+    /**
+     * Returns or handles chord error.
+     *
+     * @param radius the radius
+     * @param inserts the inserts
+     * @return the chord error result
+     */
     public static double chordError(double radius, int inserts) {
         return radius * (1 - Math.cos(Math.toRadians(45d / (inserts + 1) / 2)));
     }
-    /** Minimize derived lattice cells while retaining the existing global error budget. */
+    /**
+     * Minimize derived lattice cells while retaining the existing global error budget.
+     *
+     * @param radius the radius
+     * @param maximumError the maximum error
+     * @return the sampling result
+     */
     public static Sampling sampling(double radius, double maximumError) {
         if (!Double.isFinite(radius) || radius < 0 || !Double.isFinite(maximumError) || maximumError < .01)
             throw new IllegalArgumentException("invalid interpolation sampling budget");
@@ -61,12 +89,22 @@ public final class SurfaceVertexAuthoring {
         return best;
     }
 
+    /** Created for 3D model import. */
     public record Created(
             PartId partId,
             DeformerId rollId,
             List<ArtMeshId> meshes,
             List<ModelImageBinding> images,
             List<ArtMeshAuthoringSnapshot> banks) {
+        /**
+         * Creates a new {@code Created} instance.
+         *
+         * @param partId the part id
+         * @param rollId the roll id
+         * @param meshes the meshes
+         * @param images the images
+         * @param banks the banks
+         */
         public Created {
             meshes = List.copyOf(meshes);
             images = List.copyOf(images);
@@ -74,6 +112,14 @@ public final class SurfaceVertexAuthoring {
         }
     }
 
+    /**
+     * Returns or handles prepare framed.
+     *
+     * @param bytes the bytes
+     * @param request the request
+     * @param maximumMeshes the maximum meshes
+     * @return the prepare framed result
+     */
     public static Prepared prepareFramed(byte[] bytes, SurfaceImportRequest request, int maximumMeshes)
             throws java.io.IOException {
         var sources = GlbSurfaceReader.read(bytes);
@@ -91,6 +137,14 @@ public final class SurfaceVertexAuthoring {
         return prepareDecoded(sources, framed, maximumMeshes);
     }
 
+    /**
+     * Returns or handles prepare decoded.
+     *
+     * @param sources the sources
+     * @param request the request
+     * @param maximumMeshes the maximum meshes
+     * @return the prepare decoded result
+     */
     public static Prepared prepareDecoded(
             List<GlbSurfaceReader.Surface> sources, SurfaceImportRequest request, int maximumMeshes)
             throws java.io.IOException {
@@ -102,6 +156,15 @@ public final class SurfaceVertexAuthoring {
         return prepareGeometry(request, geometry, SurfaceWarpImagePlan.compileVertex(geometry, request.camera()));
     }
 
+    /**
+     * Returns or handles prepare editable decoded.
+     *
+     * @param sources the sources
+     * @param request the request
+     * @param originalMeshes the original meshes
+     * @param maximumEditableMeshes the maximum editable meshes
+     * @return the prepare editable decoded result
+     */
     public static Prepared prepareEditableDecoded(
             List<GlbSurfaceReader.Surface> sources,
             SurfaceImportRequest request,
@@ -117,6 +180,13 @@ public final class SurfaceVertexAuthoring {
         return prepareGeometry(request, editable.geometry(), editable.images());
     }
 
+    /**
+     * Returns or handles projected radius.
+     *
+     * @param mesh the mesh
+     * @param camera the camera
+     * @return the projected radius result
+     */
     public static double projectedRadius(SurfaceVertexPlan.Mesh mesh, SurfaceProjection.Camera camera) {
         double radius = 0;
         var pivot = camera.pivot();
@@ -140,6 +210,15 @@ public final class SurfaceVertexAuthoring {
                 request, geometry, images, 2 * chordError(radius, INTERPOLATION.insertPointCount()) + .01);
     }
 
+    /**
+     * Returns or handles prepare geometry.
+     *
+     * @param request the request
+     * @param geometry the geometry
+     * @param images the images
+     * @param maximumInterpolationErrorPixels the maximum interpolation error pixels
+     * @return the prepare geometry result
+     */
     public static Prepared prepareGeometry(
             SurfaceImportRequest request,
             SurfaceVertexPlan.Plan geometry,
@@ -204,6 +283,14 @@ public final class SurfaceVertexAuthoring {
         return new Prepared(request, geometry, images, List.copyOf(orders), error, sampling);
     }
 
+    /**
+     * Returns or handles apply.
+     *
+     * @param p the p
+     * @param current the current
+     * @param transactions the transactions
+     * @return the apply result
+     */
     public static AuthoringTransactionResult<Created> apply(
             Prepared p, Supplier<CubismModel> current, AuthoringTransactionService transactions) {
         return transactions.execute(
@@ -212,6 +299,13 @@ public final class SurfaceVertexAuthoring {
                 () -> assemble(current.get(), p));
     }
 
+    /**
+     * Returns or handles assemble.
+     *
+     * @param model the model
+     * @param p the p
+     * @return the assemble result
+     */
     public static Created assemble(CubismModel model, Prepared p) {
         var request = p.request();
         var axes = List.of(request.yaw(), request.pitch(), request.roll().orElseThrow());

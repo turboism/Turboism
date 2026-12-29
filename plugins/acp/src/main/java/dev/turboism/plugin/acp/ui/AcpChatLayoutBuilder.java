@@ -7,7 +7,6 @@ import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -46,6 +45,45 @@ final class AcpChatLayoutBuilder {
 
     AcpChatLayoutBuilder(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    void finishWindowSetup() {
+        window.projectAccess.setToolTipText(window.localization.text(ACCESS_HINT));
+        window.projectAccess.setName("turboism-acp.project-access");
+        configureFrames();
+        bindComponentEvents();
+        window.sessionPresenter.showFailure("status.disconnected");
+        window.composerOptionsPresenter.rebuildComposerOptions(List.of());
+        window.themeSupport.refreshTheme();
+        UIManager.addPropertyChangeListener(window.uiDefaultsListener);
+        window.themeReady = true;
+    }
+
+    void bindActions(
+            final Runnable connectAction,
+            final java.util.function.Consumer<String> promptAction,
+            final Runnable cancelAction,
+            final java.util.function.BiConsumer<String, String> configAction,
+            final Runnable newSessionAction,
+            final java.util.function.Consumer<String> selectSessionAction,
+            final Runnable refreshSessionsAction,
+            final Runnable detectAgentsAction,
+            final java.util.function.Consumer<String> authenticateAction,
+            final Runnable agentLoginAction,
+            final Runnable agentLogoutAction,
+            final Runnable saveSettingsAction) {
+        window.onConnect = Objects.requireNonNull(connectAction, "connectAction");
+        window.onPrompt = Objects.requireNonNull(promptAction, "promptAction");
+        window.onCancel = Objects.requireNonNull(cancelAction, "cancelAction");
+        window.onConfig = Objects.requireNonNull(configAction, "configAction");
+        window.onNewSession = Objects.requireNonNull(newSessionAction, "newSessionAction");
+        window.onSelectSession = Objects.requireNonNull(selectSessionAction, "selectSessionAction");
+        Objects.requireNonNull(refreshSessionsAction, "refreshSessionsAction");
+        window.onDetectAgents = Objects.requireNonNull(detectAgentsAction, "detectAgentsAction");
+        window.onAuthenticate = Objects.requireNonNull(authenticateAction, "authenticateAction");
+        window.onAgentLogin = Objects.requireNonNull(agentLoginAction, "agentLoginAction");
+        window.onAgentLogout = Objects.requireNonNull(agentLogoutAction, "agentLogoutAction");
+        window.onSaveSettings = Objects.requireNonNull(saveSettingsAction, "saveSettingsAction");
     }
 
     static final class PaperPanel extends JPanel {
@@ -89,6 +127,8 @@ final class AcpChatLayoutBuilder {
         window.saveSettings.setName("turboism-acp.save-settings");
         window.settingsStatus.setName("turboism-acp.settings-status");
         window.sessionList.setName("turboism-acp.sessions");
+        AcpSessionActions.configureSearchComponents(
+                window.sessionSearch, window.sessionEmptyState, window.localization);
         window.newSession.setName("turboism-acp.new-session");
         window.openGuide.setName(NAME_OPEN_GUIDE);
         window.openSettings.setName("turboism-acp.open-settings");
@@ -224,6 +264,11 @@ final class AcpChatLayoutBuilder {
         window.newSession.setToolTipText(window.localization.text("button.new-session"));
         window.newSession.getAccessibleContext().setAccessibleName(window.localization.text("button.new-session"));
         window.newSession.setPreferredSize(new Dimension(AcpTitleBar.CONTROL, AcpTitleBar.CONTROL));
+        window.exportSession.setName("turboism-acp.export-session");
+        window.exportSession.setToolTipText(window.localization.text(EXPORT_LABEL));
+        window.exportSession.getAccessibleContext().setAccessibleName(window.localization.text(EXPORT_LABEL));
+        window.exportSession.setIcon(AcpIcons.export());
+        window.exportSession.setEnabled(false);
         window.reloadSession.setName("turboism-acp.reload-session");
         window.reloadSession.setToolTipText(window.localization.text(RELOAD_LABEL));
         window.reloadSession.getAccessibleContext().setAccessibleName(window.localization.text(RELOAD_LABEL));
@@ -253,13 +298,20 @@ final class AcpChatLayoutBuilder {
             AcpThemeControls.styleButton(secondary, AcpThemeControls.ButtonVariant.SECONDARY);
         }
         for (JButton ghost : List.of(
-                window.newSession, window.reloadSession, window.quickConnect, window.openGuide, window.openSettings)) {
+                window.newSession,
+                window.exportSession,
+                window.reloadSession,
+                window.quickConnect,
+                window.openGuide,
+                window.openSettings)) {
             AcpThemeControls.styleButton(ghost, AcpThemeControls.ButtonVariant.GHOST);
         }
         AcpThemeControls.styleMutedLabel(window.agentDetection);
         AcpThemeControls.styleMutedLabel(window.agentHint);
         AcpThemeControls.styleMutedLabel(window.proxyHint);
         AcpThemeControls.styleMutedLabel(window.settingsStatus);
+        AcpThemeControls.styleMutedLabel(window.sessionEmptyState);
+        AcpThemeControls.styleTextField(window.sessionSearch);
         AcpThemeControls.styleTextField(window.customCommand);
         AcpThemeControls.styleTextField(window.proxyAddress);
         AcpThemeControls.styleComboBox(window.agentSelector);
@@ -275,7 +327,8 @@ final class AcpChatLayoutBuilder {
         window.newSession.setEnabled(false);
         window.sessionList.setEnabled(false);
         window.sessionList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        window.sessionList.setCellRenderer(new AcpWindowThemeSupport.SessionRenderer());
+        window.sessionList.setCellRenderer(
+                new AcpChatWindow.SessionRenderer(window.localization.text("session.pinned-badge")));
         window.sessionList.setFixedCellHeight(SESSION_CELL_HEIGHT);
         window.sessionList.setFixedCellWidth(0);
         window.sessionList.setBorder(BorderFactory.createEmptyBorder(0, SESSION_PADDING, 0, SESSION_PADDING));
@@ -427,6 +480,13 @@ final class AcpChatLayoutBuilder {
             window.sessionPresenter.showSessionCreating(true);
             window.onNewSession.run();
         });
+        window.exportSession.addActionListener(ignored -> window.sessionPresenter.showExportPopup());
+        AcpSessionActions.bindSidebarControls(
+                window.sessionSearch,
+                window.sessionList,
+                window.sessionPresenter::applySessionFilter,
+                () -> window.acceptingEvents.get() && window.sessionList.isEnabled() && !window.prompting,
+                window.sessionPresenter::showRenameSessionDialog);
         window.openGuide.addActionListener(ignored -> window.dialogs.showGuide(window.agentFrame));
         window.openSettings.addActionListener(ignored -> window.showSettingsAndFront());
         window.sessionList.addListSelectionListener(ignored -> {
@@ -465,8 +525,6 @@ final class AcpChatLayoutBuilder {
             }
         };
 
-        final JPanel sessionPanel = new JPanel(new BorderLayout());
-        sessionPanel.setMinimumSize(new Dimension(180, 0));
         final JPanel sessionHeader = new JPanel(new BorderLayout(4, 0));
         sessionHeader.setPreferredSize(new Dimension(0, AcpTitleBar.HEIGHT));
         sessionHeader.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 6));
@@ -479,12 +537,16 @@ final class AcpChatLayoutBuilder {
         sessionHeader.add(sessionActions, BorderLayout.EAST);
         window.sessionHeaderPanel = sessionHeader;
         window.sessionTitleLabel = sessionTitle;
-        sessionPanel.add(sessionHeader, BorderLayout.NORTH);
-        final JScrollPane sessionScroll = new JScrollPane(window.sessionList);
-        sessionScroll.setBorder(BorderFactory.createEmptyBorder());
-        sessionScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        AcpThemeControls.configureScrollPane(sessionScroll, true);
-        sessionPanel.add(sessionScroll, BorderLayout.CENTER);
+        final JPanel sessionPanel = AcpSessionActions.buildSidebarPanel(
+                sessionHeader,
+                window.sessionSearch,
+                window.sessionList,
+                window.sessionEmptyState,
+                window.sessionListCards,
+                window.sessionListContainer,
+                SESSION_CARD_LIST,
+                SESSION_CARD_EMPTY,
+                SESSION_PADDING);
 
         window.conversation.setBorder(BorderFactory.createEmptyBorder(
                 CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET));
@@ -809,98 +871,6 @@ final class AcpChatLayoutBuilder {
         panel.add(component, constraints);
     }
 
-    /** Morphs the circular submit disc and icon smoothly between send and stop modes. */
-    final class SubmitSlotPanel extends JPanel {
-        private static final int DISC_DIAMETER = 34;
-        private static final int GLYPH_OFFSET = 8;
-        private static final double MIN_GLYPH_SCALE = 0.65;
-        private final AcpMotion.Track morphTrack = new AcpMotion.Track(0.0);
-        private boolean stopMode;
-
-        SubmitSlotPanel() {
-            super(new CardLayout());
-            setOpaque(false);
-        }
-
-        void setStopMode(final boolean stop) {
-            final boolean changed = stopMode != stop;
-            stopMode = stop;
-            ((CardLayout) getLayout()).show(this, stop ? "stop" : "send");
-            if (!changed) return;
-            final double target = stop ? 1.0 : 0.0;
-            final int durationMs =
-                    AcpMotion.isReduceMotion() ? AcpMotion.REDUCE_MOTION_FADE_MS : AcpMotion.SUBMIT_MORPH_MS;
-            final AcpMotion.Curve curve = AcpMotion.isReduceMotion() ? AcpMotion.LINEAR : AcpMotion.EMPHASIZED;
-            morphTrack.animateTo(target, durationMs, curve, this::repaint, this::repaint);
-        }
-
-        void stopAnimations() {
-            morphTrack.stop();
-        }
-
-        @Override
-        public void paint(final java.awt.Graphics graphics) {
-            if (!morphTrack.isRunning()) {
-                super.paint(graphics);
-                return;
-            }
-            final double value = AcpMotion.clamp01(morphTrack.value());
-            final double progress = stopMode ? value : 1.0 - value;
-            final boolean reduceMotion = AcpMotion.isReduceMotion();
-            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
-            try {
-                g.setRenderingHint(
-                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                final Color sendDisc = window.send.isEnabled() ? AcpChatTheme.foreground() : AcpChatTheme.surface();
-                final Color stopDisc = window.cancel.isEnabled() ? AcpChatTheme.error() : AcpChatTheme.surface();
-                g.setColor(AcpMotion.blendColor(sendDisc, stopDisc, value));
-                g.fillOval(1, 1, DISC_DIAMETER, DISC_DIAMETER);
-
-                final Color sendGlyph = window.send.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
-                final Color stopGlyph =
-                        window.cancel.isEnabled() ? AcpChatTheme.inputBackground() : AcpChatTheme.muted();
-                final AcpIcons.Kind outKind = stopMode ? AcpIcons.Kind.SEND : AcpIcons.Kind.STOP;
-                final AcpIcons.Kind inKind = stopMode ? AcpIcons.Kind.STOP : AcpIcons.Kind.SEND;
-                final Color outColor = stopMode ? sendGlyph : stopGlyph;
-                final Color inColor = stopMode ? stopGlyph : sendGlyph;
-
-                final float outAlpha = AcpMotion.exitAlpha(progress);
-                if (outAlpha > 0.0F) {
-                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(1.0, MIN_GLYPH_SCALE, progress);
-                    paintMorphGlyph(g, outKind, outColor, outAlpha, scale);
-                }
-                final float inAlpha = AcpMotion.enterAlpha(progress);
-                if (inAlpha > 0.0F) {
-                    final double scale = reduceMotion ? 1.0 : AcpMotion.lerp(MIN_GLYPH_SCALE, 1.0, progress);
-                    paintMorphGlyph(g, inKind, inColor, inAlpha, scale);
-                }
-            } finally {
-                g.dispose();
-            }
-        }
-
-        private void paintMorphGlyph(
-                final java.awt.Graphics2D graphics,
-                final AcpIcons.Kind kind,
-                final Color color,
-                final float alpha,
-                final double scale) {
-            final java.awt.Graphics2D layer = (java.awt.Graphics2D) graphics.create();
-            try {
-                layer.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
-                final double center = getWidth() / 2.0;
-                layer.translate(center, getHeight() / 2.0);
-                layer.scale(scale, scale);
-                layer.translate(-center, -getHeight() / 2.0);
-                final JLabel glyph = new JLabel();
-                glyph.setForeground(color);
-                AcpIcons.icon(kind).paintIcon(glyph, layer, GLYPH_OFFSET, GLYPH_OFFSET);
-            } finally {
-                layer.dispose();
-            }
-        }
-    }
-
     void disposeWindow() {
         if (!window.acceptingEvents.compareAndSet(true, false)) return;
         UIManager.removePropertyChangeListener(window.uiDefaultsListener);
@@ -927,6 +897,7 @@ final class AcpChatLayoutBuilder {
         window.sessionPresenter.closeSessionCreateProgress();
         if (window.activePermissionDialog != null) window.activePermissionDialog.dispose();
         if (window.activeCustomCommandDialog != null) window.activeCustomCommandDialog.dispose();
+        if (window.activeRenameDialog != null) window.activeRenameDialog.dispose();
     }
 
     void bindProjectAccess(final dev.turboism.plugin.acp.support.AcpProjectAccess access, final Runnable reload) {

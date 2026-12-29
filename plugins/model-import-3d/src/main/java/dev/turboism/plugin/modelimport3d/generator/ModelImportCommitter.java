@@ -20,7 +20,18 @@ public final class ModelImportCommitter {
 
     private ModelImportCommitter() {}
 
-    /** Assembles the prepared import inside an active authoring transaction. */
+    /**
+     * Assembles the prepared import inside an active authoring transaction.
+     *
+     * @param target the target
+     * @param prepared the prepared
+     * @param atlasPlan the atlas plan
+     * @param requestName the request name
+     * @param transactions the transactions
+     * @param progress the progress
+     * @param logger the logger
+     * @param targetGuard the target guard
+     */
     public static void assembleInTransaction(
             final CubismModel target,
             final PreparedImport prepared,

@@ -19,28 +19,64 @@ import java.util.Map;
 public final class SurfaceWarpKeyformBake {
     private SurfaceWarpKeyformBake() {}
 
+    /** Pose for 3D model import. */
     public record Pose(float yaw, float pitch) {}
 
+    /** Controls for 3D model import. */
     public record Controls(Pose pose, List<Point2> points) {
+        /**
+         * Creates a new {@code Controls} instance.
+         *
+         * @param pose the pose
+         * @param points the points
+         */
         public Controls {
             points = List.copyOf(points);
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(WarpAuthoringSnapshot before, List<WarpKeyformPositions> edits, WarpAuthoringSnapshot expected) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param before the before
+         * @param edits the edits
+         * @param expected the expected
+         */
         public Plan {
             edits = List.copyOf(edits);
         }
 
+        /**
+         * Returns or handles write.
+         *
+         * @param warp the warp
+         */
         public void write(WarpDeformer warp) {
             warp.setOrdinaryKeyformPositions(before, edits);
         }
 
+        /**
+         * Returns or handles verify.
+         *
+         * @param warp the warp
+         */
         public void verify(WarpDeformer warp) {
             require(warp.authoringSnapshot().equals(expected), "Warp bake protected state/readback mismatch");
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param before the before
+     * @param yaw the yaw
+     * @param pitch the pitch
+     * @param grid the grid
+     * @param controls the controls
+     * @return the compile result
+     */
     public static Plan compile(
             WarpAuthoringSnapshot before,
             ParameterId yaw,

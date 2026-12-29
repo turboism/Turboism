@@ -45,12 +45,24 @@ public final class PresetImportDialog implements AutoCloseable {
     /** Builds one preset for the preview; called on the worker thread. */
     @FunctionalInterface
     public interface Preparer {
+        /**
+         * Returns or handles prepare.
+         *
+         * @param preset the preset
+         * @return the prepare result
+         */
         PreparedImport prepare(ModelPreset preset) throws Exception;
     }
 
     /** Describes one prepared import; called on the event thread. */
     @FunctionalInterface
     public interface Describer {
+        /**
+         * Returns or handles describe.
+         *
+         * @param prepared the prepared
+         * @return the describe result
+         */
         String describe(PreparedImport prepared) throws Exception;
     }
 
@@ -77,6 +89,17 @@ public final class PresetImportDialog implements AutoCloseable {
     private PreparedImport prepared;
     private PreparedImport confirmed;
 
+    /**
+     * Creates a new {@code PresetImportDialog} instance.
+     *
+     * @param owner the owner
+     * @param choices the choices
+     * @param initial the initial
+     * @param preparer the preparer
+     * @param describer the describer
+     * @param text the text
+     * @param log the log
+     */
     public PresetImportDialog(
             final Window owner,
             final List<ModelPreset> choices,

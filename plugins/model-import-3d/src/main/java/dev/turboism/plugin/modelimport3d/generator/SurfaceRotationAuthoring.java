@@ -9,12 +9,30 @@ import java.util.*;
 public final class SurfaceRotationAuthoring {
     private SurfaceRotationAuthoring() {}
 
+    /** Keys value. */
     public static final List<Float> KEYS = List.of(-180f, -90f, 0f, 90f, 180f);
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param parent the parent
+     * @param request the request
+     * @return the create result
+     */
     public static RotationDeformer create(CubismModel model, Part parent, SurfaceImportRequest request) {
         return create(model, parent, request, Optional.empty());
     }
 
+    /**
+     * Returns or handles create.
+     *
+     * @param model the model
+     * @param parent the parent
+     * @param request the request
+     * @param parameterGroup the parameter group
+     * @return the create result
+     */
     public static RotationDeformer create(
             CubismModel model,
             Part parent,

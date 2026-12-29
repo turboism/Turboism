@@ -17,21 +17,34 @@ import java.util.List;
 public final class SurfaceFixedIndexPlan {
     private SurfaceFixedIndexPlan() {}
 
+    /** Slot for 3D model import. */
     public record Slot(int surface, int vertex) {}
 
+    /** Triangle for 3D model import. */
     public record Triangle(int surface, int triangle, double centerZ) {}
 
+    /** Appearance for 3D model import. */
     public record Appearance(
             int material,
             boolean doubleSided,
             boolean reflected,
             List<Double> color,
             EmbeddedBaseColorTexture texture) {
+        /**
+         * Creates a new {@code Appearance} instance.
+         *
+         * @param material the material
+         * @param doubleSided the double sided
+         * @param reflected the reflected
+         * @param color the color
+         * @param texture the texture
+         */
         public Appearance {
             color = List.copyOf(color);
         }
     }
 
+    /** Patch for 3D model import. */
     public record Patch(
             int id,
             Appearance appearance,
@@ -40,6 +53,17 @@ public final class SurfaceFixedIndexPlan {
             List<SurfaceProjection.Vertex> positions,
             List<Point2> uvs,
             List<Integer> indices) {
+        /**
+         * Creates a new {@code Patch} instance.
+         *
+         * @param id the id
+         * @param appearance the appearance
+         * @param slots the slots
+         * @param triangles the triangles
+         * @param positions the positions
+         * @param uvs the uvs
+         * @param indices the indices
+         */
         public Patch {
             slots = List.copyOf(slots);
             triangles = List.copyOf(triangles);
@@ -49,13 +73,30 @@ public final class SurfaceFixedIndexPlan {
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(List<Patch> patches, long expandedSlots, long indices) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param patches the patches
+         * @param expandedSlots the expanded slots
+         * @param indices the indices
+         */
         public Plan {
             patches = List.copyOf(patches);
         }
     }
 
+    /** Budget for 3D model import. */
     public record Budget(int verticesPerPatch, int patches, long expandedSlots, long indices) {
+        /**
+         * Creates a new {@code Budget} instance.
+         *
+         * @param verticesPerPatch the vertices per patch
+         * @param patches the patches
+         * @param expandedSlots the expanded slots
+         * @param indices the indices
+         */
         public Budget {
             require(
                     verticesPerPatch >= 3
@@ -70,6 +111,13 @@ public final class SurfaceFixedIndexPlan {
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param surfaces the surfaces
+     * @param budget the budget
+     * @return the compile result
+     */
     public static Plan compile(List<GlbSurfaceReader.Surface> surfaces, Budget budget) {
         surfaces = List.copyOf(surfaces);
         require(!surfaces.isEmpty(), "nonempty source required");

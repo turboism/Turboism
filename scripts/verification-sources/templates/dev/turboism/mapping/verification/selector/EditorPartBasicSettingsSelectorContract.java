@@ -6,10 +6,14 @@ import java.util.Set;
 /** Exact additive selector contract for Editor Part basic settings. */
 public final class EditorPartBasicSettingsSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier constant {@code READ_CAPABILITY_ID}. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.part-basic-settings.read";
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.part-basic-settings.write";
 
+    /** Required selector aliases for {@code READ_REQUIRED_ALIASES}. */
     public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.parts",
             "cubism.editor-model.model.parts",
@@ -33,6 +37,7 @@ public final class EditorPartBasicSettingsSelectorContract {
             "cubism.editor-model.color.blue",
             "cubism.editor-model.color.alpha");
 
+    /** Required selector aliases for {@code WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> WRITE_REQUIRED_ALIASES = writeAliases();
 
     private static Set<String> writeAliases() {

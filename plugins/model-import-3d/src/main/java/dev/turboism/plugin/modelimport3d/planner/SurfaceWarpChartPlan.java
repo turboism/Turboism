@@ -13,7 +13,14 @@ import java.util.Objects;
 public final class SurfaceWarpChartPlan {
     private SurfaceWarpChartPlan() {}
 
+    /** Parameter for 3D model import. */
     public record Parameter(double u, double v) {
+        /**
+         * Creates a new {@code Parameter} instance.
+         *
+         * @param u the u
+         * @param v the v
+         */
         public Parameter {
             if (!Double.isFinite(u) || !Double.isFinite(v) || u < 0 || u > 1 || v < 0 || v > 1)
                 throw new IllegalArgumentException("chart corner outside unit square");
@@ -22,9 +29,18 @@ public final class SurfaceWarpChartPlan {
         }
     }
 
+    /** Triangle for 3D model import. */
     public record Triangle(int surface, int triangle) {}
 
+    /** ChartTriangle for 3D model import. */
     public record ChartTriangle(Triangle source, int chart, List<Parameter> corners) {
+        /**
+         * Creates a new {@code ChartTriangle} instance.
+         *
+         * @param source the source
+         * @param chart the chart
+         * @param corners the corners
+         */
         public ChartTriangle {
             Objects.requireNonNull(source);
             corners = List.copyOf(corners);
@@ -32,8 +48,10 @@ public final class SurfaceWarpChartPlan {
         }
     }
 
+    /** Slot for 3D model import. */
     public record Slot(int surface, int sourceSlot, int chart) {}
 
+    /** Mesh for 3D model import. */
     public record Mesh(
             List<SurfaceProjection.Vertex> sourcePositions,
             List<Point2> sourceUvs,
@@ -41,6 +59,16 @@ public final class SurfaceWarpChartPlan {
             List<Slot> slotIdentities,
             List<Integer> indices,
             List<Triangle> triangles) {
+        /**
+         * Creates a new {@code Mesh} instance.
+         *
+         * @param sourcePositions the source positions
+         * @param sourceUvs the source uvs
+         * @param warpLocal the warp local
+         * @param slotIdentities the slot identities
+         * @param indices the indices
+         * @param triangles the triangles
+         */
         public Mesh {
             sourcePositions = List.copyOf(sourcePositions);
             sourceUvs = List.copyOf(sourceUvs);
@@ -51,8 +79,19 @@ public final class SurfaceWarpChartPlan {
         }
     }
 
+    /** Layout for 3D model import. */
     public record Layout(
             int chartCount, int cells, int chartColumns, int keysPerAxis, long maxControlSamples, int maxMeshSlots) {
+        /**
+         * Creates a new {@code Layout} instance.
+         *
+         * @param chartCount the chart count
+         * @param cells the cells
+         * @param chartColumns the chart columns
+         * @param keysPerAxis the keys per axis
+         * @param maxControlSamples the max control samples
+         * @param maxMeshSlots the max mesh slots
+         */
         public Layout {
             if (chartCount < 1
                     || chartCount > 1024
@@ -70,6 +109,7 @@ public final class SurfaceWarpChartPlan {
         }
     }
 
+    /** Plan for 3D model import. */
     public record Plan(
             List<GlbSurfaceReader.Surface> sources,
             List<Mesh> meshes,
@@ -78,17 +118,44 @@ public final class SurfaceWarpChartPlan {
             List<SurfaceProjection.Vertex> sourceControls,
             double maximumSourceResidual,
             long controlSamples) {
+        /**
+         * Creates a new {@code Plan} instance.
+         *
+         * @param sources the sources
+         * @param meshes the meshes
+         * @param columns the columns
+         * @param rows the rows
+         * @param sourceControls the source controls
+         * @param maximumSourceResidual the maximum source residual
+         * @param controlSamples the control samples
+         */
         public Plan {
             sources = List.copyOf(sources);
             meshes = List.copyOf(meshes);
             sourceControls = List.copyOf(sourceControls);
         }
 
+        /**
+         * Returns or handles project controls.
+         *
+         * @param camera the camera
+         * @param pose the pose
+         * @return the project controls result
+         */
         public List<Point2> projectControls(SurfaceProjection.Camera camera, SurfaceProjection.Pose pose) {
             return SurfaceProjection.project(sourceControls, camera, pose).positions();
         }
     }
 
+    /**
+     * Returns or handles compile.
+     *
+     * @param sources the sources
+     * @param attribution the attribution
+     * @param order the order
+     * @param layout the layout
+     * @return the compile result
+     */
     public static Plan compile(
             List<GlbSurfaceReader.Surface> sources,
             List<ChartTriangle> attribution,

@@ -10,6 +10,7 @@ import java.util.*;
  * Surface mode uses the local triangle-overlay proof and propagates geometry/UV
  * errors across successive collapses. This is not a rendered-image equivalence proof. */
 public final class SurfaceSimplifier {
+    /** Result for 3D model import. */
     public record Result(
             List<GlbSurfaceReader.Surface> surfaces,
             int sourceTriangles,
@@ -17,6 +18,16 @@ public final class SurfaceSimplifier {
             double maximumGeometryErrorPixels,
             double maximumTextureErrorTexels,
             List<List<Integer>> originalToOutput) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param surfaces the surfaces
+         * @param sourceTriangles the source triangles
+         * @param outputTriangles the output triangles
+         * @param maximumGeometryErrorPixels the maximum geometry error pixels
+         * @param maximumTextureErrorTexels the maximum texture error texels
+         * @param originalToOutput the original to output
+         */
         public Result {
             surfaces = List.copyOf(surfaces);
             originalToOutput = originalToOutput.stream().map(List::copyOf).toList();
@@ -25,10 +36,28 @@ public final class SurfaceSimplifier {
 
     private record Edge(int a, int b, double length) {}
 
+    /**
+     * Returns or handles simplify.
+     *
+     * @param sources the sources
+     * @param scale the scale
+     * @param pixels the pixels
+     * @param texels the texels
+     * @return the simplify result
+     */
     public static Result simplify(List<GlbSurfaceReader.Surface> sources, double scale, double pixels, double texels) {
         return simplify(sources, scale, pixels, texels, false);
     }
 
+    /**
+     * Returns or handles simplify surface.
+     *
+     * @param sources the sources
+     * @param scale the scale
+     * @param pixels the pixels
+     * @param texels the texels
+     * @return the simplify surface result
+     */
     public static Result simplifySurface(
             List<GlbSurfaceReader.Surface> sources, double scale, double pixels, double texels) {
         return simplify(sources, scale, pixels, texels, pixels > 0 && texels > 0);

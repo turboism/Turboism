@@ -5,6 +5,7 @@ import dev.turboism.plugin.acp.protocol.AcpException;
 import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
 import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
@@ -319,6 +320,113 @@ final class AcpSessionOperations {
         }
     }
 
+    void renameSessionNow(final String sessionId, final String title) {
+        if (controller.prompting || sessionId == null || sessionId.isBlank()) return;
+        final String normalized = ConversationHistory.normalizeTitle(title);
+        if (normalized.isEmpty()) return;
+        if (controller.history != null) {
+            if (!controller.history.contains(sessionId)) return;
+            try {
+                controller.history.rename(sessionId, normalized);
+            } catch (IOException | RuntimeException failure) {
+                controller.historyCoordinator.historyFailure(failure);
+                return;
+            }
+            final String remoteId = controller.history.nativeId(sessionId);
+            if (remoteId != null && !remoteId.isBlank() && controller.launchSpec != null) {
+                try {
+                    sessionIndex().rename(remoteId, normalized);
+                } catch (IOException | RuntimeException failure) {
+                    controller.context.logger().warn("Could not rename local index entry: " + failure.getMessage());
+                }
+            }
+            refreshSessionsNow();
+            return;
+        }
+        if (controller.launchSpec == null) return;
+        try {
+            if (sessionIndex().rename(sessionId, normalized)) {
+                refreshSessionsNow();
+            }
+        } catch (IOException | RuntimeException failure) {
+            controller.context.logger().error("Could not rename session in local index", failure);
+            controller.ui(() -> controller.view.showSessionFailure("status.history-failed"));
+        }
+    }
+
+    void setSessionPinnedNow(final String sessionId, final boolean pinned) {
+        if (controller.prompting || sessionId == null || sessionId.isBlank()) return;
+        if (controller.history != null) {
+            if (!controller.history.contains(sessionId)) return;
+            try {
+                controller.history.setPinned(sessionId, pinned);
+            } catch (IOException | RuntimeException failure) {
+                controller.historyCoordinator.historyFailure(failure);
+                return;
+            }
+            final String remoteId = controller.history.nativeId(sessionId);
+            if (remoteId != null && !remoteId.isBlank() && controller.launchSpec != null) {
+                try {
+                    sessionIndex().setPinned(remoteId, pinned);
+                } catch (IOException | RuntimeException failure) {
+                    controller
+                            .context
+                            .logger()
+                            .warn("Could not update pinned flag in local index: " + failure.getMessage());
+                }
+            }
+            refreshSessionsNow();
+            return;
+        }
+        if (controller.launchSpec == null) return;
+        try {
+            if (sessionIndex().setPinned(sessionId, pinned)) {
+                refreshSessionsNow();
+            }
+        } catch (IOException | RuntimeException failure) {
+            controller.context.logger().error("Could not update pinned session in local index", failure);
+            controller.ui(() -> controller.view.showSessionFailure("status.history-failed"));
+        }
+    }
+
+    void exportSessionMarkdownNow(
+            final String sessionId, final java.util.function.Consumer<AcpMarkdownExporter.ExportedMarkdown> onReady) {
+        if (controller.history == null) {
+            controller.ui(() -> onReady.accept(null));
+            return;
+        }
+        final String targetId = sessionId == null || sessionId.isBlank() ? controller.history.id() : sessionId;
+        if (targetId == null || targetId.isBlank() || !controller.history.contains(targetId)) {
+            controller.ui(() -> onReady.accept(null));
+            return;
+        }
+        try {
+            final List<ConversationHistory.Message> rows = controller.history.messages(targetId);
+            if (rows.isEmpty()) {
+                controller.ui(() -> onReady.accept(null));
+                return;
+            }
+            final AcpSessionSummary summary = controller.history.summary(targetId);
+            final List<AcpMarkdownExporter.Entry> entries = rows.stream()
+                    .map(row -> new AcpMarkdownExporter.Entry(
+                            row.role(),
+                            row.agent(),
+                            row.time(),
+                            row.text(),
+                            row.call(),
+                            row.kind(),
+                            row.status(),
+                            row.checkpointSteps(),
+                            row.checkpointLabels()))
+                    .toList();
+            final AcpMarkdownExporter.ExportedMarkdown exported = AcpMarkdownExporter.export(summary, entries);
+            controller.ui(() -> onReady.accept(exported));
+        } catch (IOException | RuntimeException failure) {
+            controller.historyCoordinator.historyFailure(failure);
+            controller.ui(() -> onReady.accept(null));
+        }
+    }
+
     void refreshSessionsNow() {
         if (controller.history != null && !controller.prompting) {
             final var sessions = controller.history.sessions();
@@ -340,7 +448,16 @@ final class AcpSessionOperations {
                 }
             }
             final List<AcpSessionSummary> visible = owned.stream()
-                    .map(summary -> remote.getOrDefault(summary.sessionId(), summary))
+                    .map(summary -> {
+                        final AcpSessionSummary fromRemote = remote.get(summary.sessionId());
+                        if (fromRemote == null) return summary;
+                        return new AcpSessionSummary(
+                                fromRemote.sessionId(),
+                                fromRemote.title().isBlank() ? summary.title() : fromRemote.title(),
+                                fromRemote.updatedAt().isBlank() ? summary.updatedAt() : fromRemote.updatedAt(),
+                                fromRemote.model().isBlank() ? summary.model() : fromRemote.model(),
+                                summary.pinned());
+                    })
                     .toList();
             controller.ui(() ->
                     controller.view.showSessions(visible, current.sessionId(), current.durableSessionsAvailable()));

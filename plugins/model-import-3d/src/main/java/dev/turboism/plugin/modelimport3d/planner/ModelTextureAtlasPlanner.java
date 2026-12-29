@@ -19,9 +19,20 @@ public final class ModelTextureAtlasPlanner {
 
     private ModelTextureAtlasPlanner() {}
 
+    /** Options for 3D model import. */
     public record Options(int maxAtlasEdge, int maxPages, long maxTotalPixels, int edgeMargin, int itemPadding) {
+        /** Default value. */
         public static final Options DEFAULT = new Options(4096, 32, 134_217_728L, 2, 2);
 
+        /**
+         * Creates a new {@code Options} instance.
+         *
+         * @param maxAtlasEdge the max atlas edge
+         * @param maxPages the max pages
+         * @param maxTotalPixels the max total pixels
+         * @param edgeMargin the edge margin
+         * @param itemPadding the item padding
+         */
         public Options {
             if (maxAtlasEdge < 256 || (maxAtlasEdge & (maxAtlasEdge - 1)) != 0) {
                 throw new IllegalArgumentException("maxAtlasEdge must be a power of two >= 256");
@@ -34,6 +45,7 @@ public final class ModelTextureAtlasPlanner {
         }
     }
 
+    /** PlannedAtlas for 3D model import. */
     public record PlannedAtlas(
             int pageWidth,
             int pageHeight,
@@ -41,6 +53,16 @@ public final class ModelTextureAtlasPlanner {
             List<String> pageNames,
             List<TextureAtlasPlacement> placements,
             double scale) {
+        /**
+         * Creates a new {@code PlannedAtlas} instance.
+         *
+         * @param pageWidth the page width
+         * @param pageHeight the page height
+         * @param pageCount the page count
+         * @param pageNames the page names
+         * @param placements the placements
+         * @param scale the scale
+         */
         public PlannedAtlas {
             pageNames = List.copyOf(pageNames);
             placements = List.copyOf(placements);
@@ -49,10 +71,25 @@ public final class ModelTextureAtlasPlanner {
 
     private record Candidate(int pageSize, int pageCount, List<TextureAtlasPlacement> placements, long totalPixels) {}
 
+    /**
+     * Returns or handles plan.
+     *
+     * @param items the items
+     * @param options the options
+     * @return the plan result
+     */
     public static PlannedAtlas plan(List<TextureAtlasLayoutItem> items, Options options) {
         return plan(items, options, i -> "3D Model Atlas " + (i + 1));
     }
 
+    /**
+     * Returns or handles plan.
+     *
+     * @param items the items
+     * @param options the options
+     * @param pageNameProvider the page name provider
+     * @return the plan result
+     */
     public static PlannedAtlas plan(
             List<TextureAtlasLayoutItem> items, Options options, IntFunction<String> pageNameProvider) {
         Objects.requireNonNull(items, "items");

@@ -53,6 +53,7 @@ final class AcpTranscriptRenderer {
         window.turnMeter.reset();
         window.composerOptionsPresenter.refreshTodoPill();
         window.composerOptionsPresenter.refreshTpsPill();
+        window.sessionPresenter.updateExportButtonEnabled();
     }
 
     void appendUser(final String text) {
@@ -282,6 +283,7 @@ final class AcpTranscriptRenderer {
                 sender == Sender.USER || sender == Sender.AGENT ? currentMessageTimestamp(sender) : "");
         window.transcriptEntries.add(entry);
         window.transcriptChars += entry.weight();
+        window.sessionPresenter.updateExportButtonEnabled();
         if (trimTranscript()) {
             renderTranscript();
         } else if (isActivity(sender)) {
@@ -571,6 +573,7 @@ final class AcpTranscriptRenderer {
     }
 
     void renderTranscript() {
+        window.sessionPresenter.updateExportButtonEnabled();
         window.transcriptScroll.repaint();
         final StyledDocument document = window.transcript.getStyledDocument();
         try {
