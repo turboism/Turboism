@@ -133,6 +133,27 @@ Add:
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+### Offline help and catalog discovery
+
+On startup, the plugin atomically publishes `help-catalog.json` next to `TurboismMcpBridge.java` in its state directory. External agents can inspect domains, operation schemas, and bundled reference guides offline (without Cubism running or opening any network socket):
+
+```bash
+java <plugin-state-dir>/TurboismMcpBridge.java help domains --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help domain blend_shapes --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help operation turboism.blend_shapes.write --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help search "blend shape" --limit 10 --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --section "Workflow" --output text
+```
+
+Supported flags include `--output json|text`, `--scope read_only|modeling|animation|authoring|all`, `--type all|operation|guide`, `--domain <domain>`, `--limit <n>`, `--section <heading>`, `--start-line <n>`, `--end-line <n>`, `--state-dir <dir>`, and `--catalog <path>`. You can also query the JAR-bundled snapshot directly via `java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpHelpCli <subcommand>`.
+
+When connected to a live server in `minimal` or `grouped` tool shape, the same catalog and search engine are exposed as read-only meta-discovery tools alongside `turboism.catalog.call`:
+
+- `turboism.catalog.list_operations`: lists domains and operations with scope/query filters.
+- `turboism.catalog.get_operation`: returns full `inputSchema`, `outputSchema`, `scopes`, and `relatedGuides` for an operation.
+- `turboism.catalog.search`: multi-token weighted search across operations and bundled guide sections with ranked snippets.
+- `turboism.catalog.get_guide_section`: lists bundled guides, returns a guide table of contents, or reads a specific section (with optional `startLine`/`endLine` clipping).
+
 ## Public MCP catalog
 
 ### Tools

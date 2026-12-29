@@ -117,6 +117,27 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+### 离线帮助与目录发现
+
+插件启动时会在状态目录中 `TurboismMcpBridge.java` 同级位置原子发布 `help-catalog.json`。外部智能体可在未启动 Cubism、无需网络连接的情况下离线查询域、操作 Schema 与内置指南：
+
+```bash
+java <plugin-state-dir>/TurboismMcpBridge.java help domains --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help domain blend_shapes --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help operation turboism.blend_shapes.write --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help search "blend shape" --limit 10 --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --section "Workflow" --output text
+```
+
+支持 `--output json|text`、`--scope read_only|modeling|animation|authoring|all`、`--type all|operation|guide`、`--domain <domain>`、`--limit <n>`、`--section <heading>`、`--start-line <n>`、`--end-line <n>`、`--state-dir <dir>` 与 `--catalog <path>` 参数；也可通过 `java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpHelpCli <子命令>` 直接读取插件 JAR 内置快照。
+
+在线连接 `minimal` 或 `grouped` 工具形态时，同一套目录与搜索引擎会与 `turboism.catalog.call` 一并作为只读元发现工具暴露：
+
+- `turboism.catalog.list_operations`：按作用域与关键词列出域与操作。
+- `turboism.catalog.get_operation`：返回指定操作的完整 `inputSchema`、`outputSchema`、`scopes` 与 `relatedGuides`。
+- `turboism.catalog.search`：跨操作与内置指南小节的多词加权检索并返回排序摘要。
+- `turboism.catalog.get_guide_section`：列出内置指南、返回目录或按小节标题与可选 `startLine`/`endLine` 范围读取正文。
+
 ## 公开 MCP 目录
 
 ### 工具

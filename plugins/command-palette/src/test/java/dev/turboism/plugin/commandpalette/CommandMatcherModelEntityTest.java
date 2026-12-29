@@ -100,4 +100,32 @@ class CommandMatcherModelEntityTest {
         assertEquals(5, entityRows.size());
         assertTrue(entityRows.stream().allMatch(PaletteRow.Item.class::isInstance));
     }
+
+    @Test
+    void incompleteAtPrefixesCompleteDeterministicallyEvenWithoutMatches() {
+        assertEquals("@mesh ", CommandMatcher.completion("@", null));
+        assertEquals("@mesh ", CommandMatcher.completion("@m", null));
+        assertEquals("@mesh ", CommandMatcher.completion("@Me", null));
+        assertEquals("@mesh ", CommandMatcher.completion("@mesh", null));
+        assertEquals("@def ", CommandMatcher.completion("@d", null));
+        assertEquals("@def ", CommandMatcher.completion("@de", null));
+        assertEquals("@part ", CommandMatcher.completion("@p", null));
+        assertEquals("@part ", CommandMatcher.completion("@pa", null));
+        assertEquals("@param ", CommandMatcher.completion("@para", null));
+        assertEquals("@artmesh ", CommandMatcher.completion("@a", null));
+        assertEquals("@deformer ", CommandMatcher.completion("@defo", null));
+        assertEquals("@parameter ", CommandMatcher.completion("@parame", null));
+        assertEquals("  @mesh ", CommandMatcher.completion("  @m", null));
+
+        // Completed prefix with trailing space does not re-trigger prefix completion when no term is typed.
+        assertEquals(null, CommandMatcher.completion("@ ", null));
+        assertEquals(null, CommandMatcher.completion("@mesh ", null));
+        assertEquals(null, CommandMatcher.completion("@z", null));
+
+        // Non-prefix @ search terms still fall back to entity name/ID completion when a match exists.
+        final List<CommandMatcher.Match> directMatch = CommandMatcher.match("@hai", ALL_ENTRIES);
+        assertEquals("@Hair Front", CommandMatcher.completion("@hai", directMatch.get(0)));
+        final List<CommandMatcher.Match> spacedMatch = CommandMatcher.match("@ hai", ALL_ENTRIES);
+        assertEquals("@ Hair Front", CommandMatcher.completion("@ hai", spacedMatch.get(0)));
+    }
 }

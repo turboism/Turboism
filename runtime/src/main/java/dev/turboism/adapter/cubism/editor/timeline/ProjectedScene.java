@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
@@ -33,7 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
-final class ProjectedScene implements AnimationScene {
+final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final EditorAnimationTimelineAccess projector;
@@ -1086,15 +1087,9 @@ final class ProjectedScene implements AnimationScene {
 
     /** Repaints the canvas through the document's complete pack. */
     void repaint(final Object sceneDocument) {
-        core.handles()
-                .editLifecycle()
-                .completePackRepaintCanvas()
-                .invoke(
-                        core.handles()
-                                .editLifecycle()
-                                .sceneDocumentCompletePack()
-                                .invoke(sceneDocument),
-                        Boolean.TRUE);
+        final var lifecycle = core.handles().editLifecycle();
+        final Object completePack = lifecycle.sceneDocumentCompletePack().invoke(sceneDocument);
+        lifecycle.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     @Override

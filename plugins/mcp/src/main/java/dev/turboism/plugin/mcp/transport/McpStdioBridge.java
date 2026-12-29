@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.mcp.support.McpDigests;
+import dev.turboism.plugin.mcp.support.McpHelpSnapshotCodec;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -31,6 +33,7 @@ import java.util.Optional;
 public final class McpStdioBridge {
 
     static final String FILE_NAME = "TurboismMcpBridge.java";
+    static final String HELP_CATALOG_FILE_NAME = "help-catalog.json";
     static final String MAIN_CLASS = "dev.turboism.plugin.mcp.TurboismMcpBridge";
     private static final String RESOURCE = "/META-INF/turboism/mcp/TurboismMcpBridge.java";
     private static final String STATE_DIR_PLACEHOLDER = "__TURBOISM_STATE_DIR__";
@@ -63,6 +66,38 @@ public final class McpStdioBridge {
         }
         McpStateFiles.publish(file, ".mcp-bridge-", content, warning);
         return file;
+    }
+
+    /**
+     * Atomically publishes the bundled {@code help-catalog.json} snapshot next to
+     * {@code TurboismMcpBridge.java} unless an identical snapshot is already present.
+     */
+    static Path publishHelpCatalog(final Path stateDir) throws IOException {
+        return publishHelpCatalog(stateDir, warning -> {});
+    }
+
+    static Path publishHelpCatalog(final Path stateDir, final java.util.function.Consumer<String> warning)
+            throws IOException {
+        final Path file = Objects.requireNonNull(stateDir, "stateDir").resolve(HELP_CATALOG_FILE_NAME);
+        final byte[] content = helpCatalogBytes();
+        if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            final byte[] existing = Files.readAllBytes(file);
+            if (McpDigests.sha256Hex(existing).equals(McpDigests.sha256Hex(content))) {
+                return file;
+            }
+        }
+        McpStateFiles.publish(file, ".mcp-help-catalog-", content, warning);
+        return file;
+    }
+
+    private static byte[] helpCatalogBytes() throws IOException {
+        try (InputStream stream =
+                McpStdioBridge.class.getResourceAsStream(McpHelpSnapshotCodec.BUNDLED_RESOURCE_PATH)) {
+            if (stream == null) {
+                throw new IOException("MCP help catalog snapshot resource is missing");
+            }
+            return stream.readAllBytes();
+        }
     }
 
     static Map<String, Object> clientConfig(final Path stateDir) {

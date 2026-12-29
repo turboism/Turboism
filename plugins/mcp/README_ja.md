@@ -117,6 +117,27 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+### オフラインヘルプとカタログ探索
+
+プラグイン起動時、状態ディレクトリの `TurboismMcpBridge.java` と同じ場所に `help-catalog.json` がアトミックに公開されます。外部エージェントは Cubism を起動せずネットワーク接続なしで、ドメイン・操作スキーマ・同梱ガイドをオフライン参照できます。
+
+```bash
+java <plugin-state-dir>/TurboismMcpBridge.java help domains --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help domain blend_shapes --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help operation turboism.blend_shapes.write --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help search "blend shape" --limit 10 --output json
+java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --section "Workflow" --output text
+```
+
+主なオプションは `--output json|text`、`--scope read_only|modeling|animation|authoring|all`、`--type all|operation|guide`、`--domain <domain>`、`--limit <n>`、`--section <heading>`、`--start-line <n>`、`--end-line <n>`、`--state-dir <dir>`、`--catalog <path>` です。プラグイン JAR 同梱スナップショットは `java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpHelpCli <サブコマンド>` で直接参照できます。
+
+ライブサーバーへ `minimal` または `grouped` ツール形状で接続した場合、同じカタログおよび検索エンジンが `turboism.catalog.call` とともに読み取り専用のメタ探索ツールとして公開されます。
+
+- `turboism.catalog.list_operations`: スコープやキーワードでドメインおよび操作を一覧表示します。
+- `turboism.catalog.get_operation`: 操作の完全な `inputSchema`・`outputSchema`・`scopes`・`relatedGuides` を返します。
+- `turboism.catalog.search`: 操作および同梱ガイドセクションを横断するマルチトークン重み付け検索とスニペットを返します。
+- `turboism.catalog.get_guide_section`: 同梱ガイド一覧、目次、または指定セクション本文（任意の `startLine`/`endLine` 範囲）を返します。
+
 ## 公開 MCP カタログ
 
 ### ツール

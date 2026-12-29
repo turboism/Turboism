@@ -798,6 +798,46 @@
     "method": "event",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent",
+    "method": "groupId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent",
+    "method": "trackGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "groupId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
+    "method": "trackGuid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationResourceLifecycleEvent",
     "method": "entryGuid",
     "readOnly": true
@@ -3030,6 +3070,42 @@
     "method": "attributeGuid",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "deleteFrameStepAttribute",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "expanded",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "frameStepAttribute",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "freezeMode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "getOrCreateFrameStepAttribute",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "id",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "isExpanded",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationParameterGroup",
+    "method": "shyMode",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "addGroupTrack",
     "readOnly": false
@@ -3331,6 +3407,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "parameterGroups",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "repeat",
     "readOnly": true
   }, {
@@ -3372,6 +3452,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "visible",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "visualFrameStepAttribute",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrackAssetBinding",

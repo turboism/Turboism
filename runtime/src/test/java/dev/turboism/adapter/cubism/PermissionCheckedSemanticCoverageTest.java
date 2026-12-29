@@ -113,6 +113,9 @@ class PermissionCheckedSemanticCoverageTest {
             "facade.runSemanticConfirmed(",
             "facade.runSemanticWithOutcome(",
             "facade.runSemanticAsyncWithOutcome(",
+            "facade.runVetoGuardedSemantic(",
+            "facade.runVetoGuardedSemanticConfirmed(",
+            "facade.runVetoGuardedSemanticAsync(",
             "write(CubismOperation.");
 
     private static final List<String> DELEGATE_WRITE_MARKERS =

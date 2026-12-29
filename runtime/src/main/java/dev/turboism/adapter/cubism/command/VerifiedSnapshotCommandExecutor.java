@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
@@ -1161,45 +1162,43 @@ final class VerifiedSnapshotCommandExecutor {
                                 Optional.empty(),
                                 includeModelJson,
                                 includePhysicsJson);
+        final Path effectiveMocPath = RuntimeModelExportHooks.resolveEffectivePath(command.file());
+        final String effectiveMocFileName = RuntimeModelExportHooks.effectiveFileName(effectiveMocPath, mocFileName);
         final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
-        final CubismMocExport export = access.exportMoc(baseName, mocFileName, source, currentModel, settings);
+        final CubismMocExport export = access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
         final EditorMocExportBundleLayout layout =
-                EditorMocExportBundleLayout.fromExport(baseName, mocFileName, export);
-        final Map<Path, byte[]> outputs = new LinkedHashMap<>();
-        outputs.put(command.file(), export.moc3());
+                EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
+        final Map<Path, byte[]> companionOutputs = new LinkedHashMap<>();
         final List<CubismExportTexture> textures = export.textures();
         final List<String> texturePaths = layout.texturePaths();
         try {
             final byte[][] encodedTextures = encodeTexturesPng(textures);
             for (int i = 0; i < textures.size(); i++) {
                 final Path textureFile = EditorMocExportBundleLayout.resolve(bundleRoot, texturePaths.get(i));
-                outputs.put(textureFile, encodedTextures[i]);
+                companionOutputs.put(textureFile, encodedTextures[i]);
             }
         } catch (IOException failure) {
             return failed(command);
         }
         layout.companionJsonFiles(export)
-                .forEach((relativePath, json) -> outputs.put(
+                .forEach((relativePath, json) -> companionOutputs.put(
                         EditorMocExportBundleLayout.resolve(bundleRoot, relativePath),
                         json.getBytes(StandardCharsets.UTF_8)));
-        for (Path outputPath : outputs.keySet()) {
-            if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
-                    .allowed()) {
-                return rejected(command);
-            }
+        final java.util.function.Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
+                        bundleRoot, outputPath, command.overwritePolicy())
+                .allowed();
+        if (!RuntimeModelExportHooks.allAdmitted(effectiveMocPath, companionOutputs.keySet(), writeAdmitter)) {
+            return rejected(command);
         }
         try {
-            for (Map.Entry<Path, byte[]> entry : outputs.entrySet()) {
-                final Path outputPath = entry.getKey();
-                final Path parent = outputPath.getParent();
-                if (parent != null && !Files.exists(parent)) {
-                    Files.createDirectories(parent);
-                }
-                if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
-                        .allowed()) {
-                    return rejected(command);
-                }
-                Files.write(outputPath, entry.getValue());
+            final ActiveModelingContext ctx = ops.activeModelingContext();
+            final String documentId = ctx != null && ctx.modelingDocument() != null
+                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(
+                            ctx.modelingDocument())
+                    : (baseName != null && !baseName.isBlank() ? baseName : "model");
+            if (!RuntimeModelExportHooks.writeExportBundle(
+                    documentId, command.file(), effectiveMocPath, export.moc3(), companionOutputs, writeAdmitter)) {
+                return rejected(command);
             }
         } catch (IOException failure) {
             return failed(command);
