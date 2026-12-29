@@ -62,6 +62,18 @@ public final class McpExportPreflightSchemas {
         issue.put("suggestion", text(2048));
         issue.put("relatedIds", array(text(256), 0, 32));
 
+        final var fidelityLoss = new LinkedHashMap<String, Object>();
+        fidelityLoss.put("stage", Map.of("enum", STAGE_IDS));
+        fidelityLoss.put("objectId", text(256));
+        fidelityLoss.put("objectKind", text(64));
+        fidelityLoss.put("objectName", text(256));
+        fidelityLoss.put("feature", text(128));
+        fidelityLoss.put("requiredFormat", Map.of("enum", TARGET_FORMATS));
+        fidelityLoss.put("targetFormat", Map.of("enum", TARGET_FORMATS));
+        fidelityLoss.put("handling", Map.of("enum", List.of("baked", "approximated", "dropped")));
+        fidelityLoss.put("note", text(2048));
+        fidelityLoss.put("suggestion", text(2048));
+
         final var successProps = new LinkedHashMap<String, Object>();
         successProps.put("ok", Map.of("const", true));
         successProps.put("decision", Map.of("enum", List.of("ready", "blocked")));
@@ -74,6 +86,9 @@ public final class McpExportPreflightSchemas {
         successProps.put("warningCount", integer(0, 100_000));
         successProps.put("truncated", Map.of("type", "boolean"));
         successProps.put("maxFindings", integer(1, RuntimeExportPreflightOptions.MAX_FINDINGS_LIMIT));
+        successProps.put(
+                "fidelityLosses", array(object(fidelityLoss), 0, RuntimeExportPreflightOptions.MAX_FINDINGS_LIMIT));
+        successProps.put("fidelitySummary", fidelitySummarySchema());
 
         final Map<String, Object> success = object(successProps);
 
@@ -83,7 +98,7 @@ public final class McpExportPreflightSchemas {
                 "title",
                 "Run runtime export preflight",
                 "description",
-                "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, per-stage summaries, and remediation suggestions.",
+                "Runs zero-side-effect multi-stage Cubism runtime export preflight across moc3, textures, motion3, exp3, pose3, userdata3, fade, cdi3, model3, and physics3 without mutating the model, creating Undo entries, writing files, or consuming file grants. Returns structured blocking errors, warnings, cross-version fidelity losses, per-stage summaries, and remediation suggestions.",
                 "inputSchema",
                 object(input, List.of()),
                 "outputSchema",
@@ -111,6 +126,18 @@ public final class McpExportPreflightSchemas {
         props.put("totalIssueCount", integer(0, 100_000));
         props.put("truncated", Map.of("type", "boolean"));
         props.put("blockingStages", array(Map.of("enum", STAGE_IDS), 0, STAGE_IDS.size()));
+        props.put("fidelitySummary", fidelitySummarySchema());
+        return object(props);
+    }
+
+    private static Map<String, Object> fidelitySummarySchema() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("lossless", Map.of("type", "boolean"));
+        props.put("totalLossCount", integer(0, 100_000));
+        props.put("bakedCount", integer(0, 100_000));
+        props.put("approximatedCount", integer(0, 100_000));
+        props.put("droppedCount", integer(0, 100_000));
+        props.put("truncated", Map.of("type", "boolean"));
         return object(props);
     }
 }

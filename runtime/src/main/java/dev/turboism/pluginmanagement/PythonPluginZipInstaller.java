@@ -1,8 +1,6 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
-import dev.turboism.core.archive.ArchivePathPolicy;
-import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
@@ -16,6 +14,7 @@ import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.pluginmanagement.install.PythonZipArchivePolicy;
 import dev.turboism.script.host.PythonInterpreterPreflight;
 import dev.turboism.script.host.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -53,31 +52,12 @@ final class PythonPluginZipInstaller {
     private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
     private static final int MAX_ENTRIES = 2048;
     private static final double MAX_COMPRESSION_RATIO = 100.0;
+    static final List<String> DISALLOWED_ARCHIVE_EXTENSIONS = List.of(".pyc", ".pyo", ".whl", ".egg");
+    static final List<String> NATIVE_EXTENSION_SUFFIXES = List.of(".so", ".pyd", ".dll", ".dylib");
     private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
             MAX_ZIP_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_ENTRIES, MAX_COMPRESSION_RATIO);
-    private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
-        @Override
-        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
-            final String value = directory && name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
-            if (!ArchivePaths.relativePath(value)) {
-                throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", "Unsafe ZIP entry path: " + name, name);
-            }
-        }
-
-        @Override
-        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
-            final String collision = ArchivePaths.pathCollision(names);
-            if (collision != null) {
-                throw new ArchiveStructureException(
-                        "ARCHIVE_PATH_COLLISION", "Conflicting ZIP entry path: " + collision, collision);
-            }
-        }
-
-        @Override
-        public boolean permitsDefaultDirectoryMetadata() {
-            return true;
-        }
-    };
+    private static final PythonZipArchivePolicy ARCHIVE_PATH_POLICY = new PythonZipArchivePolicy(
+            DISALLOWED_ARCHIVE_EXTENSIONS, NATIVE_EXTENSION_SUFFIXES, MAX_ENTRIES, MAX_UNCOMPRESSED_BYTES);
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final String ZIP_SUFFIX = ".zip";
@@ -710,19 +690,7 @@ final class PythonPluginZipInstaller {
     }
 
     private static String archiveFailureMessage(final ArchiveStructureException exception) {
-        final String code = exception.code();
-        if ("ARCHIVE_ENTRY_LIMIT".equals(code)) {
-            return "ZIP contains more than " + MAX_ENTRIES + " entries";
-        }
-        if ("ARCHIVE_TOTAL_TOO_LARGE".equals(code)
-                || "ARCHIVE_ENTRY_TOO_LARGE".equals(code)
-                || "ARCHIVE_COMPRESSION_RATIO".equals(code)
-                || "ARCHIVE_DESCRIPTOR_INVALID".equals(code)
-                || "ARCHIVE_LOCAL_CENTRAL_MISMATCH".equals(code)
-                || "ARCHIVE_CRC_SIZE_MISMATCH".equals(code)) {
-            return "ZIP uncompressed size or metadata violates limit (" + MAX_UNCOMPRESSED_BYTES + " bytes): " + code;
-        }
-        return "Invalid Python plugin ZIP (" + code + "): " + exception.problemPath();
+        return ARCHIVE_PATH_POLICY.failureMessage(exception);
     }
 
     private static void addAncestorDirectories(

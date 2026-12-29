@@ -347,7 +347,12 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.auto-blend.edit-data.target-objects",
             "cubism.editor-command.modeling.controllable.get-handler",
             "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
-            "cubism.editor-command.modeling.deformer-source.class");
+            "cubism.editor-command.modeling.deformer-source.class",
+            "cubism.editor-command.modeling.model-source.root-part",
+            "cubism.editor-command.modeling.part-source.class",
+            "cubism.editor-command.modeling.part-source.children",
+            "cubism.editor-command.modeling.part-source.is-sketch",
+            "cubism.editor-command.modeling.part-source.enable-draw-order-group");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",
