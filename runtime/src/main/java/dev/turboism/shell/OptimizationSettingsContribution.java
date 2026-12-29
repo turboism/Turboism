@@ -54,6 +54,10 @@ final class OptimizationSettingsContribution {
         boolean readOptimization(Optimization optimization);
 
         void writeOptimization(Optimization optimization, boolean enabled);
+
+        default boolean defaultOptimizationState(final Optimization optimization) {
+            return OptimizationCatalog.isDefaultEnabled(optimization);
+        }
     }
 
     /**
@@ -79,7 +83,9 @@ final class OptimizationSettingsContribution {
                         i18n.text(PRESET_LABEL_KEY),
                         options,
                         SettingsBinding.of(
-                                () -> OptimizationPreset.detect(settings).configValue(), ignored -> {})));
+                                () -> OptimizationPreset.detect(settings).configValue(),
+                                ignored -> {},
+                                OptimizationPreset.BALANCED.configValue())));
     }
 
     /**
@@ -232,6 +238,16 @@ final class OptimizationSettingsContribution {
         @Override
         public void writeOptimization(final Optimization optimization, final boolean enabled) {
             settings.setEnabled(optimization.key(), enabled);
+        }
+
+        @Override
+        public Optional<Boolean> defaultValue() {
+            for (final Optimization optimization : optimizations) {
+                if (!defaultOptimizationState(optimization)) {
+                    return Optional.of(Boolean.FALSE);
+                }
+            }
+            return Optional.of(Boolean.TRUE);
         }
     }
 

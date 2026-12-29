@@ -30,8 +30,35 @@ class SettingsContributionContractTest {
         assertFalse(contribution.index().isPresent());
         final SettingsControl.Choice choice = (SettingsControl.Choice) contribution.control();
         assertEquals("graalvm", choice.binding().read());
+        assertTrue(choice.binding().defaultValue().isEmpty());
         choice.binding().write("bundled");
         assertEquals("bundled", stored[0]);
+    }
+
+    @Test
+    void bindingDefaultValueSupportsExplicitAndLegacyFactories() {
+        final String[] stored = {"custom"};
+        final SettingsBinding<String> withDefault =
+                SettingsBinding.of(() -> stored[0], value -> stored[0] = value, "default");
+        final SettingsBinding<String> withoutDefault = SettingsBinding.of(() -> stored[0], value -> stored[0] = value);
+        final SettingsBinding<String> customImpl = new SettingsBinding<>() {
+            @Override
+            public String read() {
+                return stored[0];
+            }
+
+            @Override
+            public void write(final String value) {
+                stored[0] = value;
+            }
+        };
+
+        assertEquals(java.util.Optional.of("default"), withDefault.defaultValue());
+        assertTrue(withoutDefault.defaultValue().isEmpty());
+        assertTrue(customImpl.defaultValue().isEmpty());
+        assertThrows(
+                NullPointerException.class,
+                () -> SettingsBinding.of(() -> stored[0], value -> stored[0] = value, null));
     }
 
     @Test

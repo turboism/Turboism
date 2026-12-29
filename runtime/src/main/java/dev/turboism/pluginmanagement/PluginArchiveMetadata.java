@@ -300,6 +300,29 @@ record PluginArchiveMetadata(
         }
     }
 
+    CorePluginManagement.PluginDetails toDetails(final CorePluginManagement.PluginInfo plugin) {
+        return new CorePluginManagement.PluginDetails(
+                plugin,
+                turboismApi,
+                authors,
+                license,
+                website,
+                dependencies,
+                permissions,
+                capabilities,
+                requiresCubism,
+                ui,
+                entrypoints,
+                resources,
+                i18nBaseName,
+                locales,
+                eventExports,
+                eventImports,
+                readme,
+                hotReload,
+                cubismCompatibility);
+    }
+
     private static String localized(
             final RuntimePluginLocalization localization, final String key, final String fallback) {
         try {

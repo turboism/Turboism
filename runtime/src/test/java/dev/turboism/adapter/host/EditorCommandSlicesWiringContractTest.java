@@ -622,8 +622,8 @@ final class EditorCommandSlicesWiringContractTest {
         map.put(
                 EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
                 new EditorAutoCreateDeformersRequest("RootDeformer", false));
-        map.put(EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER, new EditorChangeAllMeshDrawOrderRequest(500));
-        map.put(EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER, new EditorChangeMeshDrawOrderRequest(500));
+        map.put(EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER, EditorChangeAllMeshDrawOrderRequest.autoStep());
+        map.put(EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER, EditorChangeMeshDrawOrderRequest.of(500, 10));
         map.put(
                 EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
                 new EditorEditExtensionInterpolationRequest(
