@@ -612,6 +612,77 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void deformerToolEntriesWithPostStateUnavailableAreNotCachedAndRecoverAfterUndo() {
+        final VerifiedMemberResolver resolver = deformerToolUndoResolver();
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress = new NativeEditIngress(resolver, manager, (o, r, s, l) -> {});
+        ingress.attach();
+
+        // AutoFaceDeformerSliderUndo: commit two entries before drain() so first is non-tip
+        final MutableSliderControl slider = new MutableSliderControl(80);
+        final MutableAutoFaceEntry firstAutoFace =
+                new MutableAutoFaceEntry("Auto face 1", 10, new MutableAutoFaceObj(slider));
+        final MutableAutoFaceEntry secondAutoFace =
+                new MutableAutoFaceEntry("Auto face 2", 40, new MutableAutoFaceObj(slider));
+        manager.commit(firstAutoFace);
+        manager.commit(secondAutoFace);
+        assertTrue(ingress.drain() >= 1);
+
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(firstAutoFace).isEmpty(),
+                "non-tip AutoFaceDeformerSliderUndo with post-state-unavailable must not be cached");
+        final var secondAutoFaceObserved =
+                EditorHistoryMetadataRegistry.observed(secondAutoFace).orElseThrow();
+        assertEquals(
+                dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, secondAutoFaceObserved.detailLevel());
+        assertEquals(Optional.of("80"), secondAutoFaceObserved.changes().get(0).after());
+
+        // Simulate host undo() lazily populating afterValue, then re-decode
+        firstAutoFace.afterValue = 40;
+        try (var registry = new dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry()) {
+            final var recovered = registry.decode(resolver, firstAutoFace, "Auto face 1", false)
+                    .detail()
+                    .orElseThrow();
+            assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, recovered.detailLevel());
+            assertTrue(recovered.degradationCode().isEmpty());
+            assertEquals(Optional.of("10"), recovered.changes().get(0).before());
+            assertEquals(Optional.of("40"), recovered.changes().get(0).after());
+        }
+
+        // DeformerOriginalShapeUndo: commit two entries before drain() so first is non-tip
+        final OriginalShapeSnapshot beforeShape = new OriginalShapeSnapshot(true, false, new float[] {0f, 1f});
+        final OriginalShapeSnapshot midShape = new OriginalShapeSnapshot(true, true, new float[] {0f, 1f, 2f, 3f});
+        final OriginalShapeSnapshot liveShape =
+                new OriginalShapeSnapshot(true, true, new float[] {0f, 1f, 2f, 3f, 4f, 5f});
+        final MutableDeformerWithExt deformer = new MutableDeformerWithExt("warp-orig-1", "FaceWarp", liveShape);
+        final MutableOriginalShapeEntry firstOrig =
+                new MutableOriginalShapeEntry("Orig shape 1", deformer, beforeShape);
+        final MutableOriginalShapeEntry secondOrig = new MutableOriginalShapeEntry("Orig shape 2", deformer, midShape);
+        manager.commit(firstOrig);
+        manager.commit(secondOrig);
+        assertTrue(ingress.drain() >= 1);
+
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(firstOrig).isEmpty(),
+                "non-tip DeformerOriginalShapeUndo with post-state-unavailable must not be cached");
+        final var secondOrigObserved =
+                EditorHistoryMetadataRegistry.observed(secondOrig).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, secondOrigObserved.detailLevel());
+        assertTrue(secondOrigObserved.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+
+        // Simulate host undo() lazily populating backUp_forRedo, then re-decode
+        firstOrig.backUp_forRedo = midShape;
+        try (var registry = new dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry()) {
+            final var recovered = registry.decode(resolver, firstOrig, "Orig shape 1", false)
+                    .detail()
+                    .orElseThrow();
+            assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, recovered.detailLevel());
+            assertTrue(recovered.degradationCode().isEmpty());
+            assertTrue(recovered.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        }
+    }
+
+    @Test
     void commitCaptureWithoutEventPublicationPersistsPostStateWithoutPublishingEvents() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {
@@ -846,4 +917,241 @@ class NativeEditIngressTest {
     public record SourceId(String value) {}
 
     public record PartId(String value) {}
+
+    private static VerifiedMemberResolver deformerToolUndoResolver() {
+        final Set<String> overridden = Set.of(
+                "cubism.editor-model.warp-source.class",
+                "cubism.editor-model.parameter-controllable-source.id",
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                "cubism.editor-model.id.value");
+        final List<StaticSelector> all = new ArrayList<>();
+        for (final StaticSelector s : selectors()) {
+            if (!overridden.contains(s.alias())) {
+                all.add(s);
+            }
+        }
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.auto-face-slider.class", internal(MutableAutoFaceEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.before",
+                MutableAutoFaceEntry.class,
+                "getBeforeValue",
+                "()I"));
+        all.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.after",
+                MutableAutoFaceEntry.class,
+                "getAfterValue",
+                "()Ljava/lang/Integer;"));
+        all.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.obj",
+                MutableAutoFaceEntry.class,
+                "getObj",
+                "()L" + internal(MutableAutoFaceObj.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.slider",
+                MutableAutoFaceObj.class,
+                "b",
+                "()L" + internal(MutableSliderControl.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.auto-face-slider.slider-value",
+                MutableSliderControl.class,
+                "getValue",
+                "()I"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.deformer-original-shape.class",
+                internal(MutableOriginalShapeEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.deformer",
+                MutableOriginalShapeEntry.class,
+                "getTargetDeformerSource",
+                "()L" + internal(MutableDeformerWithExt.class) + ";"));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
+                internal(MutableOriginalShapeEntry.class),
+                "backUp_forUndo",
+                "L" + internal(OriginalShapeSnapshot.class) + ";",
+                2));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.deformer-original-shape.redo-backup",
+                internal(MutableOriginalShapeEntry.class),
+                "backUp_forRedo",
+                "L" + internal(OriginalShapeSnapshot.class) + ";",
+                2));
+        all.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-positions",
+                OriginalShapeSnapshot.class,
+                "getPositions",
+                "()[F"));
+        all.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh",
+                OriginalShapeSnapshot.class,
+                "getAutoRefreshIsAvailable",
+                "()Z"));
+        all.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.backup-available",
+                OriginalShapeSnapshot.class,
+                "isAvailable",
+                "()Z"));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable-source.extensions",
+                MutableDeformerWithExt.class,
+                "getExtensions",
+                "()Ljava/util/List;"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.deformer-original-shape.extension-class",
+                internal(MutableOriginalShapeExtension.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape",
+                MutableOriginalShapeExtension.class,
+                "getOriginalShape",
+                "()L" + internal(OriginalShapeSnapshot.class) + ";"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.warp-source.class", internal(MutableDeformerWithExt.class)));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable-source.id",
+                MutableDeformerWithExt.class,
+                "id",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                MutableDeformerWithExt.class,
+                "getLocalName",
+                "()Ljava/lang/String;"));
+        all.add(method("cubism.editor-model.id.value", SourceId.class, "value", "()Ljava/lang/String;"));
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                all,
+                NativeEditIngressTest.class.getClassLoader());
+    }
+
+    public static final class MutableAutoFaceEntry extends NativeUndoIngressObserverTest.Entry {
+        private final int beforeValue;
+        Integer afterValue;
+        private final MutableAutoFaceObj obj;
+
+        MutableAutoFaceEntry(final String name, final int beforeValue, final MutableAutoFaceObj obj) {
+            super(name);
+            this.beforeValue = beforeValue;
+            this.obj = obj;
+        }
+
+        public int getBeforeValue() {
+            return beforeValue;
+        }
+
+        public Integer getAfterValue() {
+            return afterValue;
+        }
+
+        public MutableAutoFaceObj getObj() {
+            return obj;
+        }
+    }
+
+    public static final class MutableAutoFaceObj {
+        private final MutableSliderControl slider;
+
+        MutableAutoFaceObj(final MutableSliderControl slider) {
+            this.slider = slider;
+        }
+
+        public MutableSliderControl b() {
+            return slider;
+        }
+    }
+
+    public static final class MutableSliderControl {
+        int value;
+
+        MutableSliderControl(final int value) {
+            this.value = value;
+        }
+
+        public int getValue() {
+            return value;
+        }
+    }
+
+    public static final class OriginalShapeSnapshot {
+        private final boolean available;
+        private final boolean autoRefresh;
+        private final float[] positions;
+
+        OriginalShapeSnapshot(final boolean available, final boolean autoRefresh, final float[] positions) {
+            this.available = available;
+            this.autoRefresh = autoRefresh;
+            this.positions = positions;
+        }
+
+        public boolean isAvailable() {
+            return available;
+        }
+
+        public boolean getAutoRefreshIsAvailable() {
+            return autoRefresh;
+        }
+
+        public float[] getPositions() {
+            return positions;
+        }
+    }
+
+    public static final class MutableOriginalShapeExtension {
+        OriginalShapeSnapshot originalShape;
+
+        MutableOriginalShapeExtension(final OriginalShapeSnapshot originalShape) {
+            this.originalShape = originalShape;
+        }
+
+        public OriginalShapeSnapshot getOriginalShape() {
+            return originalShape;
+        }
+    }
+
+    public static final class MutableDeformerWithExt {
+        private final SourceId id;
+        private final String localName;
+        private final List<Object> extensions;
+
+        MutableDeformerWithExt(final String id, final String localName, final OriginalShapeSnapshot liveShape) {
+            this.id = new SourceId(id);
+            this.localName = localName;
+            this.extensions = List.of(new MutableOriginalShapeExtension(liveShape));
+        }
+
+        public SourceId id() {
+            return id;
+        }
+
+        public String getLocalName() {
+            return localName;
+        }
+
+        public List<Object> getExtensions() {
+            return extensions;
+        }
+    }
+
+    public static final class MutableOriginalShapeEntry extends NativeUndoIngressObserverTest.Entry {
+        private final MutableDeformerWithExt deformer;
+
+        @SuppressWarnings("unused")
+        private final OriginalShapeSnapshot backUp_forUndo;
+
+        @SuppressWarnings("unused")
+        private OriginalShapeSnapshot backUp_forRedo;
+
+        MutableOriginalShapeEntry(
+                final String name, final MutableDeformerWithExt deformer, final OriginalShapeSnapshot undoBackup) {
+            super(name);
+            this.deformer = deformer;
+            this.backUp_forUndo = undoBackup;
+        }
+
+        public MutableDeformerWithExt getTargetDeformerSource() {
+            return deformer;
+        }
+    }
 }
