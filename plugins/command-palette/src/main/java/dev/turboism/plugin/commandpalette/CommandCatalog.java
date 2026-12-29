@@ -66,8 +66,9 @@ final class CommandCatalog {
      * by display name. Never throws: absent or failing services contribute nothing.
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context) {
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
-        entries.addAll(actions(context));
+        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
+        entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
@@ -79,12 +80,53 @@ final class CommandCatalog {
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
         Objects.requireNonNull(entityIndex, "entityIndex");
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
-        entries.addAll(actions(context));
+        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
+        entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
         entries.addAll(entityIndex.entries(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
+    }
+
+    /**
+     * Reads a detached point-in-time shortcut snapshot from {@link ActionCatalogService}. Never
+     * throws: absent, unavailable, or failing services yield {@link ActionCatalogService.ShortcutSnapshot#EMPTY}.
+     */
+    static ActionCatalogService.ShortcutSnapshot shortcuts(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final ActionCatalogService service = catalogService(context);
+        if (service == null) {
+            return ActionCatalogService.ShortcutSnapshot.EMPTY;
+        }
+        try {
+            final ActionCatalogService.ShortcutSnapshot snapshot = service.shortcuts();
+            return snapshot != null ? snapshot : ActionCatalogService.ShortcutSnapshot.EMPTY;
+        } catch (RuntimeException failure) {
+            return ActionCatalogService.ShortcutSnapshot.EMPTY;
+        }
+    }
+
+    /** Reports whether {@code entry} supports jumping to the Keybindings window. */
+    static boolean supportsKeybindingConfig(final CommandMatcher.Entry entry) {
+        return entry != null
+                && (entry.kind() == CommandMatcher.Kind.COMMAND || entry.kind() == CommandMatcher.Kind.ACTION);
+    }
+
+    /** Resolves the backing keybinding table row id for {@code entry} from {@code snapshot}, if known. */
+    static Optional<String> keybindingRowId(
+            final ActionCatalogService.ShortcutSnapshot snapshot, final CommandMatcher.Entry entry) {
+        if (snapshot == null || entry == null) {
+            return Optional.empty();
+        }
+        if (entry.kind() == CommandMatcher.Kind.ACTION) {
+            return snapshot.forAction(entry.pluginId(), entry.id())
+                    .flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
+        }
+        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
+            return snapshot.forCommand(entry.command()).flatMap(ActionCatalogService.ShortcutInfo::keybindingRowId);
+        }
+        return Optional.empty();
     }
 
     /**
@@ -218,6 +260,11 @@ final class CommandCatalog {
      * yields an empty list.
      */
     static List<CommandMatcher.Entry> commands(final PluginContext context) {
+        return commands(context, shortcuts(context));
+    }
+
+    private static List<CommandMatcher.Entry> commands(
+            final PluginContext context, final ActionCatalogService.ShortcutSnapshot shortcuts) {
         Objects.requireNonNull(context, "context");
         final EditorCommandService service = service(context);
         if (service == null) {
@@ -236,7 +283,12 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>();
         for (final EditorCommand command : EditorCommand.values()) {
             if (available.contains(command)) {
-                entries.add(CommandMatcher.Entry.command(command, command.id(), name(command, localization)));
+                final String shortcut = shortcuts
+                        .forCommand(command)
+                        .filter(info -> !info.disabled())
+                        .flatMap(ActionCatalogService.ShortcutInfo::effectiveShortcut)
+                        .orElse(null);
+                entries.add(CommandMatcher.Entry.command(command, command.id(), name(command, localization), shortcut));
             }
         }
         return List.copyOf(entries);
@@ -250,6 +302,11 @@ final class CommandCatalog {
      * yields an empty list.
      */
     static List<CommandMatcher.Entry> actions(final PluginContext context) {
+        return actions(context, shortcuts(context));
+    }
+
+    private static List<CommandMatcher.Entry> actions(
+            final PluginContext context, final ActionCatalogService.ShortcutSnapshot shortcuts) {
         Objects.requireNonNull(context, "context");
         final ActionCatalogService service = catalogService(context);
         if (service == null) {
@@ -281,7 +338,13 @@ final class CommandCatalog {
                     descriptor.label() == null || descriptor.label().isBlank()
                             ? descriptor.actionId()
                             : descriptor.label();
-            final String shortcut = descriptor.defaultShortcut().orElse(null);
+            final Optional<ActionCatalogService.ShortcutInfo> shortcutInfo =
+                    shortcuts.forAction(owner, descriptor.actionId());
+            final String shortcut = shortcutInfo.isPresent()
+                    ? (shortcutInfo.get().disabled()
+                            ? null
+                            : shortcutInfo.get().effectiveShortcut().orElse(null))
+                    : descriptor.defaultShortcut().orElse(null);
             entries.add(CommandMatcher.Entry.action(owner, descriptor.actionId(), label, shortcut));
         }
         return List.copyOf(entries);
