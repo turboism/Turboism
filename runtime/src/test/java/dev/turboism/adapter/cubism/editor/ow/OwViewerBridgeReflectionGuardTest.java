@@ -55,8 +55,12 @@ final class OwViewerBridgeReflectionGuardTest {
         assertTrue(facadeSource.contains("HostHandleBinder."), "OwViewerMemberCache must delegate to HostHandleBinder");
         final Path coreReflectPackage = Path.of("src/main/java/dev/turboism/core/reflect");
         final String reflectHandlesSource = Files.readString(coreReflectPackage.resolve("HostHandleBinder.java"));
+        final String typeCacheSource = Files.readString(coreReflectPackage.resolve("HostHandleTypeCache.java"));
         assertTrue(
-                UNCACHED_SCAN.matcher(reflectHandlesSource).find(),
-                "HostHandleBinder must own the shared host metadata scans");
+                reflectHandlesSource.contains("HostHandleTypeCache."),
+                "HostHandleBinder must delegate shared host metadata scans to HostHandleTypeCache");
+        assertTrue(
+                UNCACHED_SCAN.matcher(typeCacheSource).find(),
+                "HostHandleTypeCache must own the shared host metadata scans");
     }
 }

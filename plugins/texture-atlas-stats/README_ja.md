@@ -70,6 +70,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | アクティブなテクスチャアトラスエディターセッションからモデル画像数を読み取ります。 |
 | `turboism.ui.panel.contribute` | `application` | 統計行をネイティブのテクスチャアトラスエディターウィンドウに追加します。 |
+| `turboism.action.register` | `application` | 独立したテクスチャアトラス統計ウィンドウを開くアクションを登録します。 |
 
 ## プライバシーとデータ
 
