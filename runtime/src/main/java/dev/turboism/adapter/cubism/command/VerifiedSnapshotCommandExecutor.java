@@ -1172,20 +1172,18 @@ final class VerifiedSnapshotCommandExecutor {
                 EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
         final Map<Path, byte[]> companionOutputs = new LinkedHashMap<>();
         final List<CubismExportTexture> textures = export.textures();
-        final List<String> texturePaths = layout.texturePaths();
         try {
             final byte[][] encodedTextures = encodeTexturesPng(textures);
             for (int i = 0; i < textures.size(); i++) {
-                final Path textureFile = EditorMocExportBundleLayout.resolve(bundleRoot, texturePaths.get(i));
-                companionOutputs.put(textureFile, encodedTextures[i]);
+                final String relPath = layout.texturePaths().get(i);
+                companionOutputs.put(EditorMocExportBundleLayout.resolve(bundleRoot, relPath), encodedTextures[i]);
             }
         } catch (IOException failure) {
             return failed(command);
         }
         layout.companionJsonFiles(export)
-                .forEach((relativePath, json) -> companionOutputs.put(
-                        EditorMocExportBundleLayout.resolve(bundleRoot, relativePath),
-                        json.getBytes(StandardCharsets.UTF_8)));
+                .forEach((rel, json) -> companionOutputs.put(
+                        EditorMocExportBundleLayout.resolve(bundleRoot, rel), json.getBytes(StandardCharsets.UTF_8)));
         final java.util.function.Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
                         bundleRoot, outputPath, command.overwritePolicy())
                 .allowed();
@@ -1202,6 +1200,8 @@ final class VerifiedSnapshotCommandExecutor {
                     documentId, command.file(), effectiveMocPath, export.moc3(), companionOutputs, writeAdmitter)) {
                 return rejected(command);
             }
+        } catch (dev.turboism.core.event.DocumentArchiveExportVetoedException vetoed) {
+            return rejected(command);
         } catch (IOException failure) {
             return failed(command);
         }

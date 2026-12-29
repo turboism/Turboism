@@ -31,6 +31,10 @@ public final class CanvasOverlayDispatcher {
     private final Object lock = new Object();
     private List<CanvasOverlayEntry> renderOrdered = List.of();
     private List<CanvasOverlayEntry> dispatchOrdered = List.of();
+    private long[] cachedEntryRevisions = new long[0];
+    private long sceneRevision = 1L;
+    private long cachedMergedRevision = -1L;
+    private CanvasOverlayScene cachedMergedScene = CanvasOverlayScene.EMPTY;
     private String capturedOverlayId;
 
     /**
@@ -59,9 +63,35 @@ public final class CanvasOverlayDispatcher {
             }
             this.renderOrdered = List.copyOf(ascending);
             this.dispatchOrdered = List.copyOf(descending);
+            this.sceneRevision++;
+            this.cachedMergedRevision = -1L;
+            this.cachedEntryRevisions = new long[0];
         }
         if (removedCaptured != null) {
             invokeDragCancelSafely(removedCaptured);
+        }
+    }
+
+    /**
+     * Advances the event-driven scene revision and invalidates the cached merged scene.
+     */
+    public void markSceneDirty() {
+        synchronized (lock) {
+            this.sceneRevision++;
+            this.cachedMergedRevision = -1L;
+        }
+    }
+
+    /**
+     * Returns the current monotonic event-driven scene revision, advancing automatically if any
+     * attached entry updated or cleared its scene since the last check.
+     *
+     * @return current monotonic scene revision
+     */
+    public long sceneRevision() {
+        synchronized (lock) {
+            syncEntryRevisionsLocked();
+            return sceneRevision;
         }
     }
 
@@ -110,13 +140,53 @@ public final class CanvasOverlayDispatcher {
      * Merges all active overlay scenes in ascending priority order, converting circle layers
      * into closed polylines for uniform native line-entity rendering.
      *
+     * <p>The merged scene is cached by event-driven scene revision so repeated calls while no
+     * entry or scene has changed return in O(1) without allocating lists or re-tessellating
+     * circles.</p>
+     *
      * @return merged render scene containing only line and point layers
      */
     public CanvasOverlayScene mergedScene() {
-        final List<CanvasOverlayEntry> snapshot;
         synchronized (lock) {
-            snapshot = renderOrdered;
+            syncEntryRevisionsLocked();
+            if (cachedMergedRevision == sceneRevision) {
+                return cachedMergedScene;
+            }
+            final CanvasOverlayScene merged = buildMergedScene(renderOrdered);
+            cachedMergedScene = merged;
+            cachedMergedRevision = sceneRevision;
+            return merged;
         }
+    }
+
+    private void syncEntryRevisionsLocked() {
+        final int count = renderOrdered.size();
+        if (cachedEntryRevisions.length != count) {
+            cachedEntryRevisions = new long[count];
+            for (int i = 0; i < count; i++) {
+                cachedEntryRevisions[i] = renderOrdered.get(i).sceneRevision();
+            }
+            if (cachedMergedRevision == sceneRevision) {
+                sceneRevision++;
+                cachedMergedRevision = -1L;
+            }
+            return;
+        }
+        boolean changed = false;
+        for (int i = 0; i < count; i++) {
+            final long rev = renderOrdered.get(i).sceneRevision();
+            if (cachedEntryRevisions[i] != rev) {
+                cachedEntryRevisions[i] = rev;
+                changed = true;
+            }
+        }
+        if (changed) {
+            sceneRevision++;
+            cachedMergedRevision = -1L;
+        }
+    }
+
+    private static CanvasOverlayScene buildMergedScene(final List<CanvasOverlayEntry> snapshot) {
         if (snapshot.isEmpty()) {
             return CanvasOverlayScene.EMPTY;
         }
