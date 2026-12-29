@@ -800,8 +800,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         Objects.requireNonNull(curveType, "curveType");
         core.requireEvalAuthorization();
         requireWritableAttribute();
-        final Object parameterSet = modelParameterSet();
-        final double value = evaluatedParameterValue(parameterSet);
+        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
+        final Object parameterSet = keyframeSupport.modelParameterSet();
+        final double value = keyframeSupport.evaluatedParameterValue(parameterSet);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
         core.writeWithLoopAssist(
@@ -831,13 +832,14 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         core.requireEvalAuthorization();
         requireWritableAttribute();
-        final Object sceneInstance = firstSceneInstance();
-        final Object parameterSet = modelParameterSet(sceneInstance);
+        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
+        final Object sceneInstance = keyframeSupport.firstSceneInstance();
+        final Object parameterSet = keyframeSupport.modelParameterSet(sceneInstance);
         final Object rootTrack =
                 core.handles().sceneMovie().sceneInstanceRootTrack().invoke(sceneInstance);
-        final Object time = currentTime(sceneInstance);
+        final Object time = keyframeSupport.currentTime(sceneInstance);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object viewContext = viewContext(sceneDocument);
+        final Object viewContext = keyframeSupport.viewContext(sceneDocument);
         final Object flags = core.handles().animation().newEvalFlagsCreate().construct(Boolean.FALSE);
         final int originalFrame =
                 core.intValue(core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
@@ -846,7 +848,7 @@ final class ProjectedAttribute implements AnimationAttribute {
             for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
                 core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, (int) frame);
                 core.handles().trackCurve().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
-                samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
+                samples.add(new BakedSample((int) frame, keyframeSupport.evaluatedParameterValue(parameterSet)));
             }
         } finally {
             core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, originalFrame);
@@ -874,34 +876,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         return samples.size();
     }
 
-    /** First live instance of the scene this attribute animates. */
-    private Object firstSceneInstance() {
-        return ProjectedAttributeKeyframeSupport.of(this).firstSceneInstance();
-    }
-
-    private Object currentTime(final Object instance) {
-        return ProjectedAttributeKeyframeSupport.of(this).currentTime(instance);
-    }
-
-    private Object modelParameterSet() {
-        return ProjectedAttributeKeyframeSupport.of(this).modelParameterSet();
-    }
-
-    private Object modelParameterSet(final Object sceneInstance) {
-        return ProjectedAttributeKeyframeSupport.of(this).modelParameterSet(sceneInstance);
-    }
-
-    private double evaluatedParameterValue(final Object parameterSet) {
-        return ProjectedAttributeKeyframeSupport.of(this).evaluatedParameterValue(parameterSet);
-    }
-
     private int transformKeyframes(
             final java.util.function.IntUnaryOperator frameTransform, final KeyframeRemap remap, final String label) {
         return ProjectedAttributeKeyframeSupport.of(this).transformKeyframes(frameTransform, remap, label);
-    }
-
-    private Object viewContext(final Object sceneDocument) {
-        return ProjectedAttributeKeyframeSupport.of(this).viewContext(sceneDocument);
     }
 
     boolean matchesScalarKeyframe(final int frame, final double expectedValue) {
