@@ -53,6 +53,7 @@ public final class ProjectWorkspaceVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-project-workspace.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-project-workspace.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -176,6 +177,7 @@ public final class ProjectWorkspaceVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-project-workspace.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-project-workspace.json:verificationId}",
@@ -204,8 +206,11 @@ public final class ProjectWorkspaceVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-project-workspace.json:adapterSliceId}";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of("cubism.project.read", "cubism.workspace.read");
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.app-controller.class",
             "cubism.project.class",
@@ -261,7 +266,11 @@ public final class ProjectWorkspaceVerificationManifest {
             "cubism.resource-linked-guide-images.class",
             "cubism.guid.uuid-string");
 
-    /** Reviewed exact Cubism versions this project/workspace trust root can serve. */
+    /**
+     * Reviewed exact Cubism versions this project/workspace trust root can serve.
+     *
+     * @return unmodifiable set of reviewed Cubism version strings
+     */
     public static Set<String> reviewedCubismVersions() {
         return ReviewedVersions.since("5.0.00");
     }

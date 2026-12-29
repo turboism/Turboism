@@ -40,10 +40,14 @@ import java.util.Set;
  */
 public final class EditorAnimationSceneOperationSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code PLAYBACK_CAPABILITY_ID}. */
     public static final String PLAYBACK_CAPABILITY_ID = "cubism.editor-model.animation-playback";
+    /** Capability identifier constant {@code SCENE_EDIT_CAPABILITY_ID}. */
     public static final String SCENE_EDIT_CAPABILITY_ID = "cubism.editor-model.animation-scene-edit";
+    /** Capability identifier constant {@code EVAL_CAPABILITY_ID}. */
     public static final String EVAL_CAPABILITY_ID = "cubism.editor-model.animation-eval";
 
     /** Optional 5.2+ extension aliases for scene loop-motion edit assist; absent on 5.0-5.1. */

@@ -52,6 +52,7 @@ public final class TopMenuVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-ui-top-menu.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-ui-top-menu.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -175,6 +176,7 @@ public final class TopMenuVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-ui-top-menu.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-ui-top-menu.json:verificationId}",
@@ -203,9 +205,13 @@ public final class TopMenuVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-ui-top-menu.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-ui.top-menu";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID);
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-top-menu.app-controller.instance",
             "cubism.ui-top-menu.app-controller.main-frame",

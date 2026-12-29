@@ -61,6 +61,7 @@ public final class StatusBarVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-ui-status-bar.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-ui-status-bar.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -184,6 +185,7 @@ public final class StatusBarVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-ui-status-bar.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-ui-status-bar.json:verificationId}",
@@ -212,11 +214,18 @@ public final class StatusBarVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-ui-status-bar.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "ui.status.notify";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(CAPABILITY_ID, "ui.canvas.hint");
 
-    /** Reviewed exact Cubism versions this status-bar trust root can serve. */
+    /**
+     * Reviewed exact Cubism versions this status-bar trust root can serve.
+     *
+     * @return unmodifiable set of reviewed Cubism version strings
+     */
     public static Set<String> reviewedCubismVersions() {
         return ReviewedVersions.since("5.0.00");
     }
@@ -227,6 +236,8 @@ public final class StatusBarVerificationManifest {
      * <p>The static record and resolver stay available independently. This predicate now identifies
      * only the exact task-scoped validation lane; ordinary 5.3.03 launches use established full-runtime
      * admission and do not depend on this token.</p>
+     *
+     * @return {@code true} when the current JVM matches the exact 5.3.03 status-bar validation lane
      */
     public static boolean admits5303ValidationCandidate() {
         return admits5303ValidationCandidate(
@@ -245,6 +256,7 @@ public final class StatusBarVerificationManifest {
                 && !runId.isBlank();
     }
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-status-bar.app-controller.class",
             "cubism.ui-status-bar.app-controller.instance",
