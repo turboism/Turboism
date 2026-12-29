@@ -150,6 +150,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         chainState = DiscoveredChainState.none();
         closeQuietly(panelRegistration);
         panelRegistration = null;
+        this.currentPanelView = PanelView.text("");
         closeQuietly(overlayRegistration);
         overlayRegistration = null;
         overlaySurface = null;
@@ -179,8 +180,8 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      * @param event project document lifecycle event
      */
     @SubscribeEvent
-    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
-        if (disabled.get()) {
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (disabled.get() || !event.succeeded()) {
             return;
         }
         dragController.reset();
@@ -222,11 +223,11 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
      * @param event parameter value event
      */
     @SubscribeEvent
-    public void onParameterValue(final ParameterValueEvent event) {
+    public void onParameterValue(final ParameterValueEvent.After event) {
         if (disabled.get() || dragController.isDragging()) {
             return;
         }
-        refreshChainAndViews(true);
+        refreshActiveChainPoseAndViews();
     }
 
     /**
@@ -645,6 +646,28 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         rebuildPanel();
     }
 
+    private void refreshActiveChainPoseAndViews() {
+        final DiscoveredChainState current = this.chainState;
+        if (current.mode() != DiscoveredChainState.Mode.ACTIVE_CHAIN) {
+            return;
+        }
+        final Optional<CubismModel> model = activeModel();
+        if (model.isEmpty()) {
+            return;
+        }
+        final Optional<DiscoveredChainState> refreshed =
+                RotationChainDiscovery.refreshPoseSnapshots(model.get(), current, preferences.writeTargetKind());
+        if (refreshed.isEmpty()) {
+            refreshChainAndViews(true);
+            return;
+        }
+        this.chainState = refreshed.get();
+        syncStagedAnglesFromChain();
+        final IkOverlayScene scene = IkOverlaySceneBuilder.build(model.get(), this.chainState);
+        dragController.updateScene(scene);
+        rebuildPanel();
+    }
+
     private void syncStagedAnglesFromChain() {
         stagedFkAngles.clear();
         for (final ChainNodeSnapshot node : chainState.fkNodes()) {
@@ -672,11 +695,14 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 Optional.ofNullable(lastSolveResult),
                 archiveAvailable,
                 canvasOverlayReady);
+        final boolean unchanged = Objects.equals(this.currentPanelView, view);
         this.currentPanelView = view;
         if (!uiHost.isAvailable()) {
             return;
         }
-        closeQuietly(panelRegistration);
+        if (panelRegistration != null && unchanged) {
+            return;
+        }
         try {
             panelRegistration = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
                     PANEL_ID,
