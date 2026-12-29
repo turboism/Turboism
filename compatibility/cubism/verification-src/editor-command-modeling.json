@@ -4017,6 +4017,8 @@
         "alias": "cubism.editor-command.modeling.warp-deformer-source.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -4026,6 +4028,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"
@@ -4043,6 +4047,8 @@
         "alias": "cubism.editor-command.modeling.part-source.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -4052,6 +4058,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"
@@ -4099,6 +4107,8 @@
         "alias": "cubism.editor-command.modeling.drawable-form.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ACDrawableForm",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -4108,6 +4118,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"
@@ -4185,6 +4197,8 @@
         "alias": "cubism.editor-command.modeling.deformer-form.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerForm",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -4194,6 +4208,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"
@@ -4331,6 +4347,8 @@
         "alias": "cubism.editor-command.modeling.part-form.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartForm",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -4340,6 +4358,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"
