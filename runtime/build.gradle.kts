@@ -577,6 +577,7 @@ val hostTableArtifactTest by
             rootProject.file(
                 "scripts/verification-sources/bytecode-contract-expected-shape-baseline.json"
             ),
+            rootProject.file("scripts/verification-sources/host-class-classification.json"),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {
@@ -664,6 +665,7 @@ val reviewedCubismArtifactTest by
                 "runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"
             ),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            rootProject.file("scripts/verification-sources/host-class-classification.json"),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {
