@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
@@ -61,6 +62,30 @@ class HistoryPanelPluginTest {
         // Toggle again hides it.
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
         assertEquals(0, context.uiHost().panels().size());
+    }
+
+    @Test
+    void toggleActionIsGlobalCommandAndMoveActionIsInternalWidget() {
+        final RecordingContext context = new RecordingContext();
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+
+        plugin.init(context);
+        plugin.enable();
+
+        assertEquals(
+                ActionScope.GLOBAL_COMMAND,
+                context.actions()
+                        .find(HistoryPanelPlugin.TOGGLE_ACTION_ID)
+                        .orElseThrow()
+                        .scope());
+
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertEquals(
+                ActionScope.INTERNAL_WIDGET,
+                context.actions()
+                        .find(HistoryPanelService.MOVE_ACTION_ID)
+                        .orElseThrow()
+                        .scope());
     }
 
     @Test

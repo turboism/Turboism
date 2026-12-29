@@ -31,6 +31,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -333,13 +334,11 @@ final class NativePhysicsSimulationEngine {
                 () -> EditorHostThread.dispatch(OPERATION_IMPORT_JSON, () -> {
                     final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
                     PhysicsSettingsWriteCoordinator.revalidateTargetModel(authoring, snapshot, context);
-                    Path tempFile = null;
-                    try {
-                        tempFile = Files.createTempFile(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX);
-                        Files.write(tempFile, jsonBytes);
+                    try (TempFiles.Handle tempFile = TempFiles.create(TEMP_PHYSICS_JSON_PREFIX, PHYSICS_JSON_SUFFIX)) {
+                        Files.write(tempFile.path(), jsonBytes);
                         final Class<?> loaderClass = type(context.loader(), JSON_LOADER_CLASS);
                         final Object loader = newInstance(loaderClass, new Class<?>[0]);
-                        final File source = tempFile.toFile();
+                        final File source = tempFile.path().toFile();
                         final PhysicsSettingsWriteCoordinator.SettingsBackup backup =
                                 PhysicsSettingsWriteCoordinator.captureSettingsBackup(context.settingsSet());
                         final Object[] importedHolder = new Object[1];
@@ -381,8 +380,6 @@ final class NativePhysicsSimulationEngine {
                                 currentSettingFps(context.settingsSet()));
                     } catch (IOException failure) {
                         throw new IllegalStateException(ERR_JSON_PAYLOAD, failure);
-                    } finally {
-                        deleteQuietly(tempFile);
                     }
                 }),
                 result -> result != null && result.imported());

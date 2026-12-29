@@ -6,6 +6,7 @@ import dev.turboism.core.descriptor.CubismVersionSidecar.Read;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
@@ -31,7 +32,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
@@ -1413,14 +1413,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     }
 
     private static Path createPrivateTempFile(final String suffix) throws IOException {
-        try {
-            return Files.createTempFile(
-                    "turboism-plugin-update-",
-                    suffix,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException ignored) {
-            return Files.createTempFile("turboism-plugin-update-", suffix);
-        }
+        return TempFiles.createPrivatePath("turboism-plugin-update-", suffix);
     }
 
     private static Optional<String> normalizeCubismVersion(final Optional<String> raw) {

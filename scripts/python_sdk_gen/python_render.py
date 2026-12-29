@@ -248,6 +248,7 @@ _NON_GENERIC_CLASS_HINTS: dict[str, str] = {
     "java/lang/Throwable": "BaseException",
     "java/lang/Exception": "BaseException",
     "java/io/InputStream": "bytes | bytearray | memoryview",
+    "java/io/OutputStream": "SdkWritableStream",
     "java/io/Reader": "str | bytes",
 }
 
@@ -2069,7 +2070,7 @@ def render_module_files(
         )
     else:
         pyi_lines.append(
-            "from turboism._runtime import ClosableSdkObject, SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
+            "from turboism._runtime import ClosableSdkObject, SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord, SdkWritableStream"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module

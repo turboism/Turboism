@@ -30,6 +30,8 @@ public interface ActionCatalogService {
      * @param actionId the action to invoke
      * @throws dev.turboism.sdk.permission.CubismPermissionException when the caller lacks
      *     {@code turboism.action.invoke}
+     * @throws IllegalArgumentException when the target action is scoped to
+     *     {@link ActionScope#INTERNAL_WIDGET} and cannot be invoked without a panel UI event
      */
     void invoke(String pluginId, String actionId);
 

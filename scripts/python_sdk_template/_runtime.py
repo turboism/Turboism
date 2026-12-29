@@ -58,6 +58,7 @@ if TYPE_CHECKING:
         DeferredAuthoringTransaction,
         SdkFuture,
         SdkInputStream,
+        SdkWritableStream,
         SharedArrayView,
         authoring_transaction,
     )
@@ -165,6 +166,7 @@ __all__ = [
     "SdkInputStream",
     "SdkObject",
     "SdkRecord",
+    "SdkWritableStream",
     "SharedArrayView",
     "active_context",
     "authoring_transaction",

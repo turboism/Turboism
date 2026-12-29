@@ -5,9 +5,10 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.event.MouseListener;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -132,7 +133,7 @@ final class PartsPaletteHelper {
         this.detacher = Objects.requireNonNull(detacher, "detacher");
         this.statsListener = Objects.requireNonNull(listener, "listener");
 
-        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
         final Class<?> partsPanelClass = binder.loadClass("partsPanel");
         final Class<?> completePackClass = binder.loadClass("completePack");
@@ -272,8 +273,8 @@ final class PartsPaletteHelper {
         Method getPartMethod = null;
         if (partGuidMethod != null) {
             try {
-                getPartMethod = dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        cModelClass, GET_PART_METHOD, partGuidMethod.getReturnType());
+                getPartMethod =
+                        HostHandleBinder.publicMethod(cModelClass, GET_PART_METHOD, partGuidMethod.getReturnType());
             } catch (final NoSuchMethodException ignored) {
                 getPartMethod = null;
             }
@@ -298,8 +299,8 @@ final class PartsPaletteHelper {
         Method getAliasMethod = null;
         if (aliasGuidMethod != null) {
             try {
-                getAliasMethod = dev.turboism.core.reflect.HostHandleBinder.publicMethod(
-                        cModelClass, GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
+                getAliasMethod =
+                        HostHandleBinder.publicMethod(cModelClass, GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
             } catch (final NoSuchMethodException ignored) {
                 getAliasMethod = null;
             }
@@ -335,7 +336,7 @@ final class PartsPaletteHelper {
         modelGetDrawable = boundGetDrawable != null
                 ? boundGetDrawable
                 : HostHandles.virtual(
-                        dev.turboism.core.reflect.HostHandleBinder.publicMethod(
+                        HostHandleBinder.publicMethod(
                                 cModelClass, hostSymbol("cModel.getDrawable"), artGuidMethod.getReturnType()),
                         MethodType.methodType(Object.class, Object.class, Object.class));
         drawableIsClipper = binder.virtual("drawableIsClipper", MethodType.methodType(boolean.class, Object.class));
