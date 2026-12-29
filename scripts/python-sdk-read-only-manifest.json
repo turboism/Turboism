@@ -824,7 +824,7 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
     "method": "openCallback",
-    "readOnly": true
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/event/AnimationParameterGroupLifecycleEvent$BeforeVeto",
     "method": "operation",
