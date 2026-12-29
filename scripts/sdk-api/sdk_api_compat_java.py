@@ -129,6 +129,15 @@ class PythonPropertyPromotionExceptionEntry:
 
 
 @dataclass(frozen=True)
+class JavaNarrowingExceptionEntry:
+    """One audited Java SDK surface narrowing exception (e.g. replacing mismatched native options)."""
+
+    symbol: str
+    kind: str  # one of {"method", "constructor", "record_component"}
+    rationale: str
+
+
+@dataclass(frozen=True)
 class PythonNarrowingExceptionEntry:
     """One audited Python SDK surface narrowing exception (e.g. moving misplaced base methods)."""
 
@@ -148,6 +157,7 @@ class CompatPolicy:
     python_constant_exceptions: tuple[PythonConstantExceptionEntry, ...] = ()
     python_property_promotion_exceptions: tuple[PythonPropertyPromotionExceptionEntry, ...] = ()
     python_narrowing_exceptions: tuple[PythonNarrowingExceptionEntry, ...] = ()
+    java_narrowing_exceptions: tuple[JavaNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
@@ -177,6 +187,12 @@ class CompatPolicy:
 
     def is_python_narrowing_exception(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.python_narrowing_exceptions)
+
+    def is_java_narrowing_exception(self, symbol: str, kind: str) -> bool:
+        return any(
+            entry.symbol == symbol and entry.kind == kind
+            for entry in self.java_narrowing_exceptions
+        )
 
 
 def _is_well_formed_cubism_version(version: str) -> bool:
@@ -257,6 +273,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "python_constant_exceptions",
         "python_property_promotion_exceptions",
         "python_narrowing_exceptions",
+        "java_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
     if unknown_root:
@@ -566,6 +583,49 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         for symbol, rationale in raw_py_narrowing_pairs
     ]
 
+    raw_java_narrowing = data.get("java_narrowing_exceptions", [])
+    if not isinstance(raw_java_narrowing, list):
+        raise CompatPolicyError("compat policy 'java_narrowing_exceptions' must be a JSON array")
+    java_narrowing_entries: list[JavaNarrowingExceptionEntry] = []
+    seen_java_narrowing: set[tuple[str, str]] = set()
+    java_narrowing_allowed_keys = {"symbol", "kind", "rationale"}
+    java_narrowing_kinds = {"method", "constructor", "record_component"}
+    for idx, item in enumerate(raw_java_narrowing):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - java_narrowing_allowed_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind not in java_narrowing_kinds:
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] ({symbol!r}) 'kind' must be one of {sorted(java_narrowing_kinds)}"
+            )
+        _validate_cubism_narrowing_symbol(symbol, kind, idx)
+        dedup_key = (symbol, kind)
+        if dedup_key in seen_java_narrowing:
+            raise CompatPolicyError(
+                f"duplicate entry ({symbol!r}, {kind!r}) in compat policy java_narrowing_exceptions"
+            )
+        seen_java_narrowing.add(dedup_key)
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        java_narrowing_entries.append(
+            JavaNarrowingExceptionEntry(symbol=symbol, kind=kind, rationale=rationale.strip())
+        )
+
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
@@ -575,6 +635,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         python_constant_exceptions=tuple(py_const_entries),
         python_property_promotion_exceptions=tuple(py_prop_entries),
         python_narrowing_exceptions=tuple(py_narrowing_entries),
+        java_narrowing_exceptions=tuple(java_narrowing_entries),
     )
 
 
@@ -778,6 +839,53 @@ def validate_compat_policy(
                     ),
                     remediation=(
                         f"Remove the obsolete '{entry.symbol}' entry from {policy_path_label}."
+                    ),
+                )
+            )
+
+    current_methods_by_display = {m.display_name for m in current.methods.values()}
+    current_rc_by_display = {rc.display_name for rc in current.record_components.values()}
+    for entry in policy.java_narrowing_exceptions:
+        owner_display = (
+            entry.symbol.split("#", 1)[0]
+            if entry.kind in ("method", "constructor")
+            else entry.symbol.rsplit(".", 1)[0]
+        )
+        if owner_display not in classes_by_display:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "java_narrowing_exceptions entry does not refer to a known class in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove or correct '{entry.symbol}' in java_narrowing_exceptions in "
+                        f"{policy_path_label}."
+                    ),
+                )
+            )
+            continue
+        still_present = (
+            entry.symbol in current_rc_by_display
+            if entry.kind == "record_component"
+            else entry.symbol in current_methods_by_display
+        )
+        if still_present:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "java_narrowing_exceptions entry still exists on the target class in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry from "
+                        f"java_narrowing_exceptions in {policy_path_label}."
                     ),
                 )
             )
@@ -2791,6 +2899,10 @@ def _check_record_components(
             continue
         new = current.record_components.get(key)
         if new is None:
+            if compat_policy is not None and compat_policy.is_java_narrowing_exception(
+                old.display_name, "record_component"
+            ):
+                continue
             accessor = baseline.methods.get((old.owner, old.name, f"(){old.descriptor}"))
             allowed, block_reason, block_remediation = retirement_ctx.evaluate(
                 symbol=old.display_name,
@@ -2891,9 +3003,14 @@ def _check_methods(
         if new is None and "static" not in old.flags:
             new = _find_inherited_method(current, old.owner, old.name, old.descriptor)
         if new is None:
+            kind = "constructor" if old.is_constructor else "method"
+            if compat_policy is not None and compat_policy.is_java_narrowing_exception(
+                old.display_name, kind
+            ):
+                continue
             allowed, block_reason, block_remediation = retirement_ctx.evaluate(
                 symbol=old.display_name,
-                kind="constructor" if old.is_constructor else "method",
+                kind=kind,
                 baseline_annotations=old.annotations,
             )
             if allowed:

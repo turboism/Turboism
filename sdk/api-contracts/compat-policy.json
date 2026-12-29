@@ -752,5 +752,109 @@
   }, {
     "symbol": "turboism.cubism.command.EditorBlendShapeRequest.to_string",
     "rationale": "Promoted EditorBlendShapeRequest from a zero-component marker record to a component-bearing SdkRecord dataclass (source_mode, blend_weight, properties), replacing Java proxy to_string() with native Python dataclass __repr__."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.bake_animation",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.end_frame",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.export_user_data",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.fps",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.loop",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.start_frame",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.time_decimal_places",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.use_bezier",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "turboism.cubism.command.EditorMotionExportOptions.value_decimal_places",
+    "rationale": "Replaced synthetic EditorMotionExportOptions fields that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  } ],
+  "java_narrowing_exceptions": [ {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.bakeAnimation",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.endFrame",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.exportUserData",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.fps",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.loop",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.startFrame",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.timeDecimalPlaces",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.useBezier",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions.valueDecimalPlaces",
+    "kind": "record_component",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record components that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) and caused applyFrameStepping to be enabled by default with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#<init>(Ldev/turboism/sdk/cubism/command/EditorModelTrackTarget;ZIIIIIZZZ)V",
+    "kind": "constructor",
+    "rationale": "Replaced synthetic EditorMotionExportOptions canonical constructor that passed mismatched primitives to Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the strongly-typed native options constructor."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#bakeAnimation()Z",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#endFrame()I",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#exportUserData()Z",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#fps()I",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#loop()Z",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#startFrame()I",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#timeDecimalPlaces()I",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#useBezier()Z",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorMotionExportOptions#valueDecimalPlaces()I",
+    "kind": "method",
+    "rationale": "Replaced synthetic EditorMotionExportOptions record accessor that did not match Cubism Editor's native 9-parameter motion exporter (ZIIIIIZZZ) with the exact native Cubism dialog options."
   } ]
 }

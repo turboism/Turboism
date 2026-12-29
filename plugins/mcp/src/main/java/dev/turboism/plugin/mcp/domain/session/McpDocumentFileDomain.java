@@ -532,15 +532,15 @@ public final class McpDocumentFileDomain {
             }
             case EXPORT_MOTION -> {
                 boolean hasAny = args.containsKey("targetTrack")
-                        || args.containsKey("bakeAnimation")
-                        || args.containsKey("startFrame")
-                        || args.containsKey("endFrame")
-                        || args.containsKey("fps")
-                        || args.containsKey("valueDecimalPlaces")
-                        || args.containsKey("timeDecimalPlaces")
-                        || args.containsKey("useBezier")
-                        || args.containsKey("loop")
-                        || args.containsKey("exportUserData");
+                        || args.containsKey("outputWorkArea")
+                        || args.containsKey("parameterExportMode")
+                        || args.containsKey("partOpacityExportMode")
+                        || args.containsKey("modelOpacityExportMode")
+                        || args.containsKey("lipSyncExportMode")
+                        || args.containsKey("eyeBlinkExportMode")
+                        || args.containsKey("exportEvents")
+                        || args.containsKey("bakeLipSyncAndEyeBlink")
+                        || args.containsKey("applyFrameStepping");
                 if (!hasAny) {
                     yield Optional.empty();
                 }
@@ -550,15 +550,35 @@ public final class McpDocumentFileDomain {
                         : defaults.targetTrack();
                 yield Optional.of(new EditorMotionExportOptions(
                         track,
-                        booleanArg(args, "bakeAnimation", defaults.bakeAnimation()),
-                        intArg(args, "startFrame", defaults.startFrame()),
-                        intArg(args, "endFrame", defaults.endFrame()),
-                        intArg(args, "fps", defaults.fps()),
-                        intArg(args, "valueDecimalPlaces", defaults.valueDecimalPlaces()),
-                        intArg(args, "timeDecimalPlaces", defaults.timeDecimalPlaces()),
-                        booleanArg(args, "useBezier", defaults.useBezier()),
-                        booleanArg(args, "loop", defaults.loop()),
-                        booleanArg(args, "exportUserData", defaults.exportUserData())));
+                        booleanArg(args, "outputWorkArea", defaults.outputWorkArea()),
+                        enumArg(
+                                args,
+                                "parameterExportMode",
+                                EditorMotionExportOptions.ParameterExportMode.class,
+                                defaults.parameterExportMode()),
+                        enumArg(
+                                args,
+                                "partOpacityExportMode",
+                                EditorMotionExportOptions.PartOpacityExportMode.class,
+                                defaults.partOpacityExportMode()),
+                        enumArg(
+                                args,
+                                "modelOpacityExportMode",
+                                EditorMotionExportOptions.CurveExportMode.class,
+                                defaults.modelOpacityExportMode()),
+                        enumArg(
+                                args,
+                                "lipSyncExportMode",
+                                EditorMotionExportOptions.CurveExportMode.class,
+                                defaults.lipSyncExportMode()),
+                        enumArg(
+                                args,
+                                "eyeBlinkExportMode",
+                                EditorMotionExportOptions.CurveExportMode.class,
+                                defaults.eyeBlinkExportMode()),
+                        booleanArg(args, "exportEvents", defaults.exportEvents()),
+                        booleanArg(args, "bakeLipSyncAndEyeBlink", defaults.bakeLipSyncAndEyeBlink()),
+                        booleanArg(args, "applyFrameStepping", defaults.applyFrameStepping())));
             }
             case IMPORT_MOTION -> {
                 boolean hasAny = args.containsKey("targetTrack")
@@ -708,6 +728,25 @@ public final class McpDocumentFileDomain {
 
     private static boolean booleanArg(Map<String, Object> map, String key, boolean defaultValue) {
         return map.containsKey(key) ? (Boolean) map.get(key) : defaultValue;
+    }
+
+    private static <E extends Enum<E>> E enumArg(
+            Map<String, Object> map, String key, Class<E> enumType, E defaultValue) {
+        if (!map.containsKey(key) || map.get(key) == null) {
+            return defaultValue;
+        }
+        Object raw = map.get(key);
+        if (!(raw instanceof String text)) {
+            throw new IllegalArgumentException(key + " must be a string enum name");
+        }
+        try {
+            return Enum.valueOf(enumType, text);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException(
+                    "Invalid " + key + " value '" + text + "'; expected one of "
+                            + java.util.Arrays.toString(enumType.getEnumConstants()),
+                    invalid);
+        }
     }
 
     private static int intArg(Map<String, Object> map, String key, int defaultValue) {

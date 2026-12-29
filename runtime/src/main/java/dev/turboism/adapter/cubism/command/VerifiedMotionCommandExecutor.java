@@ -61,20 +61,9 @@ final class VerifiedMotionCommandExecutor {
     private String exportMotionJsonOnEdt(
             final Object sceneDoc, final Object modelTrack, final EditorMotionExportOptions motionOptions) {
         final Object exporter = ops.resolver.construct(MOTION_EXPORTER_CREATE);
-        final Object rawResult = ops.resolver.invoke(
-                MOTION_EXPORT_JSON,
-                exporter,
-                sceneDoc,
-                modelTrack,
-                motionOptions.bakeAnimation(),
-                motionOptions.startFrame(),
-                motionOptions.endFrame(),
-                motionOptions.fps(),
-                motionOptions.valueDecimalPlaces(),
-                motionOptions.timeDecimalPlaces(),
-                motionOptions.useBezier(),
-                motionOptions.loop(),
-                motionOptions.exportUserData());
+        final Object[] args =
+                MotionExportNativeContract.instance().buildInvocationArguments(sceneDoc, modelTrack, motionOptions);
+        final Object rawResult = ops.resolver.invoke(MOTION_EXPORT_JSON, exporter, args);
         if (rawResult instanceof String text) {
             return text;
         }

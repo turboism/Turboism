@@ -245,7 +245,16 @@ class RuntimeEditorFileCommandResolverTest {
                     .handle()
                     .orElseThrow();
             var motionOpts = new EditorMotionExportOptions(
-                    EditorModelTrackTarget.byIndex(1), true, 60, 0, 120, 4, 2, false, true, true);
+                    EditorModelTrackTarget.byIndex(1),
+                    true,
+                    EditorMotionExportOptions.ParameterExportMode.KEYED_PARAMETERS,
+                    EditorMotionExportOptions.PartOpacityExportMode.NON_SHY_PARTS,
+                    EditorMotionExportOptions.CurveExportMode.ONLY_WHEN_KEY_EXISTS,
+                    EditorMotionExportOptions.CurveExportMode.NOT_OUTPUT,
+                    EditorMotionExportOptions.CurveExportMode.EXPORT,
+                    false,
+                    true,
+                    true);
             ResolvedEditorFileCommand resolvedMotion = harness.service.resolve(new EditorFileCommandRequest(
                     EditorFileCommand.EXPORT_MOTION,
                     motionHandle,
