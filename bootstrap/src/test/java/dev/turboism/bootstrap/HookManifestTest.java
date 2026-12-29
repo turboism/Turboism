@@ -14,6 +14,7 @@ import dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
 import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
 import dev.turboism.bootstrap.contributor.DockTabPopupHookContributor;
+import dev.turboism.bootstrap.contributor.DocumentArchiveHookContributor;
 import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
 import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
 import dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor;
@@ -187,7 +188,8 @@ final class HookManifestTest {
                         ModelingGuideHookContributor.class,
                         HostDefaultsReadyHookContributor.class,
                         ExternalAppCallbackHookContributor.class,
-                        OwPreviewCallbackHookContributor.class),
+                        OwPreviewCallbackHookContributor.class,
+                        DocumentArchiveHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

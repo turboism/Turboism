@@ -1,6 +1,10 @@
 package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
@@ -8,6 +12,11 @@ import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,8 +31,9 @@ import java.util.function.Consumer;
  * Event-driven runtime implementation of {@link DocumentArchiveExtensionService}.
  *
  * <p>Manages per-document staged/cached {@code turboism/<namespace>.json} entries, immediate
- * settings updates without polling or timers, save/open archive integration, and Form A
- * {@code .tmoc3} standalone runtime packaging.</p>
+ * settings updates without polling or timers, native CAFF {@code ArchiveWriter} /
+ * {@code ArchiveReader} save/open archive integration, and Form A {@code .tmoc3} standalone
+ * runtime packaging.</p>
  */
 public final class RuntimeDocumentArchiveService implements DocumentArchiveExtensionService {
 
@@ -35,6 +45,10 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             new ConcurrentHashMap<>();
     private final Set<String> embeddedExtensionDocuments = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingArchivePersistence = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<String, Path> documentPathById = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Path, String> documentIdByPath = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> lastNativeWriteEmbedded = new ConcurrentHashMap<>();
+    private final ThreadLocal<Deque<SaveContext>> activeSaves = ThreadLocal.withInitial(ArrayDeque::new);
     private final AtomicReference<RuntimeEventBroker> eventBroker = new AtomicReference<>();
 
     /** Creates a service initialized with {@link DocumentArchiveSettings#DEFAULT}. */
@@ -168,6 +182,64 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     /**
+     * Associates a document identifier with its backing project archive path for event-driven
+     * open/save correlation.
+     *
+     * @param documentId active document identifier
+     * @param archivePath backing project archive path
+     */
+    public void associateDocumentPath(final String documentId, final Path archivePath) {
+        final String doc = requireDocumentId(documentId);
+        if (archivePath == null) {
+            return;
+        }
+        final Path normalized = normalizePath(archivePath);
+        final Path previousPath = documentPathById.put(doc, normalized);
+        if (previousPath != null && !previousPath.equals(normalized)) {
+            documentIdByPath.remove(previousPath, doc);
+        }
+        documentIdByPath.put(normalized, doc);
+    }
+
+    /**
+     * Handles an event-driven before-operation lifecycle callback from the project file lifecycle
+     * coordinator, opening a thread-local save context before Cubism runs
+     * {@code UUSerialize.serializeToFile}.
+     *
+     * @param operation incoming project file operation
+     */
+    public void onBeforeProjectFileOperation(final ProjectFileOperation operation) {
+        Objects.requireNonNull(operation, "operation");
+        if (operation.operation() == ProjectFileOperationType.SAVE) {
+            operation.contentId().ifPresent(id -> beginProjectSave(id, documentPathById.get(id)));
+        }
+    }
+
+    /**
+     * Handles an event-driven completion callback from the project file lifecycle coordinator,
+     * reconciling save state or releasing caches on document close without polling.
+     *
+     * @param result completed project file operation result
+     */
+    public void onProjectFileOperationCompleted(final ProjectFileOperationResult result) {
+        Objects.requireNonNull(result, "result");
+        final ProjectFileOperationType type = result.request().operation();
+        final List<String> ids = extractDocumentIds(result);
+        if (type == ProjectFileOperationType.SAVE) {
+            if (!ids.isEmpty()) {
+                final String primaryId = ids.get(0);
+                completeProjectSave(primaryId, documentPathById.get(primaryId), result.succeeded());
+            } else {
+                popSaveContext();
+            }
+        } else if (type == ProjectFileOperationType.CLOSE && result.succeeded()) {
+            for (final String id : ids) {
+                onDocumentClosed(id);
+            }
+        }
+    }
+
+    /**
      * Loads all {@code turboism/<namespace>.json} entries from an opened document archive
      * ({@code .cmo3}, {@code .can3}, {@code .tcmo3}, {@code .tcan3}, or {@code .tmoc3}) into the
      * document's active cache.
@@ -182,6 +254,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             final String documentId, final Path archivePath, final ClassLoader hostLoader) throws IOException {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(archivePath, "archivePath");
+        associateDocumentPath(doc, archivePath);
         final Map<String, String> loaded = HostArchiveExtensionCodec.readExtensions(archivePath, hostLoader);
         final ConcurrentHashMap<String, String> docEntries =
                 entriesByDocument.computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>());
@@ -193,7 +266,162 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             embeddedExtensionDocuments.add(doc);
         }
         pendingArchivePersistence.remove(doc);
+        lastNativeWriteEmbedded.remove(doc);
         return loaded;
+    }
+
+    /**
+     * Opens an event-driven save context on the current thread before Cubism runs
+     * {@code UUSerialize.serializeToFile}, linking the saving document to its target path.
+     *
+     * @param documentId active document identifier
+     * @param targetPath known backing archive path, or {@code null} when not yet saved
+     */
+    public void beginProjectSave(final String documentId, final Path targetPath) {
+        beginProjectSave(List.of(requireDocumentId(documentId)), targetPath);
+    }
+
+    /**
+     * Opens an event-driven save context on the current thread with ordered candidate document
+     * identifiers (for example, document UID followed by lifecycle content ID).
+     *
+     * @param candidateDocumentIds ordered non-empty list of candidate document identifiers
+     * @param targetPath known backing archive path, or {@code null} when not yet saved
+     */
+    public void beginProjectSave(final List<String> candidateDocumentIds, final Path targetPath) {
+        Objects.requireNonNull(candidateDocumentIds, "candidateDocumentIds");
+        final List<String> cleaned = new ArrayList<>(candidateDocumentIds.size());
+        for (final String id : candidateDocumentIds) {
+            if (id != null && !id.isBlank() && !cleaned.contains(id)) {
+                cleaned.add(id);
+            }
+        }
+        if (cleaned.isEmpty()) {
+            throw new IllegalArgumentException("candidateDocumentIds must contain at least one non-blank id.");
+        }
+        final Path normalized = targetPath == null ? null : normalizePath(targetPath);
+        if (normalized != null) {
+            associateDocumentPath(cleaned.get(0), normalized);
+        }
+        activeSaves.get().push(new SaveContext(List.copyOf(cleaned), normalized));
+    }
+
+    /**
+     * Enriches the current thread's active save context with additional candidate document
+     * identifiers (such as host document UIDs) and a known target path without pushing a duplicate
+     * frame.
+     *
+     * @param candidateDocumentIds ordered candidate document identifiers
+     * @param targetPath known backing archive path, or {@code null} when unknown
+     */
+    public void enrichActiveSaveContext(final List<String> candidateDocumentIds, final Path targetPath) {
+        if (candidateDocumentIds == null || candidateDocumentIds.isEmpty()) {
+            return;
+        }
+        final Path normalized = targetPath == null ? null : normalizePath(targetPath);
+        final List<String> merged = new ArrayList<>();
+        for (final String id : candidateDocumentIds) {
+            if (id != null && !id.isBlank() && !merged.contains(id)) {
+                merged.add(id);
+                if (normalized != null) {
+                    associateDocumentPath(id, normalized);
+                }
+            }
+        }
+        if (merged.isEmpty()) {
+            return;
+        }
+        final Deque<SaveContext> stack = activeSaves.get();
+        final SaveContext current = stack.peek();
+        if (current == null) {
+            activeSaves.remove();
+            return;
+        }
+        for (final String existing : current.candidateDocumentIds) {
+            if (!merged.contains(existing)) {
+                merged.add(existing);
+            }
+        }
+        current.candidateDocumentIds = List.copyOf(merged);
+        if (normalized != null && current.targetPath == null) {
+            current.targetPath = normalized;
+        }
+    }
+
+    /**
+     * Appends staged {@code turboism/<namespace>.json} entries directly to Cubism's live
+     * {@code ArchiveWriter} immediately before {@code ArchiveWriter.write(File)}.
+     *
+     * <p>When {@link DocumentArchiveSettings#writeConfigToProjectFile()} is disabled or no entries
+     * are staged for the document, nothing is appended and Cubism writes a clean vanilla CAFF
+     * archive.</p>
+     *
+     * @param archiveWriter live host {@code ArchiveWriter} instance
+     * @param targetPath destination archive path passed to {@code ArchiveWriter.write(File)}
+     * @return number of extension entries appended to {@code archiveWriter}
+     */
+    public int beforeHostArchiveWrite(final Object archiveWriter, final Path targetPath) {
+        Objects.requireNonNull(archiveWriter, "archiveWriter");
+        final Path normalizedTarget = targetPath == null ? null : normalizePath(targetPath);
+        final Deque<SaveContext> stack = activeSaves.get();
+        final SaveContext current = stack.peek();
+        final String resolvedDocId = resolveSavingDocumentId(current, normalizedTarget);
+        if (resolvedDocId == null) {
+            return 0;
+        }
+        if (normalizedTarget != null) {
+            associateDocumentPath(resolvedDocId, normalizedTarget);
+            if (current != null) {
+                current.writtenPath = normalizedTarget;
+            }
+        }
+        final Map<String, String> toEmbed = entriesForProjectSave(resolvedDocId);
+        if (toEmbed.isEmpty()) {
+            lastNativeWriteEmbedded.put(resolvedDocId, Boolean.FALSE);
+            if (current != null) {
+                current.resolvedDocumentId = resolvedDocId;
+                current.embeddedEntriesWritten = false;
+            }
+            return 0;
+        }
+        final int written = HostArchiveExtensionCodec.appendEntriesToHostArchiveWriter(archiveWriter, toEmbed);
+        lastNativeWriteEmbedded.put(resolvedDocId, written > 0);
+        if (current != null) {
+            current.resolvedDocumentId = resolvedDocId;
+            current.embeddedEntriesWritten = written > 0;
+        }
+        return written;
+    }
+
+    /**
+     * Completes an in-flight project save lifecycle event, popping the thread-local save context
+     * and reconciling {@code embeddedExtensionDocuments} and {@code pendingArchivePersistence}
+     * without performing any secondary ZIP rewrite.
+     *
+     * @param documentId active document identifier
+     * @param savedArchivePath saved archive path, or {@code null} to reuse the path observed during save
+     * @param succeeded whether the host save completed successfully
+     * @return {@code true} when the saved archive embedded extensions or cleaned previously embedded ones
+     */
+    public boolean completeProjectSave(
+            final String documentId, final Path savedArchivePath, final boolean succeeded) {
+        final String doc = requireDocumentId(documentId);
+        final SaveContext context = popSaveContext();
+        if (!succeeded) {
+            lastNativeWriteEmbedded.remove(doc);
+            if (context != null && context.resolvedDocumentId != null) {
+                lastNativeWriteEmbedded.remove(context.resolvedDocumentId);
+            }
+            return false;
+        }
+        final String effectiveDoc =
+                context != null && context.resolvedDocumentId != null ? context.resolvedDocumentId : doc;
+        final Path effectivePath = savedArchivePath != null
+                ? savedArchivePath
+                : context != null && context.writtenPath != null
+                        ? context.writtenPath
+                        : context != null ? context.targetPath : documentPathById.get(effectiveDoc);
+        return reconcileAfterNativeSave(effectiveDoc, effectivePath, context);
     }
 
     /**
@@ -229,37 +457,21 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     /**
-     * Embeds staged extension entries into a saved ZIP-structured project archive when
-     * {@link DocumentArchiveSettings#writeConfigToProjectFile()} is enabled, or strips existing
-     * {@code turboism/*.json} entries when disabled so {@code .cmo3}/{@code .can3} returns to
-     * clean vanilla archive contents. Native {@code main_xml} and all other entries are preserved
-     * byte-for-byte.
+     * Reconciles document extension state after a native CAFF project archive save completes.
+     *
+     * <p>Project files ({@code .cmo3}, {@code .can3}, {@code .tcmo3}, {@code .tcan3}) are written
+     * once through Cubism's native {@code ArchiveWriter} via {@link #beforeHostArchiveWrite}; this
+     * method performs no secondary ZIP rewrite.</p>
      *
      * @param documentId active document identifier
      * @param savedArchivePath path to the saved archive
-     * @return {@code true} when the archive was updated (entries embedded or stripped)
-     * @throws IOException when updating the archive fails
+     * @return {@code true} when extension entries were embedded or previously embedded entries were
+     *     cleaned by the native save
      */
-    public boolean onDocumentSaved(final String documentId, final Path savedArchivePath) throws IOException {
+    public boolean onDocumentSaved(final String documentId, final Path savedArchivePath) {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(savedArchivePath, "savedArchivePath");
-        final Map<String, String> toEmbed = entriesForProjectSave(doc);
-        if (!toEmbed.isEmpty()) {
-            HostArchiveExtensionCodec.writeExtensionsToZipArchive(savedArchivePath, toEmbed);
-            embeddedExtensionDocuments.add(doc);
-            pendingArchivePersistence.remove(doc);
-            return true;
-        }
-        final boolean hadEmbeddedOnDisk = HostArchiveExtensionCodec.hasExtensionEntries(savedArchivePath);
-        if (hadEmbeddedOnDisk) {
-            HostArchiveExtensionCodec.writeExtensionsToZipArchive(savedArchivePath, Map.of());
-        }
-        embeddedExtensionDocuments.remove(doc);
-        pendingArchivePersistence.remove(doc);
-        if (!currentSettings.get().writeConfigToProjectFile()) {
-            entriesByDocument.remove(doc);
-        }
-        return hadEmbeddedOnDisk;
+        return reconcileAfterNativeSave(doc, savedArchivePath, null);
     }
 
     /**
@@ -307,7 +519,89 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             entriesByDocument.remove(documentId);
             embeddedExtensionDocuments.remove(documentId);
             pendingArchivePersistence.remove(documentId);
+            lastNativeWriteEmbedded.remove(documentId);
+            final Path previous = documentPathById.remove(documentId);
+            if (previous != null) {
+                documentIdByPath.remove(previous, documentId);
+            }
         }
+    }
+
+    private boolean reconcileAfterNativeSave(
+            final String doc, final Path savedArchivePath, final SaveContext context) {
+        if (savedArchivePath != null) {
+            associateDocumentPath(doc, savedArchivePath);
+        }
+        final Boolean recordedNative = lastNativeWriteEmbedded.remove(doc);
+        final boolean embeddedNow = context != null && context.embeddedEntriesWritten
+                || Boolean.TRUE.equals(recordedNative)
+                || (recordedNative == null && !entriesForProjectSave(doc).isEmpty());
+        if (embeddedNow) {
+            embeddedExtensionDocuments.add(doc);
+            pendingArchivePersistence.remove(doc);
+            return true;
+        }
+        final boolean wasEmbedded = embeddedExtensionDocuments.remove(doc);
+        pendingArchivePersistence.remove(doc);
+        if (!currentSettings.get().writeConfigToProjectFile()) {
+            entriesByDocument.remove(doc);
+        }
+        return wasEmbedded;
+    }
+
+    private String resolveSavingDocumentId(final SaveContext current, final Path normalizedTarget) {
+        if (current != null) {
+            for (final String candidate : current.candidateDocumentIds) {
+                final ConcurrentHashMap<String, String> entries = entriesByDocument.get(candidate);
+                if (entries != null && !entries.isEmpty()) {
+                    return candidate;
+                }
+            }
+            for (final String candidate : current.candidateDocumentIds) {
+                if (embeddedExtensionDocuments.contains(candidate) || pendingArchivePersistence.contains(candidate)) {
+                    return candidate;
+                }
+            }
+            return current.candidateDocumentIds.get(0);
+        }
+        if (normalizedTarget != null) {
+            final String mapped = documentIdByPath.get(normalizedTarget);
+            if (mapped != null) {
+                return mapped;
+            }
+        }
+        return null;
+    }
+
+    private SaveContext popSaveContext() {
+        final Deque<SaveContext> stack = activeSaves.get();
+        final SaveContext context = stack.poll();
+        if (stack.isEmpty()) {
+            activeSaves.remove();
+        }
+        return context;
+    }
+
+    private static List<String> extractDocumentIds(final ProjectFileOperationResult result) {
+        final Map<String, Boolean> unique = new LinkedHashMap<>();
+        final Optional<ProjectContentSnapshot> content = result.content();
+        if (content.isPresent()) {
+            for (final String docId : content.get().documentIds()) {
+                if (docId != null && !docId.isBlank()) {
+                    unique.put(docId, Boolean.TRUE);
+                }
+            }
+            final String contentId = content.get().contentId();
+            if (contentId != null && !contentId.isBlank()) {
+                unique.put(contentId, Boolean.TRUE);
+            }
+        }
+        result.request().contentId().filter(id -> !id.isBlank()).ifPresent(id -> unique.put(id, Boolean.TRUE));
+        return List.copyOf(unique.keySet());
+    }
+
+    private static Path normalizePath(final Path path) {
+        return path.toAbsolutePath().normalize();
     }
 
     private static String requireDocumentId(final String documentId) {
@@ -315,5 +609,18 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             throw new IllegalArgumentException("documentId must not be null or blank.");
         }
         return documentId;
+    }
+
+    private static final class SaveContext {
+        private List<String> candidateDocumentIds;
+        private Path targetPath;
+        private String resolvedDocumentId;
+        private Path writtenPath;
+        private boolean embeddedEntriesWritten;
+
+        private SaveContext(final List<String> candidateDocumentIds, final Path targetPath) {
+            this.candidateDocumentIds = candidateDocumentIds;
+            this.targetPath = targetPath;
+        }
     }
 }

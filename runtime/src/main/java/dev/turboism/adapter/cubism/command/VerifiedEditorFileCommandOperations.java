@@ -723,7 +723,7 @@ final class VerifiedEditorFileCommandOperations {
         return resolver.invokeStatic(appInstanceAlias);
     }
 
-    Object activeModelSource() {
+    Object activeModelingDocument() {
         final Object app = appInstance();
         if (app == null) return null;
         final Object viewContext =
@@ -733,8 +733,11 @@ final class VerifiedEditorFileCommandOperations {
                         VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW, viewContext)) {
             return null;
         }
-        final Object doc =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC, viewContext);
+        return resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC, viewContext);
+    }
+
+    Object activeModelSource() {
+        final Object doc = activeModelingDocument();
         if (doc == null) return null;
         return resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE, doc);
     }

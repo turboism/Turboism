@@ -4,16 +4,23 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,42 +74,79 @@ class DocumentArchiveExtensionTest {
     }
 
     @Test
-    void writesAndReadsExtensionsAcrossCmo3Can3Tcmo3Tcan3WithoutModifyingNativeMainXml() throws Exception {
+    void nativeSavePipelineWritesAndReadsExtensionsAcrossCmo3Can3Tcmo3Tcan3WithoutModifyingNativeMainXml()
+            throws Exception {
         final byte[] nativeMainXml =
                 "<main_xml version=\"5.3\"><model id=\"hero\"/></main_xml>".getBytes(StandardCharsets.UTF_8);
         final byte[] nativeTexture = new byte[] {0x10, 0x20, 0x30, 0x40};
 
         for (final String fileName : List.of("a.cmo3", "b.can3", "c.tcmo3", "d.tcan3")) {
             final Path archive = tempDir.resolve(fileName);
-            createSyntheticNativeArchive(archive, nativeMainXml, nativeTexture);
-
             final RuntimeDocumentArchiveService service =
                     new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, false));
-            service.writeUtf8("doc-1", "mirror-relation", "{\"schemaVersion\":1,\"relations\":[]}");
-            service.writeUtf8("doc-1", "mirror-axis", "{\"schemaVersion\":1,\"angleDegrees\":22.5}");
-            assertTrue(service.hasPendingArchivePersistence("doc-1"));
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.registerBeforeListener(service::onBeforeProjectFileOperation);
+            coordinator.registerCompletionListener(service::onProjectFileOperationCompleted);
+            try {
+                service.associateDocumentPath("doc-1", archive);
+                service.writeUtf8("doc-1", "mirror-relation", "{\"schemaVersion\":1,\"relations\":[]}");
+                service.writeUtf8("doc-1", "mirror-axis", "{\"schemaVersion\":1,\"angleDegrees\":22.5}");
+                assertTrue(service.hasPendingArchivePersistence("doc-1"));
 
-            assertTrue(service.onDocumentSaved("doc-1", archive));
-            assertFalse(service.hasPendingArchivePersistence("doc-1"));
+                final ProjectFileOperation saveOp = new ProjectFileOperation(
+                        ProjectContentKind.MODEL,
+                        ProjectFileOperationType.SAVE,
+                        Optional.of("doc-1"),
+                        "hero",
+                        Optional.of(fileName));
+                final ProjectFileLifecycleCoordinator.Invocation saveInv = coordinator.begin(saveOp);
 
-            // Native entries must remain untouched byte-for-byte.
-            try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
-                assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
-                assertArrayEquals(nativeTexture, readEntry(zip, "textures/tex0.bin"));
-                assertNotNull(zip.getEntry("turboism/mirror-relation.json"));
-                assertNotNull(zip.getEntry("turboism/mirror-axis.json"));
+                // Simulate Cubism UUSerialize.serializeToFile calling ArchiveWriter.write(File)
+                // after the injected beforeHostArchiveWrite hook appends turboism/*.json entries.
+                final SyntheticArchiveWriter writer = new SyntheticArchiveWriter();
+                writer.putNative("main_xml", nativeMainXml);
+                writer.putNative("textures/tex0.bin", nativeTexture);
+                final int appended = service.beforeHostArchiveWrite(writer, archive);
+                assertEquals(2, appended);
+                writer.write(archive.toFile());
+
+                final ProjectContentSnapshot snapshot = new ProjectContentSnapshot(
+                        "doc-1", "hero", ProjectContentKind.MODEL, Optional.empty(), List.of("doc-1"), List.of());
+                coordinator.complete(saveInv, snapshot, true, null);
+                assertFalse(service.hasPendingArchivePersistence("doc-1"));
+
+                // Native entries must remain untouched byte-for-byte.
+                try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
+                    assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
+                    assertArrayEquals(nativeTexture, readEntry(zip, "textures/tex0.bin"));
+                    assertNotNull(zip.getEntry("turboism/mirror-relation.json"));
+                    assertNotNull(zip.getEntry("turboism/mirror-axis.json"));
+                }
+
+                // Reload into a fresh service instance.
+                final RuntimeDocumentArchiveService reloaded = new RuntimeDocumentArchiveService();
+                final Map<String, String> entries = reloaded.onDocumentOpened("doc-2", archive, null);
+                assertEquals(2, entries.size());
+                assertEquals(
+                        Optional.of("{\"schemaVersion\":1,\"relations\":[]}"),
+                        reloaded.readUtf8("doc-2", "mirror-relation"));
+                assertEquals(
+                        Optional.of("{\"schemaVersion\":1,\"angleDegrees\":22.5}"),
+                        reloaded.readUtf8("doc-2", "mirror-axis"));
+
+                // Closing the document via lifecycle coordinator clears staged/cached state.
+                final ProjectFileOperation closeOp = new ProjectFileOperation(
+                        ProjectContentKind.MODEL,
+                        ProjectFileOperationType.CLOSE,
+                        Optional.of("doc-1"),
+                        "hero",
+                        Optional.of(fileName));
+                final ProjectFileLifecycleCoordinator.Invocation closeInv = coordinator.begin(closeOp);
+                coordinator.complete(closeInv, snapshot, true, null);
+                assertEquals(Optional.empty(), service.readUtf8("doc-1", "mirror-relation"));
+            } finally {
+                coordinator.close();
             }
-
-            // Reload into a fresh service instance.
-            final RuntimeDocumentArchiveService reloaded = new RuntimeDocumentArchiveService();
-            final Map<String, String> entries = reloaded.onDocumentOpened("doc-2", archive, null);
-            assertEquals(2, entries.size());
-            assertEquals(
-                    Optional.of("{\"schemaVersion\":1,\"relations\":[]}"),
-                    reloaded.readUtf8("doc-2", "mirror-relation"));
-            assertEquals(
-                    Optional.of("{\"schemaVersion\":1,\"angleDegrees\":22.5}"),
-                    reloaded.readUtf8("doc-2", "mirror-axis"));
         }
     }
 
@@ -110,7 +155,6 @@ class DocumentArchiveExtensionTest {
         final byte[] nativeMainXml = "<main_xml/>".getBytes(StandardCharsets.UTF_8);
         final byte[] nativeTexture = new byte[] {1, 2};
         final Path archive = tempDir.resolve("toggle.cmo3");
-        createSyntheticNativeArchive(archive, nativeMainXml, nativeTexture);
 
         final RuntimeScheduler scheduler =
                 RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
@@ -136,13 +180,13 @@ class DocumentArchiveExtensionTest {
 
             // Default writeConfigToProjectFile=false skips embedding into vanilla archive.
             service.writeUtf8("doc-1", "mirror-relation", "{\"relations\":[]}");
-            assertFalse(service.onDocumentSaved("doc-1", archive));
+            assertFalse(simulateNativeSave(service, "doc-1", archive, nativeMainXml, nativeTexture));
             try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
                 assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
-                assertEquals(null, zip.getEntry("turboism/mirror-relation.json"));
+                assertNull(zip.getEntry("turboism/mirror-relation.json"));
             }
 
-            // Toggle false -> true: queues persistence and embeds turboism/*.json on save.
+            // Toggle false -> true: queues persistence and embeds turboism/*.json on native save.
             service.applySettings(new DocumentArchiveSettings(true, false));
             assertEquals(1, directEvents.size());
             assertTrue(directEvents.get(0).writeConfigToProjectFile());
@@ -153,7 +197,7 @@ class DocumentArchiveExtensionTest {
             service.writeUtf8("doc-1", "mirror-relation", "{\"relations\":[\"r1\"]}");
             assertTrue(service.hasPendingArchivePersistence("doc-1"));
 
-            assertTrue(service.onDocumentSaved("doc-1", archive));
+            assertTrue(simulateNativeSave(service, "doc-1", archive, nativeMainXml, nativeTexture));
             assertFalse(service.hasPendingArchivePersistence("doc-1"));
             try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
                 assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
@@ -161,7 +205,7 @@ class DocumentArchiveExtensionTest {
                 assertNotNull(zip.getEntry("turboism/mirror-relation.json"));
             }
 
-            // Toggle true -> false: queues cleanup and strips turboism/*.json on save back to clean vanilla archive.
+            // Toggle true -> false: queues cleanup and omits turboism/*.json on native save back to vanilla archive.
             reg.close();
             service.applySettings(new DocumentArchiveSettings(false, false));
             assertEquals(1, directEvents.size(), "closed listener must not receive further updates");
@@ -171,15 +215,15 @@ class DocumentArchiveExtensionTest {
             assertFalse(busEvents.get(1).current().writeConfigToProjectFile());
             assertTrue(service.hasPendingArchivePersistence("doc-1"));
 
-            assertTrue(service.onDocumentSaved("doc-1", archive));
+            assertTrue(simulateNativeSave(service, "doc-1", archive, nativeMainXml, nativeTexture));
             assertFalse(service.hasPendingArchivePersistence("doc-1"));
             try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
                 assertArrayEquals(nativeMainXml, readEntry(zip, "main_xml"));
                 assertArrayEquals(nativeTexture, readEntry(zip, "textures/tex0.bin"));
-                assertEquals(null, zip.getEntry("turboism/mirror-relation.json"));
+                assertNull(zip.getEntry("turboism/mirror-relation.json"));
             }
             // Subsequent save on already-clean vanilla archive is a no-op.
-            assertFalse(service.onDocumentSaved("doc-1", archive));
+            assertFalse(simulateNativeSave(service, "doc-1", archive, nativeMainXml, nativeTexture));
         } finally {
             scheduler.shutdown();
         }
@@ -234,7 +278,7 @@ class DocumentArchiveExtensionTest {
     }
 
     @Test
-    void hostProfileCoversBothLegacyAndCurrentFormatCheckOwners() {
+    void hostProfileCoversBothLegacyAndCurrentFormatCheckOwnersAndSerializeTargets() {
         final DocumentArchiveHostProfile v5000 =
                 DocumentArchiveHostProfile.forReviewedVersion("5.0.00").orElseThrow();
         final DocumentArchiveHostProfile v5006 =
@@ -248,6 +292,12 @@ class DocumentArchiveExtensionTest {
         assertEquals("com/live2d/cubism/g", v5006.formatCheckOwner());
         assertEquals("com/live2d/cubism/h", v5100.formatCheckOwner());
         assertEquals("com/live2d/cubism/h", v5305.formatCheckOwner());
+        assertEquals("com/live2d/serialize/UUSerialize", v5305.uuSerializeClass());
+        assertEquals("serializeToFile", v5305.uuSerializeToFileMethod());
+        assertEquals("com/live2d/serialize/archiver/ArchiveWriter", v5305.archiveWriterClass());
+        assertEquals("write", v5305.archiveWriterWriteMethod());
+        assertEquals("verifyAfterWrite", v5305.archiveWriterVerifyAfterWriteMethod());
+        assertEquals(List.of("com/live2d/cubism/h", "com/live2d/serialize/UUSerialize"), v5305.targetClasses());
         assertTrue(v5100.sameContract(v5305));
         assertFalse(v5000.sameContract(v5305));
     }
@@ -287,17 +337,78 @@ class DocumentArchiveExtensionTest {
         assertFalse((boolean) isAnim.invoke(instance, new File("notes.txt"), false));
     }
 
-    private static void createSyntheticNativeArchive(final Path archive, final byte[] mainXml, final byte[] texture)
-            throws IOException {
-        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(archive), StandardCharsets.UTF_8)) {
-            out.putNextEntry(new ZipEntry("main_xml"));
-            out.write(mainXml);
-            out.closeEntry();
+    @Test
+    void saveTransformerInjectsPreWriteHookIdempotentlyAndDeactivatesCleanly() throws Exception {
+        final DocumentArchiveHostProfile profile =
+                DocumentArchiveHostProfile.forReviewedVersion("5.3.05").orElseThrow();
+        final byte[] writerBytes = generateSyntheticArchiveWriterClass(profile.archiveWriterClass());
+        final byte[] serializeBytes = generateSyntheticUuSerializeClass(profile);
 
-            out.putNextEntry(new ZipEntry("textures/tex0.bin"));
-            out.write(texture);
-            out.closeEntry();
+        final List<String> diagnostics = new ArrayList<>();
+        final DocumentArchiveSaveTransformer transformer =
+                new DocumentArchiveSaveTransformer(profile, null, null, diagnostics::add);
+        final byte[] transformed = transformer.transform(
+                null, getClass().getClassLoader(), profile.uuSerializeClass(), null, null, serializeBytes);
+        assertNotNull(transformed, "expected transformed UUSerialize; diagnostics=" + diagnostics);
+        assertEquals(1, transformer.matches());
+
+        // Re-transforming already-instrumented bytecode must be a safe idempotent no-op.
+        assertNull(transformer.transform(
+                null, getClass().getClassLoader(), profile.uuSerializeClass(), null, null, transformed));
+        assertEquals(1, transformer.matches());
+
+        // Deactivated transformer must not transform anything further.
+        transformer.deactivate();
+        assertNull(transformer.transform(
+                null, getClass().getClassLoader(), profile.uuSerializeClass(), null, null, serializeBytes));
+
+        // Load synthetic ArchiveWriter and transformed UUSerialize and execute serializeToFile.
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader(getClass().getClassLoader());
+        loader.define("com.live2d.serialize.CompressOption", generateEmptyStubClass("com/live2d/serialize/CompressOption"));
+        loader.define("com.live2d.graphics.CWritableImage", generateEmptyStubClass("com/live2d/graphics/CWritableImage"));
+        final Class<?> writerClass = loader.define(profile.archiveWriterClass().replace('/', '.'), writerBytes);
+        final Class<?> serializeClass = loader.define(profile.uuSerializeClass().replace('/', '.'), transformed);
+
+        final RuntimeDocumentArchiveService globalService = NativeDocumentArchiveBridge.service();
+        final DocumentArchiveSettings previousSettings = globalService.settings();
+        final Path targetFile = tempDir.resolve("woven-save.cmo3");
+        try {
+            globalService.applySettings(new DocumentArchiveSettings(true, false));
+            globalService.writeUtf8("woven-doc", "mirror-relation", "{\"woven\":true}");
+            globalService.beginProjectSave("woven-doc", targetFile);
+
+            final Object serializer = serializeClass.getDeclaredConstructor().newInstance();
+            final Method serializeToFile = serializeClass.getDeclaredMethod("invokeSave", File.class);
+            final Object writerInstance = serializeToFile.invoke(serializer, targetFile.toFile());
+            assertNotNull(writerInstance);
+
+            final Method entriesMethod = writerClass.getDeclaredMethod("recordedEntries");
+            @SuppressWarnings("unchecked")
+            final Map<String, byte[]> writtenEntries = (Map<String, byte[]>) entriesMethod.invoke(writerInstance);
+            assertEquals(
+                    "{\"woven\":true}",
+                    new String(writtenEntries.get("turboism/mirror-relation.json"), StandardCharsets.UTF_8));
+            assertTrue(globalService.completeProjectSave("woven-doc", targetFile, true));
+        } finally {
+            globalService.onDocumentClosed("woven-doc");
+            globalService.applySettings(previousSettings);
         }
+    }
+
+    private static boolean simulateNativeSave(
+            final RuntimeDocumentArchiveService service,
+            final String docId,
+            final Path archive,
+            final byte[] mainXml,
+            final byte[] texture)
+            throws IOException {
+        service.beginProjectSave(docId, archive);
+        final SyntheticArchiveWriter writer = new SyntheticArchiveWriter();
+        writer.putNative("main_xml", mainXml);
+        writer.putNative("textures/tex0.bin", texture);
+        service.beforeHostArchiveWrite(writer, archive);
+        writer.write(archive.toFile());
+        return service.completeProjectSave(docId, archive, true);
     }
 
     private static byte[] readEntry(final ZipFile zip, final String name) throws IOException {
@@ -327,6 +438,174 @@ class DocumentArchiveExtensionTest {
             mv.visitMaxs(1, 3);
             mv.visitEnd();
         }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] generateSyntheticArchiveWriterClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "entries", "Ljava/util/Map;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE, "written", "Z", null, null).visitEnd();
+
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitTypeInsn(Opcodes.NEW, "java/util/LinkedHashMap");
+        ctor.visitInsn(Opcodes.DUP);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/util/LinkedHashMap", "<init>", "()V", false);
+        ctor.visitFieldInsn(Opcodes.PUTFIELD, internalName, "entries", "Ljava/util/Map;");
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(3, 1);
+        ctor.visitEnd();
+
+        // turboism$addEntryBytes(String, byte[], boolean) — picked up by HostArchiveExtensionCodec fast path
+        final MethodVisitor add = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "turboism$addEntryBytes", "(Ljava/lang/String;[BZ)V", null, null);
+        add.visitCode();
+        add.visitVarInsn(Opcodes.ALOAD, 0);
+        add.visitFieldInsn(Opcodes.GETFIELD, internalName, "entries", "Ljava/util/Map;");
+        add.visitVarInsn(Opcodes.ALOAD, 1);
+        add.visitVarInsn(Opcodes.ALOAD, 2);
+        add.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/util/Map",
+                "put",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                true);
+        add.visitInsn(Opcodes.POP);
+        add.visitInsn(Opcodes.RETURN);
+        add.visitMaxs(3, 4);
+        add.visitEnd();
+
+        final MethodVisitor write = cw.visitMethod(Opcodes.ACC_PUBLIC, "write", "(Ljava/io/File;)V", null, null);
+        write.visitCode();
+        write.visitVarInsn(Opcodes.ALOAD, 0);
+        write.visitInsn(Opcodes.ICONST_1);
+        write.visitFieldInsn(Opcodes.PUTFIELD, internalName, "written", "Z");
+        write.visitInsn(Opcodes.RETURN);
+        write.visitMaxs(2, 2);
+        write.visitEnd();
+
+        final MethodVisitor recorded =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "recordedEntries", "()Ljava/util/Map;", null, null);
+        recorded.visitCode();
+        recorded.visitVarInsn(Opcodes.ALOAD, 0);
+        recorded.visitFieldInsn(Opcodes.GETFIELD, internalName, "entries", "Ljava/util/Map;");
+        recorded.visitInsn(Opcodes.ARETURN);
+        recorded.visitMaxs(1, 1);
+        recorded.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] generateSyntheticUuSerializeClass(final DocumentArchiveHostProfile profile) {
+        final String owner = profile.uuSerializeClass();
+        final String writerOwner = profile.archiveWriterClass();
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE, "lastWriter", "L" + writerOwner + ";", null, null)
+                .visitEnd();
+
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+
+        // serializeToFile with exact host descriptor calling ArchiveWriter.write(File) once.
+        final MethodVisitor serializeToFile = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                profile.uuSerializeToFileMethod(),
+                profile.uuSerializeToFileDescriptor(),
+                null,
+                null);
+        serializeToFile.visitCode();
+        serializeToFile.visitTypeInsn(Opcodes.NEW, writerOwner);
+        serializeToFile.visitInsn(Opcodes.DUP);
+        serializeToFile.visitMethodInsn(Opcodes.INVOKESPECIAL, writerOwner, "<init>", "()V", false);
+        serializeToFile.visitVarInsn(Opcodes.ASTORE, 9);
+        serializeToFile.visitVarInsn(Opcodes.ALOAD, 0);
+        serializeToFile.visitVarInsn(Opcodes.ALOAD, 9);
+        serializeToFile.visitFieldInsn(Opcodes.PUTFIELD, owner, "lastWriter", "L" + writerOwner + ";");
+        serializeToFile.visitVarInsn(Opcodes.ALOAD, 9);
+        serializeToFile.visitVarInsn(Opcodes.ALOAD, 1);
+        serializeToFile.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                writerOwner,
+                profile.archiveWriterWriteMethod(),
+                profile.archiveWriterWriteDescriptor(),
+                false);
+        serializeToFile.visitInsn(Opcodes.ICONST_1);
+        serializeToFile.visitInsn(Opcodes.IRETURN);
+        serializeToFile.visitMaxs(3, 10);
+        serializeToFile.visitEnd();
+
+        // Helper method to invoke serializeToFile(File, null, false, null, null, null, false, 0) without needing Cubism classes.
+        final MethodVisitor helper = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "invokeSave", "(Ljava/io/File;)Ljava/lang/Object;", null, null);
+        helper.visitCode();
+        helper.visitVarInsn(Opcodes.ALOAD, 0);
+        helper.visitVarInsn(Opcodes.ALOAD, 1);
+        helper.visitInsn(Opcodes.ACONST_NULL);
+        helper.visitInsn(Opcodes.ICONST_0);
+        helper.visitInsn(Opcodes.ACONST_NULL);
+        helper.visitInsn(Opcodes.ACONST_NULL);
+        helper.visitInsn(Opcodes.ACONST_NULL);
+        helper.visitInsn(Opcodes.ICONST_0);
+        helper.visitInsn(Opcodes.ICONST_0);
+        helper.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                owner,
+                profile.uuSerializeToFileMethod(),
+                profile.uuSerializeToFileDescriptor(),
+                false);
+        helper.visitInsn(Opcodes.POP);
+        helper.visitVarInsn(Opcodes.ALOAD, 0);
+        helper.visitFieldInsn(Opcodes.GETFIELD, owner, "lastWriter", "L" + writerOwner + ";");
+        helper.visitInsn(Opcodes.ARETURN);
+        helper.visitMaxs(10, 2);
+        helper.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** Minimal stand-in for Cubism's ArchiveWriter exposing {@code turboism$addEntryBytes} and {@code write(File)}. */
+    public static final class SyntheticArchiveWriter {
+        private final Map<String, byte[]> entries = new LinkedHashMap<>();
+
+        void putNative(final String name, final byte[] bytes) {
+            entries.put(name, bytes);
+        }
+
+        @SuppressWarnings("unused")
+        public void turboism$addEntryBytes(final String name, final byte[] bytes, final boolean compress) {
+            entries.put(name, bytes);
+        }
+
+        void write(final File file) throws IOException {
+            final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            try (ZipOutputStream out = new ZipOutputStream(buffer, StandardCharsets.UTF_8)) {
+                for (final Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                    out.putNextEntry(new ZipEntry(entry.getKey()));
+                    out.write(entry.getValue());
+                    out.closeEntry();
+                }
+            }
+            Files.write(file.toPath(), buffer.toByteArray());
+        }
+    }
+
+    private static byte[] generateEmptyStubClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
         cw.visitEnd();
         return cw.toByteArray();
     }

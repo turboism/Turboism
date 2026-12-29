@@ -9,7 +9,9 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -22,11 +24,12 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class NativeProjectLifecycleBridge {
 
     private static final AtomicReference<NativeProjectLifecycleBridge> INSTALLED = new AtomicReference<>();
+    private static final AtomicReference<ArchiveLifecycleSink> ARCHIVE_SINK = new AtomicReference<>();
     private static final java.util.concurrent.atomic.AtomicBoolean CONTENT_INGRESS_SEEN =
             new java.util.concurrent.atomic.AtomicBoolean();
     // Pre-initialize inner frame records with the outer bridge class so a later in-place JAR
     // replacement on disk never triggers a deferred NoClassDefFoundError during open or exit.
-    private static final FileInvocation SKIPPED_FILE = new FileInvocation(null, null, null);
+    private static final FileInvocation SKIPPED_FILE = new FileInvocation(null, null, null, null);
     private static final ExitFrame EMPTY_EXIT = new ExitFrame(null);
 
     private final ProjectFileLifecycleCoordinator projectFiles;
@@ -63,6 +66,45 @@ public final class NativeProjectLifecycleBridge {
         if (!INSTALLED.compareAndSet(null, Objects.requireNonNull(bridge, "bridge"))) {
             throw new IllegalStateException("Native project lifecycle bridge is already installed.");
         }
+    }
+
+    /**
+     * Registers a runtime-owned sink notified on native project open and save path correlation.
+     *
+     * @param sink archive lifecycle sink, or {@code null} to clear
+     */
+    public static void setArchiveLifecycleSink(final ArchiveLifecycleSink sink) {
+        ARCHIVE_SINK.set(sink);
+    }
+
+    /** Callback sink decoupling native project lifecycle ingress from document archive persistence. */
+    public interface ArchiveLifecycleSink {
+
+        /**
+         * Associates a document identifier with its backing project archive path.
+         *
+         * @param documentId active document identifier
+         * @param archivePath backing project archive path
+         */
+        void associateDocumentPath(String documentId, Path archivePath);
+
+        /**
+         * Enriches the current thread's active save context with candidate document identifiers and path.
+         *
+         * @param candidateDocumentIds ordered candidate document identifiers
+         * @param targetPath known backing archive path, or {@code null} when unknown
+         */
+        void enrichActiveSaveContext(List<String> candidateDocumentIds, Path targetPath);
+
+        /**
+         * Notifies the archive subsystem that a document archive has been opened.
+         *
+         * @param documentId active document identifier
+         * @param archivePath opened archive path
+         * @param hostLoader optional Cubism host class loader
+         * @throws IOException when reading archive extensions fails
+         */
+        void onDocumentOpened(String documentId, Path archivePath, ClassLoader hostLoader) throws IOException;
     }
 
     /**
@@ -269,7 +311,7 @@ public final class NativeProjectLifecycleBridge {
             // and no file frame is pushed for a completion that never runs.
             return false;
         }
-        files.get().push(new FileInvocation(invocation, subject, null));
+        files.get().push(new FileInvocation(invocation, subject, null, file));
         return true;
     }
 
@@ -296,14 +338,26 @@ public final class NativeProjectLifecycleBridge {
     private boolean beginExisting(
             final Object content, final ProjectContentKind kind, final ProjectFileOperationType operation) {
         final ProjectContentSnapshot beforeSnapshot = snapshot(content, kind, null);
+        final Optional<File> contentFile = fileProperty(content);
+        final List<String> candidateIds = candidateDocumentIds(beforeSnapshot);
+        if (contentFile.isPresent()) {
+            associateArchivePathsSafely(candidateIds, contentFile.get());
+        }
         final ProjectFileOperation request = new ProjectFileOperation(
-                kind, operation, Optional.of(beforeSnapshot.contentId()), beforeSnapshot.name(), fileName(content));
+                kind,
+                operation,
+                Optional.of(beforeSnapshot.contentId()),
+                beforeSnapshot.name(),
+                contentFile.map(File::getName));
         final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
         if (invocation.isCancelled()) {
             // Same short-circuit as the open ingress: a vetoed save or close publishes nothing else.
             return false;
         }
-        files.get().push(new FileInvocation(invocation, content, beforeSnapshot));
+        if (operation == ProjectFileOperationType.SAVE) {
+            enrichArchiveSaveContextSafely(candidateIds, contentFile.orElse(null));
+        }
+        files.get().push(new FileInvocation(invocation, content, beforeSnapshot, contentFile.orElse(null)));
         return true;
     }
 
@@ -337,6 +391,19 @@ public final class NativeProjectLifecycleBridge {
         }
         if (completionSnapshot == null) {
             completionSnapshot = placeholder(invocation.lifecycle().operation());
+        }
+        final ProjectFileOperationType operationType = invocation.lifecycle().operation().operation();
+        if (succeeded) {
+            final File resolvedFile = fileProperty(content).orElse(invocation.file());
+            if (resolvedFile != null) {
+                final List<String> ids = candidateDocumentIds(completionSnapshot);
+                if (operationType == ProjectFileOperationType.OPEN) {
+                    notifyArchiveOpenedSafely(
+                            ids, resolvedFile, content == null ? null : content.getClass().getClassLoader());
+                } else if (operationType == ProjectFileOperationType.SAVE) {
+                    associateArchivePathsSafely(ids, resolvedFile);
+                }
+            }
         }
         projectFiles.complete(invocation.lifecycle(), completionSnapshot, succeeded, failure);
     }
@@ -466,10 +533,75 @@ public final class NativeProjectLifecycleBridge {
                 null);
     }
 
+    private static List<String> candidateDocumentIds(final ProjectContentSnapshot snapshot) {
+        final List<String> ids = new ArrayList<>(snapshot.documentIds().size() + 1);
+        for (final String docId : snapshot.documentIds()) {
+            if (docId != null && !docId.isBlank() && !ids.contains(docId)) {
+                ids.add(docId);
+            }
+        }
+        if (snapshot.contentId() != null && !snapshot.contentId().isBlank() && !ids.contains(snapshot.contentId())) {
+            ids.add(snapshot.contentId());
+        }
+        return ids;
+    }
+
+    private static void associateArchivePathsSafely(final List<String> documentIds, final File file) {
+        final ArchiveLifecycleSink sink = ARCHIVE_SINK.get();
+        if (sink == null) {
+            return;
+        }
+        try {
+            final Path path = file.toPath();
+            for (final String id : documentIds) {
+                sink.associateDocumentPath(id, path);
+            }
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            reportSwallowed("associateArchivePaths", ignored);
+        }
+    }
+
+    private static void enrichArchiveSaveContextSafely(final List<String> documentIds, final File file) {
+        final ArchiveLifecycleSink sink = ARCHIVE_SINK.get();
+        if (sink == null) {
+            return;
+        }
+        try {
+            sink.enrichActiveSaveContext(documentIds, file == null ? null : file.toPath());
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            reportSwallowed("enrichArchiveSaveContext", ignored);
+        }
+    }
+
+    private static void notifyArchiveOpenedSafely(
+            final List<String> documentIds, final File file, final ClassLoader hostLoader) {
+        final ArchiveLifecycleSink sink = ARCHIVE_SINK.get();
+        if (sink == null || documentIds.isEmpty()) {
+            return;
+        }
+        try {
+            final Path path = file.toPath();
+            final String primaryId = documentIds.get(0);
+            sink.onDocumentOpened(primaryId, path, hostLoader);
+            for (int i = 1; i < documentIds.size(); i++) {
+                sink.associateDocumentPath(documentIds.get(i), path);
+            }
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    "archive",
+                    "Document archive extension read failed safely on open for " + file + ": "
+                            + ignored.getClass().getName() + ": " + ignored.getMessage());
+        }
+    }
+
     private record FileInvocation(
             ProjectFileLifecycleCoordinator.Invocation lifecycle,
             Object subject,
-            ProjectContentSnapshot beforeSnapshot) {}
+            ProjectContentSnapshot beforeSnapshot,
+            File file) {}
 
     private record ExitFrame(EditorLifecycleCoordinator.ExitInvocation invocation) {}
 }
