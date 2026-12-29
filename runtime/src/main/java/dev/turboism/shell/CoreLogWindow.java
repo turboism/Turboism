@@ -105,6 +105,17 @@ final class CoreLogWindow implements AutoCloseable {
         });
     }
 
+    void showFiltered(final String keywordFilter) {
+        final String normalizedFilter = keywordFilter == null ? "" : keywordFilter.strip();
+        CoreDialogs.onEdt(() -> {
+            if (dialog == null) dialog = createDialog();
+            keyword.setText(normalizedFilter);
+            refresh(true);
+            startLiveRefresh();
+            CoreDialogs.show(dialog);
+        });
+    }
+
     @Override
     public void close() {
         // Stop live refresh on the caller thread first: teardown can run while the host event

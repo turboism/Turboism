@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.core.MocInspector;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Alias;
@@ -23,7 +24,11 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -41,6 +46,7 @@ import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
+import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -89,9 +95,258 @@ class RuntimeExportPreflightEngineTest {
                         .toList());
         assertEquals(0, report.errorCount());
         assertFalse(report.truncated());
+        assertTrue(report.isLossless());
+        assertTrue(report.fidelityLosses().isEmpty());
         assertTrue(report.stages().stream()
                 .allMatch(s -> s.status() == RuntimeExportPreflightStageStatus.PASSED
                         || s.status() == RuntimeExportPreflightStageStatus.SKIPPED));
+    }
+
+    @Test
+    void crossVersionCapabilityMatrixEvaluatesAllSixFormatsAccurately() {
+        final Fixture fixture = Fixture.clean();
+        fixture.parameters.add(fakeRichParameter("ParamAngleY", "Angle Y", ParameterType.NORMAL, false));
+        fixture.parameters.add(fakeRichParameter("ParamAngleZ", "Angle Z", ParameterType.NORMAL, false));
+        fixture.parameters.add(fakeRichParameter("ParamBlendSmile", "Blend Smile", ParameterType.BLEND_SHAPE, false));
+        fixture.parameters.add(fakeRichParameter("ParamRepeatWave", "Repeat Wave", ParameterType.NORMAL, true));
+
+        final List<String> fourParams = List.of("ParamAngleX", "ParamAngleY", "ParamAngleZ", "ParamBlendSmile");
+        fixture.drawables.add(fakeRichDrawable(
+                "ArtMeshAdv",
+                "Advanced Mesh",
+                BlendMode.ADVANCED,
+                new Color(0.8f, 0.6f, 0.5f, 1.0f),
+                new Color(0.2f, 0.1f, 0.0f, 1.0f),
+                true,
+                fourParams));
+        fixture.deformers.add(fakeRichDeformer(
+                "DeformerTint",
+                "Tint Deformer",
+                new Color(0.5f, 0.5f, 0.5f, 1.0f),
+                new Color(0.0f, 0.3f, 0.1f, 1.0f),
+                fourParams));
+        fixture.artPaths.add(fakeArtPath("ArtPathStroke", "Hair Stroke"));
+        fixture.parts.add(fakePart("PartMask", "Mask Part", List.of("ArtMesh0")));
+        fixture.aliases.add(fakeAlias("AliasBlink", "Blink Alias"));
+
+        final CubismModel model = fixture.buildModel();
+
+        // V5_03_00: lossless with zero degradation entries
+        final RuntimeExportPreflightReport v53 = evaluateForFormat(model, CubismMocFormat.V5_03_00, 100);
+        assertTrue(v53.isLossless(), "Unexpected V5_03_00 losses: " + v53.fidelityLosses());
+        assertEquals(0, v53.fidelitySummary().totalLossCount());
+        assertTrue(v53.fidelityLosses().isEmpty());
+
+        // V5_00_00: ADVANCED_BLEND_MODE (APPROXIMATED), MODEL_ALIAS (DROPPED), PART_CLIPPING_MASK (DROPPED)
+        final RuntimeExportPreflightReport v50 = evaluateForFormat(model, CubismMocFormat.V5_00_00, 100);
+        assertFalse(v50.isLossless());
+        assertEquals(3, v50.fidelitySummary().totalLossCount());
+        assertEquals(0, v50.fidelitySummary().bakedCount());
+        assertEquals(1, v50.fidelitySummary().approximatedCount());
+        assertEquals(2, v50.fidelitySummary().droppedCount());
+        assertHasLoss(
+                v50.fidelityLosses(),
+                "ArtMeshAdv",
+                MocTargetCapabilityMatrix.FEATURE_ADVANCED_BLEND_MODE,
+                RuntimeExportFidelityHandling.APPROXIMATED);
+        assertHasLoss(
+                v50.fidelityLosses(),
+                "AliasBlink",
+                MocTargetCapabilityMatrix.FEATURE_MODEL_ALIAS,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v50.fidelityLosses(),
+                "PartMask",
+                MocTargetCapabilityMatrix.FEATURE_PART_CLIPPING_MASK,
+                RuntimeExportFidelityHandling.DROPPED);
+
+        // V4_02_00: adds BLEND_SHAPE (DROPPED) and ART_PATH (BAKED)
+        final RuntimeExportPreflightReport v42 = evaluateForFormat(model, CubismMocFormat.V4_02_00, 100);
+        assertEquals(5, v42.fidelitySummary().totalLossCount());
+        assertEquals(1, v42.fidelitySummary().bakedCount());
+        assertEquals(1, v42.fidelitySummary().approximatedCount());
+        assertEquals(3, v42.fidelitySummary().droppedCount());
+        assertHasLoss(
+                v42.fidelityLosses(),
+                "ParamBlendSmile",
+                MocTargetCapabilityMatrix.FEATURE_BLEND_SHAPE,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v42.fidelityLosses(),
+                "ArtPathStroke",
+                MocTargetCapabilityMatrix.FEATURE_ART_PATH,
+                RuntimeExportFidelityHandling.BAKED);
+
+        // V4_00_00: adds MULTIPLY_COLOR and SCREEN_COLOR on ArtMeshAdv & DeformerTint
+        final RuntimeExportPreflightReport v40 = evaluateForFormat(model, CubismMocFormat.V4_00_00, 100);
+        assertEquals(9, v40.fidelitySummary().totalLossCount());
+        assertEquals(1, v40.fidelitySummary().bakedCount());
+        assertEquals(1, v40.fidelitySummary().approximatedCount());
+        assertEquals(7, v40.fidelitySummary().droppedCount());
+        assertHasLoss(
+                v40.fidelityLosses(),
+                "ArtMeshAdv",
+                MocTargetCapabilityMatrix.FEATURE_MULTIPLY_COLOR,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v40.fidelityLosses(),
+                "ArtMeshAdv",
+                MocTargetCapabilityMatrix.FEATURE_SCREEN_COLOR,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v40.fidelityLosses(),
+                "DeformerTint",
+                MocTargetCapabilityMatrix.FEATURE_MULTIPLY_COLOR,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v40.fidelityLosses(),
+                "DeformerTint",
+                MocTargetCapabilityMatrix.FEATURE_SCREEN_COLOR,
+                RuntimeExportFidelityHandling.DROPPED);
+
+        // V3_03_00: adds INVERTED_MASK (DROPPED) and PARAMETER_REPEAT (DROPPED)
+        final RuntimeExportPreflightReport v33 = evaluateForFormat(model, CubismMocFormat.V3_03_00, 100);
+        assertEquals(11, v33.fidelitySummary().totalLossCount());
+        assertEquals(1, v33.fidelitySummary().bakedCount());
+        assertEquals(1, v33.fidelitySummary().approximatedCount());
+        assertEquals(9, v33.fidelitySummary().droppedCount());
+        assertHasLoss(
+                v33.fidelityLosses(),
+                "ArtMeshAdv",
+                MocTargetCapabilityMatrix.FEATURE_INVERTED_MASK,
+                RuntimeExportFidelityHandling.DROPPED);
+        assertHasLoss(
+                v33.fidelityLosses(),
+                "ParamRepeatWave",
+                MocTargetCapabilityMatrix.FEATURE_PARAMETER_REPEAT,
+                RuntimeExportFidelityHandling.DROPPED);
+
+        // V3_00_00: adds EXCESS_PARAMETER_BINDINGS (APPROXIMATED) on ArtMeshAdv & DeformerTint
+        final RuntimeExportPreflightReport v30 = evaluateForFormat(model, CubismMocFormat.V3_00_00, 100);
+        assertEquals(13, v30.fidelitySummary().totalLossCount());
+        assertEquals(1, v30.fidelitySummary().bakedCount());
+        assertEquals(3, v30.fidelitySummary().approximatedCount());
+        assertEquals(9, v30.fidelitySummary().droppedCount());
+        assertHasLoss(
+                v30.fidelityLosses(),
+                "ArtMeshAdv",
+                MocTargetCapabilityMatrix.FEATURE_EXCESS_PARAMETER_BINDINGS,
+                RuntimeExportFidelityHandling.APPROXIMATED);
+        assertHasLoss(
+                v30.fidelityLosses(),
+                "DeformerTint",
+                MocTargetCapabilityMatrix.FEATURE_EXCESS_PARAMETER_BINDINGS,
+                RuntimeExportFidelityHandling.APPROXIMATED);
+
+        // Deterministic truncation via maxFindings
+        final RuntimeExportPreflightReport truncated = evaluateForFormat(model, CubismMocFormat.V3_00_00, 2);
+        assertEquals(2, truncated.fidelityLosses().size());
+        assertTrue(truncated.fidelitySummary().truncated());
+        assertEquals(13, truncated.fidelitySummary().totalLossCount());
+        assertEquals(v30.fidelityLosses().subList(0, 2), truncated.fidelityLosses());
+
+        // Standalone scanFidelity matches evaluate() and opens/closes ReadScope
+        final int beforeScopes = fixture.openReadScopeCalls.get();
+        final RuntimeExportFidelityReport standalone =
+                RuntimeExportPreflightEngine.scanFidelity(model, CubismMocFormat.V4_02_00, () -> false);
+        assertEquals(beforeScopes + 1, fixture.openReadScopeCalls.get());
+        assertEquals(fixture.openReadScopeCalls.get(), fixture.closeReadScopeCalls.get());
+        assertEquals(v42.fidelityLosses(), standalone.losses());
+        assertEquals(v42.fidelitySummary(), standalone.summary());
+    }
+
+    private static RuntimeExportPreflightReport evaluateForFormat(
+            final CubismModel model, final CubismMocFormat targetFormat, final int maxFindings) {
+        final RuntimeExportPreflightOptions opts = RuntimeExportPreflightOptions.defaults()
+                .withTargetFormat(Optional.of(targetFormat))
+                .withStages(Set.of(RuntimeExportPreflightStage.MOC3))
+                .withMaxFindings(maxFindings);
+        return RuntimeExportPreflightEngine.evaluate(
+                model,
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-" + targetFormat.name(),
+                opts,
+                () -> false);
+    }
+
+    private static void assertHasLoss(
+            final List<RuntimeExportFidelityLoss> losses,
+            final String objectId,
+            final String feature,
+            final RuntimeExportFidelityHandling handling) {
+        assertTrue(
+                losses.stream()
+                        .anyMatch(l -> objectId.equals(l.objectId())
+                                && feature.equals(l.feature())
+                                && handling == l.handling()),
+                "Expected fidelity loss (" + objectId + ", " + feature + ", " + handling + ") in " + losses);
+    }
+
+    private static Parameter fakeRichParameter(
+            final String id, final String name, final ParameterType type, final boolean repeat) {
+        return proxy(Parameter.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ParameterId(id);
+            case "name" -> Optional.of(name);
+            case "getMinimumValue" -> 0.0f;
+            case "getMaximumValue" -> 1.0f;
+            case "getDefaultValue" -> 0.0f;
+            case "type" -> type;
+            case "repeat" -> Optional.of(repeat);
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static Drawable fakeRichDrawable(
+            final String id,
+            final String name,
+            final BlendMode blendMode,
+            final Color multiplyColor,
+            final Color screenColor,
+            final boolean invertedMask,
+            final List<String> paramIds) {
+        return proxy(Drawable.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ArtMeshId(id);
+            case "name" -> name;
+            case "blendMode" -> blendMode;
+            case "multiplyColor" -> multiplyColor;
+            case "screenColor" -> screenColor;
+            case "invertedMask" -> invertedMask;
+            case "maskIds" -> List.of();
+            case "parameterIds" -> paramIds.stream().map(ParameterId::new).toList();
+            case "userData" -> "";
+            case "parentDeformerId" -> Optional.<DeformerId>empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static Deformer fakeRichDeformer(
+            final String id,
+            final String name,
+            final Color multiplyColor,
+            final Color screenColor,
+            final List<String> paramIds) {
+        return proxy(Deformer.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new DeformerId(id);
+            case "name" -> name;
+            case "multiplyColor" -> multiplyColor;
+            case "screenColor" -> screenColor;
+            case "parameterIds" -> paramIds.stream().map(ParameterId::new).toList();
+            case "parentDeformerId" -> Optional.<DeformerId>empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static ArtPath fakeArtPath(final String id, final String name) {
+        return proxy(ArtPath.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ArtPathId(id);
+            case "name" -> name;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
     }
 
     @Test
@@ -776,6 +1031,7 @@ class RuntimeExportPreflightEngineTest {
         final List<Part> parts = new ArrayList<>();
         final List<Glue> glues = new ArrayList<>();
         final List<Alias> aliases = new ArrayList<>();
+        final List<ArtPath> artPaths = new ArrayList<>();
         final List<AtlasTexture> atlases = new ArrayList<>();
         final List<ParameterGroup> parameterGroups = new ArrayList<>();
         EffectParameterGroups effectGroups = fakeEffectGroups(List.of("ParamAngleX"), List.of());
@@ -835,6 +1091,10 @@ class RuntimeExportPreflightEngineTest {
                 case "all" -> List.copyOf(aliases);
                 default -> throw new UnsupportedOperationException(m.getName());
             });
+            final ArtPaths artPathsProxy = proxy(ArtPaths.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(artPaths);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
             final ParameterGroups paramGroupsProxy = proxy(ParameterGroups.class, (m, a) -> switch (m.getName()) {
                 case "all" -> List.copyOf(parameterGroups);
                 default -> throw new UnsupportedOperationException(m.getName());
@@ -854,6 +1114,7 @@ class RuntimeExportPreflightEngineTest {
                 case "parts" -> partsProxy;
                 case "glues" -> gluesProxy;
                 case "aliases" -> aliasesProxy;
+                case "artPaths" -> artPathsProxy;
                 case "parameterGroups" -> paramGroupsProxy;
                 case "textures" -> texturesProxy;
                 case "effectParameterGroups" -> effectGroups;

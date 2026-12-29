@@ -14,8 +14,13 @@ import java.awt.Rectangle;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.JComponent;
@@ -53,7 +58,11 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
     private static final String WARP_SOURCE_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ROTATION_SOURCE_CLASS = "cubism.editor-model.rotation-source.class";
     private static final String PART_SOURCE_CLASS = "cubism.editor-model.part-source.class";
+    private static final String GLUE_SOURCE_CLASS = "cubism.editor-model.glue-source.class";
+    private static final String ART_PATH_SOURCE_CLASS = "cubism.editor-model.art-path-source.class";
+    private static final String ALIAS_SOURCE_CLASS = "cubism.editor-model.alias-source.class";
     private static final String UPDATE_MANAGER_SET_SELECTION = "cubism.editor-model.update-manager.set-selection";
+    private static final String UPDATE_MANAGER_CLEAR_SELECTION = "cubism.editor-model.update-manager.clear-selection";
 
     private static final String MAIN_FRAME_PARAMETER_PALETTE = "cubism.editor-model.main-frame.parameter-palette";
     private static final String PARAMETER_PALETTE_VIEW = "cubism.editor-model.parameter-palette.view";
@@ -86,7 +95,12 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             WARP_SOURCE_CLASS,
             ROTATION_SOURCE_CLASS,
             PART_SOURCE_CLASS,
-            UPDATE_MANAGER_SET_SELECTION);
+            GLUE_SOURCE_CLASS,
+            ART_PATH_SOURCE_CLASS,
+            UPDATE_MANAGER_SET_SELECTION,
+            UPDATE_MANAGER_CLEAR_SELECTION);
+
+    private static final Set<String> ALIAS_SELECTION_ALIASES = Set.of(ALIAS_SOURCE_CLASS);
 
     /** Verified selector aliases required for parameter row selection and scroll writes. */
     public static final Set<String> PARAMETER_SELECTION_ALIASES = Set.of(
@@ -186,6 +200,22 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
     @Override
     public ModelSelectionResult selectObject(final ModelObjectReference target) {
         Objects.requireNonNull(target, "target");
+        return selectObjects(List.of(target));
+    }
+
+    /**
+     * Selects multiple model objects in a single batch on the Editor host thread.
+     *
+     * @param targets the model object references to select
+     * @return the selection outcome
+     */
+    @Override
+    public ModelSelectionResult selectObjects(final List<ModelObjectReference> targets) {
+        Objects.requireNonNull(targets, "targets");
+        final List<ModelObjectReference> copy = List.copyOf(targets);
+        if (copy.isEmpty()) {
+            return clearSelection();
+        }
         final VerifiedMemberResolver resolver = activeResolver().orElse(null);
         if (resolver == null
                 || !resolver.authorizesFeature(
@@ -193,16 +223,43 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             return ModelSelectionResult.unavailable(
                     "Object selection is not authorized on the active Cubism Editor host.");
         }
-        final String classAlias = classAliasFor(target.kind());
-        if (classAlias == null) {
-            return ModelSelectionResult.unavailable("Selection is not supported for object kind " + target.kind());
+        for (final ModelObjectReference target : copy) {
+            if (target.kind() == ModelObjectKind.ALIAS
+                    && !resolver.authorizesFeature(
+                            ADAPTER_SLICE_ID, OBJECT_SELECTION_CAPABILITY, ALIAS_SELECTION_ALIASES)) {
+                return ModelSelectionResult.unavailable("Selection is not supported for object kind "
+                        + ModelObjectKind.ALIAS + " on the active Cubism Editor host.");
+            }
         }
         try {
             return EditorHostThread.dispatch(
-                    "modelSelection.selectObject", () -> selectObjectOnHostThread(resolver, target, classAlias));
+                    "modelSelection.selectObjects", () -> selectObjectsOnHostThread(resolver, copy));
         } catch (RuntimeException error) {
             return ModelSelectionResult.unavailable(
-                    error.getMessage() == null ? "Failed to select model object." : error.getMessage());
+                    error.getMessage() == null ? "Failed to select model objects." : error.getMessage());
+        }
+    }
+
+    /**
+     * Clears the current model object selection on the Editor host thread.
+     *
+     * @return the selection outcome
+     */
+    @Override
+    public ModelSelectionResult clearSelection() {
+        final VerifiedMemberResolver resolver = activeResolver().orElse(null);
+        if (resolver == null
+                || !resolver.authorizesFeature(
+                        ADAPTER_SLICE_ID, OBJECT_SELECTION_CAPABILITY, OBJECT_SELECTION_ALIASES)) {
+            return ModelSelectionResult.unavailable(
+                    "Object selection is not authorized on the active Cubism Editor host.");
+        }
+        try {
+            return EditorHostThread.dispatch(
+                    "modelSelection.clearSelection", () -> clearSelectionOnHostThread(resolver));
+        } catch (RuntimeException error) {
+            return ModelSelectionResult.unavailable(
+                    error.getMessage() == null ? "Failed to clear model selection." : error.getMessage());
         }
     }
 
@@ -232,9 +289,9 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
         }
     }
 
-    private ModelSelectionResult selectObjectOnHostThread(
-            final VerifiedMemberResolver resolver, final ModelObjectReference target, final String classAlias) {
-        EditorHostThread.requireHostThread("modelSelection.selectObject");
+    private ModelSelectionResult selectObjectsOnHostThread(
+            final VerifiedMemberResolver resolver, final List<ModelObjectReference> targets) {
+        EditorHostThread.requireHostThread("modelSelection.selectObjects");
         try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
             final VerifiedMethodCallSite appControllerInstance = bundle.bindStatic(APP_CONTROLLER_INSTANCE);
             final VerifiedMethodCallSite currentDocument = bundle.bind(APP_CONTROLLER_CURRENT_DOCUMENT);
@@ -242,11 +299,15 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             final VerifiedMethodCallSite modelingDocumentModelSource = bundle.bind(MODELING_DOCUMENT_MODEL_SOURCE);
             final VerifiedMethodCallSite appControllerUpdateManager = bundle.bind(APP_CONTROLLER_UPDATE_MANAGER);
             final VerifiedMethodCallSite modelSourceAllObjects = bundle.bind(MODEL_SOURCE_ALL_OBJECTS);
-            final VerifiedClassCheck targetClass = bundle.bindClass(classAlias);
             final VerifiedMethodCallSite controllableSourceId = bundle.bind(CONTROLLABLE_SOURCE_ID);
             final VerifiedMethodCallSite idValue = bundle.bind(ID_VALUE);
             final VerifiedMethodCallSite controllableSourceGuid = bundle.bind(CONTROLLABLE_SOURCE_GUID);
             final VerifiedMethodCallSite setSelection = bundle.bind(UPDATE_MANAGER_SET_SELECTION);
+
+            final Map<ModelObjectKind, VerifiedClassCheck> classChecks = new EnumMap<>(ModelObjectKind.class);
+            for (final ModelObjectReference target : targets) {
+                classChecks.computeIfAbsent(target.kind(), kind -> bundle.bindClass(classAliasFor(kind)));
+            }
 
             final Object app = appControllerInstance.invokeStatic();
             if (app == null) {
@@ -268,24 +329,74 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             if (!(allObjects instanceof Iterable<?> iterable)) {
                 return ModelSelectionResult.unavailable("Editor model object collection is unavailable.");
             }
-            Object matched = null;
+            final Set<ModelObjectReference> pending = new HashSet<>(targets);
+            final Map<ModelObjectReference, Object> matchedByRef = new HashMap<>(pending.size());
             for (final Object source : iterable) {
-                if (source == null || !targetClass.isInstance(source)) {
+                if (source == null) {
                     continue;
                 }
-                if (target.id().equals(idText(idValue, controllableSourceId.invoke(source)))) {
-                    matched = source;
-                    break;
+                ModelObjectKind matchedKind = null;
+                for (final Map.Entry<ModelObjectKind, VerifiedClassCheck> entry : classChecks.entrySet()) {
+                    if (entry.getValue().isInstance(source)) {
+                        matchedKind = entry.getKey();
+                        break;
+                    }
+                }
+                if (matchedKind == null) {
+                    continue;
+                }
+                final String id = idText(idValue, controllableSourceId.invoke(source));
+                if (id == null) {
+                    continue;
+                }
+                final ModelObjectReference key = new ModelObjectReference(matchedKind, id);
+                if (pending.contains(key)) {
+                    matchedByRef.putIfAbsent(key, source);
+                    if (matchedByRef.size() == pending.size()) {
+                        break;
+                    }
                 }
             }
-            if (matched == null) {
-                return ModelSelectionResult.notFound("Model object not found: " + target.kind() + ":" + target.id());
+            final Set<Object> orderedGuids = new LinkedHashSet<>(targets.size());
+            for (final ModelObjectReference target : targets) {
+                final Object matched = matchedByRef.get(target);
+                if (matched == null) {
+                    return ModelSelectionResult.notFound(
+                            "Model object not found: " + target.kind() + ":" + target.id());
+                }
+                final Object guid = controllableSourceGuid.invoke(matched);
+                if (guid == null) {
+                    return ModelSelectionResult.unavailable("Model object GUID is unavailable for: " + target.id());
+                }
+                orderedGuids.add(guid);
             }
-            final Object guid = controllableSourceGuid.invoke(matched);
-            if (guid == null) {
-                return ModelSelectionResult.unavailable("Model object GUID is unavailable for: " + target.id());
+            setSelection.invoke(updateManager, document, List.copyOf(orderedGuids), Boolean.FALSE, Boolean.TRUE);
+            return ModelSelectionResult.selected();
+        }
+    }
+
+    private ModelSelectionResult clearSelectionOnHostThread(final VerifiedMemberResolver resolver) {
+        EditorHostThread.requireHostThread("modelSelection.clearSelection");
+        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+            final VerifiedMethodCallSite appControllerInstance = bundle.bindStatic(APP_CONTROLLER_INSTANCE);
+            final VerifiedMethodCallSite currentDocument = bundle.bind(APP_CONTROLLER_CURRENT_DOCUMENT);
+            final VerifiedClassCheck modelingDocumentClass = bundle.bindClass(MODELING_DOCUMENT_CLASS);
+            final VerifiedMethodCallSite appControllerUpdateManager = bundle.bind(APP_CONTROLLER_UPDATE_MANAGER);
+            final VerifiedMethodCallSite clearSelection = bundle.bind(UPDATE_MANAGER_CLEAR_SELECTION);
+
+            final Object app = appControllerInstance.invokeStatic();
+            if (app == null) {
+                return ModelSelectionResult.unavailable("Cubism Editor application controller is unavailable.");
             }
-            setSelection.invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
+            final Object document = currentDocument.invoke(app);
+            if (!modelingDocumentClass.isInstance(document)) {
+                return ModelSelectionResult.unavailable("No active modeling document.");
+            }
+            final Object updateManager = appControllerUpdateManager.invoke(app);
+            if (updateManager == null) {
+                return ModelSelectionResult.unavailable("Editor update manager is unavailable.");
+            }
+            clearSelection.invoke(updateManager, document, Boolean.FALSE, Boolean.TRUE);
             return ModelSelectionResult.selected();
         }
     }
@@ -487,7 +598,9 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
             case WARP_DEFORMER -> WARP_SOURCE_CLASS;
             case ROTATION_DEFORMER -> ROTATION_SOURCE_CLASS;
             case PART -> PART_SOURCE_CLASS;
-            case GLUE, ART_PATH, ALIAS -> null;
+            case GLUE -> GLUE_SOURCE_CLASS;
+            case ART_PATH -> ART_PATH_SOURCE_CLASS;
+            case ALIAS -> ALIAS_SOURCE_CLASS;
         };
     }
 }

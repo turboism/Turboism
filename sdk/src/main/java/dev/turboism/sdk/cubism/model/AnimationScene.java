@@ -877,6 +877,61 @@ public interface AnimationScene {
     }
 
     /**
+     * Computes a side-effect-free selection retiming plan against this scene without opening a write transaction.
+     *
+     * @param request non-null selection retime request
+     * @return deterministic retime plan including any preflight validation issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    default AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        return AnimationScenePlanSupport.planSelectionRetime(this, request);
+    }
+
+    /**
+     * Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events
+     * around {@code request.fixedEnd()} in one Undo transaction after full preflight validation.
+     *
+     * @param request non-null selection retime request
+     * @return summary of affected attributes, moved keyframes, markers, and user-data events
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws AnimationTimelineEditException when preflight validation fails
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException(
+                "Animation scene selection retiming is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Computes a side-effect-free offset paste plan for keyframes with incoming Bezier segments or easing presets.
+     *
+     * @param request non-null Bezier key paste request
+     * @return deterministic paste plan including auto-creation flags, unmatched parameters, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    default AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        return AnimationScenePlanSupport.planBezierKeyPaste(this, request);
+    }
+
+    /**
+     * Atomically pastes keyframes with incoming Bezier segments or {@link AnimationEasingPreset} metadata at
+     * {@code request.offsetFrame()} in one Undo transaction, creating/activating missing {@code live2dParam_}
+     * attributes per {@code request.missingParameterPolicy()}.
+     *
+     * @param request non-null Bezier key paste request
+     * @return summary of affected attributes, written keyframes, created/activated attributes, and unmatched parameters
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws AnimationTimelineEditException when preflight validation fails
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException(
+                "Animation scene Bezier key pasting is unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Returns all tracks in this scene that support Parameter Controllers
      * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}) as reported by
      * native {@code IParamCtrlTrackSourceProvider.getAllParamCtrlTrackSource()} (Cubism Editor

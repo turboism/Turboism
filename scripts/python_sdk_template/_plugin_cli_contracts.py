@@ -150,6 +150,7 @@ _REQUIRED_AST_RULE_KEYS = (
     "asyncioProcessAttrs",
     "tempfileWriteAttrs",
     "osProcessAttrs",
+    "filesystemModules",
     "networkModules",
     "nativeUnsafeModules",
     "dynamicModules",
@@ -653,6 +654,7 @@ _IO_OPEN_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["ioOpenAttrs"])
 _ASYNCIO_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioProcessAttrs"])
 _TEMPFILE_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["tempfileWriteAttrs"])
 _OS_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osProcessAttrs"])
+_FILESYSTEM_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["filesystemModules"])
 _NETWORK_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["networkModules"])
 _NATIVE_UNSAFE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["nativeUnsafeModules"])
 _DYNAMIC_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["dynamicModules"])

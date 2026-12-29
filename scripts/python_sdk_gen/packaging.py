@@ -232,6 +232,7 @@ def _validate_python_ast_rules_document(data: object, source_path: Path) -> None
         "asyncioProcessAttrs",
         "tempfileWriteAttrs",
         "osProcessAttrs",
+        "filesystemModules",
         "networkModules",
         "nativeUnsafeModules",
         "dynamicModules",

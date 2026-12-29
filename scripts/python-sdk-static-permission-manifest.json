@@ -115,6 +115,11 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+    "method": "scanFidelity",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrackAssetBinding",
     "method": "ofFile",
     "requiredAnyPermissions": [ "turboism.file.read", "turboism.file.write" ],
