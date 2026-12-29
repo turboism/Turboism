@@ -179,11 +179,20 @@ changes with `SettingsChangeValidator`. For typed config, use
 `ConfigSchemaEditor` metadata. Registration handles belong in a disposal scope.
 
 [SettingsControl](src/main/java/dev/turboism/sdk/ui/settings/SettingsControl.java)
-is sealed: `Choice`, `Toggle`, `Text`, `FilePath` and `Note` are the current
-variants. Update exhaustive switches when variants are added. `FilePath` is an
+is sealed: `Choice`, `Toggle`, `Text`, `Password`, `FilePath`, `Action` and `Note`
+are the current variants. Update exhaustive switches when variants are added.
+`Password` is a masked secret input bound to a `String` with an optional
+`clearLabel` inline clear button that writes an empty value on Apply/OK.
+`Action` is an inline button control that starts an explicit asynchronous
+[SettingsAction](src/main/java/dev/turboism/sdk/ui/settings/SettingsAction.java),
+returning a [SettingsActionHandle](src/main/java/dev/turboism/sdk/ui/settings/SettingsActionHandle.java)
+for progress observation, cancellation and terminal completion. `FilePath` is an
 editable string with a browse action; the renderer saves on Apply/OK. Its browse
 supplier returns `Optional.empty()` on cancel. Browsing does not itself grant
-filesystem access. See the working
+filesystem access. [SettingsBinding](src/main/java/dev/turboism/sdk/ui/settings/SettingsBinding.java)
+also defines `defaultValue()` (returning `Optional.empty()` when no default is
+declared); construct bindings with `SettingsBinding.of(reader, writer, defaultValue)`
+to expose a declared default for reset-to-default actions. See the working
 [external PSD settings contribution](../plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSettings.java)
 for `FilePath`, `SettingsBinding`, localization and mediated file selection.
 
@@ -230,6 +239,28 @@ an unavailable sentinel can return an empty or rejected result. Log actionable
 context through `PluginLogger`, handle expected failures at the feature boundary,
 and leave the host unchanged on rejection. Do not catch an error merely to retry
 through runtime internals or an unmediated host API.
+
+## Canvas overlays
+
+For interactive modeling-canvas overlays, probe host bridge readiness first through
+[UiHostCapabilityService](src/main/java/dev/turboism/sdk/ui/UiHostCapabilityService.java)`.canvasOverlayCapabilities()`,
+which returns a [CanvasOverlayCapabilityStatus](src/main/java/dev/turboism/sdk/ui/CanvasOverlayCapabilityStatus.java)
+reporting `renderReady`, `pointerDispatchReady` and `isReady()` (or
+`CanvasOverlayCapabilityStatus.UNAVAILABLE` when the host has no verified bridge).
+
+When the plugin declares `turboism.ui.overlay.contribute`, call
+`openCanvasOverlay(OverlayContribution)` to obtain a live
+[CanvasOverlaySurface](src/main/java/dev/turboism/sdk/ui/CanvasOverlaySurface.java).
+Publish immutable declarative geometry via `setScene(`[`CanvasOverlayScene`](src/main/java/dev/turboism/sdk/ui/CanvasOverlayScene.java)`)`
+(`LineLayer`, `PointLayer` and `CircleLayer`) or `clearScene()`, and attach a
+[CanvasOverlayPointerListener](src/main/java/dev/turboism/sdk/ui/CanvasOverlayPointerListener.java)
+via `setPointerListener(...)` to receive event-driven
+[CanvasPointerEvent](src/main/java/dev/turboism/sdk/ui/CanvasPointerEvent.java)
+press/move/release and drag-cancellation callbacks in Cubism canvas coordinates.
+The bridge is strictly event-driven; hosts without a verified bridge fail closed
+with `UnsupportedOperationException`. Enroll the returned `CanvasOverlaySurface`
+in your disposal scope so closing it unregisters the overlay, detaches its scene
+and removes its pointer listener.
 
 ## UI appearance and dark mode
 
@@ -301,4 +332,4 @@ The default `guid()` implementation fails closed. Core-only, detached and third-
 
 The Editor backend copies and sorts finite, nonempty values and rejects duplicates within its existing binding tolerance. It uses the same exact-host admission, protected-state verification, authoring transaction participation, native Undo and rollback paths as `bind`. Permission and session wrappers check each call. Other backends inherit an explicitly unavailable default; there is no fallback that invents point IDs or invokes UI commands.
 
-This single-axis primitive does not establish a complete independent Cartesian grid, guarantee that the original form GUID belongs to the parameter default, or verify rendered quality. A higher-level initializer must independently validate parameter GUIDs and definitions, complete target state, default-form content, all generated cells/forms and rollback before claiming a modeling workflow. The MCP `authoring.bindings.initialize_plan/initialize/initialize_result` workflow applies these checks to one previously zero-axis source. Its returned tuples still require a fresh authoring snapshot before further form writes; this is not real-host or visual acceptance.
+This single-axis primitive does not establish a complete independent Cartesian grid, guarantee that the original form GUID belongs to the parameter default, or verify rendered quality. Callers building a higher-level workflow on `model.parameterBindings(parameterId).bindValues(...)` must independently validate parameter GUIDs and definitions, complete target state, default-form content, all generated cells/forms and rollback before claiming a modeling workflow, and must fetch a fresh authoring snapshot before further form writes; this is not real-host or visual acceptance.
