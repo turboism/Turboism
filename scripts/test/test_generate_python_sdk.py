@@ -2630,6 +2630,16 @@ class GeneratePythonSdkTest(unittest.TestCase):
         )
         self.assertEqual(gen.python_type_hint(stream_type, is_return=True), "SdkInputStream")
 
+        out_stream_type, _ = gen.parse_type("Ljava/io/OutputStream;")
+        self.assertEqual(
+            gen.python_type_hint(out_stream_type, is_return=False),
+            "SdkWritableStream",
+        )
+        self.assertEqual(
+            gen.python_type_hint(out_stream_type, is_return=True),
+            "SdkWritableStream",
+        )
+
         compiled = _find_compiled_sdk_dir()
         if compiled is not None:
             admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(compiled)
@@ -6736,6 +6746,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
             "SdkInputStream",
             "SdkObject",
             "SdkRecord",
+            "SdkWritableStream",
             "SharedArrayView",
             "active_context",
             "authoring_transaction",
@@ -7990,6 +8001,198 @@ class ClosableSdkObjectTest(unittest.TestCase):
             self.assertIn('"DemoHandle" has no attribute "nonexistent_method"', out)
             self.assertIn('"PlainService" has no attribute "__enter__"', out)
             self.assertIn('"PlainService" has no attribute "__exit__"', out)
+
+    def test_output_stream_stub_and_generic_subscribe_event_mypy_strict(self) -> None:
+        import os
+        import shutil
+        import subprocess
+
+        export_tex = _make_class("dev/turboism/sdk/cubism/model/CubismExportTexture")
+        png_encoder = _make_class(
+            "dev/turboism/sdk/cubism/model/CubismExportTexture$PngEncoder",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        sample_event = _make_class(
+            "dev/turboism/sdk/event/SampleEvent",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        admitted = [export_tex, png_encoder, sample_event]
+        members = [
+            _make_member(
+                1,
+                export_tex.name,
+                "writePng",
+                "(Ljava/io/OutputStream;)V",
+                param_names=["output"],
+            ),
+            _make_member(
+                2,
+                export_tex.name,
+                "writePng",
+                "(Ljava/io/OutputStream;Z)V",
+                param_names=["output", "allow_parallel_strips"],
+            ),
+            _make_member(
+                3,
+                png_encoder.name,
+                "encodeArgbToStream",
+                "([IIIZLjava/io/OutputStream;)V",
+                param_names=["argb", "width", "height", "allow_parallel_strips", "output"],
+            ),
+            _make_member(
+                4,
+                sample_event.name,
+                "eventLabel",
+                "()Ljava/lang/String;",
+                param_names=[],
+            ),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_out = tmp_path / "pkg"
+            gen.render_python_sdk_package(admitted, members, {}, pkg_out)
+
+            model_pyi = (pkg_out / "turboism" / "cubism" / "model" / "__init__.pyi").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("SdkWritableStream", model_pyi)
+            self.assertIn("def write_png(self, output: SdkWritableStream) -> None:", model_pyi)
+            self.assertIn(
+                "def write_png(self, output: SdkWritableStream, allow_parallel_strips: bool) -> None:",
+                model_pyi,
+            )
+            self.assertIn("output: SdkWritableStream) -> None:", model_pyi)
+
+            root_pyi = (pkg_out / "turboism" / "__init__.pyi").read_text(encoding="utf-8")
+            self.assertIn("SdkWritableStream as SdkWritableStream", root_pyi)
+
+            mypy_bin = shutil.which("mypy")
+            if mypy_bin is None:
+                self.fail(
+                    "mypy is required for Python SDK OutputStream/subscribe_event stub type checking; "
+                    'install with: python3 -m pip install "mypy==2.4.1"'
+                )
+
+            valid_check = tmp_path / "valid_check.py"
+            valid_check.write_text(
+                "from __future__ import annotations\n"
+                "import io\n"
+                "from typing import BinaryIO\n"
+                "from turboism import SdkWritableStream, subscribe_event\n"
+                "from turboism.cubism.model import CubismExportTexture\n"
+                "from turboism.event import SampleEvent\n"
+                "\n"
+                "class MinimalSink:\n"
+                "    def write(self, chunk: bytes) -> None:\n"
+                "        pass\n"
+                "\n"
+                "def check_streams(\n"
+                "    tex: CubismExportTexture,\n"
+                "    encoder: CubismExportTexture.PngEncoder,\n"
+                "    bio: BinaryIO,\n"
+                ") -> None:\n"
+                "    buf = io.BytesIO()\n"
+                "    sink: SdkWritableStream = MinimalSink()\n"
+                "    tex.write_png(buf)\n"
+                "    tex.write_png(bio, False)\n"
+                "    tex.write_png(sink)\n"
+                "    encoder.encode_argb_to_stream([0], 1, 1, True, buf)\n"
+                "    encoder.encode_argb_to_stream([0], 1, 1, False, MinimalSink())\n"
+                "\n"
+                "@subscribe_event(SampleEvent)\n"
+                "def on_top_event(ev: SampleEvent) -> None:\n"
+                "    _label: str = ev.event_label()\n"
+                "\n"
+                "class DemoPlugin:\n"
+                "    @subscribe_event(SampleEvent)\n"
+                "    def on_method_event(self, ev: SampleEvent) -> None:\n"
+                "        _label: str = ev.event_label()\n"
+                "\n"
+                "    @subscribe_event(provider_id='demo', event_id='ping')\n"
+                "    def on_custom_event(self, ev: SampleEvent) -> None:\n"
+                "        _label: str = ev.event_label()\n"
+                "\n"
+                "def call_handlers(plugin: DemoPlugin, ev: SampleEvent) -> None:\n"
+                "    on_top_event(ev)\n"
+                "    plugin.on_method_event(ev)\n"
+                "    plugin.on_custom_event(ev)\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["MYPYPATH"] = str(pkg_out)
+            valid_res = subprocess.run(
+                [
+                    mypy_bin,
+                    "--strict",
+                    "--follow-imports=silent",
+                    "--cache-dir",
+                    str(tmp_path / ".mypy_cache"),
+                    str(valid_check),
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                valid_res.returncode,
+                0,
+                f"mypy --strict failed on valid OutputStream/subscribe_event usage:\n{valid_res.stdout}\n{valid_res.stderr}",
+            )
+
+            invalid_check = tmp_path / "invalid_check.py"
+            invalid_check.write_text(
+                "from __future__ import annotations\n"
+                "from turboism import subscribe_event\n"
+                "from turboism.cubism.model import CubismExportTexture\n"
+                "from turboism.event import SampleEvent\n"
+                "\n"
+                "@subscribe_event(SampleEvent)\n"
+                "def on_top_event(ev: SampleEvent) -> None:\n"
+                "    pass\n"
+                "\n"
+                "class DemoPlugin:\n"
+                "    @subscribe_event(SampleEvent)\n"
+                "    def on_method_event(self, ev: SampleEvent) -> None:\n"
+                "        pass\n"
+                "\n"
+                "def bad_calls(tex: CubismExportTexture, plugin: DemoPlugin) -> None:\n"
+                "    tex.write_png(123)\n"
+                "    on_top_event(123)\n"
+                "    plugin.on_method_event(123)\n",
+                encoding="utf-8",
+            )
+            invalid_res = subprocess.run(
+                [
+                    mypy_bin,
+                    "--strict",
+                    "--no-error-summary",
+                    "--follow-imports=silent",
+                    "--cache-dir",
+                    str(tmp_path / ".mypy_cache"),
+                    str(invalid_check),
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(invalid_res.returncode, 0)
+            invalid_out = invalid_res.stdout + "\n" + invalid_res.stderr
+            self.assertIn(
+                'No overload variant of "write_png" of "CubismExportTexture" matches argument type "int"',
+                invalid_out,
+            )
+            self.assertIn("output: SdkWritableStream", invalid_out)
+            self.assertIn(
+                'Argument 1 to "on_top_event" has incompatible type "int"; expected "SampleEvent"',
+                invalid_out,
+            )
+            self.assertIn(
+                'Argument 1 to "on_method_event" of "DemoPlugin" has incompatible type "int"; expected "SampleEvent"',
+                invalid_out,
+            )
 
 
 if __name__ == "__main__":

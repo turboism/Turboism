@@ -2016,6 +2016,11 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         finally:
             RT._THREAD_STATE.rpc_waiter = None
 
+    def test_sdk_writable_stream_protocol_exported(self) -> None:
+        self.assertIn("SdkWritableStream", RT.__all__)
+        self.assertTrue(hasattr(RT, "SdkWritableStream"))
+        self.assertTrue(hasattr(RT.SdkWritableStream, "write"))
+
 
 if __name__ == "__main__":
     unittest.main()
