@@ -65,6 +65,8 @@ persistence.backend.external_data
 persistence.bookmark.item_label
 persistence.field.backend
 persistence.field.bookmarks_empty
+plugin.description
+plugin.name
 status.bookmark_deleted
 status.bookmark_loaded
 status.bookmark_missing_deformers

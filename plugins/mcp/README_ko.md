@@ -197,15 +197,15 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.grant_status` | 네이티브 파일 선택기를 기다리지 않고 승인 상태를 폴링합니다. |
 | `turboism.files.revoke_grant` | 권한을 철회하고 뒤늦게 도착한 네이티브 승인을 폐기합니다. |
 | `turboism.documents.open` | 일회성 READ 권한으로 `.cmo3`, `.can3` 또는 `.psd` 파일을 엽니다. |
-| `turboism.documents.import_psd` | PSD를 새 모델링 문서로 가져옵니다. |
-| `turboism.documents.reimport_psd` | Undo 보호 하에 승인된 PSD를 활성 모델링 문서로 다시 가져옵니다(`REPLACE_RAW_IMAGES` 또는 `ADD_AS_NEW_LAYERED_IMAGE`). |
+| `turboism.documents.import_psd` | 승인된 PSD를 새 모델링 문서로 가져옵니다(선택적 `blendModePolicy`: 기본값 `FOLLOW_TARGET_VERSION` 또는 Cubism `5.3.01+`용 `FORCE_5_2_EARLIER`, 선택적 `previewReductionRatio`: `1`, `2`, `4`, `8`). |
+| `turboism.documents.reimport_psd` | Undo 보호 하에 승인된 PSD를 활성 모델링 문서로 다시 가져옵니다(`REPLACE_RAW_IMAGES` 또는 `ADD_AS_NEW_LAYERED_IMAGE`; 선택적 `blendModePolicy`: `FOLLOW_TARGET_VERSION`, 또는 Cubism `5.3.01+`의 `ADD_AS_NEW_LAYERED_IMAGE`용 `FORCE_5_2_EARLIER`). |
 | `turboism.documents.save` | CAS 검증을 거쳐 예상 활성 모델을 제자리에 저장합니다. |
 | `turboism.documents.save_as` | 사용자 승인 대상에 예상 활성 모델을 저장합니다(`REJECT_EXISTING` 또는 `REPLACE_EXISTING`). |
 | `turboism.documents.csv_import_model_ids` | 승인된 READ 권한으로 CSV에서 모델 객체 ID를 가져옵니다. |
 | `turboism.documents.csv_import_parameters` | 승인된 READ 권한으로 CSV에서 파라미터 정의를 가져옵니다. |
 | `turboism.documents.csv_export_model_ids` | 승인된 WRITE 권한으로 모델 객체 ID를 CSV로 내보냅니다. |
 | `turboism.documents.csv_export_parameters` | 승인된 WRITE 권한으로 파라미터 정의를 CSV로 내보냅니다. |
-| `turboism.documents.import_scene_from_animation` | 승인된 READ 권한으로 애니메이션 파일에서 씬을 가져옵니다. |
+| `turboism.documents.import_scene_from_animation` | 승인된 `READ` 권한으로 `.can3` 애니메이션 파일에서 씬을 가져옵니다(선택적 `sceneNames`, `sceneGuids`, `tagSuffix`, `openImportedScenes` 지원, 단일 애니메이션 문서 Undo 그룹으로 묶임). |
 | `turboism.documents.export_as_template` | 승인된 WRITE 권한으로 활성 모델을 `.cmo3` 템플릿으로 내보냅니다. |
 | `turboism.documents.export_embedded_model` | 번들 범위 WRITE 권한과 타입화 내보내기 옵션으로 임베디드 MOC3 모델 아티팩트를 내보냅니다. |
 | `turboism.documents.export_motion` | 승인된 WRITE 권한과 타입화 옵션으로 `.motion3.json` 모션 파일을 내보냅니다. |
@@ -266,7 +266,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.plugins.list` | 설치된 플러그인의 런타임 상태, 활성 세대, `hotReloadSafe` 플래그 및 경로가 가려진 진단을 조회합니다. |
 | `turboism.plugins.details` | 지정한 `pluginId`의 상세 메타데이터, 권한, 기능, 의존성 및 경로가 가려진 진단을 조회합니다. |
 | `turboism.plugins.dev_contract` | 기계 판독 가능한 호스트 플러그인 개발 계약(SDK/호스트 버전, 권한 ID, 서비스 유형, 핫 리로드 전제 조건)을 반환합니다. |
-| `turboism.plugins.inspect_package` | `turboism.files.grant`의 `READ` `grantId`를 사용해 JAR/ZIP 패키지를 무실행·비압축해제 오프라인 사전 검사합니다. |
+| `turboism.plugins.inspect_package` | `turboism.files.request_grant`의 `READ` `grantId`를 사용해 JAR/ZIP 패키지를 무실행·비압축해제 오프라인 사전 검사합니다. |
 | `turboism.plugins.hot_reload` | 사용자 승인 `.jar`/`.zip` 패키지에 대해 제어된 핫 리로드를 수행합니다(`EXTERNAL_SIDE_EFFECT`, Bearer 필수·읽기 전용 모드 차단, 코어/자기 자신/비안전 플러그인 거부). |
 | `turboism.plugins.set_enabled` | 코어 및 자기 자신을 제외한 플러그인의 활성화 상태를 런타임에서 전환합니다(`EXTERNAL_SIDE_EFFECT`, Bearer 필수·읽기 전용 모드 차단). |
 | `turboism.ow.hit_areas` | OWViewer에서 네이티브 HitArea 항목을 조회·검사·생성·이름 변경·재바인딩·삭제합니다. |
@@ -359,7 +359,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 첫 번째 쓰기 전에 전체 배치의 입력 스키마를 검증합니다. 뒤쪽 항목의 형식이 잘못된 경우 앞쪽 항목도 실행하지 않고 요청을 거부합니다. 형식이 올바른 배치라도 런타임 작업 실패로 부분 성공할 수 있으며, 완료된 결과는 보존되고 `stopOnError`가 이후 실행을 제어합니다. 개별 네이티브 하위 작업이 원자적이라고 해서 MCP 배치 전체가 하나의 트랜잭션이 되지는 않습니다.
 
-#### 배치 도움말 및 파라미터 생성
+##### 배치 도움말 및 파라미터 생성
 
 모델에 접근하지 않고 작업 시그니처와 예시를 조회하려면 `{"operations":[{"operation":"help"}]}`만 단독 전송합니다. 모델 객체, 파라미터, 바인딩, 블렌드 셰이프, 키폼 배치 도구가 이 요청을 지원합니다.
 
@@ -381,7 +381,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 참조할 고유 별칭을 선언하려면 `create_group`에 `tempId` 또는 `groupId`를 사용하고, 이후 별도 요청에서는 반환된 `results[0].result.groupId`를 사용하십시오.
 
-#### 쓰기 결과 및 반전 작업 마이그레이션
+##### 쓰기 결과 및 반전 작업 마이그레이션
 
 확정된 파라미터 쓰기는 후속 리드백이 실패하더라도 `outcome`, `retryable: false` 및 식별자를 유지합니다. 상세 리드백 실패는 `APPLIED_WITH_READBACK_WARNING`을 반환합니다. 선택적 최종 파라미터 스냅샷이 실패하면 `parameters`가 `null`이 되고 `parameterSnapshotWarning`이 이유를 설명하며 완료된 `results`는 유지됩니다. 리드백 불가만으로 확정된 쓰기를 재시도하지 마십시오.
 
@@ -493,8 +493,6 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 기능
 
-### 선언된 기능
-
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
@@ -567,7 +565,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 - **상태:** 프리뷰.
 - 기본 고정 포트는 `43123`입니다. `turboism.mcp.port=0`을 명시적으로 설정한 경우에만 임시 포트를 선택합니다. `turboism.mcp.requestsPerMinute`는 고급 속도 제한 시스템 속성입니다. `turboism.mcp.requireAuthForRead`(`true`/`false`, 기본값 `false`)를 활성화하면 읽기 및 검색 메서드에도 Bearer 토큰이 필수가 됩니다.
 - 워크스페이스 전환 및 기본 레이아웃 변경은 런타임이 `turboism.host.unsafe`로 게이트하므로 의도적으로 비활성화되어 있습니다.
-- 핸들 기반 `EditorFileCommandRequest` 워크플로우(`.cmo3`/`.can3` 열기, PSD 가져오기, 다른 이름으로 저장, CSV 입출력, 템플릿 입출력, 물리 설정 내보내기, 번들 범위 쓰기 권한을 통한 임베디드 MOC3 내보내기, 애니메이션 씬 가져오기, 모션 내보내기, 모델 교체)는 원시 파일 경로를 받지 않고 `turboism.files.request_grant`의 일회성 `UserFileHandle` 권한을 사용하는 전용 `turboism.documents.*` 도구로 제공됩니다. 외부 파일 부수 효과는 Undo할 수 없으며 네이티브 `EXECUTED`는 디스크 영속성이나 재오픈 증명이 아닙니다.
+- 핸들 기반 `EditorFileCommandRequest` 워크플로우(`.cmo3`/`.can3` 열기, PSD 가져오기, 다른 이름으로 저장, CSV 입출력, 템플릿 입출력, 물리 설정 내보내기, 번들 범위 쓰기 권한을 통한 임베디드 MOC3 내보내기, 애니메이션 씬 가져오기, 모션 내보내기, 모델 교체)는 원시 파일 경로를 받지 않고 `turboism.files.request_grant`의 일회성 `UserFileHandle` 권한을 사용하는 전용 `turboism.documents.*` 도구로 제공됩니다. 이 중 `turboism.documents.import_scene_from_animation`은 단일 애니메이션 문서 Undo 그룹으로 묶이지만, 외부 파일 부수 효과는 Undo할 수 없으며 네이티브 `EXECUTED`는 디스크 영속성이나 재오픈 증명이 아닙니다.
 - 범용 SDK 호출, 리플렉션, 임의의 네이티브 멤버, 셸 실행, 원시 경로, 대화 상자 자동화, 수명 주기 등록 API는 공개하지 않습니다.
 - 삭제는 파괴적 작업이며 기본적으로 참조된 객체를 거부합니다. 연쇄 삭제는 명시적으로 요청해야 합니다.
 
@@ -598,7 +596,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ### 0.68.39
 
-- `turboism.parameter_controller.read` 및 `turboism.parameter_controller.write`를 확장하여 4가지 평가 모드(`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), 접촉 클램프 플래그(`enablePreStartContact`, `enablePostEndContact`), 크로스 트랙 `targetTrackGuid`, 마커 `pointColor`, 그리고 Cubism 5.3+ `selectLock`을 지원합니다.
+- `turboism.parameter_controller.read` 및 `turboism.parameter_controller.apply`를 확장하여 4가지 평가 모드(`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), 접촉 클램프 플래그(`enablePreStartContact`, `enablePostEndContact`), 크로스 트랙 `targetTrackGuid`, 마커 `pointColor`, 그리고 Cubism 5.3+ `selectLock`을 지원합니다.
 
 ### 0.68.38
 
@@ -640,6 +638,122 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.29
 
 - 눈 깜빡임 및 립싱크 효과 파라미터 그룹, MotionSync 설정/WAV 베이크, Glue 정점 가중치 편집, BlendShape 확장 편집, Cubism 5.3 Part 속성 및 클리핑 마스크, 무상태 미러 도메인, MOC 내보내기 확장, 12개 핸들 기반 문서 워크플로우, 애니메이션 타임라인 확장 기능을 추가했습니다.
+
+### 0.68.28
+
+- Cubism Editor 5.1.00–5.3.05용 네이티브 자동 흔들림(`AutoYure`) 검사 도구(`turboism.auto_yure.read`)와 독립 실행형 네이티브 Undo 저작 도구(`turboism.auto_yure.apply`)를 추가했습니다.
+- 검증된 Glue 생성 및 Cubism 5.3 Part 합성 세터(`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`)를 MCP 도메인 전반에 추가하고 SDK API 하한을 `[0.70.20,)`으로 올렸습니다.
+- `turboism.authoring.interpolation.read`/`.apply`로 ArtMesh/Warp/Rotation 전반의 파라미터 보간(`LINEAR`, `ELLIPSE`, `SNS_CURVE`)을 일반화하고, 기존 `.apply` 엔드포인트를 CAS 보호·트랜잭션 적격 `.write` 도구(`model_objects.write`, `parameters.write`, `parameter_bindings.write`, `parameters.update_definition`)로 대체했으며 `drawables.*` 및 `textures.psd.*` 도메인을 추가했습니다.
+
+### 0.68.27
+
+- Cubism 5 ArtPath 검사 및 편집 도구(`turboism.art_paths.read`, `turboism.art_paths.write`)를 추가하고 MCP 모델 도구 전반에서 `art_path` 객체 종류를 지원합니다.
+- MCP ArtMesh 텍스처 윤곽 추출을 공유 `ContourTracer`(자기 교차 폴백 가드 포함)에 위임했습니다.
+- 와이어 계약이나 런타임 동작 변경 없이 공용 MCP 도메인 오류 코드 매핑, `parent_space` 스냅샷 검증 및 랜드마크 리깅 입력 파싱 헬퍼를 통합했습니다.
+
+### 0.68.26
+
+- `requireAuthForRead` 활성화 시 읽기 및 검색 메서드에 Bearer 인증을 강제합니다.
+- `McpConnectionWindow`에 인라인 피드백, 빈 상태 및 새로 고침 상태를 추가했습니다.
+- ArtMesh, Warp, Rotation 디포머 전반에서 기본, 비기본 축, 공유 폼 및 불투명도 키폼 쓰기를 지원합니다.
+
+### 0.68.25
+
+- 내장 Live2D 애니메이션, Cubism 5 고급 기능 및 얼굴·머리 보정 가이드 리소스를 게시하고 `animate_live2d_model` 워크플로우 프롬프트를 추가했으며 `rig_live2d_model` 프롬프트에서 이를 안내하도록 연결했습니다.
+- 선택, 배치, 전체 모델 및 Undo 트랜잭션을 지원하는 선언적 ArtMesh 도구(`inspect_silhouette`, `apply_declarative`)를 공개했습니다.
+- ArtMesh 지오메트리 도구를 0.70.17 소스 기반 자동 메시 계약에 맞추고 플러그인 개발 가이드에 Python 스크립트 플러그인 설명을 추가했습니다.
+
+### 0.68.24
+
+- 내장 고급 리깅 및 Live2D 핵심 개념 가이드 리소스를 게시하고 `rig_live2d_model` 프롬프트에서 이를 안내하도록 연결했습니다.
+- 내장 플러그인 개발 가이드 리소스를 게시하고 공식 문서 및 공개 SDK 링크가 포함된 `develop_turboism_plugin` 워크플로우 프롬프트를 추가했습니다.
+- 플러그인 개발 가이드 및 프롬프트에 Python SDK, Python 플러그인, Python 스크립트, 패키징, Manage Plugins 활성화 및 Plugin Directory 제출 워크플로우를 확장했습니다.
+
+### 0.68.23
+
+- 배치 `operations`를 표준 배열 스키마로 게시하고 선택적 중첩 필드를 문서화하여 MCP 클라이언트가 중첩 속성 스키마를 유지하도록 했습니다.
+- 단일 응답에 모든 스키마 오류를 보고하고 `translate.x`/`translate.y`, `scale.x`/`scale.y` 및 `bounds` 별칭을 충돌 중복 없이 수락합니다.
+- 네이티브 Cubism 디폼 패스용 `turboism.authoring.deform_paths.inspect` 및 `turboism.authoring.deform_paths.apply`를 추가했습니다.
+- `turboism://active/canvas/hints` 및 활성 문서 리소스를 통해 활성 캔버스 힌트 경고를 노출합니다.
+- 내장 Live2D 모델링 레퍼런스에 연결성, 머리카락, 속눈썹, 입, 파라미터 및 아틀라스 규칙을 확장했습니다.
+
+### 0.68.22
+
+- 내장 모델링 레퍼런스에서 Live2D 눈 깜빡임, 미소 및 호흡 물리 가이드를 명확히 했습니다.
+
+### 0.68.21
+
+- 플러그인 설정에서 서버 제한을 구성할 수 있게 하고 각 세션이 자체 결과를 유지하도록 개선했습니다.
+
+### 0.68.20
+
+- 이미지 그룹 및 진행률 대화 상자에 대한 SDK 커버리지를 업데이트했습니다.
+
+### 0.68.19
+
+- 내장 `turboism://guides/modeling-reference` 리소스에 공막 마스크 눈 깜빡임/미소 연동, 입 레이어링/클리핑과 구강 원근, 4파라미터 눈썹 분리, 눈/가슴/의상 Blend Shape 물리, 호흡 스케일링 및 탈부착 의상 토글 가이드를 추가했습니다.
+
+### 0.68.18
+
+- Antigravity용 도구 접근성을 개선하고 Cubism Undo 동작을 검증했습니다.
+
+### 0.68.17
+
+- 네이티브 리깅 보간 검사와 더 적은 요청으로 모델링 데이터를 읽는 기능을 지원합니다.
+
+### 0.68.16
+
+- 모델 탭 전환, 참조 모델 보호, 파라미터 및 디포머 전송, Warp 및 Rotation 인스펙터 속성 편집을 지원합니다.
+
+### 0.68.15
+
+- 서버 지침에 리소스 탐색 및 리비전 검증 설명을 추가했습니다.
+
+### 0.68.14
+
+- 텍스처 아틀라스 창 제어, 점유율 지표 및 16384px 텍스처 지원을 강화했습니다(`#513`).
+
+### 0.68.13
+
+- ArtMesh 텍스처 검사 및 제약 엣지/링 메싱을 추가했습니다(`#499`).
+- ArtMesh, 텍스처 아틀라스, 디포머 시각 검사 및 인스펙터 이름/ID 편집을 추가했습니다(`#501`).
+- 프로젝트 저장, 런타임 내보내기 번들링 및 텍스처 아틀라스 편집/알고리즘 제어를 완성했습니다(`#500`).
+
+### 0.68.12
+
+- API 하한을 `0.70.7`로 올리고 Cubism 네이티브 모델 템플릿 관리·적용을 공개하며 MCP 모델링 표면을 정비했습니다.
+- 3D 애니메이션 머리 9축 참조 솔버, `pose_grid` 오버레이, 2.5D 스컬프트 변환, 중첩 워프 보정, 파동 물리 보정, 무손실 워프 세분화 및 3D 헤어 돔 운동학을 추가했습니다.
+- 진자 세그먼트 길이, 출력 스케일·가중치, 프리셋 우선 물리 저작, 출력 스케일 보정, `.physics3.json` 교환, 커서 추적, 재생 목록 및 실시간 물리 시뮬레이터 창 제어를 공개했습니다.
+- ParameterGroup, Parameter, Part, Deformer, ArtMesh용 네이티브 `labelColor` 및 선택적 팔레트 `labelTextColor` 스타일링을 공개했습니다.
+- 독립형 MCP 클라이언트용 내장 읽기 전용 Live2D 모델링 가이드 리소스(`turboism://guides/modeling-reference`)와 `rig_live2d_model` 워크플로우 프롬프트를 공개했습니다.
+
+### 0.68.11
+
+- API 하한을 0.70.6으로 올리고 자동 메시를 네이티브 토폴로지 쓰기로 전환했으며 토폴로지 동기화 수정, 단측 파라미터 축 및 부분 키폼 쓰기, 503 유예 대기를 추가했습니다.
+
+### 0.68.10
+
+- API 하한을 0.70.5로 올리고 캔버스 공간 평가 Warp 디포머 읽기/쓰기 도구를 추가했으며 관리자 소유 Windows 비공개 상태 ACL에서 활성 사용자 접근 권한을 보존했습니다.
+
+### 0.68.9
+
+- 플러그인이 0.70.4에서 처음 제공된 SDK 스키닝 및 블렌드 셰이프 타입을 링크하므로 API 하한을 0.70.4로 올렸습니다.
+
+### 0.68.8
+
+- PSD 가져오기, 클리핑 마스크, 자동 메시, 블렌드 셰이프 및 스키닝 도구를 추가했습니다.
+
+### 0.68.7
+
+- DeepSeek 등 외부 하네스가 원활히 연결되도록 도구 스키마에 객체 루트 타입을 강제했습니다.
+
+### 0.68.6
+
+- 3행 입력란에 전체 에이전트 프롬프트를 표시하고 SHA-256 처리를 통합했습니다.
+
+### 0.68.5
+
+- Cubism 5.3.05 지원을 확장하고 SDK 커버리지 인벤토리를 업데이트했습니다.
 
 ### 0.68.2
 
@@ -726,6 +840,10 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 4. `allowedExtensions: ["psd"]` READ 권한을 요청해 `documents.import_psd`로 대상 PSD를 가져옵니다.
 5. `documents.wait_ready`로 새 문서 준비를 확인한 뒤 `reference.analyze`, `reference.match_parts`, `reference.compare`로 분석합니다.
 6. `reference.transfer_parameters`(최대 128개), `reference.transfer_deformers`(디포머 1개), `reference.transfer_rigging`(최대 128개 명시적 1:1 매핑) 중 적합한 전송을 수행하고 검증 후 `documents.clear_reference`로 고정을 해제합니다.
+
+### 문서 식별 정보
+
+`documents.read({})`는 열린 문서가 없는 세션에서도 동작하며 경로가 없는 유계 프로젝트/문서/콘텐츠 식별 메타데이터와 활성 문서를 반환합니다(활성 모델 저작/히스토리 바인딩이 없을 때는 `null`). 이름은 사용자 표시 이름이며 원시 경로, 리소스 픽셀, 네이티브 핸들은 포함하지 않습니다. 제한: 최대 128개 문서, 128개 콘텐츠, 256개 연결, 192 KiB, 세션당 16개 스냅샷(5분 TTL).
 
 ### 승인된 CMO3 및 PSD 열기
 
