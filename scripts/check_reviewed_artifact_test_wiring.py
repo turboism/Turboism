@@ -327,6 +327,7 @@ def run_audit(repo_root: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the offline reviewed-artifact test wiring audit CLI."""
     parser = argparse.ArgumentParser(
         description="Audit JUnit 5 tag-based 21-JAR reviewed Cubism artifact test wiring."
     )
