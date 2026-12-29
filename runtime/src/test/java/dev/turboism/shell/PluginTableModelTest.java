@@ -45,6 +45,9 @@ class PluginTableModelTest {
                 case "plugins.state.enabled" -> "Enabled";
                 case "plugins.state.disabled" -> "Disabled";
                 case "plugins.state.not-installed" -> "Not installed";
+                case "plugins.state.dependency-failed" -> "Dependency failed";
+                case "plugins.state.worker-crashed" -> "Worker crashed";
+                case "plugins.state.dependency-crashed" -> "Dependency crashed";
                 case "plugins.pending.install" -> "Pending install";
                 case "plugins.pending.uninstall" -> "Pending uninstall";
                 case "plugins.pending.update" -> "Pending update ({0})";
@@ -387,11 +390,96 @@ class PluginTableModelTest {
                 "PERMISSION_DENIED",
                 "INVALID_DESCRIPTOR",
                 "CLASSLOADER_FAILED",
-                "SHUTDOWN_FAILED")) {
+                "SHUTDOWN_FAILED",
+                "WORKER_CRASHED",
+                "DEPENDENCY_CRASHED")) {
             assertTrue(PluginManagementWindows.isFailedState(failedState), failedState);
         }
         assertFalse(PluginManagementWindows.isFailedState("SHUTDOWN"));
         assertFalse(PluginManagementWindows.isFailedState("ENABLED"));
+    }
+
+    @Test
+    void crashStatesAndFailureDiagnosticsFilterSearchAndRenderEscapedTooltips() {
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
+        final CorePluginManagement.PluginInfo healthy = row("healthy.plugin", "Healthy", "modeling", List.of(), false);
+        final CorePluginManagement.PluginInfo workerCrashed = new CorePluginManagement.PluginInfo(
+                "worker.plugin",
+                "Worker Plugin",
+                "1.0.0",
+                "",
+                "WORKER_CRASHED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of("python"),
+                List.of(),
+                Optional.empty(),
+                Optional.of(CorePluginManagement.FailureDiagnostic.from(
+                        "WORKER_CRASHED", "Process <exited> with code 1\nstderr: ImportError <foo>")));
+        final CorePluginManagement.PluginInfo depCrashed = new CorePluginManagement.PluginInfo(
+                "dep.crashed",
+                "Dependent Plugin",
+                "1.0.0",
+                "",
+                "DEPENDENCY_CRASHED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of(),
+                List.of(),
+                Optional.empty(),
+                Optional.of(new CorePluginManagement.FailureDiagnostic(
+                        "DEPENDENCY_CRASHED", "Upstream dependency worker.plugin crashed")));
+        model.setPlugins(List.of(healthy, workerCrashed, depCrashed));
+
+        assertEquals("Worker crashed", PluginManagementWindows.localizeState(I18N, "WORKER_CRASHED"));
+        assertEquals("Dependency crashed", PluginManagementWindows.localizeState(I18N, "DEPENDENCY_CRASHED"));
+
+        final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
+        sorter.setRowFilter(
+                PluginManagementWindows.createPluginRowFilter("", 0, PluginManagementWindows.STATUS_FILTER_FAILED));
+        assertEquals(2, sorter.getViewRowCount());
+
+        sorter.setRowFilter(PluginManagementWindows.createPluginRowFilter("ImportError", 0));
+        assertEquals(1, sorter.getViewRowCount());
+        assertEquals(
+                "worker.plugin", model.plugin(sorter.convertRowIndexToModel(0)).id());
+
+        sorter.setRowFilter(PluginManagementWindows.createPluginRowFilter("DEPENDENCY_CRASHED", 0));
+        assertEquals(1, sorter.getViewRowCount());
+        assertEquals(
+                "dep.crashed", model.plugin(sorter.convertRowIndexToModel(0)).id());
+
+        final javax.swing.JTable table = new javax.swing.JTable(model);
+        dev.turboism.shell.management.PluginTableSupport.configurePluginTableColumns(table);
+        final javax.swing.table.TableCellRenderer statusRenderer = table.getColumnModel()
+                .getColumn(PluginManagementWindows.PluginTableModel.COLUMN_STATUS)
+                .getCellRenderer();
+
+        final javax.swing.JLabel healthyCell = (javax.swing.JLabel) statusRenderer.getTableCellRendererComponent(
+                table,
+                model.getValueAt(0, PluginManagementWindows.PluginTableModel.COLUMN_STATUS),
+                false,
+                false,
+                0,
+                PluginManagementWindows.PluginTableModel.COLUMN_STATUS);
+        assertEquals("Enabled", healthyCell.getText());
+        assertEquals(null, healthyCell.getToolTipText());
+
+        final javax.swing.JLabel crashedCell = (javax.swing.JLabel) statusRenderer.getTableCellRendererComponent(
+                table,
+                model.getValueAt(1, PluginManagementWindows.PluginTableModel.COLUMN_STATUS),
+                false,
+                false,
+                1,
+                PluginManagementWindows.PluginTableModel.COLUMN_STATUS);
+        assertTrue(crashedCell.getText().contains("Worker crashed"));
+        assertTrue(crashedCell.getText().startsWith("⚠ "));
+        assertTrue(crashedCell.getToolTipText().contains("Process &lt;exited&gt; with code 1"));
+        assertFalse(crashedCell.getToolTipText().contains("<exited>"));
     }
 
     @Test

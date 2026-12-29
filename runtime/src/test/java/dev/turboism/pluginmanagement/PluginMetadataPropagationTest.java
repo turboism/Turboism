@@ -149,6 +149,54 @@ class PluginMetadataPropagationTest {
         assertEquals(List.of(), diagnostics, diagnostics.toString());
     }
 
+    @Test
+    void loadFailureAndRuntimeCrashDiagnosticsPropagateThroughPluginsAndDetails() throws Exception {
+        installJar("dep.broken", "1.2.0", "modeling", List.of("parameter"));
+        installJar("py.crashed", "2.0.0", "workflow", List.of("python"));
+        installJar("cascade.crashed", "1.0.0", "workflow", List.of());
+
+        final RuntimePluginManagementService service = service();
+        service.bindLoadFailureCodes(() -> java.util.Map.of(
+                "dep.broken", "DEPENDENCY_FAILED",
+                "py.crashed", "WORKER_CRASHED",
+                "cascade.crashed", "DEPENDENCY_CRASHED"));
+        service.bindLoadFailures(() -> java.util.Map.of(
+                "dep.broken", "Missing required dependency: dev.turboism.base >= 2.0.0",
+                "py.crashed", "Worker exited unexpectedly (code 137)\nstderr: MemoryError in worker.py",
+                "cascade.crashed", "Cascade unloaded after required dependency py.crashed crashed"));
+
+        final CorePluginManagement.PluginInfo depRow = service.plugins().stream()
+                .filter(plugin -> plugin.id().equals("dep.broken"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("DEPENDENCY_FAILED", depRow.effectiveState());
+        final CorePluginManagement.FailureDiagnostic depDiag =
+                depRow.failureDiagnostic().orElseThrow();
+        assertEquals("DEPENDENCY_FAILED", depDiag.code());
+        assertEquals("Missing required dependency: dev.turboism.base >= 2.0.0", depDiag.summary());
+        assertEquals(Optional.of("Missing required dependency: dev.turboism.base >= 2.0.0"), depDiag.detail());
+
+        final CorePluginManagement.PluginDetails crashDetails =
+                service.details("py.crashed").orElseThrow();
+        assertEquals("WORKER_CRASHED", crashDetails.plugin().effectiveState());
+        final CorePluginManagement.FailureDiagnostic crashDiag =
+                crashDetails.plugin().failureDiagnostic().orElseThrow();
+        assertEquals("WORKER_CRASHED", crashDiag.code());
+        assertEquals("Worker exited unexpectedly (code 137)", crashDiag.summary());
+        assertTrue(crashDiag.detail().orElseThrow().contains("MemoryError in worker.py"));
+
+        final CorePluginManagement.PluginDetails cascadeDetails =
+                service.details("cascade.crashed").orElseThrow();
+        assertEquals("DEPENDENCY_CRASHED", cascadeDetails.plugin().effectiveState());
+        assertEquals(
+                "DEPENDENCY_CRASHED",
+                cascadeDetails.plugin().failureDiagnostic().orElseThrow().code());
+
+        final CorePluginManagement.PluginInfo withCore =
+                dev.turboism.pluginmanagement.lifecycle.PluginMetadataProjection.withCoreFlag(depRow);
+        assertEquals(Optional.of(depDiag), withCore.failureDiagnostic());
+    }
+
     private void writePendingInstall(final String pluginId, final String version) throws Exception {
         final Path journal = home.resolve("state/runtime/plugin-management/pending.json");
         Files.createDirectories(journal.getParent());

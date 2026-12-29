@@ -10323,15 +10323,65 @@
             "slots": false
           },
           "fields": {
+            "DEFAULT_BASE_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 500
+            },
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 1000
+            },
+            "MAX_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": 100
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 0
+            },
+            "MIN_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6,
+              "value": 0
+            },
             "draw_order": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
               "value": null
+            },
+            "step_mode": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "step_value": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
             }
           },
           "is_dataclass": true,
           "methods": {
+            "auto_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorChangeAllMeshDrawOrderRequest"
+              }
+            ],
             "command": [
               {
                 "is_async": false,
@@ -10347,8 +10397,109 @@
                 "params": [],
                 "return_annotation": "str"
               }
+            ],
+            "compute_centered_start_value": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "is_auto_step": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "manual_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "EditorChangeAllMeshDrawOrderRequest"
+              }
+            ],
+            "resolve_auto_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "resolve_step_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mesh_count"
+                  }
+                ],
+                "return_annotation": "int"
+              }
             ]
           }
+        },
+        "EditorChangeAllMeshDrawOrderRequest.StepMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AUTO": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest$StepMode",
+                "AUTO"
+              ]
+            },
+            "MANUAL": {
+              "annotation": "EditorChangeAllMeshDrawOrderRequest.StepMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest$StepMode",
+                "MANUAL"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorChangeMeshDrawOrderRequest": {
           "bases": [
@@ -10364,10 +10515,40 @@
             "slots": false
           },
           "fields": {
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 1000
+            },
+            "MAX_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 100
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 0
+            },
+            "MIN_STEP_VALUE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 0
+            },
             "draw_order": {
               "annotation": "int",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "step_value": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -10387,6 +10568,35 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_value"
+                  }
+                ],
+                "return_annotation": "EditorChangeMeshDrawOrderRequest"
+              }
+            ],
+            "start_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -17451,6 +17661,9 @@
         "Status": {
           "annotation": null
         },
+        "StepMode": {
+          "annotation": null
+        },
         "TargetScope": {
           "annotation": null
         },
@@ -17556,6 +17769,7 @@
         "SdkRecord",
         "SourceMode",
         "Status",
+        "StepMode",
         "TargetScope",
         "TargetType",
         "VersionMismatchPolicy",
@@ -128946,6 +129160,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "default_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Any | None"
+              }
+            ],
             "of": [
               {
                 "is_async": false,
@@ -128962,6 +129184,31 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "writer"
+                  }
+                ],
+                "return_annotation": "SettingsBinding"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Callable[[], Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reader"
+                  },
+                  {
+                    "annotation": "Callable[[Any], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "writer"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "default_value"
                   }
                 ],
                 "return_annotation": "SettingsBinding"
