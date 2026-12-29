@@ -3736,7 +3736,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
             / "permission"
             / "permission-ids.txt"
         )
-        contract_py = json.loads(contract_path.read_text(encoding="utf-8"))["artifacts"]["python"]
+        contract_doc = json.loads(contract_path.read_text(encoding="utf-8"))
+        contract_py = contract_doc["artifacts"]["python"]
         expected_perms = frozenset(
             line.strip()
             for line in perm_ids_path.read_text(encoding="utf-8").splitlines()
@@ -3977,6 +3978,61 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(cli.MAX_PERMISSIONS, java_reader_limit)
                 self.assertEqual(ns["MAX_PERMISSIONS"], java_reader_limit)
                 self.assertEqual(guide_doc_limit, java_reader_limit)
+
+                # Cross-surface anti-drift for MAX_CUBISM_VERSIONS and lockfile integrity.
+                verifier_cubism_match = re.search(
+                    r"public static final int MAX_CUBISM_VERSIONS\s*=\s*(\d+)\s*;",
+                    catalog_verifier_src,
+                )
+                self.assertIsNotNone(
+                    verifier_cubism_match,
+                    "Expected public static final int MAX_CUBISM_VERSIONS in PluginCatalogVerifier.java",
+                )
+                assert verifier_cubism_match is not None
+                verifier_cubism_limit = int(verifier_cubism_match.group(1))
+
+                sidecar_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "core"
+                    / "descriptor"
+                    / "CubismVersionSidecar.java"
+                ).read_text(encoding="utf-8")
+                sidecar_cubism_match = re.search(
+                    r"(?:(?:public|private|protected)\s+)?static\s+final\s+int\s+MAX_VERSIONS\s*=\s*(\d+)\s*;",
+                    sidecar_src,
+                )
+                self.assertIsNotNone(
+                    sidecar_cubism_match,
+                    "Expected static final int MAX_VERSIONS in CubismVersionSidecar.java",
+                )
+                assert sidecar_cubism_match is not None
+                sidecar_cubism_limit = int(sidecar_cubism_match.group(1))
+
+                self.assertEqual(verifier_cubism_limit, contract_py["maxCubismVersions"])
+                self.assertEqual(sidecar_cubism_limit, contract_py["maxCubismVersions"])
+                self.assertEqual(cli.MAX_SIDECAR_VERSIONS, verifier_cubism_limit)
+                self.assertEqual(ns["MAX_SIDECAR_VERSIONS"], verifier_cubism_limit)
+
+                cubism_channels = contract_doc.get(
+                    "desktopCatalogVerifierMaxCubismVersionsByChannel"
+                )
+                self.assertIsInstance(cubism_channels, dict)
+                assert isinstance(cubism_channels, dict)
+                self.assertEqual(cubism_channels["stable"]["maxCubismVersions"], 100)
+                self.assertEqual(
+                    cubism_channels["beta"]["maxCubismVersions"],
+                    contract_py["maxCubismVersions"],
+                )
+
+                import scripts.check_publish_contract_sync as contract_sync
+
+                self.assertEqual(contract_sync.check_sync(), [])
 
                 # Verify permission count boundary: 65, 70, and all distinct known IDs pass;
                 # duplicate permission IDs fail closed; 100 distinct pass and 101 fail.

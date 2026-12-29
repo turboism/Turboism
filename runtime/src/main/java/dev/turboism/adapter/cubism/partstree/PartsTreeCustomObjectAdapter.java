@@ -2,51 +2,29 @@ package dev.turboism.adapter.cubism.partstree;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.CubismModelIdentity;
+import dev.turboism.adapter.cubism.customtree.CustomTreeAdapterCore;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeSyntheticEntry;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.Transferable;
-import java.awt.datatransfer.UnsupportedFlavorException;
-import java.awt.event.KeyEvent;
-import java.awt.event.KeyListener;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
-import java.awt.event.MouseMotionListener;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import javax.swing.JComponent;
-import javax.swing.JScrollBar;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
-import javax.swing.SwingUtilities;
-import javax.swing.TransferHandler;
-import javax.swing.tree.TreePath;
 
 /**
  * Injects synthetic custom object nodes into the Cubism Parts palette UI tree and routes Swing
@@ -55,75 +33,18 @@ import javax.swing.tree.TreePath;
 final class PartsTreeCustomObjectAdapter {
 
     private static final String HOST_BINDINGS = "parts-tree-custom-object";
-    private static final String SYNTHETIC_GUID_NAMESPACE = "turboism:parts-tree-custom:";
-
-    private static final int COLUMN_VISIBLE = 0;
-    private static final int COLUMN_LOCKED = 1;
-    private static final int DOUBLE_CLICK_COUNT = 2;
-    private static final int DRAG_START_THRESHOLD_PX = 4;
-    private static final int IMMEDIATE_INSPECTOR_DELAY_MS = 0;
 
     private static final DataFlavor SYNTHETIC_ENTRY_FLAVOR = new DataFlavor(
             DataFlavor.javaJVMLocalObjectMimeType + ";class=" + PartsTreeSyntheticEntry.class.getName(),
             "Turboism Parts Tree Custom Object");
 
-    private final Class<?> partSourceClass;
-    private final Class<?> controllableSourceClass;
-    private final Class<?> treeNodeBaseClass;
-    private final Class<?> visualMetaClass;
-    private final Constructor<?> partGuidUuidCtor;
-    private final Constructor<?> visualMetaCtor;
-    private final MethodHandle appCtrlInstance;
-    private final MethodHandle appCtrlGetCompletePack;
-    private final MethodHandle panelGetModelSource;
-    private final MethodHandle panelGetModel;
-    private final MethodHandle panelGetCompletePack;
-    private final MethodHandle panelGetTreeTable;
-    private final MethodHandle panelGetSearchField;
-    private final MethodHandle searchFieldGetText;
-    private final MethodHandle modelSourceGetGuid;
-    private final MethodHandle modelSourceGetRootPart;
-    private final MethodHandle controllableGetGuid;
-    private final MethodHandle guidGetUuidString;
-    private final MethodHandle partGetId;
-    private final MethodHandle partIdGetString;
-    private final MethodHandle packUpdatePartPalette;
-    private final MethodHandle packUpdateInspector;
-    private final MethodHandle packGetMainFrameCtrl;
-    private final MethodHandle mainFrameGetInspectorPalette;
-    private final MethodHandle inspectorPaletteGetViewCtrl;
-    private final Field viewCtrlInspectorInternalField;
-    private final Field inspectorScrollPaneField;
-    private final Field inspectorContainerField;
-    private final MethodHandle inspectorContainerGetWidget;
-    private final MethodHandle cWidgetGetJComponent;
-    private final MethodHandle cScrollPaneGetJScrollPane;
-    private final MethodHandle treeTableGetJTable;
-    private final MethodHandle treeTableGetJTree;
-    private final MethodHandle nodeGetUserObject;
-    private final MethodHandle nodeSetUserObject;
-    private final MethodHandle nodeSetGuid;
-    private final MethodHandle nodeGetChildren;
-    private final MethodHandle nodeSetChildren;
-    private final MethodHandle nodeSetName;
-    private final MethodHandle nodeSetVisible;
-    private final MethodHandle nodeSetLocked;
-    private final MethodHandle nodeSetId;
-
-    private final AtomicReference<WeakReference<Object>> lastCompletePack = new AtomicReference<>();
-    private final AtomicReference<WeakReference<Object>> lastInspectorCtrl = new AtomicReference<>();
-    private final AtomicReference<WeakReference<Component>> savedNativeInspectorView = new AtomicReference<>();
-    private final AtomicReference<InspectedKey> activeInspectedKey = new AtomicReference<>();
-    private final AtomicBoolean refreshQueued = new AtomicBoolean(false);
-
-    private record InspectedKey(String pluginId, String modelGuid, String objectId) {}
-
     private record PendingAddition(PartsTreeSyntheticEntry entry, Object node) {}
 
-    private volatile Constructor<?> cachedNodeCtor;
-    private volatile MethodHandle cachedSetControllableSource;
-    private volatile MethodHandle cachedSetVisualMeta;
-    private volatile Class<?> cachedNodeClass;
+    private final Class<?> partSourceClass;
+    private final Constructor<?> visualMetaCtor;
+    private final MethodHandle partGetId;
+    private final MethodHandle partIdGetString;
+    private final CustomTreeAdapterCore<PartsTreeSyntheticEntry, PartId> core;
 
     PartsTreeCustomObjectAdapter(final ClassLoader loader) throws ReflectiveOperationException {
         this(loader, PartsTreeCustomObjectHostProfile.defaultProfile());
@@ -134,14 +55,9 @@ final class PartsTreeCustomObjectAdapter {
         Objects.requireNonNull(profile, "profile");
         final HostTableHandleBinder binder =
                 HostTableHandleBinder.forVersion(HOST_BINDINGS, profile.hostVersion(), loader);
-        final Class<?> appCtrlClass = binder.loadClass("appCtrl");
-        final Class<?> panelClass = binder.loadClass("partsPanel");
-        final Class<?> modelSourceClass = binder.loadClass("modelSource");
-        final Class<?> cModelClass = binder.loadClass("model");
         this.partSourceClass = binder.loadClass("partSource");
-        this.controllableSourceClass = binder.loadClass("controllableSource");
-        final Class<?> partGuidClass = binder.loadClass("partGuid");
-        this.partGuidUuidCtor = HostHandleBinder.publicConstructor(partGuidClass, UUID.class);
+        final Class<?> controllableSourceClass = binder.loadClass("controllableSource");
+        final Class<?> cModelClass = binder.loadClass("model");
         Class<?> resolvedVisualMeta = binder.optionalClass("visualMeta");
         Constructor<?> resolvedVisualMetaCtor = null;
         if (resolvedVisualMeta != null) {
@@ -152,105 +68,12 @@ final class PartsTreeCustomObjectAdapter {
                 resolvedVisualMeta = null;
             }
         }
-        this.visualMetaClass = resolvedVisualMeta;
         this.visualMetaCtor = resolvedVisualMetaCtor;
-        final Class<?> packClass = binder.loadClass("completePack");
-        final Class<?> treeTableClass = binder.loadClass("treeTable");
-        this.treeNodeBaseClass = binder.loadClass("treeNodeBase");
-        final Class<?> textFieldClass = binder.loadClass("textField");
-
-        appCtrlInstance = HostHandles.unreflect(
-                        HostHandleBinder.publicMethod(appCtrlClass, hostSymbol("appCtrl.accessGetInstanceCp")))
-                .asType(MethodType.methodType(Object.class));
-        appCtrlGetCompletePack =
-                binder.virtual("appCtrlGetCompletePack", MethodType.methodType(Object.class, Object.class));
-        panelGetModelSource = unreflectByReturn(panelClass, modelSourceClass);
-        panelGetModel = unreflectByReturn(panelClass, cModelClass);
-        panelGetCompletePack = unreflectByReturn(panelClass, packClass);
-        panelGetTreeTable = unreflectByReturn(panelClass, treeTableClass);
-        panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
-        searchFieldGetText = binder.virtual("searchFieldGetText", MethodType.methodType(String.class, Object.class));
-        modelSourceGetGuid = HostHandles.unreflect(
-                        HostHandleBinder.publicMethod(modelSourceClass, hostSymbol("modelSource.getGuid")))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        modelSourceGetRootPart = HostHandles.unreflect(
-                        HostHandleBinder.publicMethod(modelSourceClass, hostSymbol("modelSource.getRootPart")))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        controllableGetGuid = HostHandles.unreflect(HostHandleBinder.publicMethod(
-                        controllableSourceClass, hostSymbol("controllableSource.getGuid")))
-                .asType(MethodType.methodType(Object.class, Object.class));
-        guidGetUuidString = binder.virtual("guidGetUuidString", MethodType.methodType(String.class, Object.class));
-        partGetId = HostHandles.unreflect(
+        this.partGetId = HostHandles.unreflect(
                         HostHandleBinder.publicMethod(partSourceClass, hostSymbol("controllableSource.getId")))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
-        packUpdatePartPalette =
-                binder.virtual("packUpdatePartPalette", MethodType.methodType(void.class, Object.class, boolean.class));
-        MethodHandle resolvedUpdateInspector = null;
-        MethodHandle resolvedGetMainFrame = null;
-        MethodHandle resolvedGetInspectorPalette = null;
-        MethodHandle resolvedGetViewCtrl = null;
-        Field resolvedInternalField = null;
-        Field resolvedScrollField = null;
-        Field resolvedContainerField = null;
-        MethodHandle resolvedContainerWidget = null;
-        MethodHandle resolvedWidgetJComponent = null;
-        MethodHandle resolvedScrollPaneSwing = null;
-        try {
-            final Class<?> mainFrameClass = binder.optionalClass("mainFrameCtrl");
-            final Class<?> inspectorPaletteClass = binder.optionalClass("inspectorPalette");
-            final Class<?> viewCtrlClass = binder.optionalClass("inspectorViewCtrl");
-            final Class<?> internalCtrlClass = binder.optionalClass("inspectorCtrl");
-            final Class<?> containerClass = binder.optionalClass("inspectorContainer");
-            final Class<?> cScrollPaneClass = binder.optionalClass("scrollPane");
-            final Class<?> cWidgetClass = binder.optionalClass("widget");
-            if (mainFrameClass != null
-                    && inspectorPaletteClass != null
-                    && viewCtrlClass != null
-                    && internalCtrlClass != null
-                    && containerClass != null
-                    && cScrollPaneClass != null
-                    && cWidgetClass != null) {
-                resolvedUpdateInspector = binder.optionalVirtual(
-                        "packUpdateInspector", MethodType.methodType(void.class, Object.class, int.class));
-                resolvedGetMainFrame = unreflectNoArg(packClass, "getMainFrameCtrl", Object.class);
-                resolvedGetInspectorPalette = unreflectNoArg(mainFrameClass, "getPaletteCtrl_inspector", Object.class);
-                resolvedGetViewCtrl = unreflectByReturn(inspectorPaletteClass, viewCtrlClass);
-                resolvedInternalField = openUniqueFieldByType(viewCtrlClass, internalCtrlClass);
-                resolvedScrollField = openUniqueFieldByType(internalCtrlClass, cScrollPaneClass);
-                resolvedContainerField = openUniqueFieldByType(internalCtrlClass, containerClass);
-                resolvedContainerWidget = unreflectByReturn(containerClass, cWidgetClass);
-                resolvedWidgetJComponent = unreflectNoArg(cWidgetClass, "getJComponent", JComponent.class);
-                resolvedScrollPaneSwing = unreflectNoArg(cScrollPaneClass, "getJScrollPane", JScrollPane.class);
-            }
-        } catch (final ReflectiveOperationException ignored) {
-            // Optional Inspector palette bridge degrades cleanly if host Inspector internals differ.
-        }
-        packUpdateInspector = resolvedUpdateInspector;
-        packGetMainFrameCtrl = resolvedGetMainFrame;
-        mainFrameGetInspectorPalette = resolvedGetInspectorPalette;
-        inspectorPaletteGetViewCtrl = resolvedGetViewCtrl;
-        viewCtrlInspectorInternalField = resolvedInternalField;
-        inspectorScrollPaneField = resolvedScrollField;
-        inspectorContainerField = resolvedContainerField;
-        inspectorContainerGetWidget = resolvedContainerWidget;
-        cWidgetGetJComponent = resolvedWidgetJComponent;
-        cScrollPaneGetJScrollPane = resolvedScrollPaneSwing;
-        treeTableGetJTable = unreflectNoArg(treeTableClass, "getJTable", JTable.class);
-        treeTableGetJTree = unreflectNoArg(treeTableClass, "getJTree", JTree.class);
-
-        nodeGetUserObject = binder.virtual("nodeGetUserObject", MethodType.methodType(Object.class, Object.class));
-        nodeSetUserObject =
-                binder.virtual("nodeSetUserObject", MethodType.methodType(void.class, Object.class, Object.class));
-        nodeSetGuid = binder.virtual("nodeSetGuid", MethodType.methodType(void.class, Object.class, Object.class));
-        nodeGetChildren = binder.virtual("nodeGetChildren", MethodType.methodType(List.class, Object.class));
-        nodeSetChildren =
-                binder.virtual("nodeSetChildren", MethodType.methodType(void.class, Object.class, List.class));
-        nodeSetName = binder.virtual("nodeSetName", MethodType.methodType(void.class, Object.class, String.class));
-        nodeSetVisible =
-                binder.virtual("nodeSetVisible", MethodType.methodType(void.class, Object.class, Boolean.class));
-        nodeSetLocked = binder.virtual("nodeSetLocked", MethodType.methodType(void.class, Object.class, Boolean.class));
-        nodeSetId = binder.virtual("nodeSetId", MethodType.methodType(void.class, Object.class, Object.class));
+        this.partIdGetString = binder.virtual("partIdGetString", MethodType.methodType(String.class, Object.class));
+        this.core = new CustomTreeAdapterCore<>(binder, coreConfig(resolvedVisualMeta), new PartsTreeDelegate());
     }
 
     PartsTreeCustomObjectAdapter(
@@ -258,487 +81,238 @@ final class PartsTreeCustomObjectAdapter {
             final Function<String, MethodHandle> handles,
             final Constructor<?> partGuidUuidCtor) {
         this.partSourceClass = classes.apply("partSourceClass");
-        this.controllableSourceClass = classes.apply("controllableSourceClass");
-        this.treeNodeBaseClass = classes.apply("treeNodeBaseClass");
-        this.visualMetaClass = null;
-        this.partGuidUuidCtor = partGuidUuidCtor;
         this.visualMetaCtor = null;
-        this.appCtrlInstance = handles.apply("appCtrlInstance");
-        this.appCtrlGetCompletePack = handles.apply("appCtrlGetCompletePack");
-        this.panelGetModelSource = handles.apply("panelGetModelSource");
-        this.panelGetModel = handles.apply("panelGetModel");
-        this.panelGetCompletePack = handles.apply("panelGetCompletePack");
-        this.panelGetTreeTable = handles.apply("panelGetTreeTable");
-        this.panelGetSearchField = handles.apply("panelGetSearchField");
-        this.searchFieldGetText = handles.apply("searchFieldGetText");
-        this.modelSourceGetGuid = handles.apply("modelSourceGetGuid");
-        this.modelSourceGetRootPart = handles.apply("modelSourceGetRootPart");
-        this.controllableGetGuid = handles.apply("controllableGetGuid");
-        this.guidGetUuidString = handles.apply("guidGetUuidString");
         this.partGetId = handles.apply("partGetId");
         this.partIdGetString = handles.apply("partIdGetString");
-        this.packUpdatePartPalette = handles.apply("packUpdatePartPalette");
-        this.packUpdateInspector = null;
-        this.packGetMainFrameCtrl = null;
-        this.mainFrameGetInspectorPalette = null;
-        this.inspectorPaletteGetViewCtrl = null;
-        this.viewCtrlInspectorInternalField = null;
-        this.inspectorScrollPaneField = null;
-        this.inspectorContainerField = null;
-        this.inspectorContainerGetWidget = null;
-        this.cWidgetGetJComponent = null;
-        this.cScrollPaneGetJScrollPane = null;
-        this.treeTableGetJTable = handles.apply("treeTableGetJTable");
-        this.treeTableGetJTree = handles.apply("treeTableGetJTree");
-        this.nodeGetUserObject = handles.apply("nodeGetUserObject");
-        this.nodeSetUserObject = handles.apply("nodeSetUserObject");
-        this.nodeSetGuid = handles.apply("nodeSetGuid");
-        this.nodeGetChildren = handles.apply("nodeGetChildren");
-        this.nodeSetChildren = handles.apply("nodeSetChildren");
-        this.nodeSetName = handles.apply("nodeSetName");
-        this.nodeSetVisible = handles.apply("nodeSetVisible");
-        this.nodeSetLocked = handles.apply("nodeSetLocked");
-        this.nodeSetId = handles.apply("nodeSetId");
+        this.core = new CustomTreeAdapterCore<>(
+                classes, handles, partGuidUuidCtor, coreConfig(null), new PartsTreeDelegate());
+    }
+
+    private static CustomTreeAdapterCore.Config<PartsTreeSyntheticEntry> coreConfig(final Class<?> visualMetaClass) {
+        return new CustomTreeAdapterCore.Config<>(
+                "partsPanel",
+                "partGuid",
+                "packUpdatePartPalette",
+                "turboism:parts-tree-custom:",
+                "parts tree restore inspector",
+                "Missing Parts tree node constructor on ",
+                PartsTreeSyntheticEntry.class,
+                SYNTHETIC_ENTRY_FLAVOR,
+                visualMetaClass);
     }
 
     /** Injects registered synthetic objects into the freshly built Parts tree hierarchy. */
     void onAfterBuildTree(final Object partsPanel, final Object rootNode) throws Throwable {
-        if (partsPanel == null || rootNode == null) {
-            return;
-        }
-        captureCompletePack(partsPanel);
-        if (!NativePartsTreeCustomObjectBridge.hasAnyObjects()) {
-            return;
-        }
-        final Object modelSource = (Object) panelGetModelSource.invokeExact(partsPanel);
-        if (modelSource == null) {
-            return;
-        }
-        final Object guid = (Object) modelSourceGetGuid.invokeExact(modelSource);
-        if (guid == null) {
-            return;
-        }
-        final String rawModelGuid = (String) guidGetUuidString.invokeExact(guid);
-        final String modelGuid = CubismModelIdentity.resolveForModelSource(modelSource, rawModelGuid);
-        final List<PartsTreeSyntheticEntry> entries = NativePartsTreeCustomObjectBridge.entriesForModel(modelGuid);
-        if (entries.isEmpty()) {
-            return;
-        }
-        final Object model = (Object) panelGetModel.invokeExact(partsPanel);
-        if (model == null) {
-            return;
-        }
-        final String filter = readSearchQuery(partsPanel);
-        final Object rootPartSource = modelSourceGetRootPart.invokeExact(modelSource);
-        final Constructor<?> nodeCtor = resolveNodeMembers(rootNode.getClass());
-        final Map<String, Object> partNodesById = new HashMap<>();
-        indexPartNodes(rootNode, partNodesById);
-
-        final Map<Object, List<PendingAddition>> additionsByParent = new HashMap<>();
-        for (final PartsTreeSyntheticEntry entry : entries) {
-            if (!matchesFilter(entry, filter)) {
-                continue;
-            }
-            final Object parentNode = resolveParentNode(entry, rootNode, partNodesById);
-            final Object fallbackSource = resolveFallbackSource(parentNode, rootPartSource);
-            final Object syntheticNode = createSyntheticNode(nodeCtor, entry, model, fallbackSource);
-            additionsByParent
-                    .computeIfAbsent(parentNode, ignored -> new ArrayList<>())
-                    .add(new PendingAddition(entry, syntheticNode));
-        }
-        for (final Map.Entry<Object, List<PendingAddition>> batch : additionsByParent.entrySet()) {
-            final Object parent = batch.getKey();
-            final List<?> existing = (List<?>) nodeGetChildren.invokeExact(parent);
-            final List<Object> merged = existing == null ? new ArrayList<>() : new ArrayList<>(existing);
-            for (final PendingAddition addition : batch.getValue()) {
-                final int anchorIndex =
-                        findLinkedTargetIndex(merged, addition.entry().object().linkedTargetGuids());
-                if (anchorIndex >= 0) {
-                    merged.add(anchorIndex, addition.node());
-                } else {
-                    merged.add(addition.node());
-                }
-            }
-            nodeSetChildren.invokeExact(parent, merged);
-        }
+        core.onAfterBuildTree(partsPanel, rootNode);
     }
 
     /** Wraps mouse, keyboard, and drag-and-drop handlers on the active Parts table. */
     void onAfterAttachTable(final Object partsPanel) throws Throwable {
-        if (partsPanel == null) {
-            return;
-        }
-        captureCompletePack(partsPanel);
-        final Object treeTable = (Object) panelGetTreeTable.invokeExact(partsPanel);
-        if (treeTable == null) {
-            return;
-        }
-        final JTable table = (JTable) treeTableGetJTable.invokeExact(treeTable);
-        final JTree tree = (JTree) treeTableGetJTree.invokeExact(treeTable);
-        if (table == null || tree == null) {
-            return;
-        }
-        wrapTableMouseListeners(table, tree);
-        wrapTableKeyListeners(table, tree);
+        core.onAfterAttachTable(partsPanel);
     }
 
     /** Styles a rendered Parts tree cell when {@code value} wraps a synthetic custom object. */
     void onAfterRenderCell(final Object renderedComponent, final Object value) throws Throwable {
-        if (!(renderedComponent instanceof Component rendered)
-                || value == null
-                || !treeNodeBaseClass.isInstance(value)) {
-            return;
-        }
-        final Object userObject = nodeGetUserObject.invokeExact(value);
-        NativePartsTreeCustomObjectBridge.styleSyntheticRow(rendered, userObject);
+        core.onAfterRenderCell(renderedComponent, value);
     }
 
     /** Reports whether {@code treeNode} wraps a Turboism synthetic custom object payload. */
     boolean isSyntheticNode(final Object treeNode) throws Throwable {
-        if (treeNode == null || !treeNodeBaseClass.isInstance(treeNode)) {
-            return false;
-        }
-        return nodeGetUserObject.invokeExact(treeNode) instanceof PartsTreeSyntheticEntry;
+        return core.isSyntheticNode(treeNode);
     }
 
     /** Restores native Inspector viewport immediately before Cubism renders a native selection. */
     void onBeforeInspectorUpdate(final Object inspectorCtrl, final Object selectionList) {
-        if (inspectorCtrl != null) {
-            lastInspectorCtrl.set(new WeakReference<>(inspectorCtrl));
-        }
-        if (activeInspectedKey.get() != null) {
-            restoreNativeInspector(inspectorCtrl, false);
-        }
+        core.onBeforeInspectorUpdate(inspectorCtrl, selectionList);
     }
 
     /** Restores native Inspector viewport cleanly during bridge shutdown or reload. */
     void restoreInspectorOnClose() {
-        if (activeInspectedKey.get() == null) {
-            return;
-        }
-        final Runnable restore = () -> restoreNativeInspector(null, true);
-        EdtDispatch.post("parts tree restore inspector", restore);
+        core.restoreInspectorOnClose();
     }
 
     /** Schedules one coalesced Parts palette and active custom Inspector refresh on the EDT. */
     void requestPartsPaletteRefresh() {
-        if (!refreshQueued.compareAndSet(false, true)) {
-            return;
+        core.requestPaletteRefresh();
+    }
+
+    private final class PartsTreeDelegate
+            implements CustomTreeAdapterCore.TreeDelegate<PartsTreeSyntheticEntry, PartId> {
+
+        @Override
+        public boolean hasAnyObjects() {
+            return NativePartsTreeCustomObjectBridge.hasAnyObjects();
         }
-        SwingUtilities.invokeLater(() -> {
-            refreshQueued.set(false);
-            final Object pack = resolveCompletePack();
-            if (pack != null) {
-                try {
-                    packUpdatePartPalette.invokeExact(pack, false);
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
+
+        @Override
+        public List<PartsTreeSyntheticEntry> entriesForModel(final String modelGuid) {
+            return NativePartsTreeCustomObjectBridge.entriesForModel(modelGuid);
+        }
+
+        @Override
+        public Optional<PartsTreeSyntheticEntry> findEntry(
+                final String pluginId, final String modelGuid, final String objectId) {
+            return NativePartsTreeCustomObjectBridge.findEntry(pluginId, modelGuid, objectId);
+        }
+
+        @Override
+        public String pluginId(final PartsTreeSyntheticEntry entry) {
+            return entry.pluginId();
+        }
+
+        @Override
+        public String modelGuid(final PartsTreeSyntheticEntry entry) {
+            return entry.object().modelGuid();
+        }
+
+        @Override
+        public String objectId(final PartsTreeSyntheticEntry entry) {
+            return entry.object().objectId();
+        }
+
+        @Override
+        public String formattedLabel(final PartsTreeSyntheticEntry entry) {
+            return entry.formattedLabel();
+        }
+
+        @Override
+        public String tooltip(final PartsTreeSyntheticEntry entry) {
+            return entry.object().tooltip();
+        }
+
+        @Override
+        public boolean visible(final PartsTreeSyntheticEntry entry) {
+            return entry.object().visible();
+        }
+
+        @Override
+        public boolean locked(final PartsTreeSyntheticEntry entry) {
+            return entry.object().locked();
+        }
+
+        @Override
+        public void populateTree(
+                final CustomTreeAdapterCore<PartsTreeSyntheticEntry, PartId> adapterCore,
+                final Object rootNode,
+                final List<PartsTreeSyntheticEntry> entries,
+                final Object model,
+                final Object rootPartSource,
+                final String lowerFilter,
+                final Constructor<?> nodeCtor)
+                throws Throwable {
+            final Map<String, Object> partNodesById = new HashMap<>();
+            indexPartNodes(adapterCore, rootNode, partNodesById);
+
+            final Map<Object, List<PendingAddition>> additionsByParent = new HashMap<>();
+            for (final PartsTreeSyntheticEntry entry : entries) {
+                if (!adapterCore.matchesFilter(entry, lowerFilter)) {
+                    continue;
                 }
+                final Object parentNode = resolveParentNode(entry, rootNode, partNodesById);
+                final Object fallbackSource = resolveFallbackSource(adapterCore, parentNode, rootPartSource);
+                final Object syntheticNode = adapterCore.createSyntheticNode(nodeCtor, entry, model, fallbackSource);
+                additionsByParent
+                        .computeIfAbsent(parentNode, ignored -> new ArrayList<>())
+                        .add(new PendingAddition(entry, syntheticNode));
             }
-            refreshActiveCustomInspector();
-        });
-    }
-
-    private Object resolveCompletePack() {
-        final WeakReference<Object> ref = lastCompletePack.get();
-        final Object cached = ref == null ? null : ref.get();
-        if (cached != null) {
-            return cached;
-        }
-        try {
-            final Object appCtrl = (Object) appCtrlInstance.invokeExact();
-            if (appCtrl == null) {
-                return null;
-            }
-            final Object pack = (Object) appCtrlGetCompletePack.invokeExact(appCtrl);
-            if (pack != null) {
-                lastCompletePack.set(new WeakReference<>(pack));
-            }
-            return pack;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
-    }
-
-    private void showCustomInspector(final PartsTreeSyntheticEntry rawEntry) {
-        if (rawEntry == null || inspectorScrollPaneField == null || cScrollPaneGetJScrollPane == null) {
-            return;
-        }
-        final PartsTreeSyntheticEntry entry = NativePartsTreeCustomObjectBridge.findEntry(
-                        rawEntry.pluginId(),
-                        rawEntry.object().modelGuid(),
-                        rawEntry.object().objectId())
-                .orElse(rawEntry);
-        final Object inspectorCtrl = resolveInspectorController();
-        if (inspectorCtrl == null) {
-            return;
-        }
-        try {
-            final JScrollPane swingScroll = resolveInspectorScrollPane(inspectorCtrl);
-            if (swingScroll == null) {
-                return;
-            }
-            final Component nativeView = resolveNativeInspectorView(inspectorCtrl, swingScroll);
-            if (nativeView != null) {
-                savedNativeInspectorView.set(new WeakReference<>(nativeView));
-            }
-            final JComponent customView = NativePartsTreeCustomObjectBridge.buildInspectorComponent(
-                    entry, this::refreshActiveCustomInspector);
-            if (customView == null) {
-                return;
-            }
-            final InspectedKey nextKey = new InspectedKey(
-                    entry.pluginId(), entry.object().modelGuid(), entry.object().objectId());
-            final InspectedKey previousKey = activeInspectedKey.getAndSet(nextKey);
-            final JScrollBar verticalBar = swingScroll.getVerticalScrollBar();
-            final int preservedScroll = nextKey.equals(previousKey) && verticalBar != null ? verticalBar.getValue() : 0;
-
-            swingScroll.setViewportView(customView);
-            swingScroll.revalidate();
-            swingScroll.repaint();
-            if (preservedScroll > 0) {
-                SwingUtilities.invokeLater(() -> {
-                    final JScrollBar bar = swingScroll.getVerticalScrollBar();
-                    if (bar != null && nextKey.equals(activeInspectedKey.get())) {
-                        bar.setValue(Math.min(preservedScroll, bar.getMaximum()));
+            for (final Map.Entry<Object, List<PendingAddition>> batch : additionsByParent.entrySet()) {
+                final Object parent = batch.getKey();
+                final List<?> existing = adapterCore.nodeGetChildren(parent);
+                final List<Object> merged = existing == null ? new ArrayList<>() : new ArrayList<>(existing);
+                for (final PendingAddition addition : batch.getValue()) {
+                    final int anchorIndex = findLinkedTargetIndex(
+                            adapterCore, merged, addition.entry().object().linkedTargetGuids());
+                    if (anchorIndex >= 0) {
+                        merged.add(anchorIndex, addition.node());
+                    } else {
+                        merged.add(addition.node());
                     }
-                });
-            }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void refreshActiveCustomInspector() {
-        final InspectedKey key = activeInspectedKey.get();
-        if (key == null) {
-            return;
-        }
-        final Optional<PartsTreeSyntheticEntry> latest =
-                NativePartsTreeCustomObjectBridge.findEntry(key.pluginId(), key.modelGuid(), key.objectId());
-        if (latest.isPresent()) {
-            showCustomInspector(latest.get());
-        } else {
-            restoreNativeInspector(null, true);
-        }
-    }
-
-    private void restoreNativeInspector(final Object inspectorCtrlOverride, final boolean triggerNativeRefresh) {
-        if (activeInspectedKey.getAndSet(null) == null) {
-            return;
-        }
-        final Object inspectorCtrl =
-                inspectorCtrlOverride != null ? inspectorCtrlOverride : resolveInspectorController();
-        try {
-            if (inspectorCtrl != null) {
-                final JScrollPane swingScroll = resolveInspectorScrollPane(inspectorCtrl);
-                final Component nativeView = resolveNativeInspectorView(inspectorCtrl, null);
-                if (swingScroll != null
-                        && nativeView != null
-                        && swingScroll.getViewport() != null
-                        && swingScroll.getViewport().getView() != nativeView) {
-                    swingScroll.setViewportView(nativeView);
-                    swingScroll.revalidate();
-                    swingScroll.repaint();
                 }
+                adapterCore.nodeSetChildren(parent, merged);
             }
-            if (triggerNativeRefresh && packUpdateInspector != null) {
-                final Object pack = resolveCompletePack();
-                if (pack != null) {
-                    packUpdateInspector.invokeExact(pack, IMMEDIATE_INSPECTOR_DELAY_MS);
-                }
+        }
+
+        @Override
+        public void initializeExtraNodeMembers(
+                final Object node, final Object model, final Object fallbackSource, final MethodHandle extraSetter)
+                throws Throwable {
+            if (extraSetter != null && visualMetaCtor != null && fallbackSource != null) {
+                extraSetter.invokeExact(node, HostHandleBinder.newInstance(visualMetaCtor, fallbackSource, model));
             }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        }
+
+        @Override
+        public void styleSyntheticRow(final Component rendered, final Object userObject) {
+            NativePartsTreeCustomObjectBridge.styleSyntheticRow(rendered, userObject);
+        }
+
+        @Override
+        public JComponent buildInspectorComponent(final PartsTreeSyntheticEntry entry, final Runnable refreshCallback) {
+            return NativePartsTreeCustomObjectBridge.buildInspectorComponent(entry, refreshCallback);
+        }
+
+        @Override
+        public void showContextMenu(final JTable table, final int x, final int y, final PartsTreeSyntheticEntry entry) {
+            NativePartsTreeCustomObjectBridge.showContextMenu(table, x, y, entry);
+        }
+
+        @Override
+        public void dispatchVisibilityToggled(final PartsTreeSyntheticEntry entry, final boolean nextVisible) {
+            NativePartsTreeCustomObjectBridge.dispatchVisibilityToggled(entry, nextVisible);
+        }
+
+        @Override
+        public void dispatchLockToggled(final PartsTreeSyntheticEntry entry, final boolean nextLocked) {
+            NativePartsTreeCustomObjectBridge.dispatchLockToggled(entry, nextLocked);
+        }
+
+        @Override
+        public void dispatchSelected(final PartsTreeSyntheticEntry entry) {
+            NativePartsTreeCustomObjectBridge.dispatchSelected(entry);
+        }
+
+        @Override
+        public void dispatchActivated(final PartsTreeSyntheticEntry entry) {
+            NativePartsTreeCustomObjectBridge.dispatchActivated(entry);
+        }
+
+        @Override
+        public void dispatchDeleteRequested(final PartsTreeSyntheticEntry entry) {
+            NativePartsTreeCustomObjectBridge.dispatchDeleteRequested(entry);
+        }
+
+        @Override
+        public Optional<PartId> dropTargetAtRow(
+                final JTree tree, final int row, final PartsTreeSyntheticEntry draggedEntry) {
+            return partIdAtRow(tree, row);
+        }
+
+        @Override
+        public void dispatchReparentRequested(final PartsTreeSyntheticEntry entry, final PartId targetPartId) {
+            NativePartsTreeCustomObjectBridge.dispatchReparentRequested(entry, Optional.of(targetPartId));
         }
     }
 
-    private Object resolveInspectorController() {
-        final WeakReference<Object> cachedRef = lastInspectorCtrl.get();
-        final Object cached = cachedRef == null ? null : cachedRef.get();
-        if (cached != null) {
-            return cached;
-        }
-        if (packGetMainFrameCtrl == null
-                || mainFrameGetInspectorPalette == null
-                || inspectorPaletteGetViewCtrl == null
-                || viewCtrlInspectorInternalField == null) {
-            return null;
-        }
-        final Object pack = resolveCompletePack();
-        if (pack == null) {
-            return null;
-        }
-        try {
-            final Object mainFrame = (Object) packGetMainFrameCtrl.invokeExact(pack);
-            if (mainFrame == null) {
-                return null;
-            }
-            final Object palette = (Object) mainFrameGetInspectorPalette.invokeExact(mainFrame);
-            if (palette == null) {
-                return null;
-            }
-            final Object viewCtrl = (Object) inspectorPaletteGetViewCtrl.invokeExact(palette);
-            if (viewCtrl == null) {
-                return null;
-            }
-            final Object internalCtrl = viewCtrlInspectorInternalField.get(viewCtrl);
-            if (internalCtrl != null) {
-                lastInspectorCtrl.set(new WeakReference<>(internalCtrl));
-            }
-            return internalCtrl;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
-    }
-
-    private JScrollPane resolveInspectorScrollPane(final Object inspectorCtrl) throws Throwable {
-        final Object cScrollPane = inspectorScrollPaneField.get(inspectorCtrl);
-        if (cScrollPane == null) {
-            return null;
-        }
-        return (JScrollPane) cScrollPaneGetJScrollPane.invokeExact(cScrollPane);
-    }
-
-    private Component resolveNativeInspectorView(final Object inspectorCtrl, final JScrollPane fallbackScroll)
+    private Object resolveFallbackSource(
+            final CustomTreeAdapterCore<PartsTreeSyntheticEntry, PartId> adapterCore,
+            final Object parentNode,
+            final Object rootPartSource)
             throws Throwable {
-        if (inspectorContainerField != null && inspectorContainerGetWidget != null && cWidgetGetJComponent != null) {
-            final Object container = inspectorContainerField.get(inspectorCtrl);
-            if (container != null) {
-                final Object widget = (Object) inspectorContainerGetWidget.invokeExact(container);
-                if (widget != null) {
-                    final JComponent swing = (JComponent) cWidgetGetJComponent.invokeExact(widget);
-                    if (swing != null) {
-                        return swing;
-                    }
-                }
-            }
-        }
-        final WeakReference<Component> savedRef = savedNativeInspectorView.get();
-        final Component saved = savedRef == null ? null : savedRef.get();
-        if (saved != null) {
-            return saved;
-        }
-        if (fallbackScroll != null && fallbackScroll.getViewport() != null) {
-            return fallbackScroll.getViewport().getView();
-        }
-        return null;
-    }
-
-    private void captureCompletePack(final Object partsPanel) throws Throwable {
-        final Object pack = (Object) panelGetCompletePack.invokeExact(partsPanel);
-        if (pack != null) {
-            lastCompletePack.set(new WeakReference<>(pack));
-        }
-    }
-
-    private String readSearchQuery(final Object partsPanel) throws Throwable {
-        if (panelGetSearchField == null) {
-            return "";
-        }
-        final Object searchField = (Object) panelGetSearchField.invokeExact(partsPanel);
-        if (searchField == null) {
-            return "";
-        }
-        final String text = (String) searchFieldGetText.invokeExact(searchField);
-        return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static boolean matchesFilter(final PartsTreeSyntheticEntry entry, final String lowerFilter) {
-        if (lowerFilter.isEmpty()) {
-            return true;
-        }
-        if (entry.formattedLabel().toLowerCase(Locale.ROOT).contains(lowerFilter)) {
-            return true;
-        }
-        return entry.object().tooltip().toLowerCase(Locale.ROOT).contains(lowerFilter);
-    }
-
-    private Constructor<?> resolveNodeMembers(final Class<?> nodeClass) throws ReflectiveOperationException {
-        Constructor<?> ctor = cachedNodeCtor;
-        if (ctor != null && cachedNodeClass == nodeClass) {
-            return ctor;
-        }
-        Constructor<?> matched = null;
-        for (final Constructor<?> candidate : nodeClass.getConstructors()) {
-            final Class<?>[] params = candidate.getParameterTypes();
-            if (params.length == 3 && params[0] == Object.class && List.class.isAssignableFrom(params[1])) {
-                matched = candidate;
-                break;
-            }
-        }
-        if (matched == null) {
-            throw new NoSuchMethodException("Missing Parts tree node constructor on " + nodeClass.getName());
-        }
-        MethodHandle controllableSetter = null;
-        MethodHandle visualMetaSetter = null;
-        for (final Method method : nodeClass.getMethods()) {
-            if (!Modifier.isPublic(method.getModifiers())
-                    || Modifier.isStatic(method.getModifiers())
-                    || method.getReturnType() != void.class
-                    || method.getParameterCount() != 1) {
-                continue;
-            }
-            final Class<?> paramType = method.getParameterTypes()[0];
-            if (paramType == controllableSourceClass) {
-                controllableSetter = HostHandles.unreflect(method)
-                        .asType(MethodType.methodType(void.class, Object.class, Object.class));
-            } else if (visualMetaClass != null && paramType == visualMetaClass) {
-                visualMetaSetter = HostHandles.unreflect(method)
-                        .asType(MethodType.methodType(void.class, Object.class, Object.class));
-            }
-        }
-        cachedSetControllableSource = controllableSetter;
-        cachedSetVisualMeta = visualMetaSetter;
-        cachedNodeCtor = matched;
-        cachedNodeClass = nodeClass;
-        return matched;
-    }
-
-    private Object resolveFallbackSource(final Object parentNode, final Object rootPartSource) throws Throwable {
         if (parentNode != null) {
-            final Object parentUserObj = nodeGetUserObject.invokeExact(parentNode);
-            if (controllableSourceClass.isInstance(parentUserObj)) {
+            final Object parentUserObj = adapterCore.nodeGetUserObject(parentNode);
+            if (adapterCore.isControllableSource(parentUserObj)) {
                 return parentUserObj;
             }
         }
         return rootPartSource;
     }
 
-    private Object createSyntheticNode(
-            final Constructor<?> nodeCtor,
-            final PartsTreeSyntheticEntry entry,
-            final Object model,
-            final Object fallbackSource)
+    private void indexPartNodes(
+            final CustomTreeAdapterCore<PartsTreeSyntheticEntry, PartId> adapterCore,
+            final Object node,
+            final Map<String, Object> partNodesById)
             throws Throwable {
-        final Object node = HostHandleBinder.newInstance(nodeCtor, entry, List.of(), model);
-        nodeSetName.invokeExact(node, entry.formattedLabel());
-        nodeSetVisible.invokeExact(node, Boolean.valueOf(entry.object().visible()));
-        nodeSetLocked.invokeExact(node, Boolean.valueOf(entry.object().locked()));
-        nodeSetUserObject.invokeExact(node, (Object) entry);
-        final UUID syntheticUuid = UUID.nameUUIDFromBytes((SYNTHETIC_GUID_NAMESPACE
-                        + entry.object().modelGuid()
-                        + ":"
-                        + entry.object().objectId())
-                .getBytes(StandardCharsets.UTF_8));
-        nodeSetGuid.invokeExact(node, HostHandleBinder.newInstance(partGuidUuidCtor, syntheticUuid));
-        nodeSetId.invokeExact(node, (Object) entry.object().objectId());
-        // Initialize host lateinit source and visual metadata slots so native renderers never throw.
-        final MethodHandle controllableSetter = cachedSetControllableSource;
-        if (controllableSetter != null && fallbackSource != null) {
-            controllableSetter.invokeExact(node, fallbackSource);
-        }
-        final MethodHandle visualMetaSetter = cachedSetVisualMeta;
-        if (visualMetaSetter != null && visualMetaCtor != null && fallbackSource != null) {
-            visualMetaSetter.invokeExact(node, HostHandleBinder.newInstance(visualMetaCtor, fallbackSource, model));
-        }
-        return node;
-    }
-
-    private void indexPartNodes(final Object node, final Map<String, Object> partNodesById) throws Throwable {
-        final Object userObject = nodeGetUserObject.invokeExact(node);
+        final Object userObject = adapterCore.nodeGetUserObject(node);
         if (partSourceClass.isInstance(userObject)) {
             final Object id = (Object) partGetId.invokeExact(userObject);
             if (id != null) {
@@ -748,11 +322,11 @@ final class PartsTreeCustomObjectAdapter {
                 }
             }
         }
-        final List<?> children = (List<?>) nodeGetChildren.invokeExact(node);
+        final List<?> children = adapterCore.nodeGetChildren(node);
         if (children != null) {
             for (final Object child : children) {
                 if (child != null) {
-                    indexPartNodes(child, partNodesById);
+                    indexPartNodes(adapterCore, child, partNodesById);
                 }
             }
         }
@@ -770,68 +344,34 @@ final class PartsTreeCustomObjectAdapter {
         return rootNode;
     }
 
-    private int findLinkedTargetIndex(final List<Object> siblings, final List<String> linkedTargetGuids)
+    private int findLinkedTargetIndex(
+            final CustomTreeAdapterCore<PartsTreeSyntheticEntry, PartId> adapterCore,
+            final List<Object> siblings,
+            final List<String> linkedTargetGuids)
             throws Throwable {
         if (siblings == null || siblings.isEmpty() || linkedTargetGuids == null || linkedTargetGuids.isEmpty()) {
             return -1;
         }
         for (int i = 0; i < siblings.size(); i++) {
             final Object child = siblings.get(i);
-            if (child == null || !treeNodeBaseClass.isInstance(child)) {
+            if (!adapterCore.isTreeNode(child)) {
                 continue;
             }
-            final Object userObject = nodeGetUserObject.invokeExact(child);
-            if (controllableSourceClass.isInstance(userObject)) {
-                final Object guid = (Object) controllableGetGuid.invokeExact(userObject);
-                if (guid != null) {
-                    final String uuid = (String) guidGetUuidString.invokeExact(guid);
-                    if (uuid != null && linkedTargetGuids.contains(uuid)) {
-                        return i;
-                    }
-                }
+            final Object userObject = adapterCore.nodeGetUserObject(child);
+            final String uuid = adapterCore.controllableGuid(userObject);
+            if (uuid != null && linkedTargetGuids.contains(uuid)) {
+                return i;
             }
         }
         return -1;
     }
 
-    private PartsTreeSyntheticEntry syntheticEntryAtRow(final JTree tree, final int row) {
-        if (row < 0) {
-            return null;
-        }
-        final TreePath path = tree.getPathForRow(row);
-        if (path == null) {
-            return null;
-        }
-        final Object node = path.getLastPathComponent();
-        if (node == null || !treeNodeBaseClass.isInstance(node)) {
-            return null;
-        }
-        try {
-            final Object userObject = nodeGetUserObject.invokeExact(node);
-            return userObject instanceof PartsTreeSyntheticEntry entry ? entry : null;
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return null;
-        }
-    }
-
     private Optional<PartId> partIdAtRow(final JTree tree, final int row) {
-        if (row < 0) {
-            return Optional.empty();
-        }
-        final TreePath path = tree.getPathForRow(row);
-        if (path == null) {
-            return Optional.empty();
-        }
-        final Object node = path.getLastPathComponent();
-        if (node == null || !treeNodeBaseClass.isInstance(node)) {
+        final Object userObject = core.userObjectAtRow(tree, row);
+        if (userObject == null || !partSourceClass.isInstance(userObject)) {
             return Optional.empty();
         }
         try {
-            final Object userObject = nodeGetUserObject.invokeExact(node);
-            if (!partSourceClass.isInstance(userObject)) {
-                return Optional.empty();
-            }
             final Object id = (Object) partGetId.invokeExact(userObject);
             if (id == null) {
                 return Optional.empty();
@@ -842,441 +382,5 @@ final class PartsTreeCustomObjectAdapter {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
         }
-    }
-
-    private void wrapTableMouseListeners(final JTable table, final JTree tree) {
-        final MouseListener[] existingMouse = table.getMouseListeners();
-        for (final MouseListener listener : existingMouse) {
-            if (listener instanceof SyntheticAwareMouseBridge) {
-                return;
-            }
-        }
-        final MouseMotionListener[] existingMotion = table.getMouseMotionListeners();
-        for (final MouseListener listener : existingMouse) {
-            table.removeMouseListener(listener);
-        }
-        for (final MouseMotionListener listener : existingMotion) {
-            table.removeMouseMotionListener(listener);
-        }
-        final SyntheticAwareMouseBridge bridge =
-                new SyntheticAwareMouseBridge(table, tree, List.of(existingMouse), List.of(existingMotion));
-        table.addMouseListener(bridge);
-        table.addMouseMotionListener(bridge);
-    }
-
-    private void wrapTableKeyListeners(final JTable table, final JTree tree) {
-        final KeyListener[] existingKeys = table.getKeyListeners();
-        for (final KeyListener listener : existingKeys) {
-            if (listener instanceof SyntheticAwareKeyBridge) {
-                return;
-            }
-        }
-        for (final KeyListener listener : existingKeys) {
-            table.removeKeyListener(listener);
-        }
-        table.addKeyListener(new SyntheticAwareKeyBridge(table, tree, List.of(existingKeys)));
-    }
-
-    private final class SyntheticAwareMouseBridge implements MouseListener, MouseMotionListener {
-
-        private final WeakReference<JTable> tableRef;
-        private final WeakReference<JTree> treeRef;
-        private final List<MouseListener> mouseDelegates;
-        private final List<MouseMotionListener> motionDelegates;
-        private boolean activeSyntheticPress;
-        private boolean popupShownOnPress;
-        private int pressX;
-        private int pressY;
-        private boolean dragStarted;
-
-        private SyntheticAwareMouseBridge(
-                final JTable table,
-                final JTree tree,
-                final List<MouseListener> mouseDelegates,
-                final List<MouseMotionListener> motionDelegates) {
-            this.tableRef = new WeakReference<>(table);
-            this.treeRef = new WeakReference<>(tree);
-            this.mouseDelegates = mouseDelegates;
-            this.motionDelegates = motionDelegates;
-        }
-
-        @Override
-        public void mousePressed(final MouseEvent event) {
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table != null && tree != null) {
-                final int row = table.rowAtPoint(event.getPoint());
-                final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, row);
-                if (entry != null) {
-                    activeSyntheticPress = true;
-                    popupShownOnPress = false;
-                    dragStarted = false;
-                    pressX = event.getX();
-                    pressY = event.getY();
-                    table.setRowSelectionInterval(row, row);
-                    final int col = table.columnAtPoint(event.getPoint());
-                    if (event.isPopupTrigger()) {
-                        popupShownOnPress = true;
-                        showCustomInspector(entry);
-                        NativePartsTreeCustomObjectBridge.showContextMenu(table, event.getX(), event.getY(), entry);
-                    } else if (SwingUtilities.isLeftMouseButton(event)) {
-                        if (col == COLUMN_VISIBLE) {
-                            NativePartsTreeCustomObjectBridge.dispatchVisibilityToggled(
-                                    entry, !entry.object().visible());
-                        } else if (col == COLUMN_LOCKED) {
-                            NativePartsTreeCustomObjectBridge.dispatchLockToggled(
-                                    entry, !entry.object().locked());
-                        } else {
-                            NativePartsTreeCustomObjectBridge.dispatchSelected(entry);
-                        }
-                        showCustomInspector(entry);
-                    }
-                    event.consume();
-                    return;
-                }
-            }
-            activeSyntheticPress = false;
-            popupShownOnPress = false;
-            dragStarted = false;
-            if (activeInspectedKey.get() != null) {
-                restoreNativeInspector(null, true);
-            }
-            for (final MouseListener delegate : mouseDelegates) {
-                delegate.mousePressed(event);
-            }
-        }
-
-        @Override
-        public void mouseReleased(final MouseEvent event) {
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table != null && tree != null) {
-                final int row = table.rowAtPoint(event.getPoint());
-                final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, row);
-                if (activeSyntheticPress || entry != null) {
-                    final boolean alreadyShown = popupShownOnPress;
-                    activeSyntheticPress = false;
-                    popupShownOnPress = false;
-                    dragStarted = false;
-                    if (entry != null
-                            && !alreadyShown
-                            && (event.isPopupTrigger() || SwingUtilities.isRightMouseButton(event))) {
-                        table.setRowSelectionInterval(row, row);
-                        NativePartsTreeCustomObjectBridge.showContextMenu(table, event.getX(), event.getY(), entry);
-                    }
-                    event.consume();
-                    return;
-                }
-            }
-            for (final MouseListener delegate : mouseDelegates) {
-                delegate.mouseReleased(event);
-            }
-        }
-
-        @Override
-        public void mouseClicked(final MouseEvent event) {
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table != null && tree != null) {
-                final int row = table.rowAtPoint(event.getPoint());
-                final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, row);
-                if (entry != null) {
-                    if (SwingUtilities.isLeftMouseButton(event)
-                            && event.getClickCount() == DOUBLE_CLICK_COUNT
-                            && table.columnAtPoint(event.getPoint()) > COLUMN_LOCKED) {
-                        NativePartsTreeCustomObjectBridge.dispatchActivated(entry);
-                    }
-                    event.consume();
-                    return;
-                }
-            }
-            for (final MouseListener delegate : mouseDelegates) {
-                delegate.mouseClicked(event);
-            }
-        }
-
-        @Override
-        public void mouseEntered(final MouseEvent event) {
-            for (final MouseListener delegate : mouseDelegates) {
-                delegate.mouseEntered(event);
-            }
-        }
-
-        @Override
-        public void mouseExited(final MouseEvent event) {
-            for (final MouseListener delegate : mouseDelegates) {
-                delegate.mouseExited(event);
-            }
-        }
-
-        @Override
-        public void mouseDragged(final MouseEvent event) {
-            if (activeSyntheticPress) {
-                if (!dragStarted
-                        && SwingUtilities.isLeftMouseButton(event)
-                        && (Math.abs(event.getX() - pressX) >= DRAG_START_THRESHOLD_PX
-                                || Math.abs(event.getY() - pressY) >= DRAG_START_THRESHOLD_PX)) {
-                    final JTable table = tableRef.get();
-                    final JTree tree = treeRef.get();
-                    if (table != null && tree != null) {
-                        final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, table.getSelectedRow());
-                        if (entry != null) {
-                            dragStarted = true;
-                            startSyntheticDrag(table, tree, entry, event);
-                        }
-                    }
-                }
-                event.consume();
-                return;
-            }
-            for (final MouseMotionListener delegate : motionDelegates) {
-                delegate.mouseDragged(event);
-            }
-        }
-
-        @Override
-        public void mouseMoved(final MouseEvent event) {
-            for (final MouseMotionListener delegate : motionDelegates) {
-                delegate.mouseMoved(event);
-            }
-        }
-    }
-
-    private void startSyntheticDrag(
-            final JTable table, final JTree tree, final PartsTreeSyntheticEntry entry, final MouseEvent event) {
-        final TransferHandler previous = table.getTransferHandler();
-        final TransferHandler syntheticHandler = new SyntheticOnlyTransferHandler(table, tree, entry, previous);
-        table.setTransferHandler(syntheticHandler);
-        syntheticHandler.exportAsDrag(table, event, TransferHandler.MOVE);
-    }
-
-    private final class SyntheticAwareKeyBridge implements KeyListener {
-
-        private final WeakReference<JTable> tableRef;
-        private final WeakReference<JTree> treeRef;
-        private final List<KeyListener> delegates;
-
-        private SyntheticAwareKeyBridge(final JTable table, final JTree tree, final List<KeyListener> delegates) {
-            this.tableRef = new WeakReference<>(table);
-            this.treeRef = new WeakReference<>(tree);
-            this.delegates = delegates;
-        }
-
-        @Override
-        public void keyPressed(final KeyEvent event) {
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table != null && tree != null) {
-                final int row = table.getSelectedRow();
-                final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, row);
-                if (entry != null) {
-                    if (event.getKeyCode() == KeyEvent.VK_DELETE || event.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
-                        NativePartsTreeCustomObjectBridge.dispatchDeleteRequested(entry);
-                        event.consume();
-                        return;
-                    }
-                    if (event.getKeyCode() == KeyEvent.VK_ENTER) {
-                        NativePartsTreeCustomObjectBridge.dispatchActivated(entry);
-                        event.consume();
-                        return;
-                    }
-                }
-            }
-            for (final KeyListener delegate : delegates) {
-                delegate.keyPressed(event);
-            }
-        }
-
-        @Override
-        public void keyTyped(final KeyEvent event) {
-            for (final KeyListener delegate : delegates) {
-                delegate.keyTyped(event);
-            }
-        }
-
-        @Override
-        public void keyReleased(final KeyEvent event) {
-            for (final KeyListener delegate : delegates) {
-                delegate.keyReleased(event);
-            }
-            final int code = event.getKeyCode();
-            if (code == KeyEvent.VK_UP
-                    || code == KeyEvent.VK_DOWN
-                    || code == KeyEvent.VK_PAGE_UP
-                    || code == KeyEvent.VK_PAGE_DOWN
-                    || code == KeyEvent.VK_HOME
-                    || code == KeyEvent.VK_END) {
-                SwingUtilities.invokeLater(() -> {
-                    final JTable table = tableRef.get();
-                    final JTree tree = treeRef.get();
-                    if (table == null || tree == null) {
-                        return;
-                    }
-                    final PartsTreeSyntheticEntry entry = syntheticEntryAtRow(tree, table.getSelectedRow());
-                    if (entry != null) {
-                        showCustomInspector(entry);
-                    } else if (activeInspectedKey.get() != null) {
-                        restoreNativeInspector(null, true);
-                    }
-                });
-            }
-        }
-    }
-
-    /** Temporarily replaces the table transfer handler solely for the lifetime of a synthetic row drag. */
-    private final class SyntheticOnlyTransferHandler extends TransferHandler {
-
-        private final WeakReference<JTable> tableRef;
-        private final WeakReference<JTree> treeRef;
-        private final PartsTreeSyntheticEntry draggedEntry;
-        private final TransferHandler previousHandler;
-
-        private SyntheticOnlyTransferHandler(
-                final JTable table,
-                final JTree tree,
-                final PartsTreeSyntheticEntry draggedEntry,
-                final TransferHandler previousHandler) {
-            this.tableRef = new WeakReference<>(table);
-            this.treeRef = new WeakReference<>(tree);
-            this.draggedEntry = draggedEntry;
-            this.previousHandler = previousHandler;
-        }
-
-        @Override
-        public int getSourceActions(final JComponent component) {
-            return MOVE;
-        }
-
-        @Override
-        protected Transferable createTransferable(final JComponent component) {
-            return new SyntheticEntryTransferable(draggedEntry);
-        }
-
-        @Override
-        public boolean canImport(final TransferSupport support) {
-            if (!support.isDataFlavorSupported(SYNTHETIC_ENTRY_FLAVOR) || !support.isDrop()) {
-                return false;
-            }
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table == null || tree == null) {
-                return false;
-            }
-            final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-            return partIdAtRow(tree, row).isPresent();
-        }
-
-        @Override
-        public boolean importData(final TransferSupport support) {
-            if (!support.isDataFlavorSupported(SYNTHETIC_ENTRY_FLAVOR) || !support.isDrop()) {
-                return false;
-            }
-            final JTable table = tableRef.get();
-            final JTree tree = treeRef.get();
-            if (table == null || tree == null) {
-                return false;
-            }
-            final int row = table.rowAtPoint(support.getDropLocation().getDropPoint());
-            final Optional<PartId> targetPartId = partIdAtRow(tree, row);
-            if (targetPartId.isEmpty()) {
-                return false;
-            }
-            try {
-                final Object data = support.getTransferable().getTransferData(SYNTHETIC_ENTRY_FLAVOR);
-                if (data instanceof PartsTreeSyntheticEntry entry) {
-                    NativePartsTreeCustomObjectBridge.dispatchReparentRequested(entry, targetPartId);
-                    return true;
-                }
-            } catch (final Exception ignored) {
-                return false;
-            }
-            return false;
-        }
-
-        @Override
-        protected void exportDone(final JComponent source, final Transferable data, final int action) {
-            final JTable table = tableRef.get();
-            if (table != null && table.getTransferHandler() == this) {
-                table.setTransferHandler(previousHandler);
-            }
-        }
-    }
-
-    private record SyntheticEntryTransferable(PartsTreeSyntheticEntry entry) implements Transferable {
-
-        @Override
-        public DataFlavor[] getTransferDataFlavors() {
-            return new DataFlavor[] {SYNTHETIC_ENTRY_FLAVOR};
-        }
-
-        @Override
-        public boolean isDataFlavorSupported(final DataFlavor flavor) {
-            return SYNTHETIC_ENTRY_FLAVOR.equals(flavor);
-        }
-
-        @Override
-        public Object getTransferData(final DataFlavor flavor) throws UnsupportedFlavorException {
-            if (!isDataFlavorSupported(flavor)) {
-                throw new UnsupportedFlavorException(flavor);
-            }
-            return entry;
-        }
-    }
-
-    private static Field openUniqueFieldByType(final Class<?> owner, final Class<?> fieldType)
-            throws ReflectiveOperationException {
-        Field found = null;
-        for (final Field field : owner.getDeclaredFields()) {
-            if (!Modifier.isStatic(field.getModifiers()) && field.getType() == fieldType) {
-                if (found != null) {
-                    throw new NoSuchFieldException(
-                            "Ambiguous field type " + fieldType.getName() + " on " + owner.getName());
-                }
-                found = field;
-            }
-        }
-        if (found == null) {
-            throw new NoSuchFieldException("Missing field of type " + fieldType.getName() + " on " + owner.getName());
-        }
-        HostHandleBinder.open(found);
-        return found;
-    }
-
-    private static MethodHandle unreflectByReturn(final Class<?> owner, final Class<?> returnType)
-            throws ReflectiveOperationException {
-        Method found = null;
-        for (final Method method : owner.getDeclaredMethods()) {
-            if (!Modifier.isStatic(method.getModifiers())
-                    && method.getParameterCount() == 0
-                    && method.getReturnType() == returnType) {
-                if (found != null) {
-                    throw new NoSuchMethodException(
-                            "Ambiguous return type " + returnType.getName() + " on " + owner.getName());
-                }
-                found = method;
-            }
-        }
-        if (found == null) {
-            throw new NoSuchMethodException("Missing " + returnType.getName() + " getter on " + owner.getName());
-        }
-        return HostHandles.unreflect(found).asType(MethodType.methodType(Object.class, Object.class));
-    }
-
-    private static MethodHandle unreflectOptionalByReturn(final Class<?> owner, final Class<?> returnType)
-            throws ReflectiveOperationException {
-        for (final Method method : owner.getDeclaredMethods()) {
-            if (!Modifier.isStatic(method.getModifiers())
-                    && method.getParameterCount() == 0
-                    && method.getReturnType() == returnType) {
-                return HostHandles.unreflect(method).asType(MethodType.methodType(Object.class, Object.class));
-            }
-        }
-        return null;
-    }
-
-    private static MethodHandle unreflectNoArg(final Class<?> owner, final String name, final Class<?> expectedReturn)
-            throws ReflectiveOperationException {
-        final Method method = HostHandleBinder.publicMethod(owner, name);
-        return HostHandles.unreflect(method).asType(MethodType.methodType(expectedReturn, Object.class));
     }
 }

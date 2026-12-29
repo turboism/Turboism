@@ -20,17 +20,26 @@ import java.util.Set;
  */
 public final class EditorEditPartObjectSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code GET_PART_STRUCTURE_CAPABILITY_ID}. */
     public static final String GET_PART_STRUCTURE_CAPABILITY_ID =
             "cubism.editor-model.edit.part-object.get-part-structure";
+    /** Capability identifier constant {@code GET_OBJECT_CAPABILITY_ID}. */
     public static final String GET_OBJECT_CAPABILITY_ID = "cubism.editor-model.edit.part-object.get-object";
+    /** Capability identifier constant {@code DELETE_OBJECT_CAPABILITY_ID}. */
     public static final String DELETE_OBJECT_CAPABILITY_ID = "cubism.editor-model.edit.part-object.delete-object";
+    /** Capability identifier constant {@code MOVE_OBJECT_ON_PARTS_PALETTE_CAPABILITY_ID}. */
     public static final String MOVE_OBJECT_ON_PARTS_PALETTE_CAPABILITY_ID =
             "cubism.editor-model.edit.part-object.move-object-on-parts-palette";
+    /** Capability identifier constant {@code ADD_PART_CAPABILITY_ID}. */
     public static final String ADD_PART_CAPABILITY_ID = "cubism.editor-model.edit.part-object.add-part";
+    /** Capability identifier constant {@code EDIT_PART_CAPABILITY_ID}. */
     public static final String EDIT_PART_CAPABILITY_ID = "cubism.editor-model.edit.part-object.edit-part";
+    /** Capability identifier constant {@code EDIT_ART_MESH_CAPABILITY_ID}. */
     public static final String EDIT_ART_MESH_CAPABILITY_ID = "cubism.editor-model.edit.part-object.edit-art-mesh";
+    /** Capability identifier constant {@code EDIT_GLUE_CAPABILITY_ID}. */
     public static final String EDIT_GLUE_CAPABILITY_ID = "cubism.editor-model.edit.part-object.edit-glue";
 
     /**

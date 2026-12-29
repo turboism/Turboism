@@ -17,24 +17,34 @@ import java.util.Set;
  */
 public final class EditorEditParameterStructureSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code GET_PARAMETER_STRUCTURE_CAPABILITY_ID}. */
     public static final String GET_PARAMETER_STRUCTURE_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.get-parameter-structure";
+    /** Capability identifier constant {@code ADD_PARAMETER_CAPABILITY_ID}. */
     public static final String ADD_PARAMETER_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.add-parameter";
+    /** Capability identifier constant {@code ADD_PARAMETER_GROUP_CAPABILITY_ID}. */
     public static final String ADD_PARAMETER_GROUP_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.add-parameter-group";
+    /** Capability identifier constant {@code EDIT_PARAMETER_CAPABILITY_ID}. */
     public static final String EDIT_PARAMETER_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.edit-parameter";
+    /** Capability identifier constant {@code EDIT_PARAMETER_GROUP_CAPABILITY_ID}. */
     public static final String EDIT_PARAMETER_GROUP_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.edit-parameter-group";
+    /** Capability identifier constant {@code DELETE_PARAMETER_CAPABILITY_ID}. */
     public static final String DELETE_PARAMETER_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.delete-parameter";
+    /** Capability identifier constant {@code DELETE_PARAMETER_GROUP_CAPABILITY_ID}. */
     public static final String DELETE_PARAMETER_GROUP_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.delete-parameter-group";
+    /** Capability identifier constant {@code MOVE_PARAMETER_CAPABILITY_ID}. */
     public static final String MOVE_PARAMETER_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.move-parameter";
+    /** Capability identifier constant {@code MOVE_PARAMETER_GROUP_CAPABILITY_ID}. */
     public static final String MOVE_PARAMETER_GROUP_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-structure.move-parameter-group";
 

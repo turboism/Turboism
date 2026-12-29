@@ -49,6 +49,11 @@ final class AcpTitleBar extends JPanel {
     private boolean hasActiveProject;
 
     AcpTitleBar(final PluginLocalization localization, final JButton reload, final JButton settings) {
+        this(localization, null, reload, settings);
+    }
+
+    AcpTitleBar(
+            final PluginLocalization localization, final JButton export, final JButton reload, final JButton settings) {
         super(new BorderLayout());
         this.localization = localization;
         setName(NAME);
@@ -60,6 +65,10 @@ final class AcpTitleBar extends JPanel {
         add(projectLabel, BorderLayout.CENTER);
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, (HEIGHT - CONTROL) / 2));
         final Dimension size = new Dimension(CONTROL, CONTROL);
+        if (export != null) {
+            export.setPreferredSize(size);
+            actions.add(export);
+        }
         reload.setPreferredSize(size);
         settings.setPreferredSize(size);
         actions.add(reload);
