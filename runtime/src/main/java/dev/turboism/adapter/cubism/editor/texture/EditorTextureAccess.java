@@ -249,8 +249,8 @@ public final class EditorTextureAccess implements AutoCloseable {
         this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter, this.callSites);
         this.modeAndRestoreAccess =
                 new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter, this.callSites);
-        this.modelImageInputAccess =
-                new EditorTextureModelImageInputAccess(resolver, modelGuard, authoringWriter, this.relationAccess);
+        this.modelImageInputAccess = new EditorTextureModelImageInputAccess(
+                resolver, modelGuard, authoringWriter, this.relationAccess, this.callSites);
     }
 
     /**

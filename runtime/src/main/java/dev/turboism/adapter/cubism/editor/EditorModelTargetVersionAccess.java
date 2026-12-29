@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Verified access to Cubism Editor's active model target SDK version and toolbar sync. */
-final class EditorModelTargetVersionAccess {
+final class EditorModelTargetVersionAccess implements AutoCloseable {
 
     private static final String READ_OPERATION_LABEL = "Cubism model target-version read";
     private static final String WRITE_OPERATION_LABEL = "Cubism model target-version write";
@@ -44,10 +44,21 @@ final class EditorModelTargetVersionAccess {
     private static final String ALIAS_TARGET_VERSION_VALUES = "cubism.editor-model.target-version.values";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
     EditorModelTargetVersionAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
+        this(resolver, modelGuard, null);
+    }
+
+    EditorModelTargetVersionAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -101,9 +112,9 @@ final class EditorModelTargetVersionAccess {
             if (readTargetVersion(source).filter(version::equals).isPresent()) {
                 return null;
             }
-            resolver.invoke(ALIAS_MODEL_SOURCE_SET_TARGET_VERSION, source, hostTarget);
-            resolver.invoke(ALIAS_MODEL_SOURCE_UPDATE_INSTANCES, source);
-            refreshEditorUi(resolver.invokeStatic(ALIAS_APP_INSTANCE));
+            callSites.modelSourceSetTargetVersion().invoke(source, hostTarget);
+            callSites.modelSourceUpdateInstances().invoke(source);
+            refreshEditorUi(callSites.appControllerInstance().invokeStatic());
             modelGuard.requireCurrent(expectedIdentity, expectedModel);
             final Optional<ModelTargetVersion> actual = readTargetVersion(source);
             if (actual.isEmpty() || !version.equals(actual.get())) {
@@ -117,7 +128,7 @@ final class EditorModelTargetVersionAccess {
     }
 
     private Optional<ModelTargetVersion> readTargetVersion(final Object source) {
-        final Object raw = resolver.invoke(ALIAS_MODEL_SOURCE_TARGET_VERSION, source);
+        final Object raw = callSites.modelSourceTargetVersion().invoke(source);
         if (raw == null) {
             return Optional.empty();
         }
@@ -134,7 +145,7 @@ final class EditorModelTargetVersionAccess {
     }
 
     private Object[] hostTargetVersionValues() {
-        final Object raw = resolver.invokeStatic(ALIAS_TARGET_VERSION_VALUES);
+        final Object raw = callSites.targetVersionValues().invokeStatic();
         if (!(raw instanceof Object[] values)) {
             throw new IllegalStateException("Cubism target-version catalog is unavailable.");
         }
@@ -145,7 +156,7 @@ final class EditorModelTargetVersionAccess {
         if (hostVersion == null) {
             throw new IllegalStateException("Cubism target-version entry is null.");
         }
-        final Object value = resolver.invoke(ALIAS_TARGET_VERSION_NUMBER, hostVersion);
+        final Object value = callSites.targetVersionNumber().invoke(hostVersion);
         if (!(value instanceof Number number)) {
             throw new IllegalStateException("Cubism target-version number is unavailable.");
         }
@@ -153,24 +164,23 @@ final class EditorModelTargetVersionAccess {
     }
 
     private void refreshEditorUi(final Object app) {
-        final Object document = resolver.invoke(ALIAS_APP_CURRENT_DOCUMENT, app);
-        if (resolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, document)) {
-            resolver.invoke(ALIAS_MODELING_DOCUMENT_MARK_DIRTY, document);
+        final Object document = callSites.appControllerCurrentDocument().invoke(app);
+        if (callSites.modelingDocumentClass().isInstance(document)) {
+            callSites.modelingDocumentMarkDirty().invoke(document);
         }
-        resolver.invoke(ALIAS_APP_ART_PATH_ENABLE_CHECK, app);
-        final Object completePack = resolver.invoke(ALIAS_APP_COMPLETE_PACK, app);
+        callSites.appControllerArtPathEnableCheck().invoke(app);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
         if (completePack != null) {
-            resolver.invoke(
-                    ALIAS_COMPLETE_PACK_UPDATE_INSPECTOR,
-                    completePack,
-                    Integer.valueOf(IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS));
+            callSites
+                    .completePackUpdateInspector()
+                    .invoke(completePack, Integer.valueOf(IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS));
         }
         // Calling viewContextChanged after mutating modelSource updates the main toolbar dropdown
         // to the active model's target version without triggering Cubism's confirmation dialog.
-        final Object currentView = resolver.invoke(ALIAS_APP_CURRENT_VIEW, app);
-        final Object mainFrame = resolver.invoke(ALIAS_APP_MAIN_FRAME, app);
+        final Object currentView = callSites.appControllerCurrentView().invoke(app);
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
         if (currentView != null && mainFrame != null) {
-            resolver.invoke(ALIAS_MAIN_FRAME_VIEW_CONTEXT_CHANGED, mainFrame, currentView);
+            callSites.mainFrameViewContextChanged().invoke(mainFrame, currentView);
         }
     }
 
@@ -178,6 +188,13 @@ final class EditorModelTargetVersionAccess {
         if (!resolver.authorizesFeature(
                 EditorModelTargetVersionReadSelectorContract.ADAPTER_SLICE_ID, capabilityId, aliases)) {
             throw new UnsupportedOperationException(label + " is unavailable without exact verified host evidence.");
+        }
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

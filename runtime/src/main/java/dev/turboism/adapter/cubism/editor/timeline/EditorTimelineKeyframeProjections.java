@@ -21,13 +21,12 @@ final class EditorTimelineKeyframeProjections {
     static List<AnimationKeyframe> keyframes(
             final EditorTimelineAccessCore core, final Object attribute, final AnimationAttributeKind kind) {
         final int[] keyFrames = core.rawIntArray(
-                core.handles().invoke("cubism.editor-model.attr.key-frames", attribute),
-                "Editor animation attribute keyframes");
+                core.handles().trackCurve().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
         final Object sequence = kind == AnimationAttributeKind.FLOAT
-                ? core.handles().invoke("cubism.editor-model.attr-f.value-data", attribute)
+                ? core.handles().trackCurve().attrFValueData().invoke(attribute)
                 : null;
-        final boolean mutableSequence =
-                sequence != null && core.handles().isInstance("cubism.editor-model.mutable-sequence.class", sequence);
+        final boolean mutableSequence = sequence != null
+                && core.handles().trackCurve().mutableSequenceClass().isInstance(sequence);
         final Map<Integer, Boolean> pointCorners = kind == AnimationAttributeKind.POINT
                 ? EditorTimelinePointSupport.pointCornersByFrame(
                         core, EditorTimelinePointSupport.pointSequence(core, attribute))
@@ -40,13 +39,13 @@ final class EditorTimelineKeyframeProjections {
     }
 
     static AnimationAttributeKind attributeKind(final EditorTimelineAccessCore core, final Object attribute) {
-        if (core.handles().isInstance("cubism.editor-model.attr-f.class", attribute)) {
+        if (core.handles().animation().attrFClass().isInstance(attribute)) {
             return AnimationAttributeKind.FLOAT;
         }
-        if (core.handles().isInstance("cubism.editor-model.attr-i.class", attribute)) {
+        if (core.handles().animation().attrIClass().isInstance(attribute)) {
             return AnimationAttributeKind.INTEGER;
         }
-        if (core.handles().isInstance("cubism.editor-model.attr-pt.class", attribute)) {
+        if (core.handles().animation().attrPtClass().isInstance(attribute)) {
             return AnimationAttributeKind.POINT;
         }
         return AnimationAttributeKind.OTHER;
@@ -60,16 +59,15 @@ final class EditorTimelineKeyframeProjections {
             final Map<Integer, Boolean> pointCorners,
             final AnimationAttributeKind kind,
             final int frame) {
-        final Object rawValue = core.handles().invoke("cubism.editor-model.attr.value", attribute, frame);
+        final Object rawValue = core.handles().trackCurve().attrValue().invoke(attribute, frame);
         final OptionalDouble value;
         final Optional<Point2> pointValue;
         if (kind == AnimationAttributeKind.POINT
-                && core.handles().isInstance("cubism.editor-model.vector2.class", rawValue)) {
+                && core.handles().sceneMovie().vector2Class().isInstance(rawValue)) {
             value = OptionalDouble.empty();
             pointValue = Optional.of(new Point2(
-                    core.floatValue(core.handles().invoke("cubism.editor-model.vector2.x", rawValue), "Editor point X"),
-                    core.floatValue(
-                            core.handles().invoke("cubism.editor-model.vector2.y", rawValue), "Editor point Y")));
+                    core.floatValue(core.handles().sceneMovie().vector2X().invoke(rawValue), "Editor point X"),
+                    core.floatValue(core.handles().sceneMovie().vector2Y().invoke(rawValue), "Editor point Y")));
         } else if (rawValue instanceof Number number) {
             value = OptionalDouble.of(number.doubleValue());
             pointValue = Optional.empty();
@@ -83,8 +81,9 @@ final class EditorTimelineKeyframeProjections {
         final Optional<Boolean> forceFixSmoothHandle;
         if (mutableSequence) {
             curveType = Optional.of(core.curveType(
-                    core.handles().invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)));
-            final Object point = core.handles().invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                    core.handles().trackCurve().mutableSequenceCurveType().invoke(sequence, frame)));
+            final Object point =
+                    core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
                 inHandle = Optional.empty();
                 outHandle = Optional.empty();
@@ -93,9 +92,9 @@ final class EditorTimelineKeyframeProjections {
                 core.requireInstance(
                         "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
                 inHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.handles().invoke("cubism.editor-model.bezier-point.prev", point));
+                        core, core.handles().trackCurve().bezierPointPrev().invoke(point));
                 outHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
+                        core, core.handles().trackCurve().bezierPointNext().invoke(point));
                 forceFixSmoothHandle = Optional.of(core.flag(
                         core.handles()
                                 .trackCurve()

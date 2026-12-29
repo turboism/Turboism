@@ -231,7 +231,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         }
         try {
             return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final Object selected = handles.invoke(FRAME_SELECTED_OBJECTS, entry);
+                final Object selected = handles.formAnimationSelectedObjects().invoke(entry);
                 if (!(selected instanceof List<?> list)) {
                     return Optional.empty();
                 }
@@ -244,11 +244,12 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                     if (obj == null) {
                         continue;
                     }
-                    final Object rawId = handles.invoke(CONTROLLABLE_ID, obj);
+                    final Object rawId = handles.controllableSourceId().invoke(obj);
                     if (rawId == null) {
                         continue;
                     }
-                    final String id = ModelTargetProjection.semanticString(handles.invoke(ID_VALUE, rawId));
+                    final String id = ModelTargetProjection.semanticString(
+                            handles.idValue().invoke(rawId));
                     if (!id.isEmpty()) {
                         return Optional.of(id);
                     }
@@ -266,7 +267,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         }
         try {
             return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final Object selected = handles.invoke(FRAME_SELECTED_GUIDS, entry);
+                final Object selected = handles.formAnimationSelectedGuids().invoke(entry);
                 if (!(selected instanceof List<?> list)) {
                     return Optional.empty();
                 }
@@ -279,7 +280,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                     if (guidObj == null) {
                         continue;
                     }
-                    final String guid = ModelTargetProjection.semanticString(handles.invoke(GUID_VALUE, guidObj));
+                    final String guid = ModelTargetProjection.semanticString(
+                            handles.guidValue().invoke(guidObj));
                     if (!guid.isEmpty()) {
                         return Optional.of(guid);
                     }
@@ -300,7 +302,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, receiver));
+            return HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.methodByAlias(alias).invoke(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -312,7 +315,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.readField(alias, receiver));
+            return HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.fieldByAlias(alias).read(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -321,14 +325,13 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static boolean isSingleFrame(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(FRAME_CLASS, entry));
+                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(FRAME_CLASS, entry));
     }
 
     private static boolean isAllFrames(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES)
                 && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(ALL_FRAMES_CLASS, entry));
+                        resolver, handles -> handles.isExactClass(ALL_FRAMES_CLASS, entry));
     }
 }

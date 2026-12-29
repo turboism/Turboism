@@ -88,16 +88,20 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int oldWidth = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_WIDTH, context.canvas());
-        final int oldHeight = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_HEIGHT, context.canvas());
+        final int oldWidth =
+                (Integer) support.callSites(resolver).canvasPixelWidth().invoke(context.canvas());
+        final int oldHeight =
+                (Integer) support.callSites(resolver).canvasPixelHeight().invoke(context.canvas());
         if (oldWidth == request.widthPixels() && oldHeight == request.heightPixels()) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
             applyCanvasSize(context, request, oldWidth, oldHeight, rebuildInstances);
-            final int actualWidth = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_WIDTH, context.canvas());
-            final int actualHeight = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_HEIGHT, context.canvas());
+            final int actualWidth =
+                    (Integer) support.callSites(resolver).canvasPixelWidth().invoke(context.canvas());
+            final int actualHeight =
+                    (Integer) support.callSites(resolver).canvasPixelHeight().invoke(context.canvas());
             if (actualWidth != request.widthPixels() || actualHeight != request.heightPixels()) {
                 throw new IllegalStateException("Canvas size readback mismatch: " + actualWidth + "x" + actualHeight);
             }
@@ -106,11 +110,14 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             throw support.runCleanupOrThrow(failure, () -> {
                 support.rollbackEdit(context.editMode(), undoPosBefore);
                 if (rebuildInstances) {
-                    editorModelResolver.invoke(
-                            "cubism.editor-model.model-source.update-instances", context.modelSource());
+                    support.callSites(editorModelResolver)
+                            .modelSourceUpdateInstances()
+                            .invoke(context.modelSource());
                 }
-                final int widthAfter = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_WIDTH, context.canvas());
-                final int heightAfter = (Integer) resolver.invoke(Aliases.CANVAS_PIXEL_HEIGHT, context.canvas());
+                final int widthAfter =
+                        (Integer) support.callSites(resolver).canvasPixelWidth().invoke(context.canvas());
+                final int heightAfter = (Integer)
+                        support.callSites(resolver).canvasPixelHeight().invoke(context.canvas());
                 if (widthAfter != oldWidth || heightAfter != oldHeight) {
                     throw new RollbackFailed(
                             "canvas rollback unverified: canvas=" + widthAfter + "x" + heightAfter + " expected="
@@ -129,25 +136,30 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             final int oldHeight,
             final boolean rebuildInstances) {
         final VerifiedMemberResolver resolver = support.resolver();
-        final Object group = resolver.invoke(
-                Aliases.CANVAS_BEGIN_EDIT, context.editMode(), VerifiedTypedEditorCommandOperations.CANVAS_EDIT_LABEL);
-        final Object undo = resolver.construct(Aliases.CANVAS_SIMPLE_UNDO, "canvas", context.canvas(), null);
-        resolver.invoke(Aliases.CANVAS_GROUP_ADD, group, undo);
-        final Object companion = resolver.readStaticField(Aliases.CANVAS_COMPANION);
-        resolver.invoke(Aliases.CANVAS_NOTIFY_SIZE, companion, request.widthPixels(), request.heightPixels());
-        resolver.invoke(Aliases.CANVAS_SET_PIXEL_WIDTH, context.canvas(), request.widthPixels());
-        resolver.invoke(Aliases.CANVAS_SET_PIXEL_HEIGHT, context.canvas(), request.heightPixels());
+        final Object group = support.callSites(resolver)
+                .canvasBeginEdit()
+                .invoke(context.editMode(), VerifiedTypedEditorCommandOperations.CANVAS_EDIT_LABEL);
+        final Object undo =
+                support.callSites(resolver).newCanvasSimpleUndo().construct("canvas", context.canvas(), null);
+        support.callSites(resolver).canvasGroupAdd().invoke(group, undo);
+        final Object companion =
+                support.callSites(resolver).canvasCompanionStaticField().readStatic();
+        support.callSites(resolver).canvasNotifySize().invoke(companion, request.widthPixels(), request.heightPixels());
+        support.callSites(resolver).canvasSetPixelWidth().invoke(context.canvas(), request.widthPixels());
+        support.callSites(resolver).canvasSetPixelHeight().invoke(context.canvas(), request.heightPixels());
         final float deltaX = (request.widthPixels() - oldWidth) / 2.0f;
         final float deltaY = (request.heightPixels() - oldHeight) / 2.0f;
-        final Object translate = resolver.construct(Aliases.CANVAS_VECTOR2, deltaX, deltaY);
-        final Object zero = resolver.construct(Aliases.CANVAS_VECTOR2_ZERO);
-        final Object handler = resolver.invoke(Aliases.CANVAS_HANDLER, context.modelSource());
-        resolver.invoke(Aliases.CANVAS_SCALE_WITH_ANCHOR, handler, context.model(), 1.0f, translate, zero, group);
+        final Object translate = support.callSites(resolver).newCanvasVector2().construct(deltaX, deltaY);
+        final Object zero = support.callSites(resolver).newCanvasVector2Zero().construct();
+        final Object handler = support.callSites(resolver).canvasHandler().invoke(context.modelSource());
+        support.callSites(resolver)
+                .canvasScaleWithAnchor()
+                .invoke(handler, context.model(), 1.0f, translate, zero, group);
         if (rebuildInstances) {
-            editorModelResolver.invoke("cubism.editor-model.model-source.update-instances", context.modelSource());
+            support.callSites(editorModelResolver).modelSourceUpdateInstances().invoke(context.modelSource());
         }
-        resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, context.editMode(), false, null, 1, null);
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+        support.callSites(resolver).canvasEndEditDefaultStatic().invokeStatic(context.editMode(), false, null, 1, null);
+        support.callSites(resolver).canvasMarkDirty().invoke(context.document());
     }
 
     private EditorCommandResult resizeModelDocument(final EditorResizeModelRequest request) {
@@ -168,27 +180,20 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         if (request.percent() == 100) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         }
-        final Object guard = resolver.readStaticField(Aliases.RESIZE_GUARD);
-        final Object current = resolver.invoke(Aliases.RESIZE_GUARD_CURRENT, guard);
-        if ((Boolean) resolver.invoke(Aliases.RESIZE_GUARD_ACTIVE, guard, current)) {
+        final Object guard =
+                support.callSites(resolver).resizeGuardStaticField().readStatic();
+        final Object current = support.callSites(resolver).resizeGuardCurrent().invoke(guard);
+        if ((Boolean) support.callSites(resolver).resizeGuardActive().invoke(guard, current)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object handler = resolver.invoke(Aliases.CANVAS_HANDLER, context.modelSource());
-        final Object pack = resolver.invoke(Aliases.CANVAS_COMPLETE_PACK, support.appInstance());
+        final Object handler = support.callSites(resolver).canvasHandler().invoke(context.modelSource());
+        final Object pack = support.callSites(resolver).canvasCompletePack().invoke(support.appInstance());
         final float scale = request.percent() / 100.0f;
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
-            resolver.invokeStatic(
-                    Aliases.RESIZE_SCALE_MODEL,
-                    handler,
-                    pack,
-                    context.editMode(),
-                    context.model(),
-                    scale,
-                    null,
-                    null,
-                    48,
-                    null);
+            support.callSites(resolver)
+                    .resizeScaleModelStatic()
+                    .invokeStatic(handler, pack, context.editMode(), context.model(), scale, null, null, 48, null);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
@@ -197,7 +202,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             support.rollbackEdit(context.editMode(), undoPosBefore);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+        support.callSites(resolver).canvasMarkDirty().invoke(context.document());
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
@@ -241,7 +246,8 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 support.appInstanceAlias());
         final VerifiedMemberResolver resolver = support.resolver();
         final Object app = support.appInstance();
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+        final Object viewContext =
+                support.callSites(resolver).canvasCurrentViewContext().invoke(app);
         final Object document = support.modelingDocument(viewContext);
         if (document == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -273,7 +279,7 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
         support.refreshModelingInspector(modeling, app);
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
+        support.callSites(resolver).canvasMarkDirty().invoke(document);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 }

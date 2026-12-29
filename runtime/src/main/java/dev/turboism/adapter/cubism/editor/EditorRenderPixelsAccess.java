@@ -23,7 +23,7 @@ import java.util.Objects;
  * wrong type/size, pixel-read failure, flush failure, instance-list residue or
  * identity drift all fail closed; nothing is cached, rescaled or substituted.</p>
  */
-final class EditorRenderPixelsAccess {
+final class EditorRenderPixelsAccess implements AutoCloseable {
 
     private static final String INSTANCES_ALIAS = "cubism.editor-model.model-source.model-instances";
     private static final String CURRENT_INSTANCE_ALIAS = "cubism.editor-model.model-source.current-instance";
@@ -37,10 +37,21 @@ final class EditorRenderPixelsAccess {
     private static final String IMAGE_FLUSH_ALIAS = "cubism.editor-model.writable-image.flush";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
     EditorRenderPixelsAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
+        this(resolver, modelGuard, null);
+    }
+
+    EditorRenderPixelsAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -78,23 +89,18 @@ final class EditorRenderPixelsAccess {
         Object image = null;
         Throwable primary = null;
         try {
-            final Object parameters = resolver.invoke(PARAMETER_SET_ALIAS, currentBefore);
+            final Object parameters = callSites.modelParameterSet().invoke(currentBefore);
             requireInstance(PARAMETER_SET_CLASS_ALIAS, parameters, "Editor current parameter set is unavailable.");
-            final Object background = resolver.construct(COLOR_CREATE_ALIAS, 0F, 0F, 0F, 0F);
+            final Object background = callSites.newColorCreate().construct(0F, 0F, 0F, 0F);
             requireInstance(COLOR_CLASS_ALIAS, background, "Editor render background color is invalid.");
-            image = resolver.invoke(
-                    RENDER_ALIAS,
-                    source,
-                    Integer.valueOf(width),
-                    Integer.valueOf(height),
-                    parameters,
-                    background,
-                    null);
+            image = callSites
+                    .modelSourceGetRenderedImage()
+                    .invoke(source, Integer.valueOf(width), Integer.valueOf(height), parameters, background, null);
             if (image == null) {
                 throw unavailable("Editor native render returned no image.");
             }
             requireInstance(IMAGE_CLASS_ALIAS, image, "Editor native render returned an unexpected image type.");
-            final Object raster = resolver.invoke(IMAGE_RASTER_ALIAS, image);
+            final Object raster = callSites.writableImageJBufferedImage().invoke(image);
             if (!(raster instanceof BufferedImage buffered)) {
                 throw unavailable("Editor rendered raster is unavailable.");
             }
@@ -130,7 +136,7 @@ final class EditorRenderPixelsAccess {
         RuntimeException failure = null;
         if (image != null) {
             try {
-                resolver.invoke(IMAGE_FLUSH_ALIAS, image);
+                callSites.writableImageFlush().invoke(image);
             } catch (RuntimeException e) {
                 failure = accumulate(failure, unavailable("Editor rendered image release failed.", e));
             }
@@ -177,7 +183,7 @@ final class EditorRenderPixelsAccess {
     }
 
     private List<Object> instanceSnapshot(final Object source) {
-        final Object raw = resolver.invoke(INSTANCES_ALIAS, source);
+        final Object raw = callSites.modelSourceModelInstances().invoke(source);
         if (!(raw instanceof Iterable<?> iterable)) {
             throw unavailable("Editor model-instance list is unavailable.");
         }
@@ -189,7 +195,7 @@ final class EditorRenderPixelsAccess {
     }
 
     private Object currentInstance(final Object source) {
-        return resolver.invoke(CURRENT_INSTANCE_ALIAS, source);
+        return callSites.modelSourceCurrentInstance().invoke(source);
     }
 
     private static boolean identityOrderMatches(final List<Object> before, final List<Object> after) {
@@ -200,7 +206,7 @@ final class EditorRenderPixelsAccess {
     }
 
     private void requireInstance(final String classAlias, final Object value, final String message) {
-        if (!resolver.isInstance(classAlias, value)) {
+        if (!callSites.classByAlias(classAlias).isInstance(value)) {
             throw unavailable(message);
         }
     }
@@ -211,5 +217,12 @@ final class EditorRenderPixelsAccess {
 
     private static IllegalStateException unavailable(final String message, final Throwable cause) {
         return new IllegalStateException(message, cause);
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
     }
 }

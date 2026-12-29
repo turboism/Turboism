@@ -56,75 +56,73 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
             final boolean typeChanged,
             final boolean desiredMorphTarget) {
         final Object refreshCallback =
-                resolver.construct("cubism.editor-model.parameter-refresh-callback.create", operation);
-        final Object updated = resolver.invoke(
-                "cubism.editor-model.parameter-property-editor.update-definition",
-                propertyEditor,
-                source,
-                targetDefinition.name(),
-                Float.valueOf(targetDefinition.minimumValue()),
-                Float.valueOf(targetDefinition.maximumValue()),
-                Float.valueOf(targetDefinition.defaultValue()),
-                targetDefinition.id().value(),
-                Boolean.valueOf(targetDefinition.repeat()),
-                Boolean.valueOf(typeChanged),
-                Boolean.valueOf(desiredMorphTarget),
-                refreshCallback);
+                coreHandles().newParameterRefreshCallbackCreate().construct(operation);
+        final Object updated = coreHandles()
+                .parameterPropertyEditorUpdateDefinition()
+                .invoke(
+                        propertyEditor,
+                        source,
+                        targetDefinition.name(),
+                        Float.valueOf(targetDefinition.minimumValue()),
+                        Float.valueOf(targetDefinition.maximumValue()),
+                        Float.valueOf(targetDefinition.defaultValue()),
+                        targetDefinition.id().value(),
+                        Boolean.valueOf(targetDefinition.repeat()),
+                        Boolean.valueOf(typeChanged),
+                        Boolean.valueOf(desiredMorphTarget),
+                        refreshCallback);
         if (!booleanValue(updated, "Editor parameter definition update is unavailable.")) {
             throw new IllegalStateException("The Editor rejected the parameter definition update.");
         }
-        resolver.invoke("cubism.editor-model.parameter-property-editor.rebuild-keep-value", propertyEditor);
+        coreHandles().parameterPropertyEditorRebuildKeepValue().invoke(propertyEditor);
     }
 
     @Override
     Object source(final Object model, final ParameterId id) {
-        return resolver.invoke(
-                "cubism.editor-model.parameter.source", parameter(model, id).parameter());
+        return coreHandles().parameterSource().invoke(parameter(model, id).parameter());
     }
 
     ParameterDefinition definition(final Object source, final ParameterId id) {
-        final Object rawName = resolver.invoke("cubism.editor-model.parameter-source.name", source);
+        final Object rawName = coreHandles().parameterSourceName().invoke(source);
         if (!(rawName instanceof String name) || name.isBlank()) {
             throw unavailable("Editor parameter name is invalid.");
         }
         final boolean morphTarget = booleanValue(
-                resolver.invoke("cubism.editor-model.parameter-source.morph-target", source),
-                "Editor parameter type is invalid.");
+                coreHandles().parameterSourceMorphTarget().invoke(source), "Editor parameter type is invalid.");
         return new ParameterDefinition(
                 id,
                 name,
-                number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.default", source)),
-                number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source)),
+                number(coreHandles().parameterSourceMinimum().invoke(source)),
+                number(coreHandles().parameterSourceDefault().invoke(source)),
+                number(coreHandles().parameterSourceMaximum().invoke(source)),
                 morphTarget ? ParameterType.BLEND_SHAPE : ParameterType.NORMAL,
                 booleanValue(
-                        resolver.invoke("cubism.editor-model.parameter-source.repeat", source),
+                        coreHandles().parameterSourceRepeat().invoke(source),
                         "Editor parameter repeat flag is invalid."));
     }
 
     boolean hasParameterBindings(final Object source) {
-        final Object modelSource = resolver.invoke("cubism.editor-model.parameter-source.model-source", source);
-        final Object parameterGuid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
-        final Object rawObjects = resolver.invoke("cubism.editor-model.model-source.all-objects", modelSource);
+        final Object modelSource = coreHandles().parameterSourceModelSource().invoke(source);
+        final Object parameterGuid = coreHandles().parameterSourceGuid().invoke(source);
+        final Object rawObjects = coreHandles().modelSourceAllObjects().invoke(modelSource);
         if (!(rawObjects instanceof Iterable<?> objects)) {
             throw unavailable("Editor parameter binding collection is unavailable.");
         }
         for (Object object : objects) {
-            if (!resolver.isInstance("cubism.editor-model.parameter-controllable.class", object)) {
+            if (!coreHandles().parameterControllableClass().isInstance(object)) {
                 throw unavailable("Editor parameter binding object is invalid.");
             }
             final Object keyformGrid =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", object);
+                    coreHandles().parameterControllableKeyformGrid().invoke(object);
             if (booleanValue(
-                    resolver.invoke("cubism.editor-model.keyform-grid.contains-parameter", keyformGrid, parameterGuid),
+                    coreHandles().keyformGridContainsParameter().invoke(keyformGrid, parameterGuid),
                     "Editor keyform binding state is unavailable.")) {
                 return true;
             }
             final Object morphTargetSet =
-                    resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", object);
+                    coreHandles().parameterControllableMorphTargetSet().invoke(object);
             if (booleanValue(
-                    resolver.invoke(
-                            "cubism.editor-model.morph-target-set.contains-parameter", morphTargetSet, parameterGuid),
+                    coreHandles().morphTargetSetContainsParameter().invoke(morphTargetSet, parameterGuid),
                     "Editor morph-target binding state is unavailable.")) {
                 return true;
             }
@@ -133,7 +131,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
     }
 
     void refreshDefinitionUi(final Object operation) {
-        resolver.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        coreHandles().parameterOperationRefresh().invoke(operation, Boolean.TRUE);
     }
 
     @Override
@@ -142,8 +140,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
     }
 
     Iterable<?> nativeParameters(final Object model) {
-        final Object set = resolver.invoke("cubism.editor-model.model.parameter-set", model);
-        final Object raw = resolver.invoke("cubism.editor-model.parameter-set.parameters", set);
+        final Object set = coreHandles().modelParameterSet().invoke(model);
+        final Object raw = coreHandles().parameterSetParameters().invoke(set);
         if (!(raw instanceof Iterable<?> iterable)) {
             throw unavailable("Editor parameter collection is unavailable.");
         }
@@ -158,8 +156,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         // models can contain duplicate parameter ids. Duplicates are preserved in stable order;
         // find/findById semantics return the first match and all() returns every entry.
         for (Object parameter : iterable) {
-            final Object rawId = resolver.invoke("cubism.editor-model.parameter.id", parameter);
-            final String id = text(resolver.invoke("cubism.editor-model.id.value", rawId));
+            final Object rawId = coreHandles().parameterId().invoke(parameter);
+            final String id = text(coreHandles().idValue().invoke(rawId));
             values.add(new ParameterBinding(id, parameter, values.size()));
         }
         return List.copyOf(values);
@@ -174,8 +172,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 requireCurrent(identity, model);
                 return parameters(model).stream()
                         .map(value -> definition(
-                                resolver.invoke("cubism.editor-model.parameter.source", value.parameter()),
-                                new ParameterId(value.id())))
+                                coreHandles().parameterSource().invoke(value.parameter()), new ParameterId(value.id())))
                         .toList();
             }
 
@@ -184,7 +181,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 Objects.requireNonNull(id, "id");
                 requireCurrent(identity, model);
                 final ParameterBinding value = parameter(model, id);
-                return definition(resolver.invoke("cubism.editor-model.parameter.source", value.parameter()), id);
+                return definition(coreHandles().parameterSource().invoke(value.parameter()), id);
             }
         };
     }
@@ -209,8 +206,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
     }
 
     boolean hasId(final Object parameter, final String id) {
-        final Object rawId = resolver.invoke("cubism.editor-model.parameter.id", parameter);
-        return id.equals(text(resolver.invoke("cubism.editor-model.id.value", rawId)));
+        final Object rawId = coreHandles().parameterId().invoke(parameter);
+        return id.equals(text(coreHandles().idValue().invoke(rawId)));
     }
 
     /** @return a hinted position for {@code id} in {@code model}, or {@code -1} when there is none. */
@@ -362,14 +359,14 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         private EditorParameter(final String identity, final Object model, final ParameterBinding binding) {
             this(identity, model, new ParameterId(binding.id()));
             this.binding = binding;
-            this.authoringSource = resolver.invoke("cubism.editor-model.parameter.source", binding.parameter());
+            this.authoringSource = coreHandles().parameterSource().invoke(binding.parameter());
         }
 
         private synchronized ParameterBinding current() {
             requireCurrent(identity, model);
             if (binding == null) {
                 binding = parameter(model, id);
-                authoringSource = resolver.invoke("cubism.editor-model.parameter.source", binding.parameter());
+                authoringSource = coreHandles().parameterSource().invoke(binding.parameter());
             }
             final ParameterBinding expected = binding;
             final Iterable<?> live = nativeParameters(model);
@@ -392,8 +389,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 }
                 if (actual == null) throw new IllegalStateException("Cubism parameter reference is stale.");
             }
-            final Object rawId = resolver.invoke("cubism.editor-model.parameter.id", actual);
-            if (!id.value().equals(text(resolver.invoke("cubism.editor-model.id.value", rawId)))) {
+            final Object rawId = coreHandles().parameterId().invoke(actual);
+            if (!id.value().equals(text(coreHandles().idValue().invoke(rawId)))) {
                 throw new IllegalStateException("Cubism parameter identity is stale.");
             }
             if (actual != expected.parameter() || index != expected.index()) {
@@ -405,7 +402,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         private boolean sameAuthoringSource(final Object candidate) {
             return authoringSource != null
                     && candidate != null
-                    && resolver.invoke("cubism.editor-model.parameter.source", candidate) == authoringSource;
+                    && coreHandles().parameterSource().invoke(candidate) == authoringSource;
         }
 
         private Object source() {
@@ -421,8 +418,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
 
         @Override
         public String guid() {
-            final Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", source());
-            return text(resolver.invoke("cubism.editor-model.guid.value", guid));
+            final Object guid = coreHandles().parameterSourceGuid().invoke(source());
+            return text(coreHandles().guidValue().invoke(guid));
         }
 
         @Override
@@ -438,7 +435,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
 
         @Override
         public Optional<String> name() {
-            final Object value = resolver.invoke("cubism.editor-model.parameter-source.name", source());
+            final Object value = coreHandles().parameterSourceName().invoke(source());
             if (value == null) {
                 return Optional.empty();
             }
@@ -454,7 +451,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 return OptionalInt.empty();
             }
             return OptionalInt.of(integerValue(
-                    resolver.invoke("cubism.editor-model.parameter-source.decimal-places", source()),
+                    coreHandles().parameterSourceDecimalPlaces().invoke(source()),
                     "Editor parameter decimal places are invalid."));
         }
 
@@ -463,7 +460,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
             if (!resolver.hasAlias("cubism.editor-model.parameter-source.snap-epsilon")) {
                 return Optional.empty();
             }
-            return Optional.of(number(resolver.invoke("cubism.editor-model.parameter-source.snap-epsilon", source())));
+            return Optional.of(number(coreHandles().parameterSourceSnapEpsilon().invoke(source())));
         }
 
         @Override
@@ -472,7 +469,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
                 return Optional.empty();
             }
             return Optional.of(
-                    number(resolver.invoke("cubism.editor-model.parameter-source.interpolation-epsilon", source())));
+                    number(coreHandles().parameterSourceInterpolationEpsilon().invoke(source())));
         }
 
         @Override
@@ -480,7 +477,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
             if (!resolver.hasAlias("cubism.editor-model.parameter-source.description")) {
                 return Optional.empty();
             }
-            final Object value = resolver.invoke("cubism.editor-model.parameter-source.description", source());
+            final Object value = coreHandles().parameterSourceDescription().invoke(source());
             if (value == null) {
                 return Optional.empty();
             }
@@ -493,7 +490,7 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         @Override
         public ParameterType type() {
             return booleanValue(
-                            resolver.invoke("cubism.editor-model.parameter-source.morph-target", source()),
+                            coreHandles().parameterSourceMorphTarget().invoke(source()),
                             "Editor parameter type is invalid.")
                     ? ParameterType.BLEND_SHAPE
                     : ParameterType.NORMAL;
@@ -502,14 +499,14 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         @Override
         public Optional<Boolean> repeat() {
             return Optional.of(booleanValue(
-                    resolver.invoke("cubism.editor-model.parameter-source.repeat", source()),
+                    coreHandles().parameterSourceRepeat().invoke(source()),
                     "Editor parameter repeat flag is invalid."));
         }
 
         @Override
         public Optional<Boolean> combined() {
             return Optional.of(booleanValue(
-                    resolver.invoke("cubism.editor-model.parameter-source.combined", source()),
+                    coreHandles().parameterSourceCombined().invoke(source()),
                     "Editor parameter combined flag is invalid."));
         }
 
@@ -537,23 +534,22 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
 
         @Override
         public float getValue() {
-            return number(resolver.invoke(
-                    "cubism.editor-model.parameter.value", current().parameter()));
+            return number(coreHandles().parameterValue().invoke(current().parameter()));
         }
 
         @Override
         public float getMinimumValue() {
-            return number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source()));
+            return number(coreHandles().parameterSourceMinimum().invoke(source()));
         }
 
         @Override
         public float getMaximumValue() {
-            return number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source()));
+            return number(coreHandles().parameterSourceMaximum().invoke(source()));
         }
 
         @Override
         public float getDefaultValue() {
-            return number(resolver.invoke("cubism.editor-model.parameter-source.default", source()));
+            return number(coreHandles().parameterSourceDefault().invoke(source()));
         }
 
         @Override
@@ -644,34 +640,37 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
             return List.of();
         }
         try {
-            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-            final Object document =
-                    app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-            if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+            final Object app = coreHandles().appControllerInstance().invokeStatic();
+            final Object document = app == null
+                    ? null
+                    : coreHandles().appControllerCurrentDocument().invoke(app);
+            if (!coreHandles().modelingDocumentClass().isInstance(document)) {
                 return List.of();
             }
-            final Object source = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
-            final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
+            final Object source = coreHandles().modelingDocumentModelSource().invoke(document);
+            final Object updateManager =
+                    coreHandles().appControllerUpdateManager().invoke(app);
             if (source == null || updateManager == null) {
                 return List.of();
             }
-            final Object raw = resolver.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager);
+            final Object raw = coreHandles().updateManagerSelectionGuidList().invoke(updateManager);
             final java.util.Map<String, String> idByGuid = new java.util.HashMap<>();
             for (final Object object :
-                    iterable(resolver.invoke("cubism.editor-model.model-source.all-objects", source))) {
-                final String guid = nullableText(resolver.invoke(
-                        "cubism.editor-model.guid.value",
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", object)));
-                final String id = nullableText(resolver.invoke(
-                        "cubism.editor-model.id.value",
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.id", object)));
+                    iterable(coreHandles().modelSourceAllObjects().invoke(source))) {
+                final String guid = nullableText(coreHandles()
+                        .guidValue()
+                        .invoke(coreHandles().parameterControllableSourceGuid().invoke(object)));
+                final String id = nullableText(coreHandles()
+                        .idValue()
+                        .invoke(coreHandles().parameterControllableSourceId().invoke(object)));
                 if (guid != null && id != null) {
                     idByGuid.put(guid, id);
                 }
             }
             final java.util.ArrayList<String> ids = new java.util.ArrayList<>();
             for (final Object guid : iterable(raw)) {
-                final String id = idByGuid.get(nullableText(resolver.invoke("cubism.editor-model.guid.value", guid)));
+                final String id =
+                        idByGuid.get(nullableText(coreHandles().guidValue().invoke(guid)));
                 if (id != null) {
                     ids.add(id);
                 }

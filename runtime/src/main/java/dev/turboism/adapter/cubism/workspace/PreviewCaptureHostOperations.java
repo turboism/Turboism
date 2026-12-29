@@ -4,7 +4,6 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.RecentPreviewAliases;
 import dev.turboism.mapping.verification.RecentPreviewVerificationManifest;
@@ -59,6 +58,8 @@ import javax.swing.SwingUtilities;
  */
 public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdapter.HostOperations {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SHARED_DRAWABLE_GETTER = hostSymbol("sharedDrawable.getSharedDrawable");
+
     private static final String HOST_SHARED_DRAWABLE_PANEL_CLASS = hostSymbol("sharedDrawable.panelClass");
 
     private static final String HOST_SHARED_DRAWABLE_WRAPPER = hostSymbol("sharedDrawable.wrapper");
@@ -374,7 +375,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         }
         try {
             final Object result =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(target.getClass(), name), target);
+                    HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), name), target);
             if (result == null) {
                 diagnose("resolveCaptureComponent:" + step + "→null");
             }
@@ -657,10 +658,10 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 onResult.accept(null);
                 return;
             }
-            final Method add = MethodHandleCache.method(drawableType, "addGLEventListener", listenerType);
-            final Method remove = MethodHandleCache.method(drawableType, "removeGLEventListener", listenerType);
-            final Method display = MethodHandleCache.method(drawableType, "display");
-            final Method invoke = MethodHandleCache.method(drawableType, "invoke", boolean.class, runnableType);
+            final Method add = HostHandleBinder.publicMethod(drawableType, "addGLEventListener", listenerType);
+            final Method remove = HostHandleBinder.publicMethod(drawableType, "removeGLEventListener", listenerType);
+            final Method display = HostHandleBinder.publicMethod(drawableType, "display");
+            final Method invoke = HostHandleBinder.publicMethod(drawableType, "invoke", boolean.class, runnableType);
             final AtomicReference<BufferedImage> image = new AtomicReference<>();
             final Object listener =
                     Proxy.newProxyInstance(loader, new Class<?>[] {listenerType}, (proxy, method, args) -> {
@@ -815,11 +816,11 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 final String name = current.getClass().getName();
                 if (HOST_SHARED_DRAWABLE_PANEL_CLASS.equals(name)) {
                     final java.lang.reflect.Field wrapper =
-                            MethodHandleCache.declaredField(current.getClass(), HOST_SHARED_DRAWABLE_WRAPPER);
+                            HostHandleBinder.declaredField(current.getClass(), HOST_SHARED_DRAWABLE_WRAPPER);
                     HostHandleBinder.open(wrapper);
                     final Object host = wrapper.get(current);
                     return HostHandleBinder.invokeMethod(
-                            MethodHandleCache.method(host.getClass(), "getSharedDrawable"), host);
+                            HostHandleBinder.publicMethod(host.getClass(), HOST_SHARED_DRAWABLE_GETTER), host);
                 }
             }
         } catch (Throwable failure) {
@@ -832,7 +833,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
     private static void drainGlErrors(final Object gl, final Class<?> glType) {
         try {
-            final Method glGetError = MethodHandleCache.method(glType, "glGetError");
+            final Method glGetError = HostHandleBinder.publicMethod(glType, "glGetError");
             for (int guard = 0; guard < 16; guard++) {
                 if ((Integer) HostHandleBinder.invokeMethod(glGetError, gl) == 0x0500) return;
             }
@@ -846,8 +847,8 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         try {
             final ClassLoader loader = drawable.getClass().getClassLoader();
             final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
-            final Object gl =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(drawable.getClass(), "getGL"), drawable);
+            final Object gl = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(drawable.getClass(), "getGL"), drawable);
             if (gl != null) drainGlErrors(gl, glType);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -863,19 +864,19 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             final int width = drawable == null
                     ? 0
                     : (Integer) HostHandleBinder.invokeMethod(
-                            MethodHandleCache.method(drawable.getClass(), "getSurfaceWidth"), drawable);
+                            HostHandleBinder.publicMethod(drawable.getClass(), "getSurfaceWidth"), drawable);
             final int height = drawable == null
                     ? 0
                     : (Integer) HostHandleBinder.invokeMethod(
-                            MethodHandleCache.method(drawable.getClass(), "getSurfaceHeight"), drawable);
+                            HostHandleBinder.publicMethod(drawable.getClass(), "getSurfaceHeight"), drawable);
             if (drawable == null || width <= 0 || height <= 0) {
                 diagnose("readJogl:bad-size drawable-null=" + (drawable == null) + " size=" + width + "x" + height);
                 return null;
             }
             final ClassLoader loader = drawable.getClass().getClassLoader();
             final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
-            final Object gl =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(drawable.getClass(), "getGL"), drawable);
+            final Object gl = HostHandleBinder.invokeMethod(
+                    HostHandleBinder.publicMethod(drawable.getClass(), "getGL"), drawable);
             if (gl == null) {
                 diagnose("readJogl:getGL-null class=" + className(drawable));
                 return null;
@@ -888,11 +889,11 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             final int unsignedByte = constant(glType, "GL_UNSIGNED_BYTE", 0x1401);
             final int[] binding = new int[1];
             final Method glGetIntegerv =
-                    MethodHandleCache.method(glType, "glGetIntegerv", int.class, int[].class, int.class);
+                    HostHandleBinder.publicMethod(glType, "glGetIntegerv", int.class, int[].class, int.class);
             HostHandleBinder.invokeMethod(glGetIntegerv, gl, framebufferBinding, binding, 0);
             final ByteBuffer pixels =
                     ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-            final Method glReadPixels = MethodHandleCache.method(
+            final Method glReadPixels = HostHandleBinder.publicMethod(
                     glType,
                     "glReadPixels",
                     int.class,
@@ -924,13 +925,14 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 final int nearest = constant(glType, "GL_NEAREST", 0x2600);
                 final int complete = constant(glType, "GL_FRAMEBUFFER_COMPLETE", 0x8CD5);
                 final Method glGenFramebuffers =
-                        MethodHandleCache.method(glType, "glGenFramebuffers", int.class, int[].class, int.class);
+                        HostHandleBinder.publicMethod(glType, "glGenFramebuffers", int.class, int[].class, int.class);
                 final Method glBindFramebuffer =
-                        MethodHandleCache.method(glType, "glBindFramebuffer", int.class, int.class);
+                        HostHandleBinder.publicMethod(glType, "glBindFramebuffer", int.class, int.class);
                 final Method glGenTextures =
-                        MethodHandleCache.method(glType, "glGenTextures", int.class, int[].class, int.class);
-                final Method glBindTexture = MethodHandleCache.method(glType, "glBindTexture", int.class, int.class);
-                final Method glTexImage2D = MethodHandleCache.method(
+                        HostHandleBinder.publicMethod(glType, "glGenTextures", int.class, int[].class, int.class);
+                final Method glBindTexture =
+                        HostHandleBinder.publicMethod(glType, "glBindTexture", int.class, int.class);
+                final Method glTexImage2D = HostHandleBinder.publicMethod(
                         glType,
                         "glTexImage2D",
                         int.class,
@@ -942,9 +944,9 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                         int.class,
                         int.class,
                         java.nio.Buffer.class);
-                final Method glFramebufferTexture2D = MethodHandleCache.method(
+                final Method glFramebufferTexture2D = HostHandleBinder.publicMethod(
                         glType, "glFramebufferTexture2D", int.class, int.class, int.class, int.class, int.class);
-                final Method glBlitFramebuffer = MethodHandleCache.method(
+                final Method glBlitFramebuffer = HostHandleBinder.publicMethod(
                         HostClassCache.load(loader, "com.jogamp.opengl.GL2ES3", false),
                         "glBlitFramebuffer",
                         int.class,
@@ -958,11 +960,11 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                         int.class,
                         int.class);
                 final Method glCheckFramebufferStatus =
-                        MethodHandleCache.method(glType, "glCheckFramebufferStatus", int.class);
-                final Method glDeleteFramebuffers =
-                        MethodHandleCache.method(glType, "glDeleteFramebuffers", int.class, int[].class, int.class);
+                        HostHandleBinder.publicMethod(glType, "glCheckFramebufferStatus", int.class);
+                final Method glDeleteFramebuffers = HostHandleBinder.publicMethod(
+                        glType, "glDeleteFramebuffers", int.class, int[].class, int.class);
                 final Method glDeleteTextures =
-                        MethodHandleCache.method(glType, "glDeleteTextures", int.class, int[].class, int.class);
+                        HostHandleBinder.publicMethod(glType, "glDeleteTextures", int.class, int[].class, int.class);
                 final int[] resolveFramebuffer = new int[1];
                 final int[] resolveTexture = new int[1];
                 final int[] previousReadFramebuffer = new int[1];
@@ -1038,7 +1040,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         for (String name : new String[] {"com.jogamp.opengl.GL2ES3", "com.jogamp.opengl.GL2", "com.jogamp.opengl.GL"}) {
             try {
                 final Class<?> type = HostClassCache.load(loader, name, false);
-                return MethodHandleCache.method(type, "glReadBuffer", int.class);
+                return HostHandleBinder.publicMethod(type, "glReadBuffer", int.class);
             } catch (ClassNotFoundException | NoSuchMethodException ignored) {
                 // try next interface
             }
@@ -1266,7 +1268,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private static void invokeQuietly(final Object target, final String name, final Object value) {
         try {
             HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(target.getClass(), name, value.getClass()), target, value);
+                    HostHandleBinder.publicMethod(target.getClass(), name, value.getClass()), target, value);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // diagnostics only
@@ -1276,7 +1278,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private static Object tryInvoke(final Object target, final String name) {
         if (target == null) return null;
         try {
-            return HostHandleBinder.invokeMethod(MethodHandleCache.method(target.getClass(), name), target);
+            return HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), name), target);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

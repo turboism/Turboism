@@ -382,7 +382,7 @@ public final class EditorKeyformWriteSupport {
     public static void setNativeDrawOrder(
             final VerifiedMemberResolver resolver, final Object target, final int drawOrder) {
         EditorObjectCallSites.withHandles(resolver, handles -> {
-            handles.invoke(DRAW_ORDER_SET_ALIAS, target, drawOrder);
+            handles.drawableFormSetDrawOrder().invoke(target, drawOrder);
             return null;
         });
     }
@@ -397,7 +397,7 @@ public final class EditorKeyformWriteSupport {
     public static void setNativeOpacity(
             final VerifiedMemberResolver resolver, final Object target, final float opacity) {
         EditorObjectCallSites.withHandles(resolver, handles -> {
-            handles.invoke(OPACITY_SET_ALIAS, target, opacity);
+            handles.drawableFormSetOpacity().invoke(target, opacity);
             return null;
         });
     }

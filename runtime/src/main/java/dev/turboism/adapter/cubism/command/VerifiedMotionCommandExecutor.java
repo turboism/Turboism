@@ -61,17 +61,20 @@ final class VerifiedMotionCommandExecutor {
 
     private String exportMotionJsonOnEdt(
             final Object sceneDoc, final Object modelTrack, final EditorMotionExportOptions motionOptions) {
-        final Object exporter = ops.resolver.construct(MOTION_EXPORTER_CREATE);
+        final Object exporter =
+                ops.callSites(ops.resolver).newFileMotionExporterCreate().construct();
         final Object[] args =
                 MotionExportNativeContract.instance().buildInvocationArguments(sceneDoc, modelTrack, motionOptions);
-        final Object rawResult = ops.resolver.invoke(MOTION_EXPORT_JSON, exporter, args);
+        final Object rawResult =
+                ops.callSites(ops.resolver).fileMotionExportJson().invoke(exporter, args);
         if (rawResult instanceof String text) {
             return text;
         }
         if (rawResult != null
                 && ops.hasAll(MOTION_RESULT_SUCCESS, MOTION_RESULT_JSON)
-                && ops.resolver.isInstance(MOTION_RESULT_SUCCESS, rawResult)) {
-            final Object unwrapped = ops.resolver.invoke(MOTION_RESULT_JSON, rawResult);
+                && ops.callSites(ops.resolver).fileMotionResultSuccessClass().isInstance(rawResult)) {
+            final Object unwrapped =
+                    ops.callSites(ops.resolver).fileMotionResultJson().invoke(rawResult);
             return unwrapped instanceof String text ? text : null;
         }
         return null;
@@ -241,7 +244,9 @@ final class VerifiedMotionCommandExecutor {
         final Object movieInfo = ops.activeSceneMovieInfo(sceneDoc);
         final Object modelTrack = ops.resolveMotionExportableTrack(targetTrack);
         if (movieInfo == null || modelTrack == null) return invalidState(command);
-        final Object importer = ops.resolver.readStaticField(MOTION_IMPORTER_INSTANCE);
+        final Object importer = ops.callSites(ops.resolver)
+                .fileMotionImporterInstanceStaticField()
+                .readStatic();
         if (importer == null) {
             return failed(command);
         }
@@ -250,18 +255,22 @@ final class VerifiedMotionCommandExecutor {
             final MotionImportCallbackState callbackState = new MotionImportCallbackState(
                     importOptions.versionMismatchPolicy() == EditorMotionImportOptions.VersionMismatchPolicy.ALLOW);
             final Object callbackProxy = createMotionImportCallbackProxy(callbackState);
-            rawResult =
-                    ops.resolver.invoke(MOTION_IMPORT_JSON, importer, modelTrack, hostInputFile, true, callbackProxy);
+            rawResult = ops.callSites(ops.resolver)
+                    .fileMotionImportJson()
+                    .invoke(importer, modelTrack, hostInputFile, true, callbackProxy);
             if (callbackState.parseFailed || callbackState.versionRejected) {
                 return failed(command);
             }
         } else {
-            rawResult = ops.resolver.invoke(MOTION_IMPORT_JSON, importer, modelTrack, hostInputFile, true);
+            rawResult = ops.callSites(ops.resolver)
+                    .fileMotionImportJson()
+                    .invoke(importer, modelTrack, hostInputFile, true);
         }
         if (rawResult == null) {
             return failed(command);
         }
-        final Object rawDuration = ops.resolver.invoke(MOTION_IMPORT_RESULT_DURATION, rawResult);
+        final Object rawDuration =
+                ops.callSites(ops.resolver).fileMotionImportResultDuration().invoke(rawResult);
         if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
             return failed(command);
         }

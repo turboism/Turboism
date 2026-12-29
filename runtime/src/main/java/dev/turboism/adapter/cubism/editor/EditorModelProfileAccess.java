@@ -13,12 +13,14 @@ import java.util.EnumSet;
 import java.util.Objects;
 
 /** Exact, generation-bound Editor projection for model name writes, model profile reads, and canvas metrics. */
-final class EditorModelProfileAccess {
+final class EditorModelProfileAccess implements AutoCloseable {
 
     private static final String OPERATION_ID = "cubism.model.set-name";
     private static final String ACTION_NAME = "Turboism: Set Model Name";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -26,7 +28,17 @@ final class EditorModelProfileAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, authoringWriter, null);
+    }
+
+    EditorModelProfileAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
@@ -50,39 +62,38 @@ final class EditorModelProfileAccess {
                     "Model-name writing is unavailable without exact verified host evidence.");
         }
         modelGuard.requireCurrent(identity, model);
-        final Object current = resolver.invoke("cubism.editor-model.model-source.name", source);
+        final Object current = callSites.modelSourceName().invoke(source);
         if (current instanceof String existing && existing.equals(name)) return;
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstance().invokeStatic();
         final String beforeName = current instanceof String text ? text : null;
         final EditorAuthoringWrite.Builder write = EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
                 .subject(identity + ":model:name")
                 .refusalLabel("Model.setName")
                 .admit((edit, transactionLabel) -> {
-                    final Object undo =
-                            resolver.construct("cubism.editor-model.simple-undo.create", ACTION_NAME, source, null);
-                    final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
+                    final Object undo = callSites.newSimpleUndoCreate().construct(ACTION_NAME, source, null);
+                    final Object accepted = callSites.undoAdd().invoke(edit, undo, Boolean.TRUE);
                     if (!(accepted instanceof Boolean admitted) || !admitted) {
                         throw new IllegalStateException("Cubism rejected the model-name Undo entry.");
                     }
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                callSites.modelSourceUpdateInstances().invoke(source);
                                 refresh(app);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                    callSites.undoAddListener().invoke(undo, listener);
                 })
-                .mutate(() -> resolver.invoke("cubism.editor-model.model-source.set-name", source, name))
-                .verifyApplied(() -> name.equals(resolver.invoke("cubism.editor-model.model-source.name", source)))
+                .mutate(() -> callSites.modelSourceSetName().invoke(source, name))
+                .verifyApplied(() -> name.equals(callSites.modelSourceName().invoke(source)))
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PART_PALETTE,
                         EditorRefreshRequirement.CANVAS,
                         EditorRefreshRequirement.MARK_DIRTY));
         if (beforeName != null) {
-            write.compensate(() -> resolver.invoke("cubism.editor-model.model-source.set-name", source, beforeName))
+            write.compensate(() -> callSites.modelSourceSetName().invoke(source, beforeName))
                     .restored(
-                            () -> beforeName.equals(resolver.invoke("cubism.editor-model.model-source.name", source)));
+                            () -> beforeName.equals(callSites.modelSourceName().invoke(source)));
         }
         authoringWriter.apply(write.build());
         modelGuard.requireCurrent(identity, model);
@@ -91,17 +102,17 @@ final class EditorModelProfileAccess {
     ModelProfile profile(final String identity, final Object source, final Object model) {
         requireProfileAuthorization();
         modelGuard.requireCurrent(identity, model);
-        final Object info = resolver.invoke("cubism.editor-model.model-source.model-info", source);
-        if (!resolver.isInstance("cubism.editor-model.model-info.class", info)) {
+        final Object info = callSites.modelSourceModelInfo().invoke(source);
+        if (!callSites.modelInfoClass().isInstance(info)) {
             throw new IllegalStateException("Editor model info is unavailable.");
         }
-        final Object origin = resolver.invoke("cubism.editor-model.model-info.origin", info);
-        if (!resolver.isInstance("cubism.editor-model.point.class", origin)) {
+        final Object origin = callSites.modelInfoOrigin().invoke(info);
+        if (!callSites.pointClass().isInstance(origin)) {
             throw new IllegalStateException("Editor model origin is unavailable.");
         }
-        final Object rawX = resolver.invoke("cubism.editor-model.point.x", origin);
-        final Object rawY = resolver.invoke("cubism.editor-model.point.y", origin);
-        final Object rawPpu = resolver.invoke("cubism.editor-model.model-info.pixels-per-unit", info);
+        final Object rawX = callSites.pointX().invoke(origin);
+        final Object rawY = callSites.pointY().invoke(origin);
+        final Object rawPpu = callSites.modelInfoPixelsPerUnit().invoke(info);
         if (!(rawX instanceof Integer x)
                 || !(rawY instanceof Integer y)
                 || !(rawPpu instanceof Float ppu)
@@ -114,23 +125,23 @@ final class EditorModelProfileAccess {
     Canvas canvas(final String identity, final Object source, final Object model) {
         requireProfileAuthorization();
         modelGuard.requireCurrent(identity, model);
-        final Object info = resolver.invoke("cubism.editor-model.model-source.model-info", source);
-        if (!resolver.isInstance("cubism.editor-model.model-info.class", info)) {
+        final Object info = callSites.modelSourceModelInfo().invoke(source);
+        if (!callSites.modelInfoClass().isInstance(info)) {
             throw new IllegalStateException("Editor model info is unavailable.");
         }
-        final Object origin = resolver.invoke("cubism.editor-model.model-info.origin", info);
-        if (!resolver.isInstance("cubism.editor-model.point.class", origin)) {
+        final Object origin = callSites.modelInfoOrigin().invoke(info);
+        if (!callSites.pointClass().isInstance(origin)) {
             throw new IllegalStateException("Editor model origin is unavailable.");
         }
-        final Object canvas = resolver.invoke("cubism.editor-model.model-source.canvas", source);
-        if (!resolver.isInstance("cubism.editor-model.image-canvas.class", canvas)) {
+        final Object canvas = callSites.modelSourceCanvas().invoke(source);
+        if (!callSites.imageCanvasClass().isInstance(canvas)) {
             throw new IllegalStateException("Editor model canvas is unavailable.");
         }
-        final Object rawX = resolver.invoke("cubism.editor-model.point.x", origin);
-        final Object rawY = resolver.invoke("cubism.editor-model.point.y", origin);
-        final Object rawPpu = resolver.invoke("cubism.editor-model.model-info.pixels-per-unit", info);
-        final Object rawWidth = resolver.invoke("cubism.editor-model.image-canvas.width", canvas);
-        final Object rawHeight = resolver.invoke("cubism.editor-model.image-canvas.height", canvas);
+        final Object rawX = callSites.pointX().invoke(origin);
+        final Object rawY = callSites.pointY().invoke(origin);
+        final Object rawPpu = callSites.modelInfoPixelsPerUnit().invoke(info);
+        final Object rawWidth = callSites.imageCanvasWidth().invoke(canvas);
+        final Object rawHeight = callSites.imageCanvasHeight().invoke(canvas);
         if (!(rawX instanceof Integer x)
                 || !(rawY instanceof Integer y)
                 || !(rawPpu instanceof Float ppu)
@@ -153,9 +164,9 @@ final class EditorModelProfileAccess {
     }
 
     private void refresh(final Object app) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
+        callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     private record EditorProfile(float originXPixels, float originYPixels, float pixelsPerUnit)
@@ -202,6 +213,13 @@ final class EditorModelProfileAccess {
         @Override
         public float pixelsPerUnit() {
             return pixelsPerUnit;
+        }
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

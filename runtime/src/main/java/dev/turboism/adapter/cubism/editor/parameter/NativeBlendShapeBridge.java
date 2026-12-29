@@ -338,7 +338,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
                             }
                             Object result = call(
                                     CREATE,
-                                    paramHandles().readStaticField(UTILS),
+                                    paramHandles().morphAuthoringUtilsInstance().readStatic(),
                                     model,
                                     source,
                                     key,
@@ -519,7 +519,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
                     () -> {
                         Object set = call(TARGET_SET, source);
                         Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, fromKey);
-                        Object utils = paramHandles().readStaticField(MORPH_TARGET_UTILS);
+                        Object utils = paramHandles().morphTargetUtilsInstance().readStatic();
                         call(
                                 MORPH_TARGET_CHANGE_PARAMETER,
                                 utils,

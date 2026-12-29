@@ -46,24 +46,17 @@ public final class EditorSourceTriangulationAccess {
         }
         final int[] indices =
                 geometry.triangleIndices().stream().mapToInt(Integer::intValue).toArray();
-        final Object mesh = callSites.construct("cubism.editor-model.editable-mesh.create");
-        if (!callSites.isInstance("cubism.editor-model.editable-mesh.class", mesh)) {
+        final Object mesh = callSites.newEditableMeshCreate().construct();
+        if (!callSites.editableMeshClass().isInstance(mesh)) {
             throw new IllegalStateException("Native source triangulator construction failed.");
         }
-        callSites.invoke(
-                "cubism.editor-model.editable-mesh.init-by-indices",
-                mesh,
-                xy,
-                indices,
-                callSites.invokeStatic("cubism.editor-model.coord-type.canvas"));
-        final Object result = callSites.invokeStatic(
-                "cubism.editor-model.editable-mesh.gl-indices-default",
-                mesh,
-                null,
-                Boolean.FALSE,
-                Integer.valueOf(3),
-                null);
-        final Object positions = callSites.invoke("cubism.editor-model.editable-mesh.gl-positions", mesh);
+        callSites
+                .editableMeshInitByIndices()
+                .invoke(mesh, xy, indices, callSites.coordTypeCanvasStatic().invokeStatic());
+        final Object result = callSites
+                .editableMeshGlIndicesDefaultStatic()
+                .invokeStatic(mesh, null, Boolean.FALSE, Integer.valueOf(3), null);
+        final Object positions = callSites.editableMeshGlPositions().invoke(mesh);
         if (!(result instanceof int[] output) || !(positions instanceof float[] points) || points.length % 2 != 0) {
             throw new IllegalStateException("Native source triangulator returned invalid arrays.");
         }

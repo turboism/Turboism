@@ -83,7 +83,20 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
+        this(resolver, modelGuard, authoringCoordinator, physicsAuthoringRuntime, null);
+    }
+
+    EditorDocumentReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime,
+            final EditorCoreCallSites sharedCoreCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCoreCallSites = sharedCoreCallSites == null;
+        this.coreCallSites =
+                sharedCoreCallSites != null ? sharedCoreCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.physicsAuthoringRuntime = physicsAuthoringRuntime;
@@ -120,6 +133,9 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
         if (currentTimelineCallSites != null) {
             currentTimelineCallSites.close();
         }
+        if (ownsCoreCallSites && coreCallSites != null) {
+            coreCallSites.close();
+        }
     }
 
     void bindPhysicsSettingsLifecycleEvents(
@@ -142,15 +158,17 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
                 "Physics settings document access");
         modelGuard.requireCurrent(identity, model);
-        final Object settings = resolver.invoke("cubism.editor-model.model-source.physics-settings-source-set", source);
+        final Object settings =
+                coreHandles().modelSourcePhysicsSettingsSourceSet().invoke(source);
         requireInstance(
                 "cubism.editor-model.physics-settings-source-set.class",
                 settings,
                 "Editor physics settings are unavailable.");
-        final Object gravity = resolver.invoke("cubism.editor-model.physics-settings-source-set.gravity", settings);
-        final Object wind = resolver.invoke("cubism.editor-model.physics-settings-source-set.wind", settings);
-        final Object rawFps = resolver.invoke("cubism.editor-model.physics-settings-source-set.setting-fps", settings);
-        final Object rawSources = resolver.invoke("cubism.editor-model.physics-settings-source-set.sources", settings);
+        final Object gravity = coreHandles().physicsSettingsSourceSetGravity().invoke(settings);
+        final Object wind = coreHandles().physicsSettingsSourceSetWind().invoke(settings);
+        final Object rawFps = coreHandles().physicsSettingsSourceSetSettingFps().invoke(settings);
+        final Object rawSources =
+                coreHandles().physicsSettingsSourceSetSources().invoke(settings);
         final Integer fps;
         if (rawFps == null) {
             fps = null;
@@ -230,9 +248,9 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
         modelGuard.requireCurrent(identity, model);
         final Map<String, ParameterId> parametersByGuid = parametersByGuid(model);
         final List<AutoYureBinding> bindings = new ArrayList<>();
-        for (Object deformerSource : list(
-                resolver.invoke("cubism.editor-model.model-source.all-deformers", source), "Editor Deformer sources")) {
-            if (!resolver.isInstance("cubism.editor-model.warp-source.class", deformerSource)) {
+        for (Object deformerSource :
+                list(coreHandles().modelSourceAllDeformers().invoke(source), "Editor Deformer sources")) {
+            if (!coreHandles().warpSourceClass().isInstance(deformerSource)) {
                 continue;
             }
             final Object extension = extension(deformerSource);
@@ -240,7 +258,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 continue;
             }
             final Object rawMap =
-                    resolver.invoke("cubism.editor-model.auto-yure-config-extension.param-to-config-map", extension);
+                    coreHandles().autoYureConfigExtensionParamToConfigMap().invoke(extension);
             if (!(rawMap instanceof Map<?, ?> configMap)) {
                 throw unavailable("Editor auto-Yure configuration map is invalid.");
             }
@@ -565,21 +583,21 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 EditorAnimationReadSelectorContract.REQUIRED_ALIASES,
                 "Animation document access");
         modelGuard.requireCurrent(identity, model);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object document =
-                app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+        final Object app = coreHandles().appControllerInstance().invokeStatic();
+        final Object document = app == null
+                ? null
+                : coreHandles().appControllerCurrentDocument().invoke(app);
+        if (!coreHandles().modelingDocumentClass().isInstance(document)) {
             throw unavailable("The active Cubism document is not a modeling document.");
         }
         modelGuard.requireCurrent(identity, model);
-        final Object project = resolver.invoke("cubism.editor-model.app-controller.current-project", app);
+        final Object project = coreHandles().appControllerCurrentProject().invoke(app);
         requireInstance("cubism.editor-model.project.class", project, "Editor current project is invalid.");
-        final Object rawModelGuid = resolver.invoke("cubism.editor-model.model-source.guid", source);
-        final String modelGuid = rawModelGuid == null
-                ? null
-                : text(resolver.invoke("cubism.editor-model.guid.value", rawModelGuid), "Editor model guid");
+        final Object rawModelGuid = coreHandles().modelSourceGuid().invoke(source);
+        final String modelGuid =
+                rawModelGuid == null ? null : text(coreHandles().guidValue().invoke(rawModelGuid), "Editor model guid");
         final java.io.File modelFile =
-                normalizedFile(resolver.invoke("cubism.editor-model.file-content.file", document));
+                normalizedFile(coreHandles().fileContentFile().invoke(document));
         final boolean timelineAuthorized = resolver.authorizesFeature(
                 EditorAnimationTimelineReadSelectorContract.ADAPTER_SLICE_ID,
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
@@ -597,22 +615,21 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
-        for (Object content :
-                list(resolver.invoke("cubism.editor-model.project.children", project), "Editor project entries")) {
-            if (!resolver.isInstance("cubism.editor-model.animation-file-content.class", content)) {
+        for (Object content : list(coreHandles().projectChildren().invoke(project), "Editor project entries")) {
+            if (!coreHandles().animationFileContentClass().isInstance(content)) {
                 continue;
             }
-            final Object animation = resolver.invoke("cubism.editor-model.animation-file-content.animation", content);
+            final Object animation =
+                    coreHandles().animationFileContentAnimation().invoke(content);
             requireInstance(
                     "cubism.editor-model.animation.class", animation, "Editor animation file content is invalid.");
             if (!linksModel(animation, source, modelGuid, modelFile)) {
                 continue;
             }
-            final String animationName =
-                    text(resolver.invoke("cubism.editor-model.animation.name", animation), "Editor animation name");
-            final Object rawScenes = resolver.invoke("cubism.editor-model.animation.scenes", animation);
+            final String animationName = text(coreHandles().animationName().invoke(animation), "Editor animation name");
+            final Object rawScenes = coreHandles().animationScenes().invoke(animation);
             final List<?> scenes = list(rawScenes, "Editor animation scenes");
-            final Object currentScene = resolver.invoke("cubism.editor-model.animation.current-scene", animation);
+            final Object currentScene = coreHandles().animationCurrentScene().invoke(animation);
             final Optional<String> currentName =
                     currentScene == null ? Optional.empty() : Optional.of(sceneName(currentScene));
             final List<String> sceneNames = scenes.stream()

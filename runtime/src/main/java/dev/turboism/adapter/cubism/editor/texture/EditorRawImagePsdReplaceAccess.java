@@ -137,12 +137,12 @@ final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
         final Object editMode;
         final Object editingValue;
         try {
-            editMode = callSites.invoke("cubism.editor-command.canvas.edit-mode", document);
+            editMode = callSites.editorCommandCanvasEditMode().invoke(document);
             if (editMode == null) {
                 return ReplaceResult.unavailable(
                         ReplaceFailurePhase.EDITING_STATE, "verified current edit mode is null");
             }
-            editingValue = callSites.invoke("cubism.editor-command.canvas.is-editing", editMode);
+            editingValue = callSites.editorCommandCanvasIsEditing().invoke(editMode);
         } catch (RuntimeException failure) {
             return ReplaceResult.unavailable(ReplaceFailurePhase.EDITING_STATE, failure);
         }
@@ -167,8 +167,8 @@ final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
 
         final Object nativeProcess;
         try {
-            nativeProcess = callSites.readStaticField("cubism.editor-model.psd-import-process.instance");
-            if (!callSites.isInstance("cubism.editor-model.psd-import-process.class", nativeProcess)) {
+            nativeProcess = callSites.psdImportProcessInstance().readStatic();
+            if (!callSites.psdImportProcessClass().isInstance(nativeProcess)) {
                 return ReplaceResult.unavailable(
                         ReplaceFailurePhase.NATIVE_RECEIVER,
                         "verified PSD import process singleton has the wrong type");
@@ -180,14 +180,15 @@ final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
         boolean nativeReturned = false;
         RuntimeException nativeFailure = null;
         try {
-            callSites.invoke(
-                    "cubism.editor-model.psd-import-process.replace",
-                    nativeProcess,
-                    appController,
-                    incomingParsedLayeredImage,
-                    stableStage.toFile(),
-                    document,
-                    targets);
+            callSites
+                    .psdImportProcessReplace()
+                    .invoke(
+                            nativeProcess,
+                            appController,
+                            incomingParsedLayeredImage,
+                            stableStage.toFile(),
+                            document,
+                            targets);
             nativeReturned = true;
         } catch (RuntimeException failure) {
             nativeFailure = failure;
@@ -253,19 +254,19 @@ final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
         }
 
         try {
-            if (!callSites.isInstance("cubism.editor-model.app-controller.class", appController)) {
+            if (!callSites.appControllerClass().isInstance(appController)) {
                 return new InputValidation(
                         ReplaceResult.invalidInput(
                                 ReplaceFailurePhase.INPUT, "app controller is not the exact verified CEAppCtrl type"),
                         null);
             }
-            if (!callSites.isInstance("cubism.editor-model.modeling-document.class", document)) {
+            if (!callSites.modelingDocumentClass().isInstance(document)) {
                 return new InputValidation(
                         ReplaceResult.invalidInput(
                                 ReplaceFailurePhase.INPUT, "document is not the exact verified CModelingDocument type"),
                         null);
             }
-            if (!callSites.isInstance("cubism.editor-model.layered-image.class", incomingParsedLayeredImage)) {
+            if (!callSites.layeredImageClass().isInstance(incomingParsedLayeredImage)) {
                 return new InputValidation(
                         ReplaceResult.invalidInput(
                                 ReplaceFailurePhase.INPUT,
@@ -295,7 +296,7 @@ final class EditorRawImagePsdReplaceAccess implements AutoCloseable {
                                     "old CLayeredImage target list contains an identity duplicate"),
                             null);
                 }
-                if (!callSites.isInstance("cubism.editor-model.layered-image.class", target)) {
+                if (!callSites.layeredImageClass().isInstance(target)) {
                     return new InputValidation(
                             ReplaceResult.invalidInput(
                                     ReplaceFailurePhase.TARGETS,

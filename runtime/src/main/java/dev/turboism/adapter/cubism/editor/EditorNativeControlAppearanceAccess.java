@@ -29,12 +29,14 @@ import java.util.function.Supplier;
  * native {@code setLabelType} so a latent custom color is preserved; custom writes use
  * {@code setColor(CUSTOM, CColor)}.</p>
  */
-final class EditorNativeControlAppearanceAccess implements NativeLabelColorAuthoring {
+final class EditorNativeControlAppearanceAccess implements NativeLabelColorAuthoring, AutoCloseable {
 
     private static final String OPERATION_ID = "cubism.model.set-native-label-color";
     private static final String ACTION_NAME = "Turboism: Set Native Label Color";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final Supplier<BoundModel> currentBinding;
     private final EditorAuthoringWriter authoringWriter;
 
@@ -48,7 +50,17 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             final VerifiedMemberResolver resolver,
             final Supplier<BoundModel> currentBinding,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, currentBinding, authoringWriter, null);
+    }
+
+    EditorNativeControlAppearanceAccess(
+            final VerifiedMemberResolver resolver,
+            final Supplier<BoundModel> currentBinding,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.currentBinding = Objects.requireNonNull(currentBinding, "currentBinding");
         this.authoringWriter = authoringWriter;
     }
@@ -92,7 +104,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
         final String sourceId = sourceId(target);
         final long transaction = EditorObjectValidationTrace.begin(
                 TRACE_KIND, TRACE_ACTION, sourceId, binding.document(), binding.source());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = callSites.appControllerInstance().invokeStatic();
         final NativeLabelColorValue before = readNativeValue(labelColor);
         boolean completed = false;
         try {
@@ -105,8 +117,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
                         trace(transaction, "undo-admitted", binding, sourceId, "undoAccepted=true");
                         final Object listener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    resolver.invoke(
-                                            "cubism.editor-model.model-source.update-instances", binding.source());
+                                    callSites.modelSourceUpdateInstances().invoke(binding.source());
                                     refresh(app, target, transaction, binding, sourceId);
                                     trace(
                                             transaction,
@@ -116,7 +127,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
                                             "refresh=" + refreshFamily(target));
                                     return null;
                                 });
-                        resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+                        callSites.undoAddListener().invoke(edit, listener);
                     })
                     .mutate(() -> {
                         requireCurrent(binding);
@@ -156,15 +167,16 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
 
     private void apply(final Object labelColor, final NativeLabelColorValue requested) {
         if (requested.type() == customType()) {
-            final Object hostColor = resolver.construct(
-                    "cubism.editor-model.color.create",
-                    Float.valueOf(requested.customColor().red()),
-                    Float.valueOf(requested.customColor().green()),
-                    Float.valueOf(requested.customColor().blue()),
-                    Float.valueOf(requested.customColor().alpha()));
-            resolver.invoke("cubism.editor-model.label-color.set-color", labelColor, requested.type(), hostColor);
+            final Object hostColor = callSites
+                    .newColorCreate()
+                    .construct(
+                            Float.valueOf(requested.customColor().red()),
+                            Float.valueOf(requested.customColor().green()),
+                            Float.valueOf(requested.customColor().blue()),
+                            Float.valueOf(requested.customColor().alpha()));
+            callSites.labelColorSetColor().invoke(labelColor, requested.type(), hostColor);
         } else {
-            resolver.invoke("cubism.editor-model.label-color.set-label-type", labelColor, requested.type());
+            callSites.labelColorSetLabelType().invoke(labelColor, requested.type());
         }
     }
 
@@ -183,15 +195,15 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             throw new IllegalArgumentException("unsupported native label-color target: "
                     + target.getClass().getName());
         }
-        if (!resolver.isInstance("cubism.editor-model.label-color.class", value)) {
+        if (!callSites.labelColorClass().isInstance(value)) {
             throw unavailable("Editor native label color is unavailable.");
         }
         return value;
     }
 
     private Object groupLabelColor(final Object source, final String id) {
-        final Object root = resolver.invoke("cubism.editor-model.model-source.root-parameter-group", source);
-        if (!resolver.isInstance("cubism.editor-model.parameter-group.class", root)) {
+        final Object root = callSites.modelSourceRootParameterGroup().invoke(source);
+        if (!callSites.parameterGroupClass().isInstance(root)) {
             throw unavailable("Editor root parameter group is unavailable.");
         }
         final java.util.ArrayDeque<Object> pending = new java.util.ArrayDeque<>();
@@ -203,20 +215,20 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             if (!identities.add(group)) {
                 throw unavailable("Editor parameter group hierarchy contains a cycle.");
             }
-            final String groupId = text(resolver.invoke(
-                    "cubism.editor-model.id.value", resolver.invoke("cubism.editor-model.parameter-group.id", group)));
+            final String groupId =
+                    text(callSites.idValue().invoke(callSites.parameterGroupId().invoke(group)));
             if (!ids.add(groupId)) {
                 throw unavailable("Editor parameter group identifiers are not unique.");
             }
             if (groupId.equals(id)) {
-                return resolver.invoke("cubism.editor-model.parameter-group.label-color", group);
+                return callSites.parameterGroupLabelColor().invoke(group);
             }
-            final Object raw = resolver.invoke("cubism.editor-model.parameter-group.children", group);
+            final Object raw = callSites.parameterGroupChildren().invoke(group);
             if (!(raw instanceof List<?> children)) {
                 throw unavailable("Editor parameter group children are unavailable.");
             }
             for (Object child : children) {
-                if (resolver.isInstance("cubism.editor-model.parameter-group.class", child)) {
+                if (callSites.parameterGroupClass().isInstance(child)) {
                     pending.addLast(child);
                 }
             }
@@ -225,7 +237,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Object partSource(final Object source, final String id) {
-        final Object raw = resolver.invoke("cubism.editor-model.model-source.parts", source);
+        final Object raw = callSites.modelSourceParts().invoke(source);
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor Part source collection is unavailable.");
         }
@@ -239,7 +251,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Object deformerSource(final Object source, final String id) {
-        final Object raw = resolver.invoke("cubism.editor-model.model-source.all-deformers", source);
+        final Object raw = callSites.modelSourceAllDeformers().invoke(source);
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor Deformer source collection is unavailable.");
         }
@@ -253,7 +265,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Object artMeshSource(final Object source, final String id) {
-        final Object raw = resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source);
+        final Object raw = callSites.modelSourceAllArtMeshes().invoke(source);
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor ArtMesh source collection is unavailable.");
         }
@@ -275,10 +287,12 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             final List<?> sources) {
         Object match = null;
         for (Object source : sources) {
-            if (!resolver.isInstance(sourceClassAlias, source)) {
+            if (!callSites.classByAlias(sourceClassAlias).isInstance(source)) {
                 throw unavailable("Editor " + label + " source collection contains an invalid value.");
             }
-            final String candidate = text(resolver.invoke(idValueAlias, resolver.invoke(idMethodAlias, source)));
+            final String candidate = text(callSites
+                    .methodByAlias(idValueAlias)
+                    .invoke(callSites.methodByAlias(idMethodAlias).invoke(source)));
             if (match != null && candidate.equals(id)) {
                 throw unavailable("Editor " + label + " source identifiers are not unique.");
             }
@@ -318,8 +332,8 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Object sourceLabelColor(final Object source) {
-        final Object value = resolver.invoke("cubism.editor-model.parameter-controllable-source.label-color", source);
-        if (!resolver.isInstance("cubism.editor-model.label-color.class", value)) {
+        final Object value = callSites.parameterControllableSourceLabelColor().invoke(source);
+        if (!callSites.labelColorClass().isInstance(value)) {
             throw unavailable("Editor native label color is unavailable.");
         }
         return value;
@@ -338,15 +352,15 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private NativeLabelColorValue readNativeValue(final Object labelColor) {
-        final Object type = resolver.invoke("cubism.editor-model.label-color.label-type", labelColor);
-        if (type == resolver.readStaticField("cubism.editor-model.label-color-type.undefined")) {
+        final Object type = callSites.labelColorLabelType().invoke(labelColor);
+        if (type == callSites.labelColorTypeUndefinedField().readStatic()) {
             return new NativeLabelColorValue(type, null);
         }
         if (type == customType()) {
             return new NativeLabelColorValue(type, customizedColor(labelColor));
         }
         for (PresetColor preset : PresetColor.values()) {
-            if (type == resolver.readStaticField(presetAlias(preset))) {
+            if (type == callSites.fieldByAlias(presetAlias(preset)).readStatic()) {
                 return new NativeLabelColorValue(type, null);
             }
         }
@@ -355,14 +369,14 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
 
     private NativeLabelColor readLabelColor(final Object labelColor) {
         final NativeLabelColorValue value = readNativeValue(labelColor);
-        if (value.type() == resolver.readStaticField("cubism.editor-model.label-color-type.undefined")) {
+        if (value.type() == callSites.labelColorTypeUndefinedField().readStatic()) {
             return new NativeLabelColor.Default();
         }
         if (value.type() == customType()) {
             return new NativeLabelColor.Custom(value.customColor());
         }
         for (PresetColor preset : PresetColor.values()) {
-            if (value.type() == resolver.readStaticField(presetAlias(preset))) {
+            if (value.type() == callSites.fieldByAlias(presetAlias(preset)).readStatic()) {
                 return new NativeLabelColor.Preset(preset);
             }
         }
@@ -372,10 +386,11 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     private NativeLabelColorValue nativeValue(final NativeLabelColor color) {
         if (color instanceof NativeLabelColor.Default) {
             return new NativeLabelColorValue(
-                    resolver.readStaticField("cubism.editor-model.label-color-type.undefined"), null);
+                    callSites.labelColorTypeUndefinedField().readStatic(), null);
         }
         if (color instanceof NativeLabelColor.Preset preset) {
-            return new NativeLabelColorValue(resolver.readStaticField(presetAlias(preset.color())), null);
+            return new NativeLabelColorValue(
+                    callSites.fieldByAlias(presetAlias(preset.color())).readStatic(), null);
         }
         if (color instanceof NativeLabelColor.Custom custom) {
             return new NativeLabelColorValue(customType(), custom.color());
@@ -385,7 +400,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Object customType() {
-        return resolver.readStaticField("cubism.editor-model.label-color-type.custom");
+        return callSites.labelColorTypeCustomField().readStatic();
     }
 
     private static String presetAlias(final PresetColor preset) {
@@ -401,7 +416,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private Optional<UiColor> effectiveColor(final Object labelColor, final NativeLabelColor semantic) {
-        final Object color = resolver.invoke("cubism.editor-model.label-color.color", labelColor);
+        final Object color = callSites.labelColorColor().invoke(labelColor);
         if (color == null) {
             if (semantic instanceof NativeLabelColor.Default) {
                 return Optional.empty();
@@ -413,18 +428,18 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private UiColor customizedColor(final Object labelColor) {
-        return readUiColor(resolver.invoke("cubism.editor-model.label-color.customized-color", labelColor));
+        return readUiColor(callSites.labelColorCustomizedColor().invoke(labelColor));
     }
 
     private UiColor readUiColor(final Object color) {
-        if (!resolver.isInstance("cubism.editor-model.color.class", color)) {
+        if (!callSites.colorClass().isInstance(color)) {
             throw unavailable("Editor native label-color effective color is unavailable.");
         }
         return new UiColor(
-                unit(resolver.invoke("cubism.editor-model.color.red", color), "red"),
-                unit(resolver.invoke("cubism.editor-model.color.green", color), "green"),
-                unit(resolver.invoke("cubism.editor-model.color.blue", color), "blue"),
-                unit(resolver.invoke("cubism.editor-model.color.alpha", color), "alpha"));
+                unit(callSites.colorRed().invoke(color), "red"),
+                unit(callSites.colorGreen().invoke(color), "green"),
+                unit(callSites.colorBlue().invoke(color), "blue"),
+                unit(callSites.colorAlpha().invoke(color), "alpha"));
     }
 
     private static float unit(final Object value, final String name) {
@@ -438,9 +453,8 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     }
 
     private void addUndo(final Object edit, final Object labelColor) {
-        final Object colorUndo =
-                resolver.construct("cubism.editor-model.simple-undo.create", ACTION_NAME, labelColor, null);
-        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, colorUndo, Boolean.TRUE);
+        final Object colorUndo = callSites.newSimpleUndoCreate().construct(ACTION_NAME, labelColor, null);
+        final Object accepted = callSites.undoAdd().invoke(edit, colorUndo, Boolean.TRUE);
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the native label-color Undo entry.");
         }
@@ -452,19 +466,19 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             final long transaction,
             final BoundModel binding,
             final String sourceId) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
         if (target.palette() == NativeLabelColorTarget.Palette.PARAMETER_GROUP) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
+            callSites.completePackUpdateParameter().invoke(completePack, Boolean.TRUE);
             refreshPaletteOperation(app, target);
         } else if (target.palette() == NativeLabelColorTarget.Palette.PART) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
+            callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
         } else if (target.palette() == NativeLabelColorTarget.Palette.DEFORMER) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
+            callSites.completePackUpdateDeformerPalette().invoke(completePack, Boolean.TRUE);
         } else {
             throw new IllegalArgumentException("unsupported native label-color target: "
                     + target.getClass().getName());
         }
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
         trace(
                 transaction,
                 "refresh",
@@ -525,11 +539,11 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
      */
     private void refreshPaletteOperation(final Object app, final NativeLabelColorTarget target) {
         if (target.palette() != NativeLabelColorTarget.Palette.PARAMETER_GROUP) return;
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        resolver.invoke("cubism.editor-model.parameter-operation.refresh", operation, Boolean.TRUE);
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
+        final Object palette = callSites.mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = callSites.parameterPaletteView().invoke(palette);
+        final Object operation = callSites.parameterPaletteViewOperation().invoke(paletteView);
+        callSites.parameterOperationRefresh().invoke(operation, Boolean.TRUE);
     }
 
     private static String refreshPalette(final NativeLabelColorTarget target) {
@@ -595,4 +609,11 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
 
     /** Native type identity plus the canonical RGBA that is only meaningful for CUSTOM. */
     private record NativeLabelColorValue(Object type, UiColor customColor) {}
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
+        }
+    }
 }

@@ -434,7 +434,7 @@ abstract class BlendShapeHostSupport {
                 Object nativePoint = rawPoints.get(index);
                 Point2 pos = geometry.positions().get(index);
                 Object curvePos = call(ART_PATH_POINT_CURVE_POS, nativePoint);
-                Object vec = paramHandles().construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
+                Object vec = paramHandles().newVectorCreate().construct(Float.valueOf(pos.x()), Float.valueOf(pos.y()));
                 call(SPLINE_CURVE_POINT_SET_POINT, curvePos, vec);
                 if (writeFullAttributes) {
                     ArtPathPoint point = geometry.artPathPoints().get(index);
@@ -638,14 +638,14 @@ abstract class BlendShapeHostSupport {
     void refresh() {
         current.run();
         call(UPDATE, modelSource);
-        Object pack = call(PACK, paramHandles().invokeStatic(APP));
+        Object pack = call(PACK, paramHandles().appControllerInstanceStatic().invokeStatic());
         call(PARTS, pack, Boolean.TRUE);
         call(DEFORMERS, pack, Boolean.TRUE);
         call(CANVAS, pack, Boolean.TRUE);
     }
 
     Object call(String alias, Object receiver, Object... args) {
-        return paramHandles().invoke(alias, receiver, args);
+        return paramHandles().methodByAlias(alias).invoke(receiver, args);
     }
 
     static List<?> list(Object raw) {

@@ -31,10 +31,10 @@ final class EditorArtMeshParentSnapshot {
         forms = nativeForms();
         parent = parent();
         parentGuid = parent == null
-                ? callSites.invoke(
-                        "cubism.editor-model.deformer-guid.root",
-                        callSites.readStaticField("cubism.editor-model.deformer-guid.companion"))
-                : callSites.invoke("cubism.editor-model.parameter-controllable-source.guid", parent);
+                ? callSites
+                        .deformerGuidRoot()
+                        .invoke(callSites.deformerGuidCompanionStaticField().readStatic())
+                : callSites.parameterControllableSourceGuid().invoke(parent);
     }
 
     public static boolean available(final VerifiedMemberResolver resolver) {
@@ -61,8 +61,7 @@ final class EditorArtMeshParentSnapshot {
 
     public void restore() {
         requireLayout();
-        callSites.invoke(
-                "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid", source, parentGuid);
+        callSites.parameterControllableSourceSetTargetDeformerGuid().invoke(source, parentGuid);
         // The native parent handler owns default, ordinary and morph positions equally.
         // Preserve their identities and untouched source geometry; never reconstruct a layout.
         for (var form : before.forms()) {
@@ -71,9 +70,8 @@ final class EditorArtMeshParentSnapshot {
                 xy[2 * i] = form.positions().get(i).x();
                 xy[2 * i + 1] = form.positions().get(i).y();
             }
-            callSites.invoke("cubism.editor-model.art-mesh-form.set-positions", forms.get(form.formGuid()), xy);
-            callSites.invoke(
-                    "cubism.editor-model.drawable-form.set-draw-order", forms.get(form.formGuid()), form.drawOrder());
+            callSites.artMeshFormSetPositions().invoke(forms.get(form.formGuid()), xy);
+            callSites.drawableFormSetDrawOrder().invoke(forms.get(form.formGuid()), form.drawOrder());
         }
     }
 
@@ -83,7 +81,7 @@ final class EditorArtMeshParentSnapshot {
     }
 
     private Object parent() {
-        return callSites.invoke("cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
+        return callSites.parameterControllableSourceTargetDeformerSource().invoke(source);
     }
 
     private ArtMeshAuthoringSnapshot read() {
@@ -98,12 +96,12 @@ final class EditorArtMeshParentSnapshot {
     }
 
     private Map<String, Object> nativeForms() {
-        final Object raw = callSites.invoke("cubism.editor-model.art-mesh-source.keyforms", source);
+        final Object raw = callSites.artMeshSourceKeyforms().invoke(source);
         if (!(raw instanceof java.util.List<?> values)) throw stale();
         final var result = new LinkedHashMap<String, Object>();
         for (var form : values) {
-            final Object guid = callSites.invoke("cubism.editor-history.semantic.form.guid", form);
-            final Object value = callSites.invoke("cubism.editor-model.form-guid.value", guid);
+            final Object guid = callSites.formGuid().invoke(form);
+            final Object value = callSites.formGuidValue().invoke(guid);
             if (!(value instanceof String text) || result.putIfAbsent(text, form) != null) throw stale();
         }
         return result;

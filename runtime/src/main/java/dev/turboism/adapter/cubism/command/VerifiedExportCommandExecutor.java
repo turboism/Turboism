@@ -90,12 +90,14 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
                     Aliases.CANVAS_MODEL_SOURCE,
                     support.appInstanceAlias());
             final VerifiedMemberResolver resolver = support.resolver();
-            final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+            final Object viewContext =
+                    support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
             final Object document = support.modelingDocument(viewContext);
             if (document == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object modelSource =
+                    support.callSites(resolver).canvasModelSource().invoke(document);
             final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
             final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
             if (modelSource == null || parameterSet == null) {
@@ -141,12 +143,14 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
                     Aliases.CANVAS_MODEL_SOURCE,
                     support.appInstanceAlias());
             final VerifiedMemberResolver resolver = support.resolver();
-            final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+            final Object viewContext =
+                    support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
             final Object document = support.modelingDocument(viewContext);
             if (document == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object modelSource =
+                    support.callSites(resolver).canvasModelSource().invoke(document);
             final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
             final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
             if (modelSource == null || parameterSet == null) {

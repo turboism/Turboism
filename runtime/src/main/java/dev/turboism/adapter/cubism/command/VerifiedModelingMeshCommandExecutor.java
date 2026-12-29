@@ -136,10 +136,15 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 (context, selected, groupUndo) -> {
                     int updatedForms = 0;
                     for (Object obj : selected) {
-                        if (obj == null || !modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, obj)) {
+                        if (obj == null
+                                || !support.callSites(modelingCommandResolver)
+                                        .modelingArtMeshClass()
+                                        .isInstance(obj)) {
                             continue;
                         }
-                        final Object keyforms = modelingCommandResolver.invoke(Aliases.MODELING_ART_MESH_KEYFORMS, obj);
+                        final Object keyforms = support.callSites(modelingCommandResolver)
+                                .modelingArtMeshKeyforms()
+                                .invoke(obj);
                         if (!(keyforms instanceof List<?> forms)) {
                             continue;
                         }
@@ -147,8 +152,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                             if (form == null) {
                                 continue;
                             }
-                            final Object rawPositions =
-                                    modelingCommandResolver.invoke(Aliases.MODELING_ART_MESH_FORM_GET_POSITIONS, form);
+                            final Object rawPositions = support.callSites(modelingCommandResolver)
+                                    .modelingArtMeshFormGetPositions()
+                                    .invoke(form);
                             if (!(rawPositions instanceof float[] positions)
                                     || positions.length < 2
                                     || (positions.length & 1) != 0) {
@@ -156,10 +162,12 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                             }
                             final float[] scaled = scaleAroundBoundingBoxCenter(positions, scaleX, scaleY);
                             registerSimpleUndo("Resize ArtMesh With Scale", form, groupUndo);
-                            modelingCommandResolver.invoke(
-                                    Aliases.MODELING_ART_MESH_FORM_SET_POSITIONS, form, (Object) scaled);
-                            final Object readback =
-                                    modelingCommandResolver.invoke(Aliases.MODELING_ART_MESH_FORM_GET_POSITIONS, form);
+                            support.callSites(modelingCommandResolver)
+                                    .modelingArtMeshFormSetPositions()
+                                    .invoke(form, (Object) scaled);
+                            final Object readback = support.callSites(modelingCommandResolver)
+                                    .modelingArtMeshFormGetPositions()
+                                    .invoke(form);
                             if (!(readback instanceof float[] actual) || !Arrays.equals(actual, scaled)) {
                                 throw new IllegalStateException("ArtMesh vertex positions readback mismatch");
                             }
@@ -169,8 +177,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     if (updatedForms == 0) {
                         return false;
                     }
-                    modelingCommandResolver.invoke(
-                            Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    support.callSites(modelingCommandResolver)
+                            .modelingModelSourceUpdateInstances()
+                            .invoke(context.modelSource());
                     return true;
                 },
                 Aliases.MODELING_ART_MESH_CLASS,
@@ -253,8 +262,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private List<Object> meshEditorTargetArtMeshes(final Object meshEditorEditMode) {
-        final Object rawEditDataList = modelingCommandResolver.invoke(
-                Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_LIST, meshEditorEditMode);
+        final Object rawEditDataList = support.callSites(modelingCommandResolver)
+                .modelingEditModeMeshEditorEditDataList()
+                .invoke(meshEditorEditMode);
         if (!(rawEditDataList instanceof List<?> editDataList) || editDataList.isEmpty()) {
             return List.of();
         }
@@ -263,9 +273,13 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             if (editData == null) {
                 continue;
             }
-            final Object artMesh =
-                    modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_ART_MESH, editData);
-            if (artMesh != null && modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, artMesh)) {
+            final Object artMesh = support.callSites(modelingCommandResolver)
+                    .modelingEditModeMeshEditorEditDataArtMesh()
+                    .invoke(editData);
+            if (artMesh != null
+                    && support.callSites(modelingCommandResolver)
+                            .modelingArtMeshClass()
+                            .isInstance(artMesh)) {
                 meshes.add(artMesh);
             }
         }
@@ -283,7 +297,10 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final String undoLabel) {
         final List<Object> artMeshes = new ArrayList<>();
         for (Object candidate : candidates) {
-            if (candidate != null && modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_CLASS, candidate)) {
+            if (candidate != null
+                    && support.callSites(modelingCommandResolver)
+                            .modelingArtMeshClass()
+                            .isInstance(candidate)) {
                 artMeshes.add(candidate);
             }
         }
@@ -291,46 +308,68 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             return false;
         }
         final Object eventType = Objects.requireNonNull(
-                modelingCommandResolver.readStaticField(Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY),
+                support.callSites(modelingCommandResolver)
+                        .modelingUiEventUpdatedDirectlyStaticField()
+                        .readStatic(),
                 "mesh update event type must not be null");
         final Object callback = createNoopFunction0Callback(modelingCommandResolver);
         final Object completePack = usesThreeArgUpdateMesh
                 ? Objects.requireNonNull(
-                        support.resolver().invoke(Aliases.CANVAS_COMPLETE_PACK, support.appInstance()),
+                        support.callSites(support.resolver())
+                                .canvasCompletePack()
+                                .invoke(support.appInstance()),
                         "completePack must not be null")
                 : null;
         for (Object artMesh : artMeshes) {
             registerSimpleUndo(undoLabel, artMesh, groupUndo);
             final Object extension = resolveOrAttachMeshGeneratorExtension(artMesh);
             final Object setting = Objects.requireNonNull(
-                    modelingCommandResolver.invoke(Aliases.MODELING_MESH_GENERATOR_SETTING, extension),
+                    support.callSites(modelingCommandResolver)
+                            .modelingMeshGeneratorSetting()
+                            .invoke(extension),
                     "MeshGenerateSetting must not be null");
-            modelingCommandResolver.invoke(Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY, setting, outerDensity);
-            modelingCommandResolver.invoke(Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY, setting, innerDensity);
-            modelingCommandResolver.invoke(Aliases.MODELING_MESH_GENERATOR_SET_MARGIN, setting, margin);
+            support.callSites(modelingCommandResolver)
+                    .modelingMeshGeneratorSetOuterDensity()
+                    .invoke(setting, outerDensity);
+            support.callSites(modelingCommandResolver)
+                    .modelingMeshGeneratorSetInnerDensity()
+                    .invoke(setting, innerDensity);
+            support.callSites(modelingCommandResolver)
+                    .modelingMeshGeneratorSetMargin()
+                    .invoke(setting, margin);
             if (usesThreeArgUpdateMesh) {
-                modelingCommandResolver.invoke(
-                        Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH, extension, completePack, eventType, callback);
+                support.callSites(modelingCommandResolver)
+                        .modelingMeshGeneratorUpdateMesh()
+                        .invoke(extension, completePack, eventType, callback);
             } else {
-                modelingCommandResolver.invoke(
-                        Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH, extension, eventType, callback);
+                support.callSites(modelingCommandResolver)
+                        .modelingMeshGeneratorUpdateMesh()
+                        .invoke(extension, eventType, callback);
             }
         }
         return true;
     }
 
     private Object resolveOrAttachMeshGeneratorExtension(final Object artMesh) {
-        final Object rawExtensions =
-                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GET_EXTENSIONS, artMesh);
+        final Object rawExtensions = support.callSites(modelingCommandResolver)
+                .modelingControllableGetExtensions()
+                .invoke(artMesh);
         if (rawExtensions instanceof List<?> extensions) {
             for (Object ext : extensions) {
-                if (ext != null && modelingCommandResolver.isInstance(Aliases.MODELING_MESH_GENERATOR_CLASS, ext)) {
+                if (ext != null
+                        && support.callSites(modelingCommandResolver)
+                                .modelingMeshGeneratorClass()
+                                .isInstance(ext)) {
                     return ext;
                 }
             }
         }
-        final Object created = modelingCommandResolver.construct(Aliases.MODELING_MESH_GENERATOR_CTOR, artMesh);
-        modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_ADD_EXTENSION, artMesh, created, 0);
+        final Object created = support.callSites(modelingCommandResolver)
+                .newModelingMeshGeneratorCtor()
+                .construct(artMesh);
+        support.callSites(modelingCommandResolver)
+                .modelingControllableAddExtension()
+                .invoke(artMesh, created, 0);
         return created;
     }
 
@@ -560,8 +599,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private void registerSimpleUndo(final String label, final Object target, final Object groupUndo) {
-        final Object undo = support.resolver().construct(Aliases.CANVAS_SIMPLE_UNDO, label, target, null);
-        support.resolver().invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, undo);
+        final Object undo =
+                support.callSites(support.resolver()).newCanvasSimpleUndo().construct(label, target, null);
+        support.callSites(support.resolver()).canvasGroupAdd().invoke(groupUndo, undo);
     }
 
     private static float[] scaleAroundBoundingBoxCenter(

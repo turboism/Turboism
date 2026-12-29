@@ -61,27 +61,36 @@ final class VerifiedPartPackageCommandExecutor {
         if (hostBuildVersion == null) {
             return unavailable(command);
         }
-        final Object serializer = ops.resolver.readStaticField(PART_PACKAGE_SERIALIZER_INSTANCE);
-        final Object compressFast = ops.resolver.readStaticField(PART_PACKAGE_SERIALIZER_COMPRESS_FAST);
-        final Object companion = ops.resolver.readStaticField(PART_PACKAGE_DATA_COMPANION);
+        final Object serializer = ops.callSites(ops.resolver)
+                .filePartPackageSerializerInstanceStaticField()
+                .readStatic();
+        final Object compressFast = ops.callSites(ops.resolver)
+                .filePartPackageSerializerCompressFastStaticField()
+                .readStatic();
+        final Object companion = ops.callSites(ops.resolver)
+                .filePartPackageDataCompanionStaticField()
+                .readStatic();
         if (serializer == null || compressFast == null || companion == null) {
             return unavailable(command);
         }
         final record PartPackageExportStage(EditorCommandResult earlyResult, Object exportData) {}
         final PartPackageExportStage staged = EdtDispatch.call(PART_PACKAGE_EXPORT_LABEL, () -> {
-            final Object app = ops.resolver.invokeStatic(ops.appInstanceAlias);
+            final Object app = ops.callSites(ops.resolver).appInstance().invokeStatic();
             if (app == null) return new PartPackageExportStage(unavailable(command), null);
-            final Object editMode = ops.resolver.invoke(PART_PACKAGE_APP_CURRENT_EDIT_MODE, app);
-            if (!ops.resolver.isInstance(PART_PACKAGE_EDIT_MODE_MAIN, editMode)) {
+            final Object editMode = ops.callSites(ops.resolver)
+                    .filePartPackageAppCurrentEditMode()
+                    .invoke(app);
+            if (!ops.callSites(ops.resolver).filePartPackageEditModeMainClass().isInstance(editMode)) {
                 return new PartPackageExportStage(invalidState(command), null);
             }
             final Object modelSource = ops.activeModelSource();
             if (modelSource == null) return new PartPackageExportStage(invalidState(command), null);
-            final Object rawParts = ops.resolver.invoke(MODEL_ALL_PARTS, modelSource);
+            final Object rawParts =
+                    ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
             if (!(rawParts instanceof List<?> allParts)) return new PartPackageExportStage(failed(command), null);
             final Map<String, Object> partsById = new LinkedHashMap<>();
             for (Object part : allParts) {
-                final Object id = ops.resolver.invoke(OBJECT_GET_ID, part);
+                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(part);
                 if (id != null) {
                     partsById.put(id.toString(), part);
                 }
@@ -92,8 +101,13 @@ final class VerifiedPartPackageCommandExecutor {
                 if (part == null) {
                     return new PartPackageExportStage(rejected(command), null);
                 }
-                if (options.includeDescendants() && ops.resolver.isInstance(PART_PACKAGE_PART_SOURCE, part)) {
-                    final Object rawDesc = ops.resolver.invoke(PART_PACKAGE_PART_ALL_DESCENDANTS, part, Boolean.TRUE);
+                if (options.includeDescendants()
+                        && ops.callSites(ops.resolver)
+                                .filePartPackagePartSourceClass()
+                                .isInstance(part)) {
+                    final Object rawDesc = ops.callSites(ops.resolver)
+                            .filePartPackagePartAllDescendants()
+                            .invoke(part, Boolean.TRUE);
                     if (rawDesc instanceof List<?> descendants && !descendants.isEmpty()) {
                         targets.addAll(descendants);
                     } else {
@@ -106,8 +120,9 @@ final class VerifiedPartPackageCommandExecutor {
             if (targets.isEmpty()) {
                 return new PartPackageExportStage(rejected(command), null);
             }
-            final Object exportData = ops.resolver.invoke(
-                    PART_PACKAGE_COMPANION_EXPORT, companion, editMode, modelSource, new ArrayList<>(targets));
+            final Object exportData = ops.callSites(ops.resolver)
+                    .filePartPackageCompanionExport()
+                    .invoke(companion, editMode, modelSource, new ArrayList<>(targets));
             if (exportData == null) {
                 return new PartPackageExportStage(failed(command), null);
             }
@@ -118,17 +133,18 @@ final class VerifiedPartPackageCommandExecutor {
         }
         // Serialize, compress, and write the isolated PartExportData snapshot off the Swing EDT.
         try {
-            final Object written = ops.resolver.invoke(
-                    PART_PACKAGE_SERIALIZER_WRITE_FILE,
-                    serializer,
-                    command.file().toFile(),
-                    staged.exportData(),
-                    Boolean.FALSE,
-                    compressFast,
-                    null,
-                    new HashMap<String, Object>(),
-                    Boolean.FALSE,
-                    hostBuildVersion);
+            final Object written = ops.callSites(ops.resolver)
+                    .filePartPackageSerializerWriteFile()
+                    .invoke(
+                            serializer,
+                            command.file().toFile(),
+                            staged.exportData(),
+                            Boolean.FALSE,
+                            compressFast,
+                            null,
+                            new HashMap<String, Object>(),
+                            Boolean.FALSE,
+                            hostBuildVersion);
             return Boolean.TRUE.equals(written) ? executed(command) : failed(command);
         } catch (RuntimeException failure) {
             return failed(command);
@@ -166,8 +182,12 @@ final class VerifiedPartPackageCommandExecutor {
         if (hostBuildVersion == null) {
             return unavailable(command);
         }
-        final Object serializer = ops.resolver.readStaticField(PART_PACKAGE_SERIALIZER_INSTANCE);
-        final Object companion = ops.resolver.readStaticField(PART_PACKAGE_DATA_COMPANION);
+        final Object serializer = ops.callSites(ops.resolver)
+                .filePartPackageSerializerInstanceStaticField()
+                .readStatic();
+        final Object companion = ops.callSites(ops.resolver)
+                .filePartPackageDataCompanionStaticField()
+                .readStatic();
         if (serializer == null || companion == null) {
             return unavailable(command);
         }
@@ -180,24 +200,27 @@ final class VerifiedPartPackageCommandExecutor {
         final Object deserialized;
         try {
             // Pass showDialog = false so host deserialization never triggers a modal Swing dialog.
-            deserialized = ops.resolver.invoke(
-                    PART_PACKAGE_SERIALIZER_READ_FILE,
-                    serializer,
-                    command.file().toFile(),
-                    new HashMap<String, Object>(),
-                    hostBuildVersion,
-                    Boolean.FALSE);
+            deserialized = ops.callSites(ops.resolver)
+                    .filePartPackageSerializerReadFile()
+                    .invoke(
+                            serializer,
+                            command.file().toFile(),
+                            new HashMap<String, Object>(),
+                            hostBuildVersion,
+                            Boolean.FALSE);
         } catch (RuntimeException failure) {
             return failed(command);
         }
-        if (!ops.resolver.isInstance(PART_PACKAGE_DATA_CLASS, deserialized)) {
+        if (!ops.callSites(ops.resolver).filePartPackageDataClass().isInstance(deserialized)) {
             return rejected(command);
         }
         return EdtDispatch.call(PART_PACKAGE_IMPORT_LABEL, () -> {
-            final Object app = ops.resolver.invokeStatic(ops.appInstanceAlias);
+            final Object app = ops.callSites(ops.resolver).appInstance().invokeStatic();
             if (app == null) return unavailable(command);
-            final Object editMode = ops.resolver.invoke(PART_PACKAGE_APP_CURRENT_EDIT_MODE, app);
-            if (!ops.resolver.isInstance(PART_PACKAGE_EDIT_MODE_MAIN, editMode)) {
+            final Object editMode = ops.callSites(ops.resolver)
+                    .filePartPackageAppCurrentEditMode()
+                    .invoke(app);
+            if (!ops.callSites(ops.resolver).filePartPackageEditModeMainClass().isInstance(editMode)) {
                 return invalidState(command);
             }
             final Object modelSource = ops.activeModelSource();
@@ -214,7 +237,9 @@ final class VerifiedPartPackageCommandExecutor {
                     return rejected(command);
                 }
             }
-            final Object clipboardContext = ops.resolver.construct(PART_PACKAGE_CLIPBOARD_CONTEXT_CREATE);
+            final Object clipboardContext = ops.callSites(ops.resolver)
+                    .newFilePartPackageClipboardContextCreate()
+                    .construct();
             if (clipboardContext == null) {
                 return failed(command);
             }
@@ -224,36 +249,42 @@ final class VerifiedPartPackageCommandExecutor {
                 if (!hasPartPackageSelectionSelectors()) {
                     return unavailable(command);
                 }
-                selector = ops.resolver.invoke(PART_PACKAGE_EDIT_MODE_SELECTOR, editMode);
+                selector = ops.callSites(ops.resolver)
+                        .filePartPackageEditModeSelector()
+                        .invoke(editMode);
                 if (selector == null) {
                     return failed(command);
                 }
-                final Object selected = ops.resolver.invoke(PART_PACKAGE_SELECTOR_SELECTED_OBJECTS, selector);
+                final Object selected = ops.callSites(ops.resolver)
+                        .filePartPackageSelectorSelectedObjects()
+                        .invoke(selector);
                 priorSelection = snapshotSelection(selected);
                 if (priorSelection == null) {
                     return failed(command);
                 }
-                ops.resolver.invoke(PART_PACKAGE_SELECTOR_CLEAR, selector);
-                ops.resolver.invoke(PART_PACKAGE_SELECTOR_ADD, selector, targetParentPart, 0);
+                ops.callSites(ops.resolver).filePartPackageSelectorClear().invoke(selector);
+                ops.callSites(ops.resolver).filePartPackageSelectorAdd().invoke(selector, targetParentPart, 0);
             }
             try {
                 // PartExportData$a.a(...) natively wraps all merged parts, deformers, parameters,
                 // textures, and brushes inside one GroupUndo transaction via editMode.beginEdit(...).
-                ops.resolver.invoke(
-                        PART_PACKAGE_COMPANION_IMPORT,
-                        companion,
-                        editMode,
-                        modelSource,
-                        deserialized,
-                        clipboardContext);
-                ops.resolver.invoke(PART_PACKAGE_APP_RESET_TEXTURE_INPUT, app);
+                ops.callSites(ops.resolver)
+                        .filePartPackageCompanionImport()
+                        .invoke(companion, editMode, modelSource, deserialized, clipboardContext);
+                ops.callSites(ops.resolver)
+                        .filePartPackageAppResetTextureInput()
+                        .invoke(app);
                 return executed(command);
             } finally {
                 if (selector != null && priorSelection != null) {
                     try {
-                        ops.resolver.invoke(PART_PACKAGE_SELECTOR_CLEAR, selector);
+                        ops.callSites(ops.resolver)
+                                .filePartPackageSelectorClear()
+                                .invoke(selector);
                         for (Object item : priorSelection) {
-                            ops.resolver.invoke(PART_PACKAGE_SELECTOR_ADD, selector, item, 0);
+                            ops.callSites(ops.resolver)
+                                    .filePartPackageSelectorAdd()
+                                    .invoke(selector, item, 0);
                         }
                     } catch (RuntimeException ignored) {
                         // Best-effort selection restoration after native import.
@@ -289,7 +320,9 @@ final class VerifiedPartPackageCommandExecutor {
         if (hostBuildVersion == null) {
             throw new UnsupportedOperationException("Host format build version is unavailable.");
         }
-        final Object serializer = ops.resolver.readStaticField(PART_PACKAGE_SERIALIZER_INSTANCE);
+        final Object serializer = ops.callSites(ops.resolver)
+                .filePartPackageSerializerInstanceStaticField()
+                .readStatic();
         if (serializer == null) {
             throw new UnsupportedOperationException("Part package serializer instance is unavailable.");
         }
@@ -299,14 +332,10 @@ final class VerifiedPartPackageCommandExecutor {
             return new PartPackageSummary(
                     fileBuildVersion, hostBuildVersion, false, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of());
         }
-        final Object deserialized = ops.resolver.invoke(
-                PART_PACKAGE_SERIALIZER_READ_FILE,
-                serializer,
-                file.toFile(),
-                new HashMap<String, Object>(),
-                hostBuildVersion,
-                Boolean.FALSE);
-        if (!ops.resolver.isInstance(PART_PACKAGE_DATA_CLASS, deserialized)) {
+        final Object deserialized = ops.callSites(ops.resolver)
+                .filePartPackageSerializerReadFile()
+                .invoke(serializer, file.toFile(), new HashMap<String, Object>(), hostBuildVersion, Boolean.FALSE);
+        if (!ops.callSites(ops.resolver).filePartPackageDataClass().isInstance(deserialized)) {
             throw new IllegalArgumentException("File does not contain a valid Cubism PartExportData payload.");
         }
         return summarizePartExportData(deserialized, fileBuildVersion, hostBuildVersion);
@@ -314,22 +343,30 @@ final class VerifiedPartPackageCommandExecutor {
 
     private PartPackageSummary summarizePartExportData(
             final Object exportData, final long fileBuildVersion, final int hostBuildVersion) {
-        final List<?> copyObjects = asList(ops.resolver.invoke(PART_PACKAGE_DATA_COPY_OBJECTS, exportData));
-        final List<?> paramsCopied = asList(ops.resolver.invoke(PART_PACKAGE_DATA_PARAMS_COPIED, exportData));
-        final List<?> targetDeformers = asList(ops.resolver.invoke(PART_PACKAGE_DATA_TARGET_DEFORMERS, exportData));
-        final List<?> paramsDeformers = asList(ops.resolver.invoke(PART_PACKAGE_DATA_PARAMS_DEFORMERS, exportData));
-        final int modelImageCount = mapSize(ops.resolver.invoke(PART_PACKAGE_DATA_MODEL_IMAGES, exportData));
-        final int rawImageCount = mapSize(ops.resolver.invoke(PART_PACKAGE_DATA_RAW_IMAGES, exportData));
-        final int textureAtlasCount = mapSize(ops.resolver.invoke(PART_PACKAGE_DATA_TEXTURE_ATLASES, exportData));
-        final int brushCount = asList(ops.resolver.invoke(PART_PACKAGE_DATA_BRUSHES, exportData))
+        final List<?> copyObjects = asList(
+                ops.callSites(ops.resolver).filePartPackageDataCopyObjects().invoke(exportData));
+        final List<?> paramsCopied = asList(
+                ops.callSites(ops.resolver).filePartPackageDataParamsCopied().invoke(exportData));
+        final List<?> targetDeformers = asList(
+                ops.callSites(ops.resolver).filePartPackageDataTargetDeformers().invoke(exportData));
+        final List<?> paramsDeformers = asList(
+                ops.callSites(ops.resolver).filePartPackageDataParamsDeformers().invoke(exportData));
+        final int modelImageCount = mapSize(
+                ops.callSites(ops.resolver).filePartPackageDataModelImages().invoke(exportData));
+        final int rawImageCount = mapSize(
+                ops.callSites(ops.resolver).filePartPackageDataRawImages().invoke(exportData));
+        final int textureAtlasCount = mapSize(
+                ops.callSites(ops.resolver).filePartPackageDataTextureAtlases().invoke(exportData));
+        final int brushCount = asList(
+                        ops.callSites(ops.resolver).filePartPackageDataBrushes().invoke(exportData))
                 .size();
 
         final java.util.LinkedHashSet<PartId> partIds = new java.util.LinkedHashSet<>();
         int partCount = 0;
         for (Object obj : copyObjects) {
-            if (ops.resolver.isInstance(PART_PACKAGE_PART_SOURCE, obj)) {
+            if (ops.callSites(ops.resolver).filePartPackagePartSourceClass().isInstance(obj)) {
                 partCount++;
-                final Object id = ops.resolver.invoke(OBJECT_GET_ID, obj);
+                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
                 if (id != null && !id.toString().isBlank()) {
                     partIds.add(new PartId(id.toString()));
                 }
@@ -356,7 +393,7 @@ final class VerifiedPartPackageCommandExecutor {
 
     private void collectParameterIds(final List<?> params, final Set<String> out) {
         for (Object param : params) {
-            final Object id = ops.resolver.invoke(PARAM_GET_ID, param);
+            final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
             if (id != null && !id.toString().isBlank()) {
                 out.add(id.toString());
             }
@@ -365,33 +402,42 @@ final class VerifiedPartPackageCommandExecutor {
 
     private boolean hasPartPackageIdConflict(final Object modelSource, final Object exportData) {
         final java.util.HashSet<String> existingPartIds = new java.util.HashSet<>();
-        final Object rawParts = ops.resolver.invoke(MODEL_ALL_PARTS, modelSource);
+        final Object rawParts = ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
         if (rawParts instanceof List<?> parts) {
             for (Object part : parts) {
-                final Object id = ops.resolver.invoke(OBJECT_GET_ID, part);
+                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(part);
                 if (id != null) existingPartIds.add(id.toString());
             }
         }
-        for (Object obj : asList(ops.resolver.invoke(PART_PACKAGE_DATA_COPY_OBJECTS, exportData))) {
-            if (ops.resolver.isInstance(PART_PACKAGE_PART_SOURCE, obj)) {
-                final Object id = ops.resolver.invoke(OBJECT_GET_ID, obj);
+        for (Object obj : asList(
+                ops.callSites(ops.resolver).filePartPackageDataCopyObjects().invoke(exportData))) {
+            if (ops.callSites(ops.resolver).filePartPackagePartSourceClass().isInstance(obj)) {
+                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
                 if (id != null && existingPartIds.contains(id.toString())) {
                     return true;
                 }
             }
         }
         final java.util.HashSet<String> existingParamIds = new java.util.HashSet<>();
-        final Object rawParams = ops.resolver.invoke(MODEL_ALL_PARAMETERS, modelSource);
+        final Object rawParams =
+                ops.callSites(ops.resolver).fileModelAllParameters().invoke(modelSource);
         if (rawParams instanceof List<?> params) {
             for (Object param : params) {
-                final Object id = ops.resolver.invoke(PARAM_GET_ID, param);
+                final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
                 if (id != null) existingParamIds.add(id.toString());
             }
         }
         final java.util.LinkedHashSet<String> incomingParams = new java.util.LinkedHashSet<>();
-        collectParameterIds(asList(ops.resolver.invoke(PART_PACKAGE_DATA_PARAMS_COPIED, exportData)), incomingParams);
         collectParameterIds(
-                asList(ops.resolver.invoke(PART_PACKAGE_DATA_PARAMS_DEFORMERS, exportData)), incomingParams);
+                asList(ops.callSites(ops.resolver)
+                        .filePartPackageDataParamsCopied()
+                        .invoke(exportData)),
+                incomingParams);
+        collectParameterIds(
+                asList(ops.callSites(ops.resolver)
+                        .filePartPackageDataParamsDeformers()
+                        .invoke(exportData)),
+                incomingParams);
         for (String paramId : incomingParams) {
             if (existingParamIds.contains(paramId)) {
                 return true;
@@ -401,12 +447,12 @@ final class VerifiedPartPackageCommandExecutor {
     }
 
     private Object findPartById(final Object modelSource, final String partId) {
-        final Object rawParts = ops.resolver.invoke(MODEL_ALL_PARTS, modelSource);
+        final Object rawParts = ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
         if (!(rawParts instanceof List<?> parts)) {
             return null;
         }
         for (Object part : parts) {
-            final Object id = ops.resolver.invoke(OBJECT_GET_ID, part);
+            final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(part);
             if (id != null && partId.equals(id.toString())) {
                 return part;
             }
@@ -415,16 +461,22 @@ final class VerifiedPartPackageCommandExecutor {
     }
 
     private String resolvePartPackageExtension() {
-        final Object constants = ops.resolver.readStaticField(PART_PACKAGE_CONSTANTS_INSTANCE);
+        final Object constants = ops.callSites(ops.resolver)
+                .filePartPackageConstantsInstanceStaticField()
+                .readStatic();
         if (constants == null) return null;
-        final Object ext = ops.resolver.invoke(PART_PACKAGE_FILE_EXTENSION, constants);
+        final Object ext =
+                ops.callSites(ops.resolver).filePartPackageFileExtension().invoke(constants);
         return ext == null ? null : ext.toString().toLowerCase(Locale.ROOT);
     }
 
     private Integer resolveHostFormatBuildVersion() {
-        final Object constants = ops.resolver.readStaticField(PART_PACKAGE_CONSTANTS_INSTANCE);
+        final Object constants = ops.callSites(ops.resolver)
+                .filePartPackageConstantsInstanceStaticField()
+                .readStatic();
         if (constants == null) return null;
-        final Object ver = ops.resolver.invoke(PART_PACKAGE_FORMAT_VERSION, constants);
+        final Object ver =
+                ops.callSites(ops.resolver).filePartPackageFormatVersion().invoke(constants);
         return ver instanceof Number number ? number.intValue() : null;
     }
 
@@ -441,20 +493,31 @@ final class VerifiedPartPackageCommandExecutor {
         }
         Object archiveReader = null;
         try {
-            final Object archiveFormat = ops.resolver.readStaticField(PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE);
+            final Object archiveFormat = ops.callSites(ops.resolver)
+                    .filePartPackageArchiveFormatInstanceStaticField()
+                    .readStatic();
             if (archiveFormat == null) return -1L;
-            final Object rawTag = ops.resolver.invoke(PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML, archiveFormat);
+            final Object rawTag = ops.callSites(ops.resolver)
+                    .filePartPackageArchiveFormatTagMainXml()
+                    .invoke(archiveFormat);
             if (!(rawTag instanceof String mainXmlTag) || mainXmlTag.isBlank()) return -1L;
 
-            final Object serializeDef = ops.resolver.readStaticField(PART_PACKAGE_SERIALIZE_DEF_INSTANCE);
+            final Object serializeDef = ops.callSites(ops.resolver)
+                    .filePartPackageSerializeDefInstanceStaticField()
+                    .readStatic();
             if (serializeDef == null) return -1L;
-            final Object rawKey = ops.resolver.invoke(PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY, serializeDef);
+            final Object rawKey = ops.callSites(ops.resolver)
+                    .filePartPackageSerializeDefVersionKey()
+                    .invoke(serializeDef);
             if (!(rawKey instanceof String attrKey) || attrKey.isBlank()) return -1L;
 
-            archiveReader = ops.resolver.construct(PART_PACKAGE_ARCHIVE_READER_CREATE, file.toFile());
+            archiveReader = ops.callSites(ops.resolver)
+                    .newFilePartPackageArchiveReaderCreate()
+                    .construct(file.toFile());
             if (archiveReader == null) return -1L;
-            final Object rawXml =
-                    ops.resolver.invoke(PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG, archiveReader, mainXmlTag);
+            final Object rawXml = ops.callSites(ops.resolver)
+                    .filePartPackageArchiveReaderFirstByTag()
+                    .invoke(archiveReader, mainXmlTag);
             if (!(rawXml instanceof byte[] xmlBytes) || xmlBytes.length == 0) return -1L;
             return parseXmlRootBuildVersion(xmlBytes, attrKey);
         } catch (RuntimeException ignored) {
@@ -462,7 +525,9 @@ final class VerifiedPartPackageCommandExecutor {
         } finally {
             if (archiveReader != null) {
                 try {
-                    ops.resolver.invoke(PART_PACKAGE_ARCHIVE_READER_CLOSE, archiveReader);
+                    ops.callSites(ops.resolver)
+                            .filePartPackageArchiveReaderClose()
+                            .invoke(archiveReader);
                 } catch (RuntimeException ignored) {
                     // Best-effort archive reader close.
                 }

@@ -1130,7 +1130,9 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object currentModel = ops.editorModelResolver.invoke(MODEL_CURRENT_INSTANCE, source);
+        final Object currentModel = ops.callSites(ops.editorModelResolver)
+                .modelSourceCurrentInstance()
+                .invoke(source);
         if (currentModel == null) return invalidState(command);
         final boolean extendEdge =
                 ops.editorModelResolver.hasAlias(EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS);
@@ -1222,12 +1224,16 @@ final class VerifiedSnapshotCommandExecutor {
         }
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object physicsSet = ops.resolver.invoke(PHYSICS_SETTINGS_SET, source);
+        final Object physicsSet =
+                ops.callSites(ops.resolver).filePhysicsSettingsSet().invoke(source);
         if (physicsSet == null) return invalidState(command);
-        final Object verified = ops.resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, false);
+        final Object verified =
+                ops.callSites(ops.resolver).filePhysicsVerifiedSet().invoke(physicsSet, source, false);
         if (verified == null) return failed(command);
-        final Object exporter = ops.resolver.construct(PHYSICS_EXPORTER_CREATE);
-        final Object rawJson = ops.resolver.invoke(PHYSICS_EXPORT_JSON, exporter, source, verified);
+        final Object exporter =
+                ops.callSites(ops.resolver).newFilePhysicsExporterCreate().construct();
+        final Object rawJson =
+                ops.callSites(ops.resolver).filePhysicsExportJson().invoke(exporter, source, verified);
         if (!(rawJson instanceof String json) || json.isBlank()) return failed(command);
         return writeUtf8(command, json);
     }
@@ -1326,8 +1332,10 @@ final class VerifiedSnapshotCommandExecutor {
                         : EditorModelTrackTarget.first();
         final Object modelTrack = ops.resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
-        final Object ref = ops.resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
-        if (ref == null || !ops.resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
+        final Object ref = ops.callSites(ops.resolver).fileTrackResourceRef().invoke(modelTrack);
+        if (ref == null
+                || !ops.callSites(ops.resolver).fileResourceFileBaseClass().isInstance(ref))
+            return invalidState(command);
         try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
                 ops.editorModelResolver,
                 ops.authoringCoordinator(),

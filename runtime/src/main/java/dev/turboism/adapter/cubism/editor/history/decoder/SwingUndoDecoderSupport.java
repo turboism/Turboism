@@ -74,7 +74,7 @@ final class SwingUndoDecoderSupport {
             return false;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactInstance(alias, target));
+            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(alias, target));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -85,8 +85,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(
-                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.readField(alias, target)));
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.fieldByAlias(alias).read(target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -98,8 +98,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(
-                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, target)));
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.methodByAlias(alias).invoke(target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -112,8 +112,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(
-                    HistoryDecoderCallSites.withHandles(resolver, handles -> handles.invoke(alias, target, arguments)));
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.methodByAlias(alias).invoke(target, arguments)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();

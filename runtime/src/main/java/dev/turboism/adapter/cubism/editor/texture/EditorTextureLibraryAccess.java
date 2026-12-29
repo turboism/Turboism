@@ -112,12 +112,11 @@ final class EditorTextureLibraryAccess {
         modelGuard.requireCurrent(identity, model);
         final List<RawTexture> values = new ArrayList<>();
         for (Object wrapper : list(callSites, RAW_IMAGES, textureManager(callSites, source), "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            if (!callSites.isInstance("cubism.editor-model.layered-image.class", image)) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (!callSites.layeredImageClass().isInstance(image)) {
                 throw new IllegalStateException("Editor raw image collection contains an invalid value.");
             }
-            final String id = guidValue(
-                    callSites, callSites.invoke("cubism.editor-model.layered-image.guid", image), "raw image");
+            final String id = guidValue(callSites, callSites.layeredImageGuid().invoke(image), "raw image");
             values.add(new SimpleRawTexture(
                     new RawImageId(id),
                     name(image, "cubism.editor-model.layered-image.name", "raw image"),
@@ -136,12 +135,12 @@ final class EditorTextureLibraryAccess {
         final List<ModelImageGroup> values = new ArrayList<>();
         for (Object group :
                 list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")) {
-            if (!callSites.isInstance("cubism.editor-model.model-image-group.class", group)) {
+            if (!callSites.modelImageGroupClass().isInstance(group)) {
                 throw new IllegalStateException("Editor model image group collection contains an invalid value.");
             }
             final String groupName =
                     name(group, "cubism.editor-model.model-image-group.group-name", "model image group");
-            final Object rawMemo = callSites.invoke("cubism.editor-model.model-image-group.memo", group);
+            final Object rawMemo = callSites.modelImageGroupMemo().invoke(group);
             final String memo = rawMemo instanceof String value ? value : "";
             final List<ModelImageEntry> images = new ArrayList<>();
             for (Object image : list(
@@ -149,12 +148,13 @@ final class EditorTextureLibraryAccess {
                     "cubism.editor-model.model-image-group.model-images",
                     group,
                     "model image group images")) {
-                if (!callSites.isInstance("cubism.editor-model.model-image.class", image)) {
+                if (!callSites.modelImageClass().isInstance(image)) {
                     throw new IllegalStateException("Editor model image collection contains an invalid value.");
                 }
-                final String id = guidValue(
-                        callSites, callSites.invoke("cubism.editor-model.model-image.guid", image), "model image");
-                final Object rawImageMemo = canReadModelImageMemo ? callSites.invoke(MODEL_IMAGE_MEMO, image) : null;
+                final String id =
+                        guidValue(callSites, callSites.modelImageGuid().invoke(image), "model image");
+                final Object rawImageMemo =
+                        canReadModelImageMemo ? callSites.modelImageMemo().invoke(image) : null;
                 final String imageMemo = rawImageMemo instanceof String value ? value : "";
                 images.add(new SimpleModelImageEntry(
                         new ModelImageId(id),
@@ -176,22 +176,23 @@ final class EditorTextureLibraryAccess {
                 Set.of(ATLAS_LOCK_CACHED_IMAGE, ATLAS_CACHED_IMAGE));
         final List<AtlasTexture> values = new ArrayList<>();
         for (Object atlas : list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")) {
-            if (!callSites.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
+            if (!callSites.textureAtlasClass().isInstance(atlas)) {
                 throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
             }
-            final String id = guidValue(
-                    callSites, callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            final String id =
+                    guidValue(callSites, callSites.textureAtlasGuid_method().invoke(atlas), "texture atlas");
             final String atlasName = name(atlas, "cubism.editor-model.texture-atlas.name", "texture atlas");
             final int width = dimension(callSites, atlas, "cubism.editor-model.texture-atlas.width", "texture atlas");
             final int height = dimension(callSites, atlas, "cubism.editor-model.texture-atlas.height", "texture atlas");
-            final Object rawVersion = callSites.invoke("cubism.editor-model.texture-atlas.atlas-version", atlas);
+            final Object rawVersion = callSites.textureAtlasAtlasVersion().invoke(atlas);
             final int atlasVersion = rawVersion instanceof Integer value ? value : 0;
             final int modelImageCount = list(
                             callSites, "cubism.editor-model.texture-atlas.model-images", atlas, "texture atlas images")
                     .size();
             final boolean lockedCachedAtlas = canReadLockedCached
-                    && Boolean.TRUE.equals(callSites.invoke(ATLAS_LOCK_CACHED_IMAGE, atlas))
-                    && callSites.invoke(ATLAS_CACHED_IMAGE, atlas) != null;
+                    && Boolean.TRUE.equals(
+                            callSites.textureAtlasLockCachedAtlasImage().invoke(atlas))
+                    && callSites.textureAtlasCachedAtlasImage().invoke(atlas) != null;
             values.add(new SimpleAtlasTexture(
                     new TextureAtlasId(id),
                     atlasName,
@@ -216,11 +217,11 @@ final class EditorTextureLibraryAccess {
             return java.util.Optional.empty();
         }
         for (Object atlas : list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")) {
-            if (!callSites.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
+            if (!callSites.textureAtlasClass().isInstance(atlas)) {
                 continue;
             }
-            final String atlasId = guidValue(
-                    callSites, callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            final String atlasId =
+                    guidValue(callSites, callSites.textureAtlasGuid_method().invoke(atlas), "texture atlas");
             if (!id.value().equals(atlasId)) {
                 continue;
             }
@@ -275,13 +276,13 @@ final class EditorTextureLibraryAccess {
         final String value = Objects.requireNonNull(name, "name");
         if (value.strip().isEmpty()) throw new IllegalArgumentException("name must not be blank");
         modelGuard.requireCurrent(identity, model);
-        final Object group = callSites.construct(GROUP_CREATE, value);
+        final Object group = callSites.newModelImageGroupCreate().construct(value);
         final int index = list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
                 .size();
         envelope(
                 "Turboism: Add Model Image Group",
                 source,
-                edit -> callSites.invoke(ADD_MODEL_IMAGE_GROUP, handler(callSites, source), group, index),
+                edit -> callSites.textureHandlerAddModelImageGroup().invoke(handler(callSites, source), group, index),
                 () -> list(callSites, MODEL_IMAGE_GROUPS, textureManager(callSites, source), "model image group")
                         .contains(group));
     }
@@ -302,7 +303,7 @@ final class EditorTextureLibraryAccess {
         envelope(
                 "Turboism: Remove Model Image",
                 source,
-                edit -> callSites.invoke(REMOVE_MODEL_IMAGE, handler(callSites, source), imageGuid),
+                edit -> callSites.textureHandlerRemoveModelImage().invoke(handler(callSites, source), imageGuid),
                 () -> !hasModelImage(source, id));
     }
 
@@ -343,21 +344,23 @@ final class EditorTextureLibraryAccess {
                     boolean succeeded = false;
                     try {
                         final Object atlas =
-                                callSites.construct(ATLAS_CREATE, source, value, widthPixels, heightPixels);
+                                callSites.newTextureAtlasCreate().construct(source, value, widthPixels, heightPixels);
                         final int index = list(
                                         callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
                                 .size();
                         envelope(
                                 "Turboism: Add Texture Atlas",
                                 source,
-                                edit -> callSites.invoke(ADD_TEXTURE_ATLAS, handler(callSites, source), atlas, index),
+                                edit -> callSites
+                                        .textureHandlerAddTextureAtlas()
+                                        .invoke(handler(callSites, source), atlas, index),
                                 () -> list(
                                                 callSites,
                                                 TEXTURE_ATLASES,
                                                 textureManager(callSites, source),
                                                 "texture atlas")
                                         .contains(atlas));
-                        final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+                        final Object guid = callSites.textureAtlasGuid_method().invoke(atlas);
                         final TextureAtlasId result = new TextureAtlasId(guidValue(callSites, guid, "texture atlas"));
                         if (events != null) {
                             events.on(operation);
@@ -399,7 +402,7 @@ final class EditorTextureLibraryAccess {
                 envelope(
                         "Turboism: Remove Texture Atlas",
                         source,
-                        edit -> callSites.invoke(REMOVE_TEXTURE_ATLAS, handler(callSites, source), atlas),
+                        edit -> callSites.textureHandlerRemoveTextureAtlas().invoke(handler(callSites, source), atlas),
                         () -> !list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")
                                 .contains(atlas));
                 if (events != null) {
@@ -436,10 +439,10 @@ final class EditorTextureLibraryAccess {
                     source,
                     edit -> {
                         for (Object undoable : prepared) {
-                            if (!Boolean.TRUE.equals(callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE))) {
                                 throw new IllegalStateException("Cubism rejected the prepared texture Undo entry.");
                             }
-                            callSites.invoke(UNDO_FORCE_REDO, undoable);
+                            callSites.textureUndoForceRedo().invoke(undoable);
                         }
                         return edit;
                     },
@@ -449,7 +452,9 @@ final class EditorTextureLibraryAccess {
             envelope(
                     "Turboism: Remove Raw Image",
                     source,
-                    edit -> callSites.invoke(REMOVE_RAW_IMAGE, handler(callSites, source), guid, Boolean.FALSE),
+                    edit -> callSites
+                            .textureHandlerRemoveRawImage()
+                            .invoke(handler(callSites, source), guid, Boolean.FALSE),
                     () -> !hasRawImage(source, id));
         }
     }
@@ -490,7 +495,7 @@ final class EditorTextureLibraryAccess {
     private void envelope(
             final String label, final Object source, final Operation operation, final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism texture write");
-        final Object app = callSites.invokeStatic(APP_INSTANCE);
+        final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, label)
                 .subject("texture:" + label)
                 .refusalLabel(label)
@@ -501,11 +506,11 @@ final class EditorTextureLibraryAccess {
                     final Object undoable = operation.apply(edit);
                     if (undoable != edit) registerAppliedUndo(callSites, edit, undoable);
                     final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                        callSites.invoke(UPDATE_INSTANCES, source);
+                        callSites.modelSourceUpdateInstances().invoke(source);
                         refresh(app);
                         return null;
                     });
-                    callSites.invoke(UNDO_ADD_LISTENER, undoable, listener);
+                    callSites.undoAddListener().invoke(undoable, listener);
                 })
                 .mutate(() -> {})
                 .verifyApplied(verifyApplied)
@@ -520,7 +525,7 @@ final class EditorTextureLibraryAccess {
 
     private boolean hasModelImage(final Object source, final ModelImageId id) {
         for (Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
-            final Object guid = callSites.invoke("cubism.editor-model.model-image.guid", image);
+            final Object guid = callSites.modelImageGuid().invoke(image);
             if (id.value().equals(guidValue(callSites, guid, "model image"))) {
                 return true;
             }
@@ -530,8 +535,8 @@ final class EditorTextureLibraryAccess {
 
     private boolean hasRawImage(final Object source, final RawImageId id) {
         for (Object wrapper : list(callSites, RAW_IMAGES, textureManager(callSites, source), "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            final Object guid = callSites.invoke("cubism.editor-model.layered-image.guid", image);
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            final Object guid = callSites.layeredImageGuid().invoke(image);
             if (id.value().equals(guidValue(callSites, guid, "raw image"))) {
                 return true;
             }
@@ -540,18 +545,18 @@ final class EditorTextureLibraryAccess {
     }
 
     private void refresh(final Object app) {
-        final Object completePack = callSites.invoke(COMPLETE_PACK, app);
-        callSites.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
-        callSites.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-        callSites.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+        final Object completePack = callSites.appControllerCompletePack().invoke(app);
+        callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+        callSites.completePackUpdateProject().invoke(completePack);
+        callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     private List<Object> prepareRawImageRemoval5203(final Object source, final RawImageId id) {
         final Object guid = findRawImageGuid(source, id);
         Object rawImage = null;
         for (Object wrapper : list(callSites, RAW_IMAGES, textureManager(callSites, source), "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            if (guidValue(callSites, callSites.invoke("cubism.editor-model.layered-image.guid", image), "raw image")
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (guidValue(callSites, callSites.layeredImageGuid().invoke(image), "raw image")
                     .equals(id.value())) {
                 rawImage = image;
                 break;
@@ -561,28 +566,25 @@ final class EditorTextureLibraryAccess {
         final List<Object> undoables = new ArrayList<>();
         final Set<Object> observed = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
-            final Object environment = callSites.invoke("cubism.editor-model.model-image.input-filter-env", image);
-            final Object inputs =
-                    callSites.invoke("cubism.editor-model.model-image-filter-env.layer-input-data", environment);
+            final Object environment = callSites.modelImageInputFilterEnv().invoke(image);
+            final Object inputs = callSites.modelImageFilterEnvLayerInputData().invoke(environment);
             if (inputs == null) throw new IllegalStateException("Model image layer-input map is unavailable.");
             if (!observed.add(inputs)) continue;
-            final Object layers = callSites.invoke("cubism.editor-model.layer-selector-map.get", inputs, guid);
+            final Object layers = callSites.layerSelectorMapGet().invoke(inputs, guid);
             if (layers == null) continue;
             if (!(layers instanceof List<?>)) throw new IllegalStateException("Invalid raw-image layer inputs.");
-            undoables.add(callSites.construct(
-                    "cubism.editor-model.texture-undo.layer-input.create", inputs, guid, null, Boolean.FALSE));
+            undoables.add(callSites.newTextureUndoLayerInputCreate().construct(inputs, guid, null, Boolean.FALSE));
         }
-        undoables.add(callSites.construct(
-                "cubism.editor-model.texture-undo.raw-image.create", source, rawImage, -1, Boolean.FALSE));
+        undoables.add(callSites.newTextureUndoRawImageCreate().construct(source, rawImage, -1, Boolean.FALSE));
         return List.copyOf(undoables);
     }
 
     private Object findTextureAtlas(final Object source, final TextureAtlasId id) {
         for (Object atlas : list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")) {
-            if (!callSites.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
+            if (!callSites.textureAtlasClass().isInstance(atlas)) {
                 throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
             }
-            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+            final Object guid = callSites.textureAtlasGuid_method().invoke(atlas);
             if (guidValue(callSites, guid, "texture atlas").equals(id.value())) {
                 return atlas;
             }
@@ -592,11 +594,11 @@ final class EditorTextureLibraryAccess {
 
     private Object findRawImageGuid(final Object source, final RawImageId id) {
         for (Object wrapper : list(callSites, RAW_IMAGES, textureManager(callSites, source), "raw image")) {
-            final Object image = callSites.invoke(WRAPPER_IMAGE, wrapper);
-            if (!callSites.isInstance("cubism.editor-model.layered-image.class", image)) {
+            final Object image = callSites.layeredImageWrapperImage().invoke(wrapper);
+            if (!callSites.layeredImageClass().isInstance(image)) {
                 throw new IllegalStateException("Editor raw image collection contains an invalid value.");
             }
-            final Object guid = callSites.invoke("cubism.editor-model.layered-image.guid", image);
+            final Object guid = callSites.layeredImageGuid().invoke(image);
             if (guidValue(callSites, guid, "raw image").equals(id.value())) {
                 return guid;
             }
@@ -605,7 +607,7 @@ final class EditorTextureLibraryAccess {
     }
 
     private String name(final Object image, final String alias, final String label) {
-        final Object raw = callSites.invoke(alias, image);
+        final Object raw = callSites.methodByAlias(alias).invoke(image);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " name is invalid.");
         }

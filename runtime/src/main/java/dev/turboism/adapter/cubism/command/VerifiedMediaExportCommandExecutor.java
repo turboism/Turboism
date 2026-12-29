@@ -89,7 +89,9 @@ final class VerifiedMediaExportCommandExecutor {
                             ? "frame"
                             : target.getFileName().toString());
         }
-        final Object imageUnpremultiply = ops.resolver.readStaticField(MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE);
+        final Object imageUnpremultiply = ops.callSites(ops.resolver)
+                .fileMediaImageUnpremultiplyInstanceStaticField()
+                .readStatic();
         if (imageUnpremultiply == null) return unavailable(command);
         final Object renderCtx = createRenderContext(
                 sceneDoc,
@@ -99,7 +101,8 @@ final class VerifiedMediaExportCommandExecutor {
                 mediaProfile.renderContext());
         if (renderCtx == null) return failed(command);
         try {
-            final Object frameTime = ops.resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
+            final Object frameTime =
+                    ops.callSites(ops.resolver).newFileMediaFrameTimeCreate().construct(bounds.startFrame());
             final String format = "%s_%0" + options.zeroPadDigits() + "d.png";
             final int outputFrameCount =
                     computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
@@ -114,7 +117,7 @@ final class VerifiedMediaExportCommandExecutor {
                 if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
                     Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 } else {
-                    ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, sceneFrame);
+                    ops.callSites(ops.resolver).fileMediaFrameTimeSet().invoke(frameTime, sceneFrame);
                     renderAndWriteFramePngWithQuality(
                             renderCtx, frameTime, imageUnpremultiply, frameFile, options.quality());
                     lastSceneFrame = sceneFrame;
@@ -138,7 +141,7 @@ final class VerifiedMediaExportCommandExecutor {
         } catch (IOException | RuntimeException failure) {
             return failed(command);
         } finally {
-            ops.resolver.invoke(MEDIA_RENDER_CTX_DISPOSE, renderCtx);
+            ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
         }
     }
 
@@ -191,16 +194,23 @@ final class VerifiedMediaExportCommandExecutor {
         if (parentDir == null || !Files.isDirectory(parentDir) || !Files.isWritable(parentDir)) {
             return failed(command);
         }
-        final Object appCtrlImpl = ops.resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
+        final Object appCtrlImpl = ops.callSites(ops.resolver)
+                .fileMediaAppCtrlInstanceStaticField()
+                .readStatic();
         if (appCtrlImpl == null) return unavailable(command);
         try {
-            final Object progressMonitor = ops.resolver.invokeStatic(MEDIA_PROGRESS_MONITOR_DEFAULT);
+            final Object progressMonitor = ops.callSites(ops.resolver)
+                    .fileMediaProgressMonitorDefaultStatic()
+                    .invokeStatic();
             if (progressMonitor == null) {
                 return failed(command);
             }
-            final Object canvas = ops.resolver.construct(MEDIA_CANVAS_CREATE, bounds.width(), bounds.height());
-            final Object list1 = ops.resolver.construct(MEDIA_ARRAY_LIST_CREATE);
-            final Object list2 = ops.resolver.construct(MEDIA_ARRAY_LIST_CREATE);
+            final Object canvas =
+                    ops.callSites(ops.resolver).newFileMediaCanvasCreate().construct(bounds.width(), bounds.height());
+            final Object list1 =
+                    ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
+            final Object list2 =
+                    ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
             final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
             final Object[] gifArgs = new Object[gifContract.parameterCount()];
             gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
@@ -222,7 +232,8 @@ final class VerifiedMediaExportCommandExecutor {
             gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
             gifArgs[gifContract.firstListArgIndex()] = list1;
             gifArgs[gifContract.secondListArgIndex()] = list2;
-            final Object rawResult = ops.resolver.invokeStatic(MEDIA_EXPORT_GIF, gifArgs);
+            final Object rawResult =
+                    ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(gifArgs);
             return Boolean.TRUE.equals(rawResult) ? executed(command) : failed(command);
         } catch (RuntimeException failure) {
             return failed(command);
@@ -301,7 +312,9 @@ final class VerifiedMediaExportCommandExecutor {
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
         if (bounds == null) return VideoRenderStaging.immediate(invalidState(command));
-        final Object imageUnpremultiply = ops.resolver.readStaticField(MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE);
+        final Object imageUnpremultiply = ops.callSites(ops.resolver)
+                .fileMediaImageUnpremultiplyInstanceStaticField()
+                .readStatic();
         if (imageUnpremultiply == null) return VideoRenderStaging.immediate(unavailable(command));
         final List<VideoAudioTrackSnapshot> audioTracks;
         if (options.includeAudio()) {
@@ -328,7 +341,8 @@ final class VerifiedMediaExportCommandExecutor {
                     options.transparentBackground(),
                     mediaProfile.renderContext());
             if (renderCtx == null) return VideoRenderStaging.immediate(failed(command));
-            final Object frameTime = ops.resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
+            final Object frameTime =
+                    ops.callSites(ops.resolver).newFileMediaFrameTimeCreate().construct(bounds.startFrame());
             final int outputFrameCount =
                     computeOutputFrameCount(bounds.sceneTotalFrames(), bounds.sceneFps(), bounds.outputFps());
             int lastSceneFrame = Integer.MIN_VALUE;
@@ -340,7 +354,7 @@ final class VerifiedMediaExportCommandExecutor {
                 if (sceneFrame == lastSceneFrame && lastFrameFile != null) {
                     Files.copy(lastFrameFile, frameFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 } else {
-                    ops.resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, sceneFrame);
+                    ops.callSites(ops.resolver).fileMediaFrameTimeSet().invoke(frameTime, sceneFrame);
                     renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
                     lastSceneFrame = sceneFrame;
                     lastFrameFile = frameFile;
@@ -360,7 +374,7 @@ final class VerifiedMediaExportCommandExecutor {
             return VideoRenderStaging.immediate(failed(command));
         } finally {
             if (renderCtx != null) {
-                ops.resolver.invoke(MEDIA_RENDER_CTX_DISPOSE, renderCtx);
+                ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
             }
             if (!staged && tempDir != null) {
                 deleteDirectoryQuietly(tempDir);
@@ -404,54 +418,85 @@ final class VerifiedMediaExportCommandExecutor {
             final Object sceneDoc, final SceneExportBounds bounds) {
         final Object animation = ops.sceneContext.animation(sceneDoc);
         if (animation == null) return List.of();
-        final Object scene = ops.resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
+        final Object scene =
+                ops.callSites(ops.resolver).fileAnimationCurrentScene().invoke(animation);
         if (scene == null) return List.of();
-        final Object rawEntries = ops.resolver.invoke(SCENE_ALL_SOUND_TRACKS, scene);
+        final Object rawEntries =
+                ops.callSites(ops.resolver).fileSceneAllSoundTracks().invoke(scene);
         if (!(rawEntries instanceof List<?> entries) || entries.isEmpty()) {
             return List.of();
         }
         final List<VideoAudioTrackSnapshot> snapshots = new ArrayList<>();
         for (Object entry : entries) {
             if (entry == null) continue;
-            final Object track = ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_TRACK, entry);
-            if (track == null || !ops.resolver.isInstance(MEDIA_SOUND_TRACK, track)) continue;
-            if (!Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_IS_SOUND_TRACK, track))) continue;
-            if (Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_MUTE, track))) continue;
-            final boolean visibleInHierarchy =
-                    Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_VISIBLE_IN_HIERARCHY, track));
-            final boolean soloOrVisible = Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_SOLO_OR_VISIBLE, track));
+            final Object track =
+                    ops.callSites(ops.resolver).fileMediaSoundTrackEntryTrack().invoke(entry);
+            if (track == null
+                    || !ops.callSites(ops.resolver).fileMediaSoundTrackClass().isInstance(track)) continue;
+            if (!Boolean.TRUE.equals(
+                    ops.callSites(ops.resolver).fileMediaTrackIsSoundTrack().invoke(track))) continue;
+            if (Boolean.TRUE.equals(
+                    ops.callSites(ops.resolver).fileMediaTrackMute().invoke(track))) continue;
+            final boolean visibleInHierarchy = Boolean.TRUE.equals(ops.callSites(ops.resolver)
+                    .fileMediaTrackVisibleInHierarchy()
+                    .invoke(track));
+            final boolean soloOrVisible = Boolean.TRUE.equals(
+                    ops.callSites(ops.resolver).fileMediaTrackSoloOrVisible().invoke(track));
             if (!visibleInHierarchy || !soloOrVisible) continue;
 
-            final Object parentSceneTrack = ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK, entry);
+            final Object parentSceneTrack = ops.callSites(ops.resolver)
+                    .fileMediaSoundTrackEntryParentSceneTrack()
+                    .invoke(entry);
             if (parentSceneTrack != null) {
-                if (Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_MUTE, parentSceneTrack))) continue;
-                final boolean parentVisible =
-                        Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_VISIBLE_IN_HIERARCHY, parentSceneTrack));
-                final boolean parentSoloOrVisible =
-                        Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_SOLO_OR_VISIBLE, parentSceneTrack));
+                if (Boolean.TRUE.equals(
+                        ops.callSites(ops.resolver).fileMediaTrackMute().invoke(parentSceneTrack))) continue;
+                final boolean parentVisible = Boolean.TRUE.equals(ops.callSites(ops.resolver)
+                        .fileMediaTrackVisibleInHierarchy()
+                        .invoke(parentSceneTrack));
+                final boolean parentSoloOrVisible = Boolean.TRUE.equals(ops.callSites(ops.resolver)
+                        .fileMediaTrackSoloOrVisible()
+                        .invoke(parentSceneTrack));
                 if (!parentVisible || !parentSoloOrVisible) continue;
             }
 
-            final int durationFrames = asInt(ops.resolver.invoke(MEDIA_TRACK_DURATION, track), 0);
+            final int durationFrames =
+                    asInt(ops.callSites(ops.resolver).fileMediaTrackDuration().invoke(track), 0);
             if (durationFrames <= 0) continue;
 
-            final int trackStartFrame =
-                    asInt(ops.resolver.invoke(MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME, entry), 0);
-            final int rawLocalStart = asInt(ops.resolver.invoke(MEDIA_TRACK_START, track), 0);
+            final int trackStartFrame = asInt(
+                    ops.callSites(ops.resolver)
+                            .fileMediaSoundTrackEntryEffectiveStartFrame()
+                            .invoke(entry),
+                    0);
+            final int rawLocalStart =
+                    asInt(ops.callSites(ops.resolver).fileMediaTrackStart().invoke(track), 0);
             final int trackLocalStart = rawLocalStart != 0
                     ? rawLocalStart
-                    : asInt(ops.resolver.invoke(MEDIA_SOUND_TRACK_START_FRAME, track), 0);
+                    : asInt(
+                            ops.callSites(ops.resolver)
+                                    .fileMediaSoundTrackStartFrame()
+                                    .invoke(track),
+                            0);
             final int nestedFrameShift = trackStartFrame - trackLocalStart;
-            final int internalOffsetFrames =
-                    Math.max(0, asInt(ops.resolver.invoke(MEDIA_TRACK_INTERNAL_OFFSET, track), 0));
-            final boolean repeat = Boolean.TRUE.equals(ops.resolver.invoke(MEDIA_TRACK_IS_REPEAT, track));
+            final int internalOffsetFrames = Math.max(
+                    0,
+                    asInt(
+                            ops.callSites(ops.resolver)
+                                    .fileMediaTrackInternalOffset()
+                                    .invoke(track),
+                            0));
+            final boolean repeat = Boolean.TRUE.equals(
+                    ops.callSites(ops.resolver).fileMediaTrackIsRepeat().invoke(track));
 
             if (trackStartFrame > bounds.endFrame()) continue;
             if (!repeat && (long) trackStartFrame + durationFrames <= bounds.startFrame()) continue;
 
-            final Object resourceRef = ops.resolver.invoke(MEDIA_LINKED_TRACK_RESOURCE_REF, track);
-            final Object rawFile =
-                    resourceRef == null ? null : ops.resolver.invoke(MEDIA_RESOURCE_REF_SRC_FILE, resourceRef);
+            final Object resourceRef = ops.callSites(ops.resolver)
+                    .fileMediaLinkedTrackResourceRef()
+                    .invoke(track);
+            final Object rawFile = resourceRef == null
+                    ? null
+                    : ops.callSites(ops.resolver).fileMediaResourceRefSrcFile().invoke(resourceRef);
             if (!(rawFile instanceof File srcFile)) {
                 return null;
             }
@@ -487,16 +532,22 @@ final class VerifiedMediaExportCommandExecutor {
             final int nestedFrameShift,
             final double sceneFps) {
         double defaultVolumeDb = 0.0;
-        final Object rawDefault = ops.resolver.invoke(MEDIA_SOUND_TRACK_DEFAULT_VOLUME, track);
+        final Object rawDefault =
+                ops.callSites(ops.resolver).fileMediaSoundTrackDefaultVolume().invoke(track);
         if (rawDefault instanceof Number num && Double.isFinite(num.doubleValue())) {
             defaultVolumeDb = num.doubleValue();
         }
-        final Object soundEffect = ops.resolver.invoke(MEDIA_TRACK_SOUND_EFFECT, track);
+        final Object soundEffect =
+                ops.callSites(ops.resolver).fileMediaTrackSoundEffect().invoke(track);
         if (soundEffect != null) {
             try {
-                final Object attrVolume = ops.resolver.invoke(MEDIA_SOUND_EFFECT_ATTR_VOLUME, soundEffect);
+                final Object attrVolume = ops.callSites(ops.resolver)
+                        .fileMediaSoundEffectAttrVolume()
+                        .invoke(soundEffect);
                 if (attrVolume != null) {
-                    final Object rawKeyFrames = ops.resolver.invoke(MEDIA_ATTR_VOLUME_KEY_FRAMES, attrVolume);
+                    final Object rawKeyFrames = ops.callSites(ops.resolver)
+                            .fileMediaAttrVolumeKeyFrames()
+                            .invoke(attrVolume);
                     if (rawKeyFrames instanceof int[] keyFrames
                             && keyFrames.length > 1
                             && activeEndFrame > activeStartFrame) {
@@ -529,7 +580,8 @@ final class VerifiedMediaExportCommandExecutor {
 
     private double evaluateAttrVolumeDb(final double defaultVolumeDb, final Object attrVolume, final int evalFrame) {
         double volumeDb = defaultVolumeDb;
-        final Object rawAttrValue = ops.resolver.invoke(MEDIA_ATTR_VOLUME_DOUBLE_VALUE, attrVolume, evalFrame);
+        final Object rawAttrValue =
+                ops.callSites(ops.resolver).fileMediaAttrVolumeDoubleValue().invoke(attrVolume, evalFrame);
         if (rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue())) {
             volumeDb += num.doubleValue();
         }
@@ -647,11 +699,13 @@ final class VerifiedMediaExportCommandExecutor {
         if (animation == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object resourceManager = ops.resolver.invoke(ANIMATION_RESOURCE_MANAGER, animation);
+        final Object resourceManager =
+                ops.callSites(ops.resolver).fileAnimationResourceManager().invoke(animation);
         if (resourceManager == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object rootGroup = ops.resolver.invoke(RESOURCE_MANAGER_ROOT_GROUP, resourceManager);
+        final Object rootGroup =
+                ops.callSites(ops.resolver).fileResourceManagerRootGroup().invoke(resourceManager);
         if (rootGroup == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
@@ -662,33 +716,43 @@ final class VerifiedMediaExportCommandExecutor {
         if (modelTrack == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object linkedModel = ops.resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
+        final Object linkedModel =
+                ops.callSites(ops.resolver).fileTrackResourceRef().invoke(modelTrack);
         if (linkedModel == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object timelineHelper = ops.resolver.readStaticField(CREATE_SCENE_FROM_SOUNDS_INSTANCE);
+        final Object timelineHelper = ops.callSites(ops.resolver)
+                .fileCreateSceneFromSoundsInstanceStaticField()
+                .readStatic();
         if (timelineHelper == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
         try {
             final List<Object> soundResources = new ArrayList<>(soundFiles.size());
             for (final File soundFile : soundFiles) {
-                final Object existing =
-                        ops.resolver.invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, soundFile);
+                final Object existing = ops.callSites(ops.resolver)
+                        .fileResourceManagerGetResourceFor()
+                        .invoke(resourceManager, soundFile);
                 final Object soundResource;
-                if (existing != null && ops.resolver.isInstance(RESOURCE_LINKED_SOUND, existing)) {
+                if (existing != null
+                        && ops.callSites(ops.resolver)
+                                .fileResourceLinkedSoundClass()
+                                .isInstance(existing)) {
                     soundResource = existing;
                 } else {
-                    soundResource = ops.resolver.construct(RESOURCE_LINKED_SOUND_CREATE, soundFile);
+                    soundResource = ops.callSites(ops.resolver)
+                            .newFileResourceLinkedSoundCreate()
+                            .construct(soundFile);
                     if (soundResource == null) {
                         return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
                     }
-                    ops.resolver.invoke(RESOURCE_GROUP_ADD, rootGroup, soundResource, -1);
+                    ops.callSites(ops.resolver).fileResourceGroupAdd().invoke(rootGroup, soundResource, -1);
                 }
                 soundResources.add(soundResource);
             }
-            ops.resolver.invokeStatic(
-                    CREATE_SCENE_FROM_SOUNDS_EXECUTE, timelineHelper, app, linkedModel, List.copyOf(soundResources));
+            ops.callSites(ops.resolver)
+                    .fileCreateSceneFromSoundsExecuteStatic()
+                    .invokeStatic(timelineHelper, app, linkedModel, List.copyOf(soundResources));
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
@@ -702,24 +766,30 @@ final class VerifiedMediaExportCommandExecutor {
             final boolean transparent,
             final MediaExportContractCatalog.RenderContextContract renderContextContract) {
         if (renderContextContract.hasExtraBooleanArg()) {
-            return ops.resolver.construct(
-                    MEDIA_RENDER_CTX_CREATE, sceneDoc, width, height, transparent, Boolean.FALSE, Boolean.FALSE);
+            return ops.callSites(ops.resolver)
+                    .newFileMediaRenderCtxCreate()
+                    .construct(sceneDoc, width, height, transparent, Boolean.FALSE, Boolean.FALSE);
         }
-        return ops.resolver.construct(MEDIA_RENDER_CTX_CREATE, sceneDoc, width, height, transparent, Boolean.FALSE);
+        return ops.callSites(ops.resolver)
+                .newFileMediaRenderCtxCreate()
+                .construct(sceneDoc, width, height, transparent, Boolean.FALSE);
     }
 
     private void renderAndWriteFramePng(
             final Object renderCtx, final Object frameTime, final Object imageUnpremultiply, final Path frameFile) {
-        final Object writableImage = ops.resolver.invoke(MEDIA_RENDER_CTX_RENDER_FRAME, renderCtx, frameTime);
+        final Object writableImage =
+                ops.callSites(ops.resolver).fileMediaRenderCtxRenderFrame().invoke(renderCtx, frameTime);
         if (writableImage == null) {
             throw new IllegalStateException("Rendered frame image is null");
         }
-        final Object bufferedImage = ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE, writableImage);
+        final Object bufferedImage = ops.callSites(ops.resolver)
+                .fileMediaWritableImageBufferedImage()
+                .invoke(writableImage);
         if (bufferedImage == null) {
             throw new IllegalStateException("Rendered frame BufferedImage is null");
         }
-        ops.resolver.invoke(MEDIA_IMAGE_UNPREMULTIPLY_APPLY, imageUnpremultiply, bufferedImage);
-        ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_WRITE_IMAGE, writableImage, frameFile.toFile());
+        ops.callSites(ops.resolver).fileMediaImageUnpremultiplyApply().invoke(imageUnpremultiply, bufferedImage);
+        ops.callSites(ops.resolver).fileMediaWritableImageWriteImage().invoke(writableImage, frameFile.toFile());
     }
 
     private void renderAndWriteFramePngWithQuality(
@@ -728,19 +798,22 @@ final class VerifiedMediaExportCommandExecutor {
             final Object imageUnpremultiply,
             final Path frameFile,
             final int quality) {
-        final Object writableImage = ops.resolver.invoke(MEDIA_RENDER_CTX_RENDER_FRAME, renderCtx, frameTime);
+        final Object writableImage =
+                ops.callSites(ops.resolver).fileMediaRenderCtxRenderFrame().invoke(renderCtx, frameTime);
         if (writableImage == null) {
             throw new IllegalStateException("Rendered frame image is null");
         }
-        final Object bufferedImage = ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE, writableImage);
+        final Object bufferedImage = ops.callSites(ops.resolver)
+                .fileMediaWritableImageBufferedImage()
+                .invoke(writableImage);
         if (bufferedImage == null) {
             throw new IllegalStateException("Rendered frame BufferedImage is null");
         }
-        ops.resolver.invoke(MEDIA_IMAGE_UNPREMULTIPLY_APPLY, imageUnpremultiply, bufferedImage);
+        ops.callSites(ops.resolver).fileMediaImageUnpremultiplyApply().invoke(imageUnpremultiply, bufferedImage);
         if (bufferedImage instanceof BufferedImage image) {
             writePngWithQuality(image, frameFile, quality);
         } else {
-            ops.resolver.invoke(MEDIA_WRITABLE_IMAGE_WRITE_IMAGE, writableImage, frameFile.toFile());
+            ops.callSites(ops.resolver).fileMediaWritableImageWriteImage().invoke(writableImage, frameFile.toFile());
         }
     }
 
@@ -815,9 +888,10 @@ final class VerifiedMediaExportCommandExecutor {
             final double requestedFps,
             final int requestedStartFrame,
             final int requestedEndFrame) {
-        final Object rawW = ops.resolver.invoke(MEDIA_SCENE_WIDTH, sceneDoc);
-        final Object rawH = ops.resolver.invoke(MEDIA_SCENE_HEIGHT, sceneDoc);
-        final Object movieInfo = ops.resolver.invoke(SCENE_MOVIE_INFO, sceneDoc);
+        final Object rawW = ops.callSites(ops.resolver).fileMediaSceneWidth().invoke(sceneDoc);
+        final Object rawH = ops.callSites(ops.resolver).fileMediaSceneHeight().invoke(sceneDoc);
+        final Object movieInfo =
+                ops.callSites(ops.resolver).fileSceneMovieInfo().invoke(sceneDoc);
         if (!(rawW instanceof Number wNum) || !(rawH instanceof Number hNum) || movieInfo == null) {
             return null;
         }
@@ -826,10 +900,11 @@ final class VerifiedMediaExportCommandExecutor {
         if (width <= 0 || height <= 0) {
             return null;
         }
-        final Object rawDuration = ops.resolver.invoke(MOVIE_INFO_DURATION, movieInfo);
+        final Object rawDuration =
+                ops.callSites(ops.resolver).fileMovieInfoDuration().invoke(movieInfo);
         final int duration = rawDuration instanceof Number dNum ? Math.max(1, dNum.intValue()) : 1;
         final double sceneFps = ops.resolver.hasAlias(MOVIE_INFO_FPS)
-                        && ops.resolver.invoke(MOVIE_INFO_FPS, movieInfo) instanceof Number fNum
+                        && ops.callSites(ops.resolver).fileMovieInfoFps().invoke(movieInfo) instanceof Number fNum
                         && fNum.doubleValue() > 0.0
                 ? fNum.doubleValue()
                 : 30.0;

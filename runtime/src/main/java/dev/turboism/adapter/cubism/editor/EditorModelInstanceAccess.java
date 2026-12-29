@@ -20,7 +20,7 @@ import java.util.Set;
  * {@code removeParameterControllableSource}) are plain field/list mutations
  * without any Undo path, so the write family fails closed.</p>
  */
-final class EditorModelInstanceAccess {
+final class EditorModelInstanceAccess implements AutoCloseable {
 
     private static final String INSTANCE_CLASS_ALIAS = "cubism.editor-model.model-instance.class";
     private static final String RENDER_TYPE_ALIAS = "cubism.editor-model.model-instance.render-type";
@@ -29,17 +29,28 @@ final class EditorModelInstanceAccess {
     private static final String MODEL_EDITING_ALIAS = "cubism.editor-model.model-source.model-editing";
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
     EditorModelInstanceAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
+        this(resolver, modelGuard, null);
+    }
+
+    EditorModelInstanceAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
     List<ModelInstance> modelInstances(final String identity, final Object source, final Object model) {
         requireAuthorization();
         modelGuard.requireCurrent(identity, model);
-        final Object rawInstances = resolver.invoke(INSTANCES_ALIAS, source);
+        final Object rawInstances = callSites.modelSourceModelInstances().invoke(source);
         if (!(rawInstances instanceof List<?> instances)) {
             throw unavailable("Editor model-instance list is unavailable.");
         }
@@ -55,12 +66,12 @@ final class EditorModelInstanceAccess {
     Optional<ModelInstance> currentModelInstance(final String identity, final Object source, final Object model) {
         requireAuthorization();
         modelGuard.requireCurrent(identity, model);
-        final Object rawCurrent = resolver.invoke(CURRENT_INSTANCE_ALIAS, source);
+        final Object rawCurrent = callSites.modelSourceCurrentInstance().invoke(source);
         if (rawCurrent == null) {
             modelGuard.requireCurrent(identity, model);
             return Optional.empty();
         }
-        final Object rawInstances = resolver.invoke(INSTANCES_ALIAS, source);
+        final Object rawInstances = callSites.modelSourceModelInstances().invoke(source);
         if (!(rawInstances instanceof List<?> instances)) {
             throw unavailable("Editor model-instance list is unavailable.");
         }
@@ -77,7 +88,7 @@ final class EditorModelInstanceAccess {
     boolean modelEditing(final String identity, final Object source, final Object model) {
         requireAuthorization();
         modelGuard.requireCurrent(identity, model);
-        final Object rawEditing = resolver.invoke(MODEL_EDITING_ALIAS, source);
+        final Object rawEditing = callSites.modelSourceModelEditing().invoke(source);
         if (!(rawEditing instanceof Boolean editing)) {
             throw unavailable("Editor model-editing state is invalid.");
         }
@@ -86,10 +97,10 @@ final class EditorModelInstanceAccess {
     }
 
     private ModelInstance project(final Object instance) {
-        if (!resolver.isInstance(INSTANCE_CLASS_ALIAS, instance)) {
+        if (!callSites.modelInstanceClass().isInstance(instance)) {
             throw unavailable("Editor model instance is invalid.");
         }
-        final Object rawRenderType = resolver.invoke(RENDER_TYPE_ALIAS, instance);
+        final Object rawRenderType = callSites.modelInstanceRenderType().invoke(instance);
         return new EditorModelInstance(renderType(rawRenderType));
     }
 
@@ -113,7 +124,7 @@ final class EditorModelInstanceAccess {
     }
 
     private boolean sameInstance(final Object value, final String fieldAlias) {
-        return value != null && value == resolver.readStaticField(fieldAlias);
+        return value != null && value == callSites.fieldByAlias(fieldAlias).readStatic();
     }
 
     private void requireAuthorization() {
@@ -150,6 +161,13 @@ final class EditorModelInstanceAccess {
         @Override
         public InstanceRenderType renderType() {
             return renderType;
+        }
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

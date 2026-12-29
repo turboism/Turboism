@@ -58,18 +58,12 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
         }
         Objects.requireNonNull(layeredImage, "layeredImage");
         requireInstance("cubism.editor-model.layered-image.class", layeredImage, "layered image");
-        final String name =
-                string(callSites.invoke("cubism.editor-model.layered-image.name", layeredImage), "layered image name");
-        final int width = dimension(
-                callSites.invoke("cubism.editor-model.layered-image.width", layeredImage), "layered image width");
-        final int height = dimension(
-                callSites.invoke("cubism.editor-model.layered-image.height", layeredImage), "layered image height");
+        final String name = string(callSites.layeredImageName().invoke(layeredImage), "layered image name");
+        final int width = dimension(callSites.layeredImageWidth().invoke(layeredImage), "layered image width");
+        final int height = dimension(callSites.layeredImageHeight().invoke(layeredImage), "layered image height");
         final ObservationBudget budget = new ObservationBudget();
-        final List<LayerNode> layers = readLayers(
-                callSites.invoke("cubism.editor-model.layered-image.children", layeredImage),
-                new IdentityHashMap<>(),
-                budget,
-                0);
+        final List<LayerNode> layers =
+                readLayers(callSites.layeredImageChildren().invoke(layeredImage), new IdentityHashMap<>(), budget, 0);
         return new Snapshot(name, width, height, layers);
     }
 
@@ -181,10 +175,9 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
             }
             requireInstance("cubism.editor-model.layer-entry.class", entry, "layer entry");
             final String editorLayerGuid = editorLayerGuid(entry);
-            final String name =
-                    string(callSites.invoke("cubism.editor-model.layer-entry.name", entry), "layer entry name");
+            final String name = string(callSites.layerEntryName().invoke(entry), "layer entry name");
             final LayerAttributes attributes = readAttributes(entry);
-            if (callSites.isInstance("cubism.editor-model.layer-group.class", entry)) {
+            if (callSites.layerGroupClass().isInstance(entry)) {
                 values.add(new LayerNode(
                         LayerKind.GROUP,
                         editorLayerGuid,
@@ -192,11 +185,7 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
                         readLayerId("cubism.editor-model.layer-group.layer-identifier", entry, "group"),
                         attributes,
                         BoundsObservation.notApplicable(),
-                        readLayers(
-                                callSites.invoke("cubism.editor-model.layer-group.children", entry),
-                                visited,
-                                budget,
-                                depth)));
+                        readLayers(callSites.layerGroupChildren().invoke(entry), visited, budget, depth)));
             } else {
                 requireInstance("cubism.editor-model.layer.class", entry, "pixel layer");
                 values.add(new LayerNode(
@@ -214,13 +203,13 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
 
     private LayerIdObservation readLayerId(final String identifierAlias, final Object entry, final String label) {
         try {
-            final Object identifier = callSites.invoke(identifierAlias, entry);
+            final Object identifier = callSites.methodByAlias(identifierAlias).invoke(entry);
             if (identifier == null) {
                 return LayerIdObservation.unavailable(
                         label + " has no verified CLayerIdentifier; editor layer-entry GUID is not a fallback");
             }
             requireInstance("cubism.editor-model.layer-identifier.class", identifier, label + " layer identifier");
-            final Object rawId = callSites.invoke("cubism.editor-model.layer-identifier.id", identifier);
+            final Object rawId = callSites.layerIdentifierId().invoke(identifier);
             if (rawId == null) {
                 return new LayerIdObservation(
                         true, null, "CLayerIdentifier.getLayerId() returned null; no editor layer-entry GUID fallback");
@@ -236,27 +225,21 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
 
     private LayerAttributes readAttributes(final Object entry) {
         try {
-            final int opacity255 =
-                    integer(callSites.invoke("cubism.editor-model.layer-entry.opacity", entry), "layer opacity");
-            final boolean visible =
-                    bool(callSites.invoke("cubism.editor-model.layer-entry.visible", entry), "layer visibility");
-            final Object blend = callSites.invoke("cubism.editor-model.layer-entry.blend", entry);
+            final int opacity255 = integer(callSites.layerEntryOpacity().invoke(entry), "layer opacity");
+            final boolean visible = bool(callSites.layerEntryVisible().invoke(entry), "layer visibility");
+            final Object blend = callSites.layerEntryBlend().invoke(entry);
             requireInstance("cubism.editor-model.blend.class", blend, "layer blend");
-            final Object psdBlend = callSites.invoke("cubism.editor-model.blend.psd-value", blend);
+            final Object psdBlend = callSites.blendPsdValue().invoke(blend);
             requireInstance("cubism.editor-model.psd-blend.class", psdBlend, "PSD blend value");
-            final String serializedBlendKey =
-                    string(callSites.invoke("cubism.editor-model.psd-blend.key", psdBlend), "PSD blend key");
-            final boolean clipping =
-                    bool(callSites.invoke("cubism.editor-model.layer-entry.clipping", entry), "layer clipping");
+            final String serializedBlendKey = string(callSites.psdBlendKey().invoke(psdBlend), "PSD blend key");
+            final boolean clipping = bool(callSites.layerEntryClipping().invoke(entry), "layer clipping");
             // The 5.2 layer model has no isTransparencyShapesLayer member: where the record
             // carries no such alias the attribute is unrepresentable, not unobserved.
             final boolean transparencyShapes = resolver.authorizesFeature(
                             EditorRawImagePsdSelectorContract.ADAPTER_SLICE_ID,
                             EditorRawImagePsdSelectorContract.CAPABILITY_ID,
                             EditorRawImagePsdSelectorContract.TRANSPARENCY_SHAPES_ALIASES)
-                    && bool(
-                            callSites.invoke("cubism.editor-model.layer-entry.transparency-shapes", entry),
-                            "transparency-shape state");
+                    && bool(callSites.layerEntryTransparencyShapes().invoke(entry), "transparency-shape state");
             return new LayerAttributes(
                     true,
                     opacity255,
@@ -273,7 +256,7 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
 
     private BoundsObservation readBounds(final Object layer) {
         try {
-            final Object bounds = callSites.invoke("cubism.editor-model.layer.bounds", layer);
+            final Object bounds = callSites.layerBounds().invoke(layer);
             if (bounds == null) {
                 return BoundsObservation.unavailable("pixel layer bounds are null");
             }
@@ -281,10 +264,10 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
             return new BoundsObservation(
                     true,
                     true,
-                    integer(callSites.invoke("cubism.editor-model.rect.x", bounds), "bounds x"),
-                    integer(callSites.invoke("cubism.editor-model.rect.y", bounds), "bounds y"),
-                    integer(callSites.invoke("cubism.editor-model.rect.width", bounds), "bounds width"),
-                    integer(callSites.invoke("cubism.editor-model.rect.height", bounds), "bounds height"),
+                    integer(callSites.rectX().invoke(bounds), "bounds x"),
+                    integer(callSites.rectY().invoke(bounds), "bounds y"),
+                    integer(callSites.rectWidth().invoke(bounds), "bounds width"),
+                    integer(callSites.rectHeight().invoke(bounds), "bounds height"),
                     "CRect bounds observed");
         } catch (RuntimeException failure) {
             return BoundsObservation.unavailable("pixel layer bounds could not be observed: " + message(failure));
@@ -293,9 +276,9 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
 
     private String editorLayerGuid(final Object entry) {
         try {
-            final Object guid = callSites.invoke("cubism.editor-model.layer-entry.guid", entry);
+            final Object guid = callSites.layerEntryGuid().invoke(entry);
             if (guid == null) return null;
-            final Object raw = callSites.invoke("cubism.editor-model.guid.value", guid);
+            final Object raw = callSites.guidValue().invoke(guid);
             return raw instanceof String text && !text.isBlank() ? text : null;
         } catch (RuntimeException ignored) {
             return null;
@@ -496,7 +479,7 @@ final class EditorRawImagePsdIntegrityAccess implements AutoCloseable {
     }
 
     private void requireInstance(final String alias, final Object value, final String label) {
-        if (!callSites.isInstance(alias, value)) {
+        if (!callSites.classCheck(alias).isInstance(value)) {
             throw unavailable(label + " has an invalid verified host type");
         }
     }

@@ -2,10 +2,10 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -205,31 +205,17 @@ public final class DeserializeReflectFastBridge {
 
     private static MethodHandle unreflectMethod(final Method method) {
         try {
-            final MethodHandles.Lookup lookup =
-                    MethodHandles.privateLookupIn(method.getDeclaringClass(), MethodHandles.lookup());
-            return lookup.unreflect(method).asType(SETTER_TYPE);
-        } catch (final IllegalAccessException | RuntimeException ignored) {
-            try {
-                final Method opened = HostHandleBinder.open(method);
-                return MethodHandles.lookup().unreflect(opened).asType(SETTER_TYPE);
-            } catch (final IllegalAccessException | RuntimeException refused) {
-                return null;
-            }
+            return HostMemberReflector.unreflectMethod(method).asType(SETTER_TYPE);
+        } catch (final IllegalAccessException | RuntimeException refused) {
+            return null;
         }
     }
 
     private static MethodHandle unreflectFieldSetter(final Field field) {
         try {
-            final MethodHandles.Lookup lookup =
-                    MethodHandles.privateLookupIn(field.getDeclaringClass(), MethodHandles.lookup());
-            return lookup.unreflectSetter(field).asType(SETTER_TYPE);
-        } catch (final IllegalAccessException | RuntimeException ignored) {
-            try {
-                final Field opened = HostHandleBinder.open(field);
-                return MethodHandles.lookup().unreflectSetter(opened).asType(SETTER_TYPE);
-            } catch (final IllegalAccessException | RuntimeException refused) {
-                return null;
-            }
+            return HostMemberReflector.unreflectSetter(field).asType(SETTER_TYPE);
+        } catch (final IllegalAccessException | RuntimeException refused) {
+            return null;
         }
     }
 
@@ -247,13 +233,7 @@ public final class DeserializeReflectFastBridge {
             if (!Modifier.isPublic(ctor.getModifiers())) {
                 return ConstructorEntry.FALLBACK;
             }
-            MethodHandle raw;
-            try {
-                raw = MethodHandles.privateLookupIn(type, MethodHandles.lookup())
-                        .unreflectConstructor(ctor);
-            } catch (final IllegalAccessException refused) {
-                raw = MethodHandles.publicLookup().unreflectConstructor(ctor);
-            }
+            final MethodHandle raw = HostMemberReflector.unreflectConstructor(ctor);
             return new ConstructorEntry(raw.asType(NO_ARG_CTOR_TYPE));
         } catch (final ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             return ConstructorEntry.FALLBACK;

@@ -297,6 +297,21 @@ class EditorWritePostconditionAllowlistTest {
     void everyNonTransactionalDispatchWriteSiteIsAllowlistedAndVerifiesReadback() throws IOException {
         final Set<String> discoveredSites = new TreeSet<>();
         final List<String> violations = new ArrayList<>();
+        final Map<Path, Map<String, String>> packageCallSiteAliases = new java.util.HashMap<>();
+        for (final Path file : productionJavaFiles()) {
+            final String fileName = file.getFileName().toString();
+            if (!fileName.endsWith("CallSites.java")) continue;
+            final String csSource = Files.readString(file);
+            final Map<String, String> map =
+                    packageCallSiteAliases.computeIfAbsent(file.getParent(), ignored -> new java.util.HashMap<>());
+            final Matcher bindMatcher = Pattern.compile(
+                            "this\\.(\\w+)\\s*=\\s*bundle\\.bind(?:Static)?(?:Optional)?\\(\"([^\"]+)\"\\)")
+                    .matcher(csSource);
+            while (bindMatcher.find()) {
+                map.put(bindMatcher.group(1), bindMatcher.group(2));
+            }
+        }
+        final Pattern preboundInvoke = Pattern.compile("\\.(\\w+)\\(\\)\\s*\\.invoke(?:Static)?\\s*\\(");
         for (final Path file : productionJavaFiles()) {
             final String source = Files.readString(file);
             if (!source.contains("EditorHostThread.dispatch(")) continue;
@@ -308,6 +323,7 @@ class EditorWritePostconditionAllowlistTest {
             }
             final String simpleName = file.getFileName().toString().replace(".java", "");
             final Map<String, String> constants = constants(source);
+            final Map<String, String> callSiteAliases = packageCallSiteAliases.getOrDefault(file.getParent(), Map.of());
             final Matcher dispatch = DISPATCH_CALL.matcher(source);
             while (dispatch.find()) {
                 final String dispatchBody = extractBalancedContent(source, dispatch.end() - 1);
@@ -326,6 +342,27 @@ class EditorWritePostconditionAllowlistTest {
                     final String expectedReadbackToken = NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES.get(site);
                     if (expectedReadbackToken != null) {
                         final String afterWrite = dispatchBody.substring(invoke.end());
+                        if (!afterWrite.contains(expectedReadbackToken)
+                                || !afterWrite.contains("IllegalStateException")) {
+                            violations.add(site
+                                    + ": dispatch closure must read back via "
+                                    + expectedReadbackToken
+                                    + " and throw IllegalStateException on mismatch");
+                        }
+                    }
+                }
+                final Matcher prebound = preboundInvoke.matcher(dispatchBody);
+                while (prebound.find()) {
+                    final String alias = callSiteAliases.getOrDefault(prebound.group(1), "");
+                    if (!alias.startsWith("cubism.editor-model.")
+                            || !WRITE_ALIAS_PATTERN.matcher(alias).find()) {
+                        continue;
+                    }
+                    final String site = simpleName + "#" + alias;
+                    discoveredSites.add(site);
+                    final String expectedReadbackToken = NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES.get(site);
+                    if (expectedReadbackToken != null) {
+                        final String afterWrite = dispatchBody.substring(prebound.end());
                         if (!afterWrite.contains(expectedReadbackToken)
                                 || !afterWrite.contains("IllegalStateException")) {
                             violations.add(site

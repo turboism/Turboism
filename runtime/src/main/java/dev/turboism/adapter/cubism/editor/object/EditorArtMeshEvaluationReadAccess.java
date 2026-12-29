@@ -115,7 +115,7 @@ public final class EditorArtMeshEvaluationReadAccess {
     }
 
     private Object invoke(final String alias, final Object target) {
-        return callSites.invoke(alias, Objects.requireNonNull(target, alias));
+        return callSites.methodByAlias(alias).invoke(Objects.requireNonNull(target, alias));
     }
 
     private static String text(final Object value) {

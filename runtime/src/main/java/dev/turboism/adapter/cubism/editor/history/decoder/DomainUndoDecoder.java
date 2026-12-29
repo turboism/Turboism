@@ -314,10 +314,12 @@ final class DomainUndoDecoder {
                 }
                 Object raw;
                 try {
-                    raw = handles.invoke(field.alias(), snapshot);
+                    raw = handles.methodByAlias(field.alias()).invoke(snapshot);
                     if (raw != null && field.valueAlias().isPresent()) {
                         final String valueAlias = field.valueAlias().orElseThrow();
-                        raw = handles.hasMethod(valueAlias) ? handles.invoke(valueAlias, raw) : null;
+                        raw = handles.hasMethod(valueAlias)
+                                ? handles.methodByAlias(valueAlias).invoke(raw)
+                                : null;
                     }
                 } catch (RuntimeException unavailable) {
                     continue;

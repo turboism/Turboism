@@ -889,7 +889,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             values[i * 2] = positions.get(i).x();
             values[i * 2 + 1] = positions.get(i).y();
         }
-        callSites.invoke("cubism.editor-model.art-mesh-form.set-positions", target, values);
+        callSites.artMeshFormSetPositions().invoke(target, values);
     }
 
     private Form target(final ArtMeshAuthoringSnapshot snapshot) {

@@ -28,8 +28,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object rawChildren = handles.invoke("cubism.editor-history.semantic.group.edits", entry);
-        final Object rawCount = handles.invoke("cubism.editor-history.semantic.group.count", entry);
+        final Object rawChildren = handles.groupEdits().invoke(entry);
+        final Object rawCount = handles.groupCount().invoke(entry);
         if (!(rawChildren instanceof List<?> nativeChildren) || !(rawCount instanceof Integer count)) {
             return NativeHistoryDecodeResult.failed("history.detail.group-shape-invalid");
         }
@@ -290,7 +290,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (simpleAuthorized) {
                 final boolean simple;
                 try {
-                    simple = handles.isExactInstance("cubism.editor-history.semantic.simple.class", entry);
+                    simple = handles.isExactClass("cubism.editor-history.semantic.simple.class", entry);
                 } catch (RuntimeException unavailable) {
                     maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                     return;
@@ -300,7 +300,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     writerVisitOrdinals.put(entry, visitOrdinal);
                     final Object target;
                     try {
-                        target = handles.invoke("cubism.editor-history.semantic.simple.target", entry);
+                        target = handles.simpleTarget().invoke(entry);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return;
@@ -319,7 +319,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (listAuthorized) {
                 final boolean listUndo;
                 try {
-                    listUndo = handles.isExactInstance("cubism.editor-history.semantic.list.class", entry);
+                    listUndo = handles.isExactClass("cubism.editor-history.semantic.list.class", entry);
                 } catch (RuntimeException unavailable) {
                     maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                     return;
@@ -329,7 +329,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     writerVisitOrdinals.put(entry, visitOrdinal);
                     final Object targetList;
                     try {
-                        targetList = handles.invoke("cubism.editor-history.semantic.list.target", entry);
+                        targetList = handles.listTarget().invoke(entry);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return;
@@ -354,7 +354,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (NativeHistoryDecoderRegistry.authorized(
                     resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
                 try {
-                    if (handles.isExactInstance("cubism.editor-history.semantic.selection.class", entry)) {
+                    if (handles.isExactClass("cubism.editor-history.semantic.selection.class", entry)) {
                         return;
                     }
                 } catch (RuntimeException unavailable) {
@@ -365,7 +365,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (NativeHistoryDecoderRegistry.authorized(
                     resolver, EditorHistorySemanticSelectorContract.CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES)) {
                 try {
-                    if (handles.isExactInstance("cubism.editor-history.semantic.custom-empty-undo.class", entry)) {
+                    if (handles.isExactClass("cubism.editor-history.semantic.custom-empty-undo.class", entry)) {
                         return;
                     }
                 } catch (RuntimeException unavailable) {
@@ -375,7 +375,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
 
             final boolean group;
             try {
-                group = handles.isExactInstance("cubism.editor-history.semantic.group.class", entry);
+                group = handles.isExactClass("cubism.editor-history.semantic.group.class", entry);
             } catch (RuntimeException unavailable) {
                 maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                 return;
@@ -389,8 +389,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final Object rawChildren;
             final Object rawCount;
             try {
-                rawChildren = handles.invoke("cubism.editor-history.semantic.group.edits", entry);
-                rawCount = handles.invoke("cubism.editor-history.semantic.group.count", entry);
+                rawChildren = handles.groupEdits().invoke(entry);
+                rawCount = handles.groupCount().invoke(entry);
             } catch (RuntimeException unavailable) {
                 complete = false;
                 return;
@@ -455,7 +455,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     private static String childLabel(
             final HistoryDecoderCallSites handles, final Object child, final NativeHistoryDecodeContext context) {
         try {
-            final Object value = handles.invoke("cubism.editor-history.entry.presentation-name", child);
+            final Object value = handles.entryPresentationName().invoke(child);
             return value instanceof String text ? context.boundedLabel(text) : "History entry";
         } catch (RuntimeException failure) {
             return "History entry";

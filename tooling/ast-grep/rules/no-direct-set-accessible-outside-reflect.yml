@@ -1,0 +1,13 @@
+id: no-direct-set-accessible-outside-reflect
+language: Java
+severity: error
+message: Production runtime and bootstrap code outside dev.turboism.core.reflect must not call setAccessible(...) directly; route member access through HostHandleBinder or VerifiedCallSiteBundle.
+files:
+  - runtime/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+ignores:
+  - runtime/src/main/java/dev/turboism/core/reflect/**/*.java
+rule:
+  any:
+    - pattern: $MEMBER.setAccessible($$$)
+    - pattern: AccessibleObject.setAccessible($$$)

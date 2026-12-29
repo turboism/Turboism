@@ -203,19 +203,20 @@ final class EditorTextureAtlasAppendAccess {
 
         final List<String> oldGuids = new ArrayList<>(oldPageCount);
         for (final Object oldAtlas : oldAtlases) {
-            final Object guidObj = callSites.invoke("cubism.editor-model.texture-atlas.guid", oldAtlas);
+            final Object guidObj = callSites.textureAtlasGuid_method().invoke(oldAtlas);
             oldGuids.add(guidValue(callSites, guidObj, "texture atlas"));
         }
 
         final java.util.HashSet<String> existingPlacedImageGuids = new java.util.HashSet<>();
         for (final Object oldAtlas : oldAtlases) {
-            final Object entriesObj = callSites.invoke(ATLAS_ENTRIES, oldAtlas);
+            final Object entriesObj = callSites.textureAtlasAtlasEntries().invoke(oldAtlas);
             if (entriesObj instanceof List<?> entries) {
                 for (final Object entry : entries) {
-                    if (callSites.isInstance(ENTRY_CLASS, entry)) {
-                        final Object image = callSites.invoke(ENTRY_IMAGE, entry);
+                    if (callSites.textureAtlasEntryClass().isInstance(entry)) {
+                        final Object image = callSites.textureAtlasEntryImage().invoke(entry);
                         if (image != null) {
-                            final Object guid = callSites.invoke(IMAGE_GUID, image);
+                            final Object guid =
+                                    callSites.textureAtlasImageGuid().invoke(image);
                             final String val = guidValue(callSites, guid, "model image");
                             existingPlacedImageGuids.add(val);
                         }
@@ -259,9 +260,10 @@ final class EditorTextureAtlasAppendAccess {
                     // Capture before-state of all art mesh texture inputs to verify applied and restored bindings
                     final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
                     for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
-                        if (callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
-                            final Object idObj = callSites.invoke(SOURCE_ID, meshSource);
-                            final Object text = callSites.invoke(ID_VALUE, idObj);
+                        if (callSites.artMeshSourceClass().isInstance(meshSource)) {
+                            final Object idObj =
+                                    callSites.parameterControllableSourceId().invoke(meshSource);
+                            final Object text = callSites.idValue().invoke(idObj);
                             if (text instanceof String meshId && !meshId.isBlank()) {
                                 final ArtMeshId targetId = new ArtMeshId(meshId);
                                 beforeMeshInputs.put(
@@ -280,32 +282,39 @@ final class EditorTextureAtlasAppendAccess {
                                         && !plan.pageNames().get(i).isBlank())
                                 ? plan.pageNames().get(i).strip()
                                 : "Atlas Page " + (pageIndex + 1);
-                        final Object newAtlas = callSites.construct(
-                                ATLAS_CREATE, source, pageName, plan.pageWidth(), plan.pageHeight());
+                        final Object newAtlas = callSites
+                                .newTextureAtlasCreate()
+                                .construct(source, pageName, plan.pageWidth(), plan.pageHeight());
                         newAtlases.add(newAtlas);
                     }
 
                     for (final ModelImagePlacement placement : plan.placements()) {
                         final Object targetAtlas = newAtlases.get(oldPageCount + placement.pageIndex());
                         final Object guid = modelImageGuids.get(placement.modelImageId());
-                        final Object affine = callSites.construct(AFFINE_CREATE);
-                        callSites.invoke(AFFINE_TRANSLATE, affine, (float) placement.x(), (float) placement.y());
-                        final Object entry = callSites.construct(ENTRY_CREATE, targetAtlas, guid, affine);
-                        append(callSites.invoke(ATLAS_ENTRIES, targetAtlas), entry);
+                        final Object affine =
+                                callSites.newTextureAtlasAffineCreate().construct();
+                        callSites.textureAtlasAffineTranslate().invoke(affine, (float) placement.x(), (float)
+                                placement.y());
+                        final Object entry =
+                                callSites.newTextureAtlasEntryCreate().construct(targetAtlas, guid, affine);
+                        append(callSites.textureAtlasAtlasEntries().invoke(targetAtlas), entry);
                     }
 
                     final List<TextureAtlasId> createdPageIds = new ArrayList<>(plan.pageCount());
                     for (int i = 0; i < plan.pageCount(); i++) {
                         final Object newAtlas = newAtlases.get(oldPageCount + i);
-                        final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", newAtlas);
+                        final Object guid = callSites.textureAtlasGuid_method().invoke(newAtlas);
                         createdPageIds.add(new TextureAtlasId(guidValue(callSites, guid, "texture atlas")));
                     }
 
-                    final Object undo = callSites.construct(
-                            ATLAS_UNDO_CREATE, "Turboism: Append Texture Atlas Pages", source, oldAtlases, newAtlases);
+                    final Object undo = callSites
+                            .newTextureAtlasUndoCreate()
+                            .construct("Turboism: Append Texture Atlas Pages", source, oldAtlases, newAtlases);
 
-                    final Object app = callSites.invokeStatic(APP_INSTANCE);
-                    final Object completePack = app == null ? null : callSites.invoke(COMPLETE_PACK, app);
+                    final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+                    final Object completePack = app == null
+                            ? null
+                            : callSites.appControllerCompletePack().invoke(app);
 
                     final TextureAtlasLifecycleEvents events = lifecycleEvents;
                     if (events != null) {
@@ -395,8 +404,8 @@ final class EditorTextureAtlasAppendAccess {
         final List<String> oldGuids = new ArrayList<>(oldAtlases.size());
         for (int i = 0; i < oldAtlases.size(); i++) {
             final Object atlas = oldAtlases.get(i);
-            final String guidVal = guidValue(
-                    callSites, callSites.invoke("cubism.editor-model.texture-atlas.guid", atlas), "texture atlas");
+            final String guidVal =
+                    guidValue(callSites, callSites.textureAtlasGuid_method().invoke(atlas), "texture atlas");
             oldGuids.add(guidVal);
             if (guidVal.equals(id.value())) {
                 targetIndex = i;
@@ -427,19 +436,19 @@ final class EditorTextureAtlasAppendAccess {
             return;
         }
 
-        final Object oldGuidObj = callSites.invoke("cubism.editor-model.texture-atlas.guid", oldAtlas);
-        final Object rawOldName = callSites.invoke("cubism.editor-model.texture-atlas.name", oldAtlas);
+        final Object oldGuidObj = callSites.textureAtlasGuid_method().invoke(oldAtlas);
+        final Object rawOldName = callSites.textureAtlasName().invoke(oldAtlas);
         final String oldName =
                 (rawOldName instanceof String s && !s.isBlank()) ? s : ("Atlas Page " + (targetIndex + 1));
 
         final List<CopiedEntry> copiedEntries = new ArrayList<>();
-        final Object entriesObj = callSites.invoke(ATLAS_ENTRIES, oldAtlas);
+        final Object entriesObj = callSites.textureAtlasAtlasEntries().invoke(oldAtlas);
         if (entriesObj instanceof List<?> entries) {
             for (final Object entry : entries) {
-                if (!callSites.isInstance(ENTRY_CLASS, entry)) continue;
-                final Object image = callSites.invoke(ENTRY_IMAGE, entry);
+                if (!callSites.textureAtlasEntryClass().isInstance(entry)) continue;
+                final Object image = callSites.textureAtlasEntryImage().invoke(entry);
                 if (image == null) continue;
-                final Object imageGuid = callSites.invoke(IMAGE_GUID, image);
+                final Object imageGuid = callSites.textureAtlasImageGuid().invoke(image);
                 final String imageGuidVal = guidValue(callSites, imageGuid, "model image");
                 final int imgW = dimension(callSites, image, "cubism.editor-model.model-image.width", "model image");
                 final int imgH = dimension(callSites, image, "cubism.editor-model.model-image.height", "model image");
@@ -457,9 +466,10 @@ final class EditorTextureAtlasAppendAccess {
         dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
             final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
             for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
-                if (callSites.isInstance(ART_MESH_SOURCE_CLASS, meshSource)) {
-                    final Object idObj = callSites.invoke(SOURCE_ID, meshSource);
-                    final Object text = callSites.invoke(ID_VALUE, idObj);
+                if (callSites.artMeshSourceClass().isInstance(meshSource)) {
+                    final Object idObj =
+                            callSites.parameterControllableSourceId().invoke(meshSource);
+                    final Object text = callSites.idValue().invoke(idObj);
                     if (text instanceof String meshId && !meshId.isBlank()) {
                         final ArtMeshId targetId = new ArtMeshId(meshId);
                         beforeMeshInputs.put(targetId, inputObserver.observe(identity, source, model, targetId));
@@ -467,21 +477,25 @@ final class EditorTextureAtlasAppendAccess {
                 }
             }
 
-            final Object resizedAtlas = callSites.construct(ATLAS_CREATE, source, oldName, widthPixels, heightPixels);
+            final Object resizedAtlas =
+                    callSites.newTextureAtlasCreate().construct(source, oldName, widthPixels, heightPixels);
             copyAtlasGuid(oldGuidObj, resizedAtlas);
 
             for (final CopiedEntry copied : copiedEntries) {
                 final Object affine = cloneAffine(copied.transform());
-                final Object entry = callSites.construct(ENTRY_CREATE, resizedAtlas, copied.imageGuid(), affine);
-                append(callSites.invoke(ATLAS_ENTRIES, resizedAtlas), entry);
+                final Object entry =
+                        callSites.newTextureAtlasEntryCreate().construct(resizedAtlas, copied.imageGuid(), affine);
+                append(callSites.textureAtlasAtlasEntries().invoke(resizedAtlas), entry);
             }
 
             final List<Object> newAtlases = new ArrayList<>(oldAtlases);
             newAtlases.set(finalTargetIndex, resizedAtlas);
 
-            final Object undo = callSites.construct(ATLAS_UNDO_CREATE, RESIZE_LABEL, source, oldAtlases, newAtlases);
-            final Object app = callSites.invokeStatic(APP_INSTANCE);
-            final Object completePack = app == null ? null : callSites.invoke(COMPLETE_PACK, app);
+            final Object undo =
+                    callSites.newTextureAtlasUndoCreate().construct(RESIZE_LABEL, source, oldAtlases, newAtlases);
+            final Object app = callSites.appControllerInstanceStatic().invokeStatic();
+            final Object completePack =
+                    app == null ? null : callSites.appControllerCompletePack().invoke(app);
 
             final TextureAtlasLifecycleEvents events = lifecycleEvents;
             if (events != null) {
@@ -512,7 +526,7 @@ final class EditorTextureAtlasAppendAccess {
                                 source,
                                 beforeMeshInputs))
                         .compensate(() -> {
-                            callSites.invoke(UNDO_REVERT, undo);
+                            callSites.textureUndoUndo().invoke(undo);
                             relinkTextureInputs(source, manager, !oldAtlases.isEmpty());
                             refreshAtlas(source, completePack);
                         })
@@ -541,7 +555,7 @@ final class EditorTextureAtlasAppendAccess {
 
     private AffineTransform safeEntryTransform(final Object entry) {
         try {
-            final Object raw = callSites.invoke("cubism.texture-atlas.entry.transform", entry);
+            final Object raw = callSites.textureAtlasEntryTransform().invoke(entry);
             if (raw instanceof AffineTransform at) {
                 return new AffineTransform(at);
             }
@@ -593,12 +607,12 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     private Object cloneAffine(final AffineTransform transform) {
-        final Object affine = callSites.construct(AFFINE_CREATE);
+        final Object affine = callSites.newTextureAtlasAffineCreate().construct();
         if (affine instanceof AffineTransform target) {
             target.setTransform(transform);
         } else {
-            callSites.invoke(
-                    AFFINE_TRANSLATE, affine, (float) transform.getTranslateX(), (float) transform.getTranslateY());
+            callSites.textureAtlasAffineTranslate().invoke(affine, (float) transform.getTranslateX(), (float)
+                    transform.getTranslateY());
         }
         return affine;
     }
@@ -636,8 +650,7 @@ final class EditorTextureAtlasAppendAccess {
         }
         if (fallback != null) {
             try {
-                HostHandleBinder.open(fallback);
-                fallback.set(resizedAtlas, oldGuid);
+                HostHandleBinder.open(fallback).set(resizedAtlas, oldGuid);
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException("Could not preserve texture atlas identity during resize.", failure);
             }
@@ -650,7 +663,7 @@ final class EditorTextureAtlasAppendAccess {
             final Object source,
             final Object manager,
             final Object completePack) {
-        callSites.invoke(ATLAS_UNDO_FORCE_REDO, undo);
+        callSites.textureAtlasUndoForceRedo().invoke(undo);
         registerAppliedUndo(callSites, edit, undo);
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
             final List<?> current = list(callSites, TEXTURE_ATLASES, manager, "texture atlas");
@@ -658,7 +671,7 @@ final class EditorTextureAtlasAppendAccess {
             refreshAtlas(source, completePack);
             return null;
         });
-        final Object listenerAccepted = callSites.invoke(UNDO_ADD_LISTENER, undo, listener);
+        final Object listenerAccepted = callSites.undoAddListener().invoke(undo, listener);
         if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
             throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
         }
@@ -682,7 +695,7 @@ final class EditorTextureAtlasAppendAccess {
             return false;
         }
         for (int i = 0; i < oldAtlases.size(); i++) {
-            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
+            final Object guid = callSites.textureAtlasGuid_method().invoke(current.get(i));
             if (i == targetIndex) {
                 if (current.get(i) != resizedAtlas) return false;
                 if (!expectedId.value().equals(guidValue(callSites, guid, "texture atlas"))) return false;
@@ -730,10 +743,10 @@ final class EditorTextureAtlasAppendAccess {
             final Object manager,
             final Object completePack,
             final int oldPageCount) {
-        callSites.invoke(ATLAS_UNDO_FORCE_REDO, undo);
+        callSites.textureAtlasUndoForceRedo().invoke(undo);
         registerAppliedUndo(callSites, edit, undo);
         final Object listener = createRelinkListener(source, manager, completePack, oldPageCount);
-        final Object listenerAccepted = callSites.invoke(UNDO_ADD_LISTENER, undo, listener);
+        final Object listenerAccepted = callSites.undoAddListener().invoke(undo, listener);
         if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
             throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
         }
@@ -745,7 +758,7 @@ final class EditorTextureAtlasAppendAccess {
             final Object manager,
             final Object completePack,
             final int oldPageCount) {
-        callSites.invoke(UNDO_REVERT, undo);
+        callSites.textureUndoUndo().invoke(undo);
         relinkTextureInputs(source, manager, oldPageCount > 0);
         refreshAtlas(source, completePack);
     }
@@ -768,7 +781,7 @@ final class EditorTextureAtlasAppendAccess {
         }
         for (int i = 0; i < oldAtlases.size(); i++) {
             if (current.get(i) != oldAtlases.get(i)) return false;
-            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
+            final Object guid = callSites.textureAtlasGuid_method().invoke(current.get(i));
             if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
         }
         for (int i = 0; i < newPageCount; i++) {
@@ -823,7 +836,7 @@ final class EditorTextureAtlasAppendAccess {
         }
         for (int i = 0; i < oldAtlases.size(); i++) {
             if (current.get(i) != oldAtlases.get(i)) return false;
-            final Object guid = callSites.invoke("cubism.editor-model.texture-atlas.guid", current.get(i));
+            final Object guid = callSites.textureAtlasGuid_method().invoke(current.get(i));
             if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
         }
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
@@ -855,17 +868,20 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     private void relinkTextureInputs(final Object modelSource, final Object textureManager, final boolean selectAtlas) {
-        final Object helper = callSites.readStaticField(RELINK_HELPER);
-        callSites.invoke(RELINK_REBUILD, helper, modelSource);
-        callSites.invokeStatic(MODEL_SOURCE_VERIFY, modelSource, Boolean.TRUE, null, 2, null);
-        callSites.invoke(!selectAtlas ? REINIT_INPUT : CHANGE_INPUT_TO_ATLAS, textureManager);
+        final Object helper =
+                callSites.textureAtlasTextureInputRelinkHelperInstance().readStatic();
+        callSites.textureAtlasTextureInputRelinkRebuild().invoke(helper, modelSource);
+        callSites.modelSourceVerifyStatic().invokeStatic(modelSource, Boolean.TRUE, null, 2, null);
+        callSites
+                .methodByAlias(!selectAtlas ? REINIT_INPUT : CHANGE_INPUT_TO_ATLAS)
+                .invoke(textureManager);
     }
 
     private void refreshAtlas(final Object modelSource, final Object completePack) {
-        callSites.invoke(UPDATE_INSTANCES, modelSource);
+        callSites.modelSourceUpdateInstances().invoke(modelSource);
         if (completePack != null) {
-            callSites.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-            callSites.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            callSites.completePackUpdateProject().invoke(completePack);
+            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
         }
     }
 

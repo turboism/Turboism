@@ -29,8 +29,7 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactInstance(CLASS_ALIAS, entry));
+                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(CLASS_ALIAS, entry));
     }
 
     @Override
@@ -42,13 +41,13 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object rawTarget = handles.invoke(TARGET_ALIAS, entry);
+        final Object rawTarget = handles.keyformGridUndoTarget().invoke(entry);
         final Optional<HistoryTarget> target = ModelTargetProjection.resolve(resolver, rawTarget);
         if (target.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
-        final Object rawBefore = handles.invoke(BEFORE_ALIAS, entry);
-        final Object rawAfter = handles.invoke(AFTER_ALIAS, entry);
+        final Object rawBefore = handles.keyformGridUndoBefore().invoke(entry);
+        final Object rawAfter = handles.keyformGridUndoAfter().invoke(entry);
         final Optional<String> before =
                 rawBefore instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
         final Optional<String> after =

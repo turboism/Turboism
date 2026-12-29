@@ -56,25 +56,32 @@ final class VerifiedParamControllerDisplaySettingsCommandExecutor implements Ver
                 support.appInstanceAlias());
 
         final VerifiedMemberResolver resolver = support.resolver();
-        final Object appSetting = resolver.readStaticField(Aliases.PARAM_CTRL_DISPLAY_APP_SETTING_INSTANCE);
-        final Object toolSetting =
-                appSetting == null ? null : resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_GET_TOOL, appSetting);
-        final Object paramCtrlSetting =
-                toolSetting == null ? null : resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_GET_SETTING, toolSetting);
+        final Object appSetting = support.callSites(resolver)
+                .paramCtrlDisplayAppSettingInstanceStaticField()
+                .readStatic();
+        final Object toolSetting = appSetting == null
+                ? null
+                : support.callSites(resolver).paramCtrlDisplayGetTool().invoke(appSetting);
+        final Object paramCtrlSetting = toolSetting == null
+                ? null
+                : support.callSites(resolver).paramCtrlDisplayGetSetting().invoke(toolSetting);
         if (paramCtrlSetting == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
 
-        final boolean oldShowMarkerName =
-                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting);
-        final boolean oldShowMarkerTargetLink =
-                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting);
-        final boolean oldShowMoveArea =
-                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting);
-        final boolean oldShowWhenPlayScene =
-                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting);
-        final boolean oldShowWhenHideTrack =
-                (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting);
+        final boolean oldShowMarkerName = (Boolean)
+                support.callSites(resolver).paramCtrlDisplayIsShowMarkerName().invoke(paramCtrlSetting);
+        final boolean oldShowMarkerTargetLink = (Boolean) support.callSites(resolver)
+                .paramCtrlDisplayIsShowMarkerTargetLink()
+                .invoke(paramCtrlSetting);
+        final boolean oldShowMoveArea = (Boolean)
+                support.callSites(resolver).paramCtrlDisplayIsShowMoveArea().invoke(paramCtrlSetting);
+        final boolean oldShowWhenPlayScene = (Boolean) support.callSites(resolver)
+                .paramCtrlDisplayIsShowWhenPlayScene()
+                .invoke(paramCtrlSetting);
+        final boolean oldShowWhenHideTrack = (Boolean) support.callSites(resolver)
+                .paramCtrlDisplayIsShowWhenHideTrack()
+                .invoke(paramCtrlSetting);
 
         if (oldShowMarkerName == settings.showMarkerName()
                 && oldShowMarkerTargetLink == settings.showMarkerTargetLink()
@@ -93,16 +100,25 @@ final class VerifiedParamControllerDisplaySettingsCommandExecutor implements Ver
                     settings.showMoveArea(),
                     settings.showWhenPlayScene(),
                     settings.showWhenHideTrack());
-            if ((Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting)
+            if ((Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMarkerName()
+                                    .invoke(paramCtrlSetting)
                             != settings.showMarkerName()
-                    || (Boolean) resolver.invoke(
-                                    Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting)
+                    || (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMarkerTargetLink()
+                                    .invoke(paramCtrlSetting)
                             != settings.showMarkerTargetLink()
-                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting)
+                    || (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMoveArea()
+                                    .invoke(paramCtrlSetting)
                             != settings.showMoveArea()
-                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting)
+                    || (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowWhenPlayScene()
+                                    .invoke(paramCtrlSetting)
                             != settings.showWhenPlayScene()
-                    || (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting)
+                    || (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowWhenHideTrack()
+                                    .invoke(paramCtrlSetting)
                             != settings.showWhenHideTrack()) {
                 throw new IllegalStateException("param-controller display settings write was not persisted");
             }
@@ -135,11 +151,13 @@ final class VerifiedParamControllerDisplaySettingsCommandExecutor implements Ver
             final boolean showMoveArea,
             final boolean showWhenPlayScene,
             final boolean showWhenHideTrack) {
-        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_NAME, paramCtrlSetting, showMarkerName);
-        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_TARGET_LINK, paramCtrlSetting, showMarkerTargetLink);
-        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_MOVE_AREA, paramCtrlSetting, showMoveArea);
-        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting, showWhenPlayScene);
-        resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting, showWhenHideTrack);
+        support.callSites(resolver).paramCtrlDisplaySetShowMarkerName().invoke(paramCtrlSetting, showMarkerName);
+        support.callSites(resolver)
+                .paramCtrlDisplaySetShowMarkerTargetLink()
+                .invoke(paramCtrlSetting, showMarkerTargetLink);
+        support.callSites(resolver).paramCtrlDisplaySetShowMoveArea().invoke(paramCtrlSetting, showMoveArea);
+        support.callSites(resolver).paramCtrlDisplaySetShowWhenPlayScene().invoke(paramCtrlSetting, showWhenPlayScene);
+        support.callSites(resolver).paramCtrlDisplaySetShowWhenHideTrack().invoke(paramCtrlSetting, showWhenHideTrack);
     }
 
     private void rollbackFlags(
@@ -170,16 +188,25 @@ final class VerifiedParamControllerDisplaySettingsCommandExecutor implements Ver
         }
         final boolean restored;
         try {
-            restored = (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME, paramCtrlSetting)
+            restored = (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMarkerName()
+                                    .invoke(paramCtrlSetting)
                             == oldShowMarkerName
-                    && (Boolean) resolver.invoke(
-                                    Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK, paramCtrlSetting)
+                    && (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMarkerTargetLink()
+                                    .invoke(paramCtrlSetting)
                             == oldShowMarkerTargetLink
-                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA, paramCtrlSetting)
+                    && (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowMoveArea()
+                                    .invoke(paramCtrlSetting)
                             == oldShowMoveArea
-                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE, paramCtrlSetting)
+                    && (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowWhenPlayScene()
+                                    .invoke(paramCtrlSetting)
                             == oldShowWhenPlayScene
-                    && (Boolean) resolver.invoke(Aliases.PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK, paramCtrlSetting)
+                    && (Boolean) support.callSites(resolver)
+                                    .paramCtrlDisplayIsShowWhenHideTrack()
+                                    .invoke(paramCtrlSetting)
                             == oldShowWhenHideTrack;
         } catch (RuntimeException readbackFailure) {
             failure = failure == null ? readbackFailure : failure;
@@ -195,13 +222,16 @@ final class VerifiedParamControllerDisplaySettingsCommandExecutor implements Ver
 
     private void repaintCanvas(final VerifiedMemberResolver resolver) {
         final Object app = support.appInstance();
-        final Object pack = app == null ? null : resolver.invoke(Aliases.CANVAS_COMPLETE_PACK, app);
+        final Object pack = app == null
+                ? null
+                : support.callSites(resolver).canvasCompletePack().invoke(app);
         if (pack == null) {
             return;
         }
-        final Object updateManager = resolver.invoke(Aliases.GRID_UPDATE_MANAGER, pack);
+        final Object updateManager =
+                support.callSites(resolver).gridUpdateManager().invoke(pack);
         if (updateManager != null) {
-            resolver.invokeStatic(Aliases.GRID_REPAINT_DEFAULT, updateManager, null, 1, null);
+            support.callSites(resolver).gridRepaintDefaultStatic().invokeStatic(updateManager, null, 1, null);
         }
     }
 }

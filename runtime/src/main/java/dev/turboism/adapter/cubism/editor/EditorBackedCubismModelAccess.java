@@ -118,8 +118,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.parameterCallSites = EditorParameterCallSites.open(this.resolver);
         this.objectCallSites = EditorObjectCallSites.open(this.resolver);
         this.textureCallSites = EditorTextureCallSites.open(this.resolver);
+        this.coreCallSites = EditorCoreCallSites.open(this.resolver);
         this.modelGeneration = new EditorModelGeneration(
-                resolver, Requirements.text(sessionIdentity, "sessionIdentity"), this::releaseUnboundBorrowedModel);
+                resolver,
+                Requirements.text(sessionIdentity, "sessionIdentity"),
+                this::releaseUnboundBorrowedModel,
+                this.coreCallSites);
         this.authoringHost = new VerifiedEditorAuthoringTransactionHost(
                 resolver,
                 this::authoringNativeBinding,
@@ -135,7 +139,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.combinedAccess = new EditorParameterCombinedAccess(
                 resolver, this::requireCurrent, this::source, this.authoringWriter, this.parameterCallSites);
         this.parameterDefinitionWriteAccess = new EditorParameterDefinitionWriteAccess(
-                resolver, this::requireCurrent, this::source, this.authoringCoordinator, this.authoringWriter);
+                resolver,
+                this::requireCurrent,
+                this::source,
+                this.authoringCoordinator,
+                this.authoringWriter,
+                this.parameterCallSites);
         this.parameterStructureAccess = new EditorParameterStructureAccess(
                 resolver,
                 this::requireCurrent,
@@ -147,8 +156,9 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 resolver, this::requireCurrent, this.parameterStructureAccess, this.parameterCallSites);
         this.defaultKeyformLockAccess = new EditorDefaultKeyformLockAccess(
                 resolver, this::requireCurrent, this.authoringWriter, this.objectCallSites);
-        this.editLevelAccess = new EditorModelEditLevelAccess(resolver, this::requireCurrent);
-        this.targetVersionAccess = new EditorModelTargetVersionAccess(resolver, this::requireCurrent);
+        this.editLevelAccess = new EditorModelEditLevelAccess(resolver, this::requireCurrent, this.coreCallSites);
+        this.targetVersionAccess =
+                new EditorModelTargetVersionAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.partStructureAccess = new EditorPartStructureAccess(resolver, this::requireCurrent, this.authoringWriter);
         this.morphTargetAccess = new EditorMorphTargetAccess(
                 resolver, this::requireCurrent, this.authoringWriter, this.parameterCallSites);
@@ -158,10 +168,14 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.physicsAuthoringRuntime = new PhysicsAuthoringRuntime(
                 this.authoringWriter, resolver, this::publishPhysicsCommitted, this::requireCurrent);
         this.documentReadAccess = new EditorDocumentReadAccess(
-                resolver, this::requireCurrent, this.authoringCoordinator, this.physicsAuthoringRuntime);
-        this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent);
-        this.mocExportAccess = new EditorMocExportAccess(resolver, this::requireCurrent);
-        this.renderPixelsAccess = new EditorRenderPixelsAccess(resolver, this::requireCurrent);
+                resolver,
+                this::requireCurrent,
+                this.authoringCoordinator,
+                this.physicsAuthoringRuntime,
+                this.coreCallSites);
+        this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent, this.coreCallSites);
+        this.mocExportAccess = new EditorMocExportAccess(resolver, this::requireCurrent, this.coreCallSites);
+        this.renderPixelsAccess = new EditorRenderPixelsAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.textureAccess = new EditorTextureAccess(
                 resolver,
                 this::requireCurrent,
@@ -169,7 +183,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.authoringCoordinator,
                 this::authoringParticipationBinding,
                 this.textureCallSites);
-        this.modelProfileAccess = new EditorModelProfileAccess(resolver, this::requireCurrent, this.authoringWriter);
+        this.modelProfileAccess =
+                new EditorModelProfileAccess(resolver, this::requireCurrent, this.authoringWriter, this.coreCallSites);
         this.evaluatedJoin = evaluatedJoin;
         this.objectReadAccess = new EditorObjectReadAccess(
                 resolver,
@@ -194,12 +209,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.objectReadAccess.bindingReads(),
                 this.authoringWriter,
                 this.objectCallSites);
-        this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent);
+        this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.conflictPolygonAccess =
                 new EditorHostConflictPolygonAccess(resolver, this::requireCurrent, this.objectCallSites);
         this.psdSnapshotAccess = new EditorPsdSnapshotAccess(resolver, this::requireCurrent, this.textureCallSites);
-        this.nativeControlAppearanceAccess =
-                new EditorNativeControlAppearanceAccess(resolver, modelGeneration::mint, this.authoringWriter);
+        this.nativeControlAppearanceAccess = new EditorNativeControlAppearanceAccess(
+                resolver, modelGeneration::mint, this.authoringWriter, this.coreCallSites);
         this.selectionReadAccess = new EditorSelectionReadAccess(resolver, this.objectCallSites);
         this.skinningBridge =
                 new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
@@ -654,11 +669,10 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         final BoundModel currentBinding = modelGeneration.requireCurrent(expectedIdentity, expectedModel);
 
         final ParameterBinding parameterBinding = parameter(expectedModel, id);
-        final float oldValue =
-                number(resolver.invoke("cubism.editor-model.parameter.value", parameterBinding.parameter()));
-        final Object source = resolver.invoke("cubism.editor-model.parameter.source", parameterBinding.parameter());
-        final float minimum = number(resolver.invoke("cubism.editor-model.parameter-source.minimum", source));
-        final float maximum = number(resolver.invoke("cubism.editor-model.parameter-source.maximum", source));
+        final float oldValue = number(coreHandles().parameterValue().invoke(parameterBinding.parameter()));
+        final Object source = coreHandles().parameterSource().invoke(parameterBinding.parameter());
+        final float minimum = number(coreHandles().parameterSourceMinimum().invoke(source));
+        final float maximum = number(coreHandles().parameterSourceMaximum().invoke(source));
         final float expectedValue = Math.max(minimum, Math.min(value, maximum));
         if (Float.compare(oldValue, expectedValue) == 0) {
             return;
@@ -672,12 +686,12 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             return;
         }
 
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
+        final Object app = coreHandles().appControllerInstance().invokeStatic();
+        final Object mainFrame = coreHandles().appControllerMainFrame().invoke(app);
+        final Object palette = coreHandles().mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = coreHandles().parameterPaletteView().invoke(palette);
+        final Object operation = coreHandles().parameterPaletteViewOperation().invoke(paletteView);
+        final Object parameterSet = coreHandles().modelParameterSet().invoke(expectedModel);
         final EditorAuthoringTransactionCoordinator.Binding participation = authoringParticipationBinding();
         final String operationId = "cubism.parameter.set-value";
         final String label = "Turboism: Set Parameter Value";
@@ -697,39 +711,33 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                                 currentBinding.identity() + ":parameter:" + id.value(),
                                 label,
                                 (edit, transactionLabel) -> {
-                                    final Object parameterUndo = resolver.construct(
-                                            "cubism.editor-model.simple-undo.create",
-                                            transactionLabel,
-                                            parameterSet,
-                                            null);
-                                    final Object accepted = resolver.invoke(
-                                            "cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE);
+                                    final Object parameterUndo = coreHandles()
+                                            .newSimpleUndoCreate()
+                                            .construct(transactionLabel, parameterSet, null);
+                                    final Object accepted =
+                                            coreHandles().undoAdd().invoke(edit, parameterUndo, Boolean.TRUE);
                                     if (!(accepted instanceof Boolean admitted) || !admitted) {
                                         throw new IllegalStateException(
                                                 "Cubism rejected the Editor Parameter Undo entry.");
                                     }
                                 },
-                                () -> resolver.invoke(
-                                        "cubism.editor-model.parameter-operation.set-value",
-                                        operation,
-                                        source,
-                                        Float.valueOf(expectedValue)),
+                                () -> coreHandles()
+                                        .parameterOperationSetValue()
+                                        .invoke(operation, source, Float.valueOf(expectedValue)),
                                 () -> Float.compare(
-                                                number(resolver.invoke(
-                                                        "cubism.editor-model.parameter.value",
-                                                        parameter(expectedModel, id)
+                                                number(coreHandles()
+                                                        .parameterValue()
+                                                        .invoke(parameter(expectedModel, id)
                                                                 .parameter())),
                                                 expectedValue)
                                         == 0,
-                                () -> resolver.invoke(
-                                        "cubism.editor-model.parameter-operation.set-value",
-                                        operation,
-                                        source,
-                                        Float.valueOf(oldValue)),
+                                () -> coreHandles()
+                                        .parameterOperationSetValue()
+                                        .invoke(operation, source, Float.valueOf(oldValue)),
                                 () -> Float.compare(
-                                                number(resolver.invoke(
-                                                        "cubism.editor-model.parameter.value",
-                                                        parameter(expectedModel, id)
+                                                number(coreHandles()
+                                                        .parameterValue()
+                                                        .invoke(parameter(expectedModel, id)
                                                                 .parameter())),
                                                 oldValue)
                                         == 0,
@@ -740,9 +748,9 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                                 detail)
                         .withCaptureAfter(() -> {
                             requireCurrent(expectedIdentity, expectedModel);
-                            final float actual = number(resolver.invoke(
-                                    "cubism.editor-model.parameter.value",
-                                    parameter(expectedModel, id).parameter()));
+                            final float actual = number(coreHandles()
+                                    .parameterValue()
+                                    .invoke(parameter(expectedModel, id).parameter()));
                             return new HistoryEntryDetail(
                                     detail.summary(),
                                     HistoryAction.DetailLevel.FULL,
@@ -755,9 +763,9 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                         }));
 
         requireCurrent(expectedIdentity, expectedModel);
-        final float finalValue = number(resolver.invoke(
-                "cubism.editor-model.parameter.value",
-                parameter(expectedModel, id).parameter()));
+        final float finalValue = number(coreHandles()
+                .parameterValue()
+                .invoke(parameter(expectedModel, id).parameter()));
         if (Float.compare(finalValue, expectedValue) != 0) {
             throw new IllegalStateException("Editor parameter value postcondition failed.");
         }
@@ -771,47 +779,42 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             final Object source,
             final float expectedValue) {
         EditorHostThread.requireHostThread("Parameter.setValue");
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", expectedModel);
-        final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-        final Object palette = resolver.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
-        final Object paletteView = resolver.invoke("cubism.editor-model.parameter-palette.view", palette);
-        final Object operation = resolver.invoke("cubism.editor-model.parameter-palette-view.operation", paletteView);
+        final Object app = coreHandles().appControllerInstance().invokeStatic();
+        final Object parameterSet = coreHandles().modelParameterSet().invoke(expectedModel);
+        final Object mainFrame = coreHandles().appControllerMainFrame().invoke(app);
+        final Object palette = coreHandles().mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = coreHandles().parameterPaletteView().invoke(palette);
+        final Object operation = coreHandles().parameterPaletteViewOperation().invoke(paletteView);
         if (authoringCoordinator.ambientScopeActive()) {
-            final float oldValue = number(resolver.invoke(
-                    "cubism.editor-model.parameter.value",
-                    parameter(expectedModel, id).parameter()));
+            final float oldValue = number(coreHandles()
+                    .parameterValue()
+                    .invoke(parameter(expectedModel, id).parameter()));
             authoringWriter.apply(EditorAuthoringWrite.of(
                             "turboism.cubism.parameter.set-value", "Turboism: Set Parameter Value")
                     .subject(expectedIdentity + ":parameter:" + id.value())
                     .refusalLabel("Parameter.setValue")
                     .admit((edit, transactionLabel) -> {
-                        final Object parameterUndo = resolver.construct(
-                                "cubism.editor-model.simple-undo.create", transactionLabel, parameterSet, null);
+                        final Object parameterUndo =
+                                coreHandles().newSimpleUndoCreate().construct(transactionLabel, parameterSet, null);
                         EditorAuthoringWrite.requireUndoAccepted(
-                                resolver.invoke("cubism.editor-model.undo.add", edit, parameterUndo, Boolean.TRUE),
-                                "Editor Parameter");
+                                coreHandles().undoAdd().invoke(edit, parameterUndo, Boolean.TRUE), "Editor Parameter");
                     })
-                    .mutate(() -> resolver.invoke(
-                            "cubism.editor-model.parameter-operation.set-value",
-                            operation,
-                            source,
-                            Float.valueOf(expectedValue)))
+                    .mutate(() -> coreHandles()
+                            .parameterOperationSetValue()
+                            .invoke(operation, source, Float.valueOf(expectedValue)))
                     .verifyApplied(() -> Float.compare(
-                                    number(resolver.invoke(
-                                            "cubism.editor-model.parameter.value",
-                                            parameter(expectedModel, id).parameter())),
+                                    number(coreHandles()
+                                            .parameterValue()
+                                            .invoke(parameter(expectedModel, id).parameter())),
                                     expectedValue)
                             == 0)
-                    .compensate(() -> resolver.invoke(
-                            "cubism.editor-model.parameter-operation.set-value",
-                            operation,
-                            source,
-                            Float.valueOf(oldValue)))
+                    .compensate(() -> coreHandles()
+                            .parameterOperationSetValue()
+                            .invoke(operation, source, Float.valueOf(oldValue)))
                     .restored(() -> Float.compare(
-                                    number(resolver.invoke(
-                                            "cubism.editor-model.parameter.value",
-                                            parameter(expectedModel, id).parameter())),
+                                    number(coreHandles()
+                                            .parameterValue()
+                                            .invoke(parameter(expectedModel, id).parameter())),
                                     oldValue)
                             == 0)
                     .refresh(EnumSet.of(
@@ -820,33 +823,30 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                             EditorRefreshRequirement.MARK_DIRTY))
                     .build());
         } else {
-            final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-            final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", document);
-            final Object undo =
-                    resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, "Turboism: Set Parameter Value");
+            final Object document = coreHandles().appControllerCurrentDocument().invoke(app);
+            final Object editMode = coreHandles().modelingDocumentEditMode().invoke(document);
+            final Object undo = coreHandles().editModeBegin().invoke(editMode, "Turboism: Set Parameter Value");
             boolean completed = false;
             try {
-                final Object parameterUndo = resolver.construct(
-                        "cubism.editor-model.simple-undo.create", "Turboism: Set Parameter Value", parameterSet, null);
-                resolver.invoke("cubism.editor-model.undo.add", undo, parameterUndo, Boolean.TRUE);
-                final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-                resolver.invoke(
-                        "cubism.editor-model.parameter-operation.set-value",
-                        operation,
-                        source,
-                        Float.valueOf(expectedValue));
-                resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.FALSE);
-                resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-                resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", document);
+                final Object parameterUndo = coreHandles()
+                        .newSimpleUndoCreate()
+                        .construct("Turboism: Set Parameter Value", parameterSet, null);
+                coreHandles().undoAdd().invoke(undo, parameterUndo, Boolean.TRUE);
+                final Object completePack =
+                        coreHandles().appControllerCompletePack().invoke(app);
+                coreHandles().parameterOperationSetValue().invoke(operation, source, Float.valueOf(expectedValue));
+                coreHandles().completePackUpdateParameter().invoke(completePack, Boolean.FALSE);
+                coreHandles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                coreHandles().modelingDocumentMarkDirty().invoke(document);
                 completed = true;
             } finally {
-                resolver.invoke("cubism.editor-model.edit-mode.end", editMode, Boolean.valueOf(!completed), null);
+                coreHandles().editModeEnd().invoke(editMode, Boolean.valueOf(!completed), null);
             }
         }
         requireCurrent(expectedIdentity, expectedModel);
-        final float finalValue = number(resolver.invoke(
-                "cubism.editor-model.parameter.value",
-                parameter(expectedModel, id).parameter()));
+        final float finalValue = number(coreHandles()
+                .parameterValue()
+                .invoke(parameter(expectedModel, id).parameter()));
         if (Float.compare(finalValue, expectedValue) != 0) {
             throw new IllegalStateException("Editor parameter value postcondition failed.");
         }

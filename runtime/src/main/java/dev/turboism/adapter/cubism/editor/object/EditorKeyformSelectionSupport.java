@@ -258,14 +258,14 @@ public final class EditorKeyformSelectionSupport {
             final String formGuid,
             final Supplier<IllegalStateException> stale) {
         return EditorObjectCallSites.withHandles(resolver, handles -> {
-            final Object raw = handles.invoke(keyformsAlias, source);
+            final Object raw = handles.methodByAlias(keyformsAlias).invoke(source);
             if (!(raw instanceof List<?> forms)) {
                 throw stale.get();
             }
             Object found = null;
             for (final Object candidate : forms) {
-                final Object nativeGuid = handles.invoke("cubism.editor-history.semantic.form.guid", candidate);
-                final Object value = handles.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+                final Object nativeGuid = handles.formGuid().invoke(candidate);
+                final Object value = handles.formGuidValue().invoke(nativeGuid);
                 if (formGuid.equals(value)) {
                     if (found != null) {
                         throw stale.get();
@@ -321,24 +321,22 @@ public final class EditorKeyformSelectionSupport {
             final boolean filterByGrid,
             final Supplier<IllegalStateException> stale) {
         return EditorObjectCallSites.withHandles(resolver, handles -> {
-            final Object grid = filterByGrid
-                    ? handles.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source)
-                    : null;
-            final Object raw = handles.invoke(keyformsAlias, source);
+            final Object grid =
+                    filterByGrid ? handles.parameterControllableKeyformGrid().invoke(source) : null;
+            final Object raw = handles.methodByAlias(keyformsAlias).invoke(source);
             if (!(raw instanceof List<?> forms)) {
                 throw stale.get();
             }
             final var result = new HashMap<String, Object>();
             for (final Object candidate : forms) {
-                final Object nativeGuid = handles.invoke("cubism.editor-history.semantic.form.guid", candidate);
+                final Object nativeGuid = handles.formGuid().invoke(candidate);
                 if (filterByGrid) {
-                    final Object gridRows = handles.invoke(
-                            "cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
+                    final Object gridRows = handles.keyformGridFormsForGuid().invoke(grid, nativeGuid);
                     if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) {
                         continue;
                     }
                 }
-                final Object value = handles.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+                final Object value = handles.formGuidValue().invoke(nativeGuid);
                 if (!(value instanceof String text) || result.putIfAbsent(text, candidate) != null) {
                     throw stale.get();
                 }
@@ -429,14 +427,14 @@ public final class EditorKeyformSelectionSupport {
             final Color color,
             final String nullColorMessage) {
         EditorObjectCallSites.withHandles(resolver, handles -> {
-            final Object nativeColor = handles.invoke(colorAlias, target);
+            final Object nativeColor = handles.methodByAlias(colorAlias).invoke(target);
             if (nativeColor == null) {
                 throw new IllegalStateException(nullColorMessage);
             }
-            handles.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
-            handles.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
-            handles.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
-            handles.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+            handles.floatColorSetRed().invoke(nativeColor, Float.valueOf(color.red()));
+            handles.floatColorSetGreen().invoke(nativeColor, Float.valueOf(color.green()));
+            handles.floatColorSetBlue().invoke(nativeColor, Float.valueOf(color.blue()));
+            handles.floatColorSetAlpha().invoke(nativeColor, Float.valueOf(color.alpha()));
             return null;
         });
     }

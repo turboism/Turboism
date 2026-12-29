@@ -1,0 +1,9 @@
+id: no-direct-set-accessible-outside-reflect
+valid:
+  - 'class A { void f(Field field) { HostHandleBinder.open(field); } }'
+  - 'class A { void f(Class<?> type) throws Exception { Field field = HostHandleBinder.declaredField(type, "x"); } }'
+invalid:
+  - 'class A { void f(Field field) { field.setAccessible(true); } }'
+  - 'class A { void f(Method method) { method.setAccessible(true); } }'
+  - 'class A { void f(Constructor<?> ctor) { ctor.setAccessible(true); } }'
+  - 'class A { void f(Field[] fields) { AccessibleObject.setAccessible(fields, true); } }'

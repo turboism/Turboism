@@ -67,6 +67,12 @@ abstract class EditorModelAccessSupport {
     EditorParameterCallSites parameterCallSites;
     EditorObjectCallSites objectCallSites;
     EditorTextureCallSites textureCallSites;
+    EditorCoreCallSites coreCallSites;
+
+    final EditorCoreCallSites coreHandles() {
+        return coreCallSites;
+    }
+
     EditorModelGeneration modelGeneration;
     EditorParameterCombinedAccess combinedAccess;
     EditorParameterGroupsAccess parameterGroupsAccess;
@@ -211,7 +217,7 @@ abstract class EditorModelAccessSupport {
         @Override
         public String name() {
             current();
-            final Object value = resolver.invoke("cubism.editor-model.model-source.name", source);
+            final Object value = coreHandles().modelSourceName().invoke(source);
             if (value == null) return modelId;
             if (!(value instanceof String text)) {
                 throw unavailable("Editor model name is invalid.");
@@ -683,7 +689,7 @@ abstract class EditorModelAccessSupport {
         public void update() {
             current();
             HostReadEpoch.noteHostWrite();
-            resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+            coreHandles().modelSourceUpdateInstances().invoke(source);
             HostReadEpoch.noteHostWrite();
             current();
         }
@@ -706,6 +712,7 @@ abstract class EditorModelAccessSupport {
             parameterGroupsAccess,
             morphTargetAccess,
             textureCallSites,
+            coreCallSites,
             objectCallSites,
             parameterCallSites
         }) {

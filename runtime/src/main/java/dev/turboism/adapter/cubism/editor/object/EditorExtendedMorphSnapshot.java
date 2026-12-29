@@ -118,41 +118,40 @@ public record EditorExtendedMorphSnapshot(
                     true, false, false, Map.of(), 0, System.identityHashCode(extendedMorphSet));
         }
         return EditorObjectCallSites.withHandles(resolver, handles -> {
-            final boolean enabled = Boolean.TRUE.equals(
-                    handles.invoke("cubism.editor-model.extended-morph-set.enabled", extendedMorphSet));
+            final boolean enabled =
+                    Boolean.TRUE.equals(handles.extendedMorphSetEnabled().invoke(extendedMorphSet));
             final boolean containsIllegal = Boolean.TRUE.equals(
-                    handles.invoke("cubism.editor-model.extended-morph-set.contains-illegal", extendedMorphSet));
+                    handles.extendedMorphSetContainsIllegal().invoke(extendedMorphSet));
             final Map<String, Setting> capturedSettings = new LinkedHashMap<>();
             final Object targetSet =
-                    handles.invoke("cubism.editor-model.parameter-controllable.morph-target-set", source);
+                    handles.parameterControllableMorphTargetSet().invoke(source);
             if (targetSet != null) {
-                final Object rawTargets =
-                        handles.invoke("cubism.editor-model.morph-target-set.morph-targets", targetSet);
+                final Object rawTargets = handles.morphTargetSetMorphTargets().invoke(targetSet);
                 if (rawTargets instanceof List<?> targets) {
                     final Map<String, Object> distinctParamGuids = new LinkedHashMap<>();
                     for (final Object target : targets) {
-                        final Object pGuid = handles.invoke("cubism.editor-model.morph-target.parameter-guid", target);
+                        final Object pGuid = handles.morphTargetParameterGuid().invoke(target);
                         if (pGuid != null) {
-                            final Object guidVal = handles.invoke("cubism.editor-model.guid.value", pGuid);
+                            final Object guidVal = handles.guidValue().invoke(pGuid);
                             if (guidVal instanceof String text) {
                                 distinctParamGuids.putIfAbsent(text, pGuid);
                             }
                         }
                     }
                     for (final var entry : distinctParamGuids.entrySet()) {
-                        final Object setting = handles.invoke(
-                                "cubism.editor-model.extended-morph-set.setting", extendedMorphSet, entry.getValue());
+                        final Object setting =
+                                handles.extendedMorphSetSetting().invoke(extendedMorphSet, entry.getValue());
                         if (setting != null) {
                             final Object type =
-                                    handles.invoke("cubism.editor-model.extended-morph-setting.type", setting);
-                            final int insertCount = ((Number) handles.invoke(
-                                            "cubism.editor-model.extended-morph-setting.insert-count", setting))
+                                    handles.extendedMorphSettingType().invoke(setting);
+                            final int insertCount = ((Number) handles.extendedMorphSettingInsertCount()
+                                            .invoke(setting))
                                     .intValue();
                             final float scale = ((Number)
-                                            handles.invoke("cubism.editor-model.extended-morph-setting.scale", setting))
+                                            handles.extendedMorphSettingScale().invoke(setting))
                                     .floatValue();
                             final boolean illegal = Boolean.TRUE.equals(
-                                    handles.invoke("cubism.editor-model.extended-morph-setting.illegal", setting));
+                                    handles.extendedMorphSettingIllegal().invoke(setting));
                             capturedSettings.put(
                                     entry.getKey(), new Setting(String.valueOf(type), insertCount, scale, illegal));
                         }
@@ -166,7 +165,7 @@ public record EditorExtendedMorphSnapshot(
             final Object extension = findExtension(handles, source);
             if (extension != null) {
                 final Object rawMorphForms =
-                        handles.invoke("cubism.editor-model.extended-interpolation.morph-forms", extension);
+                        handles.extendedInterpolationMorphForms().invoke(extension);
                 if (rawMorphForms instanceof List<?> morphForms) {
                     cacheFormCount = morphForms.size();
                     fingerprint = mix(fingerprint ^ cacheFormCount);
@@ -181,12 +180,12 @@ public record EditorExtendedMorphSnapshot(
     }
 
     private static Object findExtension(final EditorObjectCallSites handles, final Object source) {
-        final Object raw = handles.invoke("cubism.editor-model.parameter-controllable-source.extensions", source);
+        final Object raw = handles.parameterControllableSourceExtensions().invoke(source);
         if (!(raw instanceof List<?> extensions)) {
             return null;
         }
         for (final Object ext : extensions) {
-            if (ext != null && handles.isInstance("cubism.editor-model.extended-interpolation.class", ext)) {
+            if (ext != null && handles.extendedInterpolationClass().isInstance(ext)) {
                 return ext;
             }
         }

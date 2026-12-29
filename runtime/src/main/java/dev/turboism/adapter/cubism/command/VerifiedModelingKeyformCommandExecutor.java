@@ -590,7 +590,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         final List<Object> controllables = new ArrayList<>(selected.size());
         for (Object obj : selected) {
             if (obj != null
-                    && modelingCommandResolver.isInstance(Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
+                    && support.callSites(modelingCommandResolver)
+                            .modelingParameterControllableSourceClass()
+                            .isInstance(obj)) {
                 controllables.add(obj);
             }
         }
@@ -607,7 +609,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (parameter == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object paramGuid = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_GUID, parameter);
+        final Object paramGuid = support.callSites(modelingCommandResolver)
+                .modelingParameterGuid()
+                .invoke(parameter);
         if (paramGuid == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -617,7 +621,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     case ELLIPTICAL -> Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE;
                     case SNS_CURVE -> Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE;
                 };
-        final Object hostType = modelingCommandResolver.readStaticField(hostTypeAlias);
+        final Object hostType = support.callSites(modelingCommandResolver)
+                .staticFieldByAlias(hostTypeAlias)
+                .readStatic();
         if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
@@ -631,16 +637,18 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     for (Object target : targets) {
                         support.admitSimpleUndo(groupUndo, "Edit Extension Interpolation", target);
                     }
-                    final Object helper =
-                            modelingCommandResolver.readStaticField(Aliases.MODELING_EXTENDED_INTERP_INSTANCE);
-                    modelingCommandResolver.invoke(
-                            Aliases.MODELING_EXTENDED_INTERP_APPLY,
-                            helper,
-                            targets,
-                            paramGuid,
-                            hostType,
-                            Integer.valueOf(request.divisionCount()),
-                            Float.valueOf(request.radius()));
+                    final Object helper = support.callSites(modelingCommandResolver)
+                            .modelingExtendedInterpInstanceStaticField()
+                            .readStatic();
+                    support.callSites(modelingCommandResolver)
+                            .modelingExtendedInterpApply()
+                            .invoke(
+                                    helper,
+                                    targets,
+                                    paramGuid,
+                                    hostType,
+                                    Integer.valueOf(request.divisionCount()),
+                                    Float.valueOf(request.radius()));
                     return true;
                 });
     }
@@ -758,25 +766,31 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     if (parameter == null) {
                         return false;
                     }
-                    final Object paramGuid = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_GUID, parameter);
+                    final Object paramGuid = support.callSites(modelingCommandResolver)
+                            .modelingParameterGuid()
+                            .invoke(parameter);
                     if (paramGuid == null) {
                         return false;
                     }
                     int reversed = 0;
                     for (Object obj : selected) {
                         if (obj == null
-                                || !modelingCommandResolver.isInstance(
-                                        Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
+                                || !support.callSites(modelingCommandResolver)
+                                        .modelingParameterControllableSourceClass()
+                                        .isInstance(obj)) {
                             continue;
                         }
-                        final Object grid =
-                                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, obj);
+                        final Object grid = support.callSites(modelingCommandResolver)
+                                .modelingControllableKeyformGrid()
+                                .invoke(obj);
                         if (grid != null
-                                && Boolean.TRUE.equals(modelingCommandResolver.invoke(
-                                        Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER, grid, paramGuid))) {
+                                && Boolean.TRUE.equals(support.callSites(modelingCommandResolver)
+                                        .modelingKeyformGridContainsParameter()
+                                        .invoke(grid, paramGuid))) {
                             support.admitSimpleUndo(groupUndo, "Reverse All Keys", grid);
-                            modelingCommandResolver.invoke(
-                                    Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER, grid, paramGuid);
+                            support.callSites(modelingCommandResolver)
+                                    .modelingKeyformGridReverseOnParameter()
+                                    .invoke(grid, paramGuid);
                             reversed++;
                         }
                     }
@@ -813,17 +827,26 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
             final Map<ArtMeshId, AutoDeformerSlot> derived = new LinkedHashMap<>();
             for (Object obj : selected) {
-                if (obj == null || !modelingCommandResolver.isInstance(Aliases.MODELING_ART_MESH_SOURCE_CLASS, obj)) {
+                if (obj == null
+                        || !support.callSites(modelingCommandResolver)
+                                .modelingArtMeshSourceClass()
+                                .isInstance(obj)) {
                     continue;
                 }
                 if (!request.includeHiddenObjects()
-                        && !Boolean.TRUE.equals(
-                                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_IS_VISIBLE, obj))) {
+                        && !Boolean.TRUE.equals(support.callSites(modelingCommandResolver)
+                                .modelingControllableIsVisible()
+                                .invoke(obj))) {
                     continue;
                 }
-                final Object idObj = modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_ID, obj);
-                final Object idVal =
-                        idObj == null ? null : modelingCommandResolver.invoke(Aliases.MODELING_ID_STRING, idObj);
+                final Object idObj = support.callSites(modelingCommandResolver)
+                        .modelingControllableId()
+                        .invoke(obj);
+                final Object idVal = idObj == null
+                        ? null
+                        : support.callSites(modelingCommandResolver)
+                                .modelingIdString()
+                                .invoke(idObj);
                 if (idVal instanceof String idString && !idString.isBlank()) {
                     derived.put(new ArtMeshId(idString), AutoDeformerSlot.FACE);
                 }
@@ -866,15 +889,20 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
         final List<Object> rotationDeformers = new ArrayList<>(selected.size());
         for (Object obj : selected) {
-            if (!modelingCommandResolver.isInstance(Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS, obj)) {
+            if (!support.callSites(modelingCommandResolver)
+                    .modelingRotationDeformerSourceClass()
+                    .isInstance(obj)) {
                 continue;
             }
-            final Object guid = modelingCommandResolver.invoke(Aliases.MODELING_DEFORMER_SOURCE_GUID, obj);
+            final Object guid = support.callSites(modelingCommandResolver)
+                    .modelingDeformerSourceGuid()
+                    .invoke(obj);
             if (guid == null) {
                 continue;
             }
-            final Object deformer =
-                    modelingCommandResolver.invoke(Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER, context.model(), guid);
+            final Object deformer = support.callSites(modelingCommandResolver)
+                    .modelingModelGetRotationDeformer()
+                    .invoke(context.model(), guid);
             if (deformer != null) {
                 rotationDeformers.add(deformer);
             }
@@ -889,32 +917,35 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Add Parameter For Rotation Deformer",
                 (ctx, targets, groupUndo) -> {
-                    final Object paramUtils =
-                            modelingCommandResolver.readStaticField(Aliases.MODELING_PARAM_UTILS_INSTANCE);
+                    final Object paramUtils = support.callSites(modelingCommandResolver)
+                            .modelingParamUtilsInstanceStaticField()
+                            .readStatic();
                     final String desc = modelingCommandResolver
                             .verifiedSelector(Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER)
                             .descriptor();
                     if (desc.endsWith("I)V")) {
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
-                                paramUtils,
-                                ctx.model(),
-                                targets,
-                                request.parameterName(),
-                                request.parameterId(),
-                                request.angleRange(),
-                                groupUndo,
-                                request.insertIndex());
+                        support.callSites(modelingCommandResolver)
+                                .modelingParamUtilsAddForRotationDeformer()
+                                .invoke(
+                                        paramUtils,
+                                        ctx.model(),
+                                        targets,
+                                        request.parameterName(),
+                                        request.parameterId(),
+                                        request.angleRange(),
+                                        groupUndo,
+                                        request.insertIndex());
                     } else {
-                        modelingCommandResolver.invoke(
-                                Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
-                                paramUtils,
-                                ctx.model(),
-                                targets,
-                                request.parameterName(),
-                                request.parameterId(),
-                                request.angleRange(),
-                                groupUndo);
+                        support.callSites(modelingCommandResolver)
+                                .modelingParamUtilsAddForRotationDeformer()
+                                .invoke(
+                                        paramUtils,
+                                        ctx.model(),
+                                        targets,
+                                        request.parameterName(),
+                                        request.parameterId(),
+                                        request.angleRange(),
+                                        groupUndo);
                     }
                     return true;
                 });

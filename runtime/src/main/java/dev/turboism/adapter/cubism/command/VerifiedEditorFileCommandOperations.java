@@ -43,7 +43,7 @@ import java.util.function.Consumer;
  * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
-final class VerifiedEditorFileCommandOperations {
+final class VerifiedEditorFileCommandOperations implements AutoCloseable {
 
     static final String TEXTURE_ENCODE_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-embedded-export-png";
     static final int MAX_TEXTURE_ENCODE_WORKERS = 8;
@@ -762,7 +762,7 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     Object appInstance() {
-        return resolver.invokeStatic(appInstanceAlias);
+        return callSites(resolver).appInstance().invokeStatic();
     }
 
     record ActiveModelingContext(Object viewContext, Object modelingDocument, Object modelSource) {}
@@ -771,16 +771,14 @@ final class VerifiedEditorFileCommandOperations {
         final Object app = appInstance();
         if (app == null) return null;
         final Object viewContext =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+                callSites(resolver).canvasCurrentViewContext().invoke(app);
         if (viewContext == null
-                || !resolver.isInstance(
-                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW, viewContext)) {
+                || !callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
             return null;
         }
-        final Object doc =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC, viewContext);
+        final Object doc = callSites(resolver).canvasModelingDoc().invoke(viewContext);
         if (doc == null) return null;
-        final Object source = resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE, doc);
+        final Object source = callSites(resolver).canvasModelSource().invoke(doc);
         if (source == null) return null;
         return new ActiveModelingContext(viewContext, doc, source);
     }
@@ -818,13 +816,14 @@ final class VerifiedEditorFileCommandOperations {
         if (sceneDoc == null) return null;
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
-        final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
+        final Object scene = callSites(resolver).fileAnimationCurrentScene().invoke(animation);
         if (scene == null) return null;
-        final Object rawTracks = resolver.invoke(SCENE_ALL_TRACKS, scene);
+        final Object rawTracks = callSites(resolver).fileSceneAllTracks().invoke(scene);
         if (!(rawTracks instanceof List<?> tracks)) return null;
         final List<Object> modelTracks = new ArrayList<>();
         for (Object track : tracks) {
-            if (track != null && resolver.isInstance(trackClassAlias, track)) {
+            if (track != null
+                    && callSites(resolver).classByAlias(trackClassAlias).isInstance(track)) {
                 modelTracks.add(track);
             }
         }
@@ -848,19 +847,22 @@ final class VerifiedEditorFileCommandOperations {
     boolean matchesTrackId(final Object track, final String wanted) {
         if (editorModelResolver == null) return false;
         if (editorModelResolver.hasAlias(TRACK_SOURCE_GUID)) {
-            final Object rawGuid = editorModelResolver.invoke(TRACK_SOURCE_GUID, track);
+            final Object rawGuid =
+                    callSites(editorModelResolver).trackSourceGuid().invoke(track);
             if (rawGuid instanceof String guidText && wanted.equals(guidText)) {
                 return true;
             }
             if (rawGuid != null && editorModelResolver.hasAlias(GUID_VALUE)) {
-                final Object unwrapped = editorModelResolver.invoke(GUID_VALUE, rawGuid);
+                final Object unwrapped =
+                        callSites(editorModelResolver).guidValue().invoke(rawGuid);
                 if (unwrapped instanceof String guidText && wanted.equals(guidText)) {
                     return true;
                 }
             }
         }
         if (editorModelResolver.hasAlias(TRACK_SOURCE_NAME)) {
-            final Object rawName = editorModelResolver.invoke(TRACK_SOURCE_NAME, track);
+            final Object rawName =
+                    callSites(editorModelResolver).trackSourceName().invoke(track);
             if (rawName instanceof String nameText && wanted.equals(nameText)) {
                 return true;
             }
@@ -1048,5 +1050,43 @@ final class VerifiedEditorFileCommandOperations {
 
     static EditorCommandResult failed(final ResolvedEditorFileCommand command) {
         return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+    }
+
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
+            new java.util.IdentityHashMap<>();
+
+    synchronized VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+        return callSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"),
+                r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
+    }
+
+    @Override
+    public synchronized void close() {
+        RuntimeException first = null;
+        for (final VerifiedCommandCallSites sites : callSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        callSitesByResolver.clear();
+        try {
+            sceneContext.close();
+        } catch (RuntimeException failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                first.addSuppressed(failure);
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 }

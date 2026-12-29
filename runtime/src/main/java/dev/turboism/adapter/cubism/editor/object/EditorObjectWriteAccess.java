@@ -634,7 +634,7 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                 throw new NoSuchElementException("No Editor Deformer has id " + targetId.value());
             }
             targetSource = source;
-            target = handles().construct("cubism.editor-model.deformer-id.create", targetId.value());
+            target = handles().constructors().newDeformerIdCreate().construct(targetId.value());
         } else {
             targetSource = null;
             target = null;

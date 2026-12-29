@@ -222,7 +222,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object paramGuid =
-                    core.handles().construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                    core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
             final Object[] createdForm = new Object[1];
             core.write(
@@ -354,8 +354,9 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                             for (int i = 0; i < targetPoints.size(); i++) {
                                 final AnimationFormPoint pt = targetPoints.get(i);
                                 final Object vector = core.handles()
-                                        .construct(
-                                                "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
+                                        .animation()
+                                        .newVector2Create()
+                                        .construct((float) pt.x(), (float) pt.y());
                                 core.handles()
                                         .trackCurve()
                                         .pointRefMoveToLocal()
@@ -428,7 +429,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object paramGuid =
-                    core.handles().construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                    core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
             core.write(
                     sceneDocument,
@@ -466,7 +467,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                     core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
             final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
             final Object paramGuid =
-                    core.handles().construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                    core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
             core.write(
                     sceneDocument,
@@ -530,7 +531,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         return EditorHostThread.dispatch("Cubism form animation topology check", () -> {
             core.requireCurrent();
             final Object paramGuid =
-                    core.handles().construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                    core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
             return readTopologyMatched(paramGuid, isLocal);
         });
@@ -739,10 +740,9 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final Object curvePos =
                     core.handles().trackCurve().artPathPointCurvePosition().invoke(nativePoint);
             final Object vec = core.handles()
-                    .construct(
-                            "cubism.editor-model.vector.create",
-                            point.position().x(),
-                            point.position().y());
+                    .animation()
+                    .newVectorCreate()
+                    .construct(point.position().x(), point.position().y());
             core.handles().trackCurve().splineCurvePointSetPoint().invoke(curvePos, vec);
             core.handles().trackCurve().artPathPointSetWidth().invoke(nativePoint, point.width());
             core.handles().trackCurve().artPathPointSetOpacity().invoke(nativePoint, point.opacity());

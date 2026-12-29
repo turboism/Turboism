@@ -30,7 +30,7 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 
 /** Invokes only enabled exact-version native menu items from the verified top-menu root. */
-public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter {
+public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter, AutoCloseable {
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
     private static final String APP_MAIN_FRAME = "cubism.ui-top-menu.app-controller.main-frame";
     private static final String MAIN_FRAME_WINDOW = "cubism.ui-top-menu.main-frame.window";
@@ -38,6 +38,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     private static final String MENU_BAR_SWING = "cubism.ui-top-menu.menu-bar.swing";
 
     private final VerifiedMemberResolver resolver;
+    private final VerifiedCommandCallSites callSites;
     private final VerifiedMemberResolver fileCommandResolver;
     private final Set<EditorCommand> supported;
     private final VerifiedTypedEditorCommandOperations typed;
@@ -639,6 +640,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
                     animationResourceLifecycleEventsSupplier) {
         this.resolver = resolver;
+        this.callSites = resolver == null ? null : VerifiedCommandCallSites.open(resolver);
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
                 ? null
@@ -983,13 +985,13 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     }
 
     private JMenuBar menuBar() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object mainFrame = resolver.invoke(APP_MAIN_FRAME, app);
+        final Object app = callSites.appControllerInstanceStatic3().invokeStatic();
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
         if (mainFrame == null) return null;
-        final Object window = resolver.invoke(MAIN_FRAME_WINDOW, mainFrame);
+        final Object window = callSites.mainFrameWindow().invoke(mainFrame);
         if (window == null) return null;
-        final Object value = resolver.invoke(WINDOW_MENU_BAR, window);
-        final Object swing = value == null ? null : resolver.invoke(MENU_BAR_SWING, value);
+        final Object value = callSites.windowMenuBar().invoke(window);
+        final Object swing = value == null ? null : callSites.menuBarSwing().invoke(value);
         return swing instanceof JMenuBar bar ? bar : null;
     }
 
@@ -1047,5 +1049,42 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     @FunctionalInterface
     interface Operation<T> {
         T run();
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        if (callSites != null) {
+            try {
+                callSites.close();
+            } catch (RuntimeException failure) {
+                first = failure;
+            }
+        }
+        if (typed != null) {
+            try {
+                typed.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (typedFileCommands != null) {
+            try {
+                typedFileCommands.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 }

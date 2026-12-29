@@ -31,6 +31,13 @@ import java.util.Map;
 abstract class EditorDocumentReadSupport {
 
     VerifiedMemberResolver resolver;
+    EditorCoreCallSites coreCallSites;
+    boolean ownsCoreCallSites;
+
+    final EditorCoreCallSites coreHandles() {
+        return coreCallSites;
+    }
+
     EditorModelGuard modelGuard;
     dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator authoringCoordinator;
     PhysicsAuthoringRuntime physicsAuthoringRuntime;
@@ -53,26 +60,21 @@ abstract class EditorDocumentReadSupport {
                 "cubism.editor-model.physics-settings-source.class",
                 rawSource,
                 "Editor physics settings source is invalid.");
-        final Object rawId = resolver.invoke("cubism.editor-model.physics-settings-source.id", rawSource);
-        final String id =
-                text(resolver.invoke("cubism.editor-model.id.value", rawId), "Editor physics settings source id");
+        final Object rawId = coreHandles().physicsSettingsSourceId().invoke(rawSource);
+        final String id = text(coreHandles().idValue().invoke(rawId), "Editor physics settings source id");
         final String name = text(
-                resolver.invoke("cubism.editor-model.physics-settings-source.name", rawSource),
-                "Editor physics settings source name");
+                coreHandles().physicsSettingsSourceName().invoke(rawSource), "Editor physics settings source name");
         final float totalAngle = number(
-                resolver.invoke("cubism.editor-model.physics-settings-source.total-angle", rawSource),
+                coreHandles().physicsSettingsSourceTotalAngle().invoke(rawSource),
                 "Editor physics settings total angle");
         final int inputCount = list(
-                        resolver.invoke("cubism.editor-model.physics-settings-source.inputs", rawSource),
-                        "Editor physics inputs")
+                        coreHandles().physicsSettingsSourceInputs().invoke(rawSource), "Editor physics inputs")
                 .size();
         final int outputCount = list(
-                        resolver.invoke("cubism.editor-model.physics-settings-source.outputs", rawSource),
-                        "Editor physics outputs")
+                        coreHandles().physicsSettingsSourceOutputs().invoke(rawSource), "Editor physics outputs")
                 .size();
         final int vertexCount = list(
-                        resolver.invoke("cubism.editor-model.physics-settings-source.vertices", rawSource),
-                        "Editor physics vertices")
+                        coreHandles().physicsSettingsSourceVertices().invoke(rawSource), "Editor physics vertices")
                 .size();
         NativePhysicsBridge.PhysicsGroupDetails details;
         try {
@@ -166,9 +168,9 @@ abstract class EditorDocumentReadSupport {
 
     Object extension(final Object deformerSource) {
         for (Object extension : list(
-                resolver.invoke("cubism.editor-model.parameter-controllable-source.extensions", deformerSource),
+                coreHandles().parameterControllableSourceExtensions().invoke(deformerSource),
                 "Editor deformer extensions")) {
-            if (resolver.isInstance("cubism.editor-model.auto-yure-config-extension.class", extension)) {
+            if (coreHandles().autoYureConfigExtensionClass().isInstance(extension)) {
                 return extension;
             }
         }
@@ -176,31 +178,30 @@ abstract class EditorDocumentReadSupport {
     }
 
     String deformerId(final Object deformerSource) {
-        final Object rawId = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", deformerSource);
+        final Object rawId = coreHandles().parameterControllableSourceId().invoke(deformerSource);
         if (rawId == null) {
             throw unavailable("Editor auto-Yure deformer id is unavailable.");
         }
-        return text(resolver.invoke("cubism.editor-model.id.value", rawId), "Editor auto-Yure deformer id");
+        return text(coreHandles().idValue().invoke(rawId), "Editor auto-Yure deformer id");
     }
 
     Map<String, ParameterId> parametersByGuid(final Object model) {
         final Map<String, ParameterId> byGuid = new LinkedHashMap<>();
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", model);
+        final Object parameterSet = coreHandles().modelParameterSet().invoke(model);
         if (parameterSet == null) {
             throw unavailable("Editor parameter set is unavailable.");
         }
-        for (Object parameter : list(
-                resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet), "Editor parameters")) {
+        for (Object parameter :
+                list(coreHandles().parameterSetParameters().invoke(parameterSet), "Editor parameters")) {
             requireInstance("cubism.editor-model.parameter.class", parameter, "Editor parameter is invalid.");
-            final Object parameterSource = resolver.invoke("cubism.editor-model.parameter.source", parameter);
+            final Object parameterSource = coreHandles().parameterSource().invoke(parameter);
             if (parameterSource == null) {
                 throw unavailable("Editor parameter source is unavailable.");
             }
-            final String guid = guidValue(
-                    resolver.invoke("cubism.editor-model.parameter-source.guid", parameterSource),
-                    "Editor parameter GUID");
-            final Object rawId = resolver.invoke("cubism.editor-model.parameter.id", parameter);
-            final String id = text(resolver.invoke("cubism.editor-model.id.value", rawId), "Editor parameter id");
+            final String guid =
+                    guidValue(coreHandles().parameterSourceGuid().invoke(parameterSource), "Editor parameter GUID");
+            final Object rawId = coreHandles().parameterId().invoke(parameter);
+            final String id = text(coreHandles().idValue().invoke(rawId), "Editor parameter id");
             if (byGuid.put(guid, new ParameterId(id)) != null) {
                 throw unavailable("Editor parameter GUIDs are not unique: " + guid);
             }
@@ -209,15 +210,13 @@ abstract class EditorDocumentReadSupport {
     }
 
     AutoYureConfig yureConfig(final Object rawConfig) {
-        final Object left = resolver.invoke("cubism.editor-model.auto-yure-config.left", rawConfig);
-        final Object right = resolver.invoke("cubism.editor-model.auto-yure-config.right", rawConfig);
-        final boolean sync = flag(
-                resolver.invoke("cubism.editor-model.auto-yure-config.sync-left-right", rawConfig),
-                "Editor auto-Yure sync flag");
+        final Object left = coreHandles().autoYureConfigLeft().invoke(rawConfig);
+        final Object right = coreHandles().autoYureConfigRight().invoke(rawConfig);
+        final boolean sync =
+                flag(coreHandles().autoYureConfigSyncLeftRight().invoke(rawConfig), "Editor auto-Yure sync flag");
         final YureRootDirection root =
-                rootDirection(resolver.invoke("cubism.editor-model.auto-yure-config.root-direction", rawConfig));
-        final boolean flip = flag(
-                resolver.invoke("cubism.editor-model.auto-yure-config.flip", rawConfig), "Editor auto-Yure flip flag");
+                rootDirection(coreHandles().autoYureConfigRootDirection().invoke(rawConfig));
+        final boolean flip = flag(coreHandles().autoYureConfigFlip().invoke(rawConfig), "Editor auto-Yure flip flag");
         final YureDeformConfig leftConfig = yureDeform(left);
         final YureDeformConfig rightConfig = yureDeform(right);
         return new AutoYureConfig() {
@@ -254,17 +253,13 @@ abstract class EditorDocumentReadSupport {
                 rawConfig,
                 "Editor auto-Yure deformation config is invalid.");
         final float scalePercentX = number(
-                resolver.invoke("cubism.editor-model.yure-deform-config.scale-percent-x", rawConfig),
-                "Editor auto-Yure scale percent X");
+                coreHandles().yureDeformConfigScalePercentX().invoke(rawConfig), "Editor auto-Yure scale percent X");
         final float scalePercentY = number(
-                resolver.invoke("cubism.editor-model.yure-deform-config.scale-percent-y", rawConfig),
-                "Editor auto-Yure scale percent Y");
-        final float expandScale = number(
-                resolver.invoke("cubism.editor-model.yure-deform-config.expand-scale", rawConfig),
-                "Editor auto-Yure expand scale");
+                coreHandles().yureDeformConfigScalePercentY().invoke(rawConfig), "Editor auto-Yure scale percent Y");
+        final float expandScale =
+                number(coreHandles().yureDeformConfigExpandScale().invoke(rawConfig), "Editor auto-Yure expand scale");
         final double decayLevel = doubleValue(
-                resolver.invoke("cubism.editor-model.yure-deform-config.decay-level", rawConfig),
-                "Editor auto-Yure decay level");
+                coreHandles().yureDeformConfigDecayLevel().invoke(rawConfig), "Editor auto-Yure decay level");
         return new YureDeformConfig() {
             @Override
             public float scalePercentX() {
@@ -305,14 +300,12 @@ abstract class EditorDocumentReadSupport {
     }
 
     boolean sameInstance(final Object value, final String fieldAlias) {
-        return value != null && value == resolver.readStaticField(fieldAlias);
+        return value != null && value == coreHandles().fieldByAlias(fieldAlias).readStatic();
     }
 
     String sceneName(final Object sceneSource) {
         requireInstance("cubism.editor-model.scene-source.class", sceneSource, "Editor animation scene is invalid.");
-        return text(
-                resolver.invoke("cubism.editor-model.scene-source.scene-name", sceneSource),
-                "Editor animation scene name");
+        return text(coreHandles().sceneSourceSceneName().invoke(sceneSource), "Editor animation scene name");
     }
 
     /**
@@ -322,9 +315,8 @@ abstract class EditorDocumentReadSupport {
      */
     boolean linksModel(
             final Object animation, final Object source, final String modelGuid, final java.io.File modelFile) {
-        for (Object sceneSource :
-                list(resolver.invoke("cubism.editor-model.animation.scenes", animation), "Editor animation scenes")) {
-            final Object rootTrack = resolver.invoke("cubism.editor-model.scene-source.root-track", sceneSource);
+        for (Object sceneSource : list(coreHandles().animationScenes().invoke(animation), "Editor animation scenes")) {
+            final Object rootTrack = coreHandles().sceneSourceRootTrack().invoke(sceneSource);
             if (rootTrack != null && trackTreeLinksModel(rootTrack, source, modelGuid, modelFile, 0)) {
                 return true;
             }
@@ -341,8 +333,8 @@ abstract class EditorDocumentReadSupport {
         if (depth > 64 || trackSource == null) {
             return false;
         }
-        if (resolver.isInstance("cubism.editor-model.track-model.class", trackSource)) {
-            final Object linked = resolver.invoke("cubism.editor-model.track-model.model", trackSource);
+        if (coreHandles().trackModelClass().isInstance(trackSource)) {
+            final Object linked = coreHandles().trackModelModel().invoke(trackSource);
             if (linked == source) {
                 return true;
             }
@@ -350,29 +342,28 @@ abstract class EditorDocumentReadSupport {
             // linked .cmo3 file, so a live editor holds a different source
             // instance (and instance guid) than the open modeling document.
             // The durable link is the resource's source file path.
-            final Object resourceRef = resolver.invoke("cubism.editor-model.track-model.resource-ref", trackSource);
+            final Object resourceRef = coreHandles().trackModelResourceRef().invoke(trackSource);
             final java.io.File linkedFile = resourceRef == null
                     ? null
-                    : normalizedFile(resolver.invoke("cubism.editor-model.resource-file.src-file", resourceRef));
+                    : normalizedFile(coreHandles().resourceFileSrcFile().invoke(resourceRef));
             if (linkedFile != null && linkedFile.equals(modelFile)) {
                 return true;
             }
             if (linked != null
                     && modelGuid != null
-                    && resolver.isInstance("cubism.editor-model.model-source.class", linked)) {
-                final Object linkedGuid = resolver.invoke("cubism.editor-model.model-source.guid", linked);
+                    && coreHandles().modelSourceClass().isInstance(linked)) {
+                final Object linkedGuid = coreHandles().modelSourceGuid().invoke(linked);
                 if (linkedGuid != null
-                        && modelGuid.equals(resolver.invoke("cubism.editor-model.guid.value", linkedGuid))) {
+                        && modelGuid.equals(coreHandles().guidValue().invoke(linkedGuid))) {
                     return true;
                 }
             }
         }
-        if (!resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
+        if (!coreHandles().trackGroupClass().isInstance(trackSource)) {
             return false;
         }
-        for (Object child : list(
-                resolver.invoke("cubism.editor-model.track-group.children", trackSource),
-                "Editor animation track children")) {
+        for (Object child :
+                list(coreHandles().trackGroupChildren().invoke(trackSource), "Editor animation track children")) {
             if (trackTreeLinksModel(child, source, modelGuid, modelFile, depth + 1)) {
                 return true;
             }
@@ -393,14 +384,14 @@ abstract class EditorDocumentReadSupport {
 
     float vectorComponent(final Object vector, final String alias, final String label) {
         requireInstance("cubism.editor-model.vector2.class", vector, "Editor vector is invalid.");
-        return number(resolver.invoke(alias, vector), label);
+        return number(coreHandles().methodByAlias(alias).invoke(vector), label);
     }
 
     String guidValue(final Object rawGuid, final String label) {
         if (rawGuid == null) {
             throw unavailable(label + " is unavailable.");
         }
-        return text(resolver.invoke("cubism.editor-model.guid.value", rawGuid), label);
+        return text(coreHandles().guidValue().invoke(rawGuid), label);
     }
 
     static List<?> list(final Object value, final String label) {
@@ -408,7 +399,7 @@ abstract class EditorDocumentReadSupport {
     }
 
     void requireInstance(final String classAlias, final Object value, final String message) {
-        if (!resolver.isInstance(classAlias, value)) {
+        if (!coreHandles().classByAlias(classAlias).isInstance(value)) {
             throw unavailable(message);
         }
     }

@@ -9,13 +9,24 @@ import dev.turboism.sdk.cubism.model.ModelEditLevel;
 import java.util.Objects;
 
 /** Verified access to Cubism Editor's active model edit level. */
-final class EditorModelEditLevelAccess {
+final class EditorModelEditLevelAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorCoreCallSites callSites;
+    private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
     EditorModelEditLevelAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
+        this(resolver, modelGuard, null);
+    }
+
+    EditorModelEditLevelAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.ownsCallSites = sharedCallSites == null;
+        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -42,8 +53,7 @@ final class EditorModelEditLevelAccess {
             if (currentLevel(app) == level) {
                 return null;
             }
-            resolver.invoke(
-                    "cubism.editor-model.app-controller.set-edit-level", app, Integer.valueOf(level.ordinal() + 1));
+            callSites.appControllerSetEditLevel().invoke(app, Integer.valueOf(level.ordinal() + 1));
             modelGuard.requireCurrent(expectedIdentity, expectedModel);
             final ModelEditLevel actual = currentLevel(app);
             if (actual != level) {
@@ -55,11 +65,11 @@ final class EditorModelEditLevelAccess {
     }
 
     private Object app() {
-        return resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        return callSites.appControllerInstance().invokeStatic();
     }
 
     private ModelEditLevel currentLevel(final Object app) {
-        final Object value = resolver.invoke("cubism.editor-model.app-controller.edit-level", app);
+        final Object value = callSites.appControllerEditLevel().invoke(app);
         if (!(value instanceof Number number)) {
             throw new IllegalStateException("Cubism model edit-level state is unavailable.");
         }
@@ -76,6 +86,13 @@ final class EditorModelEditLevelAccess {
         if (!resolver.authorizesFeature(
                 EditorModelEditLevelReadSelectorContract.ADAPTER_SLICE_ID, capabilityId, aliases)) {
             throw new UnsupportedOperationException(label + " is unavailable without exact verified host evidence.");
+        }
+    }
+
+    @Override
+    public void close() {
+        if (ownsCallSites) {
+            callSites.close();
         }
     }
 }

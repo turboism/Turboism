@@ -466,31 +466,26 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
     }
 
     private List<NamedSource> enumeratePartSources(final Object source) {
-        final List<?> raw =
-                list(callSites.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources");
+        final List<?> raw = list(callSites.modelSourceParts().invoke(source), "Editor Part sources");
         final ArrayList<NamedSource> parts = new ArrayList<>(raw.size());
         for (Object partSource : raw) {
-            if (!callSites.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
-            final String partId = text(
-                    callSites.invoke(
-                            "cubism.editor-model.id.value",
-                            callSites.invoke("cubism.editor-model.part-source.id", partSource)),
-                    "Editor Part ID");
+            if (!callSites.partSourceClass().isInstance(partSource)) continue;
+            final String partId =
+                    text(callSites.idValue().invoke(callSites.partSourceId().invoke(partSource)), "Editor Part ID");
             parts.add(new NamedSource(partId, partSource));
         }
         return List.copyOf(parts);
     }
 
     private List<NamedSource> enumerateAliasSources(final Object source) {
-        final List<?> raw =
-                list(callSites.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources");
+        final List<?> raw = list(callSites.modelSourceAllAliases().invoke(source), "Editor Alias sources");
         final ArrayList<NamedSource> aliases = new ArrayList<>(raw.size());
         for (Object aliasSource : raw) {
-            if (!callSites.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
+            if (!callSites.aliasSourceClass().isInstance(aliasSource)) continue;
             final String aliasId = text(
-                    callSites.invoke(
-                            "cubism.editor-model.id.value",
-                            callSites.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
+                    callSites
+                            .idValue()
+                            .invoke(callSites.parameterControllableSourceId().invoke(aliasSource)),
                     "Editor Alias ID");
             aliases.add(new NamedSource(aliasId, aliasSource));
         }
@@ -533,8 +528,7 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
         final java.util.LinkedHashMap<ParameterId, ParameterBinding> byParameter = new java.util.LinkedHashMap<>();
         for (Object hostBinding : hostBindings(objectSource)) {
             final ParameterId parameterId = bindingParameterId(hostBinding);
-            final List<?> hostKeys = list(
-                    callSites.invoke("cubism.editor-model.keyform-binding.keys", hostBinding), "Editor binding keys");
+            final List<?> hostKeys = list(callSites.keyformBindingKeys().invoke(hostBinding), "Editor binding keys");
             final ArrayList<ParameterBindingPoint> points = new ArrayList<>(hostKeys.size());
             for (int index = 0; index < hostKeys.size(); index++) {
                 final float value = number(hostKeys.get(index), "Editor binding key");
@@ -597,24 +591,20 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
      */
     public boolean parameterCombined(final Object model, final ParameterId parameterId) {
         try {
-            final Object parameterSet = callSites.invoke("cubism.editor-model.model.parameter-set", model);
-            final List<?> parameters = list(
-                    callSites.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
-                    "Editor parameter collection");
+            final Object parameterSet = callSites.modelParameterSet().invoke(model);
+            final List<?> parameters =
+                    list(callSites.parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
             for (Object parameter : parameters) {
-                if (!callSites.isInstance("cubism.editor-model.parameter.class", parameter)) {
+                if (!callSites.parameterClass().isInstance(parameter)) {
                     continue;
                 }
                 final String id = text(
-                        callSites.invoke(
-                                "cubism.editor-model.id.value",
-                                callSites.invoke("cubism.editor-model.parameter.id", parameter)),
-                        "Editor parameter ID");
+                        callSites.idValue().invoke(callSites.parameterId().invoke(parameter)), "Editor parameter ID");
                 if (!parameterId.value().equals(id)) {
                     continue;
                 }
-                final Object source = callSites.invoke("cubism.editor-model.parameter.source", parameter);
-                final Object raw = callSites.invoke("cubism.editor-model.parameter-source.combined", source);
+                final Object source = callSites.parameterSource().invoke(parameter);
+                final Object raw = callSites.parameterSourceCombined().invoke(source);
                 return raw instanceof Boolean combined && combined;
             }
         } catch (RuntimeException unavailable) {
@@ -642,14 +632,13 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
 
     private List<?> hostBindings(final Object objectSource) {
         requireBindingReadAuthorized();
-        final Object grid = callSites.invoke("cubism.editor-model.parameter-controllable.keyform-grid", objectSource);
-        if (!callSites.isInstance("cubism.editor-model.keyform-grid.class", grid)) {
+        final Object grid = callSites.parameterControllableKeyformGrid().invoke(objectSource);
+        if (!callSites.keyformGridClass().isInstance(grid)) {
             throw unavailable("Editor keyform grid is unavailable.");
         }
-        final List<?> bindings =
-                list(callSites.invoke("cubism.editor-model.keyform-grid.bindings", grid), "Editor keyform bindings");
+        final List<?> bindings = list(callSites.keyformGridBindings().invoke(grid), "Editor keyform bindings");
         for (Object binding : bindings) {
-            if (!callSites.isInstance("cubism.editor-model.keyform-binding.class", binding)) {
+            if (!callSites.keyformBindingClass().isInstance(binding)) {
                 throw unavailable("Editor keyform binding is invalid.");
             }
         }
@@ -657,8 +646,7 @@ public final class EditorObjectBindingReadAccess implements AutoCloseable {
     }
 
     private ParameterId bindingParameterId(final Object hostBinding) {
-        final Object hostId = callSites.invoke("cubism.editor-model.keyform-binding.parameter-id", hostBinding);
-        return new ParameterId(
-                text(callSites.invoke("cubism.editor-model.id.value", hostId), "Editor binding parameter ID"));
+        final Object hostId = callSites.keyformBindingParameterId().invoke(hostBinding);
+        return new ParameterId(text(callSites.idValue().invoke(hostId), "Editor binding parameter ID"));
     }
 }

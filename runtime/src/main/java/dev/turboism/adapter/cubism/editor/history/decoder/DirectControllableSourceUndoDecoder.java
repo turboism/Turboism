@@ -82,11 +82,20 @@ final class DirectControllableSourceUndoDecoder {
         final HistoryDecoderCallSites handles = context.handles();
         final List<HistoryChange> changes = new ArrayList<>();
         BasicDataUndoDecoder.compareString(
-                changes, "name", handles.invoke(LIVE_LOCAL_NAME, undo), handles.invoke(LIVE_LOCAL_NAME, post));
+                changes,
+                "name",
+                handles.controllableSourceLocalName().invoke(undo),
+                handles.controllableSourceLocalName().invoke(post));
         BasicDataUndoDecoder.compareBoolean(
-                changes, "visible", handles.invoke(LIVE_VISIBLE, undo), handles.invoke(LIVE_VISIBLE, post));
+                changes,
+                "visible",
+                handles.parameterControllableSourceVisible().invoke(undo),
+                handles.parameterControllableSourceVisible().invoke(post));
         BasicDataUndoDecoder.compareBoolean(
-                changes, "locked", handles.invoke(LIVE_LOCKED, undo), handles.invoke(LIVE_LOCKED, post));
+                changes,
+                "locked",
+                handles.parameterControllableSourceLocked().invoke(undo),
+                handles.parameterControllableSourceLocked().invoke(post));
         return Optional.of(BasicDataUndoDecoder.finalizeDetail(historyTarget, label, changes, context));
     }
 

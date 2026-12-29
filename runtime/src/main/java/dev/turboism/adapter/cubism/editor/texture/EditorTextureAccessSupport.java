@@ -18,22 +18,7 @@ import java.util.function.Supplier;
  */
 final class EditorTextureAccessSupport {
 
-    private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
-    private static final String HANDLER = "cubism.editor-model.texture-manager.handler";
-    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
-    private static final String MODEL_IMAGE_CLASS = "cubism.editor-model.model-image.class";
-    private static final String MODEL_IMAGE_GUID = "cubism.editor-model.model-image.guid";
-    private static final String MODEL_IMAGE_RESET = "cubism.editor-model.model-image.reset";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
-    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
-    private static final String UNDO_REVERT = "cubism.editor-model.texture-undo.undo";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String UPDATE_PART_PALETTE = "cubism.editor-model.complete-pack.update-part-palette";
-    private static final String UPDATE_PROJECT = "cubism.editor-model.complete-pack.update-project";
-    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
 
     private EditorTextureAccessSupport() {}
 
@@ -80,7 +65,7 @@ final class EditorTextureAccessSupport {
 
     static void registerAppliedUndo(final EditorTextureCallSites callSites, final Object edit, final Object undoable) {
         try {
-            final Object accepted = callSites.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+            final Object accepted = callSites.undoAdd().invoke(edit, undoable, Boolean.TRUE);
             if (!Boolean.TRUE.equals(accepted)) {
                 throw new IllegalStateException("Cubism rejected the texture Undo entry.");
             }
@@ -88,7 +73,7 @@ final class EditorTextureAccessSupport {
             // @containment-exempt: nested revert runs before rethrow with fatal error prioritized
             Throwable toThrow = failure;
             try {
-                callSites.invoke(UNDO_REVERT, undoable);
+                callSites.textureUndoUndo().invoke(undoable);
             } catch (RuntimeException | Error compensation) {
                 // @containment-exempt: compensation failure merged, prioritizing fatal error
                 toThrow = FatalErrors.mergeForCleanup(toThrow, compensation);
@@ -115,16 +100,16 @@ final class EditorTextureAccessSupport {
             final Object modelImageToReset) {
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
             if (modelImageToReset != null) {
-                callSites.invoke(MODEL_IMAGE_RESET, modelImageToReset);
+                callSites.modelImageReset().invoke(modelImageToReset);
             }
-            callSites.invoke(UPDATE_INSTANCES, source);
-            final Object completePack = callSites.invoke(COMPLETE_PACK, app);
-            callSites.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
-            callSites.invoke(UPDATE_PROJECT, completePack);
-            callSites.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            callSites.modelSourceUpdateInstances().invoke(source);
+            final Object completePack = callSites.appControllerCompletePack().invoke(app);
+            callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+            callSites.completePackUpdateProject().invoke(completePack);
+            callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
             return null;
         });
-        callSites.invoke(UNDO_ADD_LISTENER, undoable, listener);
+        callSites.undoAddListener().invoke(undoable, listener);
     }
 
     static void attachFullRefreshListener(
@@ -134,21 +119,28 @@ final class EditorTextureAccessSupport {
             final Object app,
             final Object modelImageToReset) {
         final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-            if (modelImageToReset != null) {
-                resolver.invoke(MODEL_IMAGE_RESET, modelImageToReset);
-            }
-            resolver.invoke(UPDATE_INSTANCES, source);
-            final Object completePack = resolver.invoke(COMPLETE_PACK, app);
-            resolver.invoke(UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
-            resolver.invoke(UPDATE_PROJECT, completePack);
-            resolver.invoke(REPAINT_CANVAS, completePack, Boolean.TRUE);
+            EditorTextureCallSites.withHandles(resolver, callSites -> {
+                if (modelImageToReset != null) {
+                    callSites.modelImageReset().invoke(modelImageToReset);
+                }
+                callSites.modelSourceUpdateInstances().invoke(source);
+                final Object completePack =
+                        callSites.appControllerCompletePack().invoke(app);
+                callSites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE);
+                callSites.completePackUpdateProject().invoke(completePack);
+                callSites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+                return null;
+            });
             return null;
         });
-        resolver.invoke(UNDO_ADD_LISTENER, undoable, listener);
+        EditorTextureCallSites.withHandles(resolver, callSites -> {
+            callSites.undoAddListener().invoke(undoable, listener);
+            return null;
+        });
     }
 
     static Object textureManager(final EditorTextureCallSites callSites, final Object source) {
-        final Object manager = callSites.invoke(TEXTURE_MANAGER, source);
+        final Object manager = callSites.modelSourceTextureManager().invoke(source);
         if (manager == null) {
             throw new IllegalStateException("Editor texture manager is unavailable.");
         }
@@ -156,15 +148,11 @@ final class EditorTextureAccessSupport {
     }
 
     static Object textureManager(final VerifiedMemberResolver resolver, final Object source) {
-        final Object manager = resolver.invoke(TEXTURE_MANAGER, source);
-        if (manager == null) {
-            throw new IllegalStateException("Editor texture manager is unavailable.");
-        }
-        return manager;
+        return EditorTextureCallSites.withHandles(resolver, callSites -> textureManager(callSites, source));
     }
 
     static Object handler(final EditorTextureCallSites callSites, final Object source) {
-        final Object handler = callSites.invoke(HANDLER, textureManager(callSites, source));
+        final Object handler = callSites.textureManagerHandler().invoke(textureManager(callSites, source));
         if (handler == null) {
             throw new IllegalStateException("Editor texture handler is unavailable.");
         }
@@ -173,7 +161,7 @@ final class EditorTextureAccessSupport {
 
     static List<?> list(
             final EditorTextureCallSites callSites, final String alias, final Object target, final String label) {
-        final Object raw = callSites.invoke(alias, target);
+        final Object raw = callSites.methodByAlias(alias).invoke(target);
         if (!(raw instanceof List<?> values)) {
             throw new IllegalStateException("Editor " + label + " collection is unavailable.");
         }
@@ -190,7 +178,7 @@ final class EditorTextureAccessSupport {
     }
 
     static String guidValue(final EditorTextureCallSites callSites, final Object guid, final String label) {
-        final Object raw = callSites.invoke(GUID_VALUE, guid);
+        final Object raw = callSites.guidValue().invoke(guid);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " GUID is invalid.");
         }
@@ -201,16 +189,12 @@ final class EditorTextureAccessSupport {
         if (guid == null) {
             throw new IllegalStateException("Editor " + label + " GUID is unavailable.");
         }
-        final Object raw = resolver.invoke(GUID_VALUE, guid);
-        if (!(raw instanceof String value) || value.isBlank()) {
-            throw new IllegalStateException("Editor " + label + " GUID is invalid.");
-        }
-        return value;
+        return EditorTextureCallSites.withHandles(resolver, callSites -> guidValue(callSites, guid, label));
     }
 
     static int dimension(
             final EditorTextureCallSites callSites, final Object image, final String alias, final String label) {
-        final Object raw = callSites.invoke(alias, image);
+        final Object raw = callSites.methodByAlias(alias).invoke(image);
         if (!(raw instanceof Integer value) || value < 0) {
             throw new IllegalStateException("Editor " + label + " dimension is invalid.");
         }
@@ -225,11 +209,15 @@ final class EditorTextureAccessSupport {
     }
 
     static Object findModelImage(final EditorTextureCallSites callSites, final Object source, final ModelImageId id) {
-        for (final Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
-            if (!callSites.isInstance(MODEL_IMAGE_CLASS, image)) {
+        for (final Object image : list(
+                callSites,
+                "cubism.editor-model.texture-manager.all-model-images",
+                textureManager(callSites, source),
+                "model image")) {
+            if (!callSites.modelImageClass().isInstance(image)) {
                 throw new IllegalStateException("Editor model image collection contains an invalid value.");
             }
-            final Object guid = callSites.invoke(MODEL_IMAGE_GUID, image);
+            final Object guid = callSites.modelImageGuid().invoke(image);
             if (guidValue(callSites, guid, "model image").equals(id.value())) {
                 return image;
             }
@@ -238,25 +226,32 @@ final class EditorTextureAccessSupport {
     }
 
     static Object findModelImage(final VerifiedMemberResolver resolver, final Object manager, final ModelImageId id) {
-        for (final Object image : list(resolver.invoke(ALL_MODEL_IMAGES, manager), "model image")) {
-            if (!resolver.isInstance(MODEL_IMAGE_CLASS, image)) {
-                throw new IllegalStateException("model image has an invalid verified host type.");
+        return EditorTextureCallSites.withHandles(resolver, callSites -> {
+            for (final Object image :
+                    list(callSites.textureManagerAllModelImages().invoke(manager), "model image")) {
+                if (!callSites.modelImageClass().isInstance(image)) {
+                    throw new IllegalStateException("model image has an invalid verified host type.");
+                }
+                final Object guid = callSites.modelImageGuid().invoke(image);
+                if (id.value().equals(guidValue(resolver, guid, "model image"))) {
+                    return image;
+                }
             }
-            final Object guid = resolver.invoke(MODEL_IMAGE_GUID, image);
-            if (id.value().equals(guidValue(resolver, guid, "model image"))) {
-                return image;
-            }
-        }
-        throw new NoSuchElementException("Cubism model image is absent: " + id.value());
+            throw new NoSuchElementException("Cubism model image is absent: " + id.value());
+        });
     }
 
     static Object findModelImageGuid(
             final EditorTextureCallSites callSites, final Object source, final ModelImageId id) {
-        for (final Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
-            if (!callSites.isInstance(MODEL_IMAGE_CLASS, image)) {
+        for (final Object image : list(
+                callSites,
+                "cubism.editor-model.texture-manager.all-model-images",
+                textureManager(callSites, source),
+                "model image")) {
+            if (!callSites.modelImageClass().isInstance(image)) {
                 throw new IllegalStateException("Editor model image collection contains an invalid value.");
             }
-            final Object guid = callSites.invoke(MODEL_IMAGE_GUID, image);
+            final Object guid = callSites.modelImageGuid().invoke(image);
             if (guidValue(callSites, guid, "model image").equals(id.value())) {
                 return guid;
             }

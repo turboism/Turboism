@@ -142,10 +142,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderCallSites handles) {
         final Object undoValue = handles.listUndo != null
                 ? handles.listUndo.invoke(entry)
-                : handles.invoke("cubism.editor-history.semantic.list.undo", entry);
+                : handles.listUndo().invoke(entry);
         final Object redoValue = handles.listRedo != null
                 ? handles.listRedo.invoke(entry)
-                : handles.invoke("cubism.editor-history.semantic.list.redo", entry);
+                : handles.listRedo().invoke(entry);
         if (!(undoValue instanceof List<?> undoForms)) {
             return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
         }
@@ -158,7 +158,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         } else if (context.mayReadLiveTarget(entry)) {
             afterValue = handles.listTarget != null
                     ? handles.listTarget.invoke(entry)
-                    : handles.invoke("cubism.editor-history.semantic.list.target", entry);
+                    : handles.listTarget().invoke(entry);
             if (afterValue == null) {
                 return formsWithoutPostState(resolver, handles, context.boundedLabel(label), undoForms);
             }
@@ -355,11 +355,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     private static String formGuid(final HistoryDecoderCallSites handles, final Object form) {
         final Object guid = handles.formGuid != null
                 ? handles.formGuid.invoke(form)
-                : handles.invoke("cubism.editor-history.semantic.form.guid", form);
+                : handles.formGuid().invoke(form);
         if (guid == null) return "";
         final Object value = handles.formGuidValue != null
                 ? handles.formGuidValue.invoke(guid)
-                : handles.invoke("cubism.editor-model.form-guid.value", guid);
+                : handles.formGuidValue().invoke(guid);
         return semanticString(value);
     }
 
@@ -433,25 +433,25 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (family == FormFamily.PART) {
             id = handles.partSourceId != null
                     ? handles.partSourceId.invoke(source)
-                    : handles.invoke("cubism.editor-model.part-source.id", source);
+                    : handles.partSourceId().invoke(source);
             idValue = id == null
                     ? null
                     : (handles.partIdValue != null
                             ? handles.partIdValue.invoke(id)
-                            : handles.invoke("cubism.editor-model.part-id.value", id));
+                            : handles.partIdValue().invoke(id));
         } else {
             id = handles.controllableSourceId != null
                     ? handles.controllableSourceId.invoke(source)
-                    : handles.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+                    : handles.controllableSourceId().invoke(source);
             idValue = id == null
                     ? null
                     : (handles.idValue != null
                             ? handles.idValue.invoke(id)
-                            : handles.invoke("cubism.editor-model.id.value", id));
+                            : handles.idValue().invoke(id));
         }
         final Object nameValue = handles.controllableSourceLocalName != null
                 ? handles.controllableSourceLocalName.invoke(source)
-                : handles.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
+                : handles.controllableSourceLocalName().invoke(source);
         final String targetId = semanticString(idValue);
         final String targetName = semanticString(nameValue);
         return new HistoryTarget(
@@ -478,13 +478,13 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         }
         final Object grid = handles.keyformGrid != null
                 ? handles.keyformGrid.invoke(source)
-                : handles.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
+                : handles.keyformGrid().invoke(source);
         if (grid == null) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
         final Object bindingValue = handles.keyformGridBindings != null
                 ? handles.keyformGridBindings.invoke(grid)
-                : handles.invoke("cubism.editor-model.keyform-grid.bindings", grid);
+                : handles.keyformGridBindings().invoke(grid);
         if (!(bindingValue instanceof List<?> bindings)) {
             return ContextProjection.degraded("history.parameter-bindings-unresolved");
         }
@@ -494,29 +494,28 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         }
         final Object guid = handles.formGuid != null
                 ? handles.formGuid.invoke(form)
-                : handles.invoke("cubism.editor-history.semantic.form.guid", form);
+                : handles.formGuid().invoke(form);
         final Object rowValue = handles.keyformGridFormsForGuid != null
                 ? handles.keyformGridFormsForGuid.invoke(grid, guid)
-                : handles.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid);
+                : handles.keyformGridFormsForGuid().invoke(grid, guid);
         if (!(rowValue instanceof List<?> rows)
                 || rows.size() != 1
                 || !(handles.keyformOnGridClass != null
                         ? handles.keyformOnGridClass.isExactInstance(rows.get(0))
-                        : handles.isExactInstance(
-                                "cubism.editor-history.semantic.keyform-on-grid.class", rows.get(0)))) {
+                        : handles.isExactClass("cubism.editor-history.semantic.keyform-on-grid.class", rows.get(0)))) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
         final Object accessKey = handles.keyformOnGridAccessKey != null
                 ? handles.keyformOnGridAccessKey.invoke(rows.get(0))
-                : handles.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", rows.get(0));
+                : handles.keyformOnGridAccessKey().invoke(rows.get(0));
         if (!(handles.keyformAccessKeyClass != null
                 ? handles.keyformAccessKeyClass.isExactInstance(accessKey)
-                : handles.isExactInstance("cubism.editor-history.semantic.keyform-access-key.class", accessKey))) {
+                : handles.isExactClass("cubism.editor-history.semantic.keyform-access-key.class", accessKey))) {
             return ContextProjection.degraded("history.keyform-coordinates-incomplete");
         }
         final Object coordinateValue = handles.keyformAccessKeyCoordinates != null
                 ? handles.keyformAccessKeyCoordinates.invoke(accessKey)
-                : handles.invoke("cubism.editor-history.semantic.keyform-access-key.coordinates", accessKey);
+                : handles.keyformAccessKeyCoordinates().invoke(accessKey);
         if (!(coordinateValue instanceof List<?> coordinates) || coordinates.size() != bindings.size()) {
             return ContextProjection.degraded("history.keyform-coordinates-incomplete");
         }
@@ -525,39 +524,39 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final Object coordinate = coordinates.get(index);
             if (!(handles.keyOnParameterClass != null
                     ? handles.keyOnParameterClass.isExactInstance(coordinate)
-                    : handles.isExactInstance("cubism.editor-history.semantic.key-on-parameter.class", coordinate))) {
+                    : handles.isExactClass("cubism.editor-history.semantic.key-on-parameter.class", coordinate))) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
             }
             final Object binding = handles.keyOnParameterBinding != null
                     ? handles.keyOnParameterBinding.invoke(coordinate)
-                    : handles.invoke("cubism.editor-history.semantic.key-on-parameter.binding", coordinate);
+                    : handles.keyOnParameterBinding().invoke(coordinate);
             if (binding != bindings.get(index)
                     || !(handles.keyformBindingClass != null
                             ? handles.keyformBindingClass.isExactInstance(binding)
-                            : handles.isExactInstance("cubism.editor-model.keyform-binding.class", binding))) {
+                            : handles.isExactClass("cubism.editor-model.keyform-binding.class", binding))) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
             }
             final Object parameter = handles.keyformBindingParameter != null
                     ? handles.keyformBindingParameter.invoke(binding)
-                    : handles.invoke("cubism.editor-history.semantic.keyform-binding.parameter", binding);
+                    : handles.keyformBindingParameter().invoke(binding);
             final Object parameterId = parameter == null
                     ? null
                     : (handles.parameterSourceId != null
                             ? handles.parameterSourceId.invoke(parameter)
-                            : handles.invoke("cubism.editor-model.parameter-source.id", parameter));
+                            : handles.parameterSourceId().invoke(parameter));
             final Object parameterIdValue = parameterId == null
                     ? null
                     : (handles.idValue != null
                             ? handles.idValue.invoke(parameterId)
-                            : handles.invoke("cubism.editor-model.id.value", parameterId));
+                            : handles.idValue().invoke(parameterId));
             final Object parameterName = parameter == null
                     ? null
                     : (handles.parameterSourceName != null
                             ? handles.parameterSourceName.invoke(parameter)
-                            : handles.invoke("cubism.editor-model.parameter-source.name", parameter));
+                            : handles.parameterSourceName().invoke(parameter));
             final Object coordinateNumber = handles.keyOnParameterValue != null
                     ? handles.keyOnParameterValue.invoke(coordinate)
-                    : handles.invoke("cubism.editor-history.semantic.key-on-parameter.value", coordinate);
+                    : handles.keyOnParameterValue().invoke(coordinate);
             final String id = semanticString(parameterIdValue);
             if (id.isEmpty() || !(coordinateNumber instanceof Number number) || !Float.isFinite(number.floatValue())) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
@@ -772,14 +771,14 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final String value;
             switch (property) {
                 case "opacity" -> {
-                    final Object raw = handles.invoke("cubism.editor-model.drawable-form.opacity", form);
+                    final Object raw = handles.drawableFormOpacity().invoke(form);
                     if (!(raw instanceof Number number) || !validChannel(number.floatValue())) {
                         throw new IllegalStateException("invalid opacity");
                     }
                     value = Float.toString(number.floatValue());
                 }
                 case "drawOrder" -> {
-                    final Object raw = handles.invoke("cubism.editor-model.drawable-form.draw-order", form);
+                    final Object raw = handles.drawableFormDrawOrder().invoke(form);
                     if (!(raw instanceof Integer number)) throw new IllegalStateException("invalid draw order");
                     value = Integer.toString(number);
                 }
@@ -787,11 +786,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                     if (!handles.isFloatColorAlphaAuthorized()) {
                         throw new IllegalStateException("color alpha unavailable");
                     }
-                    final Object raw = handles.invoke(
-                            property.equals("multiplyColor")
-                                    ? "cubism.editor-model.drawable-form.multiply-color"
-                                    : "cubism.editor-model.drawable-form.screen-color",
-                            form);
+                    final Object raw = handles.methodByAlias(
+                                    property.equals("multiplyColor")
+                                            ? "cubism.editor-model.drawable-form.multiply-color"
+                                            : "cubism.editor-model.drawable-form.screen-color")
+                            .invoke(form);
                     final String encoded = color(handles, raw);
                     if (encoded.isEmpty()) {
                         throw new IllegalStateException("invalid color");
@@ -1134,10 +1133,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes) {
-        final Object beforeX = handles.invoke("cubism.editor-model.rotation-form.origin-x", before);
-        final Object beforeY = handles.invoke("cubism.editor-model.rotation-form.origin-y", before);
-        final Object afterX = handles.invoke("cubism.editor-model.rotation-form.origin-x", after);
-        final Object afterY = handles.invoke("cubism.editor-model.rotation-form.origin-y", after);
+        final Object beforeX = handles.rotationFormOriginX().invoke(before);
+        final Object beforeY = handles.rotationFormOriginY().invoke(before);
+        final Object afterX = handles.rotationFormOriginX().invoke(after);
+        final Object afterY = handles.rotationFormOriginY().invoke(after);
         if (!(beforeX instanceof Number bx)
                 || !(beforeY instanceof Number by)
                 || !(afterX instanceof Number ax)
@@ -1168,8 +1167,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.invoke(alias, before);
-        final Object afterValue = handles.invoke(alias, after);
+        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
+        final Object afterValue = handles.methodByAlias(alias).invoke(after);
         if (!(beforeValue instanceof Boolean left) || !(afterValue instanceof Boolean right)) {
             return "history.value-codec-unavailable";
         }
@@ -1198,8 +1197,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<HistoryChange> changes,
             final String alias,
             final String property) {
-        final Object beforeValue = handles.invoke(alias, before);
-        final Object afterValue = handles.invoke(alias, after);
+        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
+        final Object afterValue = handles.methodByAlias(alias).invoke(after);
         if (!(beforeValue instanceof float[] left)
                 || !(afterValue instanceof float[] right)
                 || left.length % 2 != 0
@@ -1216,9 +1215,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final HistoryEditContext context,
             final List<HistoryChange> changes) {
         final ArtPathPointsSnapshot left =
-                artPathPointsSnapshot(handles, handles.invoke("cubism.editor-model.art-path-form.positions", before));
+                artPathPointsSnapshot(handles, handles.artPathFormPositions().invoke(before));
         final ArtPathPointsSnapshot right =
-                artPathPointsSnapshot(handles, handles.invoke("cubism.editor-model.art-path-form.positions", after));
+                artPathPointsSnapshot(handles, handles.artPathFormPositions().invoke(after));
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
@@ -1282,19 +1281,19 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
         for (int index = 0; index < size; index++) {
             final Object point = points.get(index);
-            if (point == null || !handles.isInstance("cubism.editor-model.art-path-point.class", point)) {
+            if (point == null || !handles.artPathPointClass().isInstance(point)) {
                 return null;
             }
             if (positionsValid) {
-                final Object curvePos = handles.invoke("cubism.editor-model.art-path-point.curve-position", point);
+                final Object curvePos = handles.artPathPointCurvePosition().invoke(point);
                 final Object vector = curvePos == null
                         ? null
-                        : handles.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
+                        : handles.splineCurvePointPoint().invoke(curvePos);
                 if (vector == null) {
                     positionsValid = false;
                 } else {
-                    final Object rawX = handles.invoke("cubism.editor-model.vector.x", vector);
-                    final Object rawY = handles.invoke("cubism.editor-model.vector.y", vector);
+                    final Object rawX = handles.vectorX().invoke(vector);
+                    final Object rawY = handles.vectorY().invoke(vector);
                     if (rawX instanceof Number x && rawY instanceof Number y) {
                         coordinates[index * POINT_DIMENSIONS] = x.floatValue();
                         coordinates[index * POINT_DIMENSIONS + 1] = y.floatValue();
@@ -1304,7 +1303,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (widthsValid) {
-                final Object rawWidth = handles.invoke("cubism.editor-model.art-path-point.width", point);
+                final Object rawWidth = handles.artPathPointWidth().invoke(point);
                 if (rawWidth instanceof Number w && Float.isFinite(w.floatValue())) {
                     widths[index] = w.floatValue();
                 } else {
@@ -1312,7 +1311,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (opacitiesValid) {
-                final Object rawOpacity = handles.invoke("cubism.editor-model.art-path-point.opacity", point);
+                final Object rawOpacity = handles.artPathPointOpacity().invoke(point);
                 if (rawOpacity instanceof Number o && Float.isFinite(o.floatValue())) {
                     opacities[index] = o.floatValue();
                 } else {
@@ -1320,7 +1319,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (colorsValid) {
-                final String rgb = color(handles, handles.invoke("cubism.editor-model.art-path-point.color", point));
+                final String rgb = color(handles, handles.artPathPointColor().invoke(point));
                 if (rgb.isEmpty()) {
                     colorsValid = false;
                 } else {
@@ -1328,7 +1327,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (cornersValid) {
-                final Object rawCorner = handles.invoke("cubism.editor-model.art-path-point.corner", point);
+                final Object rawCorner = handles.artPathPointCorner().invoke(point);
                 if (rawCorner instanceof Boolean c) {
                     corners[index] = c.booleanValue();
                 } else {
@@ -1521,8 +1520,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.invoke(alias, before);
-        final Object afterValue = handles.invoke(alias, after);
+        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
+        final Object afterValue = handles.methodByAlias(alias).invoke(after);
         if (!(beforeValue instanceof Number left)
                 || !(afterValue instanceof Number right)
                 || !Float.isFinite(left.floatValue())
@@ -1545,8 +1544,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.invoke(alias, before);
-        final Object afterValue = handles.invoke(alias, after);
+        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
+        final Object afterValue = handles.methodByAlias(alias).invoke(after);
         if (!(beforeValue instanceof Number left) || !(afterValue instanceof Number right)) {
             return "history.value-codec-unavailable";
         }
@@ -1566,8 +1565,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final String beforeValue = color(handles, handles.invoke(alias, before));
-        final String afterValue = color(handles, handles.invoke(alias, after));
+        final String beforeValue = color(handles, handles.methodByAlias(alias).invoke(before));
+        final String afterValue = color(handles, handles.methodByAlias(alias).invoke(after));
         if (beforeValue.isEmpty() || afterValue.isEmpty()) return "history.value-codec-unavailable";
         if (beforeValue.equals(afterValue)) return "";
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
@@ -1581,13 +1580,13 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (color == null) return "";
         final Object red = handles.floatColorRed != null
                 ? handles.floatColorRed.invoke(color)
-                : handles.invoke("cubism.editor-model.float-color.red", color);
+                : handles.floatColorRed().invoke(color);
         final Object green = handles.floatColorGreen != null
                 ? handles.floatColorGreen.invoke(color)
-                : handles.invoke("cubism.editor-model.float-color.green", color);
+                : handles.floatColorGreen().invoke(color);
         final Object blue = handles.floatColorBlue != null
                 ? handles.floatColorBlue.invoke(color)
-                : handles.invoke("cubism.editor-model.float-color.blue", color);
+                : handles.floatColorBlue().invoke(color);
         if (!(red instanceof Number r) || !(green instanceof Number g) || !(blue instanceof Number b)) {
             return "";
         }
@@ -1602,7 +1601,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         }
         final Object alpha = handles.floatColorAlpha != null
                 ? handles.floatColorAlpha.invoke(color)
-                : handles.invoke("cubism.editor-model.float-color.alpha", color);
+                : handles.floatColorAlpha().invoke(color);
         if (!(alpha instanceof Number a)) {
             return "";
         }
