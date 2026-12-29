@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerAlias
 
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -20,7 +21,6 @@ import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -164,21 +164,13 @@ abstract class ParameterControllerHostSupport {
         final String descriptor =
                 resolver.verifiedSelector(ALIAS_PC_JSON_IMPORT).descriptor();
         if (descriptor != null && descriptor.contains("Ljava/io/File;")) {
-            Path tempFile = null;
-            try {
-                tempFile = Files.createTempFile("turboism-paramctrl-", ".paramctrl3.json");
-                Files.writeString(tempFile, json, StandardCharsets.UTF_8);
-                return handles().paramCtrlJsonSerializerImport().invoke(companion, groupSet, tempFile.toFile(), null);
+            try (TempFiles.Handle tempFile = TempFiles.create("turboism-paramctrl-", ".paramctrl3.json")) {
+                Files.writeString(tempFile.path(), json, StandardCharsets.UTF_8);
+                return handles()
+                        .paramCtrlJsonSerializerImport()
+                        .invoke(companion, groupSet, tempFile.path().toFile(), null);
             } catch (final IOException e) {
                 throw new IllegalStateException("Failed to stage temporary .paramctrl3.json file for import.", e);
-            } finally {
-                if (tempFile != null) {
-                    try {
-                        Files.deleteIfExists(tempFile);
-                    } catch (final IOException ignored) {
-                        // Best-effort cleanup of temp file.
-                    }
-                }
             }
         }
         return handles().paramCtrlJsonSerializerImport().invoke(companion, groupSet, json);

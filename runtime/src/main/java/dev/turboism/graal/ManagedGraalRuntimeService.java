@@ -6,6 +6,7 @@ import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
+import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -26,7 +27,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -1004,14 +1004,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
-    /**
-     * Swaps a whole managed-runtime directory tree. A directory rename is the documented
-     * exception to {@code dev.turboism.core.io.DurableFile}: there is no file payload to stage,
-     * force and publish, so only the atomic-move requirement is kept.
-     */
+    /** Swaps a whole managed-runtime directory tree via {@link AtomicMoves} without non-atomic fallback. */
     private static void moveAtomically(final Path source, final Path target) throws IOException {
         try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+            AtomicMoves.move(
+                    source, target, AtomicMoves.Atomicity.REQUIRE_ATOMIC, AtomicMoves.ExistingTarget.FAIL_IF_EXISTS);
         } catch (AtomicMoveNotSupportedException unsupported) {
             throw new IOException("managed runtime activation requires atomic moves", unsupported);
         }

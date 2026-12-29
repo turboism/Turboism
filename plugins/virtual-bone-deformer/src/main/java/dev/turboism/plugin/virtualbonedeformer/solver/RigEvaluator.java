@@ -4,8 +4,6 @@ import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -54,25 +52,16 @@ public final class RigEvaluator {
             return pose;
         }
 
-        final List<IkConstraintDefinition> orderedIk = rig.ikConstraints().stream()
-                .sorted(Comparator.comparingInt(IkConstraintDefinition::order))
-                .toList();
-        for (final IkConstraintDefinition ik : orderedIk) {
+        for (final IkConstraintDefinition ik : rig.ikConstraints()) {
             TwoBoneIkSolver.apply(ik, pose);
         }
 
-        final List<TransformConstraintDefinition> orderedTransforms = rig.transformConstraints().stream()
-                .sorted(Comparator.comparingInt(TransformConstraintDefinition::order))
-                .toList();
-        for (final TransformConstraintDefinition tc : orderedTransforms) {
+        for (final TransformConstraintDefinition tc : rig.transformConstraints()) {
             TransformConstraintSolver.apply(tc, pose);
         }
 
         if (physicsState != null && !rig.physicsConfigs().isEmpty()) {
-            final List<SkeletalPhysicsConfig> orderedPhysics = rig.physicsConfigs().stream()
-                    .sorted(Comparator.comparingInt(SkeletalPhysicsConfig::order))
-                    .toList();
-            for (final SkeletalPhysicsConfig cfg : orderedPhysics) {
+            for (final SkeletalPhysicsConfig cfg : rig.physicsConfigs()) {
                 SkeletalPhysicsSolver.apply(cfg, physicsState, pose, deltaSeconds);
             }
         }

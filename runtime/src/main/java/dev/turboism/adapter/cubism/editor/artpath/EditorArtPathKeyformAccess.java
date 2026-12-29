@@ -7,10 +7,14 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.C
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.BatchGrid;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSingleWriteSession;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSnapshotAdapter;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Axis;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Cell;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
@@ -26,7 +30,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /** Stored-form ArtPath targeting; native transaction ownership remains with EditorObjectWriteAccess. */
 final class EditorArtPathKeyformAccess implements ArtPathKeyform {
@@ -38,6 +41,48 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     private static final String COLOR_WRITE_UNAVAILABLE = "verified stored ordinary color writing is unavailable";
     private static final String DEFAULT_EDIT_DENIED =
             "default ArtPath keyform cannot be edited through ordinary keyform writes";
+    private static final DrawableSnapshotAdapter<ArtPathAuthoringSnapshot, Form> DRAWABLE_ADAPTER =
+            new DrawableSnapshotAdapter<>(
+                    "ArtPath",
+                    ArtPathAuthoringSnapshot::forms,
+                    Form::formGuid,
+                    Form::drawOrder,
+                    Form::opacity,
+                    Form::multiplyColor,
+                    Form::screenColor,
+                    (f, drawOrder) -> new Form(
+                            f.formGuid(),
+                            f.controlPoints(),
+                            drawOrder,
+                            f.opacity(),
+                            f.multiplyColor(),
+                            f.screenColor()),
+                    (f, opacity) -> new Form(
+                            f.formGuid(),
+                            f.controlPoints(),
+                            f.drawOrder(),
+                            opacity,
+                            f.multiplyColor(),
+                            f.screenColor()),
+                    (f, color) -> new Form(
+                            f.formGuid(), f.controlPoints(), f.drawOrder(), f.opacity(), color, f.screenColor()),
+                    (f, color) -> new Form(
+                            f.formGuid(), f.controlPoints(), f.drawOrder(), f.opacity(), f.multiplyColor(), color),
+                    (s, forms) -> new ArtPathAuthoringSnapshot(
+                            s.artPathId(),
+                            s.sourceGuid(),
+                            s.closed(),
+                            s.brushGuid(),
+                            s.curveType(),
+                            s.axes(),
+                            s.cells(),
+                            forms,
+                            s.morphKeys()),
+                    EditorArtPathKeyformAccess::axisViews,
+                    EditorArtPathKeyformAccess::cellViews,
+                    EditorArtPathKeyformAccess::morphFormGuids,
+                    EditorArtPathKeyformAccess::sameLayout,
+                    EditorArtPathKeyformAccess::stale);
 
     private final VerifiedMemberResolver resolver;
     private final ArtPathId id;
@@ -162,23 +207,17 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     @Override
     public List<Coordinate> coordinates() {
-        return EditorHostThread.dispatch("ArtPath keyform coordinates", () -> {
-            checked();
-            return toCoordinates(selection.coordinates());
-        });
+        return EditorKeyformWriteSupport.readCoordinates("ArtPath", this::checked, selection, Coordinate::new);
     }
 
     @Override
     public Form snapshot() {
-        return EditorHostThread.dispatch("ArtPath keyform snapshot", () -> target(checked()));
+        return EditorKeyformWriteSupport.readFormSnapshot("ArtPath", this::checked, this::target);
     }
 
     @Override
     public boolean defaultKeyform() {
-        return EditorHostThread.dispatch("ArtPath default keyform identity", () -> {
-            checked();
-            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
-        });
+        return EditorKeyformWriteSupport.isDefaultKeyform("ArtPath", this::checked, defaultFormGuid, selection);
     }
 
     @Override
@@ -191,8 +230,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             authorizeWrite(resolver);
             requireTransaction.run();
             final ArtPathAuthoringSnapshot before = checked();
-            EditorKeyformSelectionSupport.requireNotDefaultForm(
-                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
+            guardDefaultKeyform();
             final Form old = target(before);
             if (input.size() != old.controlPoints().size()) {
                 throw new IllegalArgumentException("keyform control point count differs from stored form");
@@ -215,172 +253,40 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     @Override
     public void setDrawOrder(final int drawOrder) {
-        EditorKeyformWriteSupport.requireDrawOrder(drawOrder);
-        EditorHostThread.dispatch("ArtPath stored keyform draw order edit", () -> {
-            authorizeWrite(resolver);
-            requireTransaction.run();
-            final ArtPathAuthoringSnapshot before = checked();
-            EditorKeyformSelectionSupport.requireNotDefaultForm(
-                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
-            if (target(before).drawOrder() == drawOrder) {
-                return null;
-            }
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.controlPoints(),
-                                    drawOrder,
-                                    value.opacity(),
-                                    value.multiplyColor(),
-                                    value.screenColor())
-                            : value)
-                    .toList();
-            final var expected = new ArtPathAuthoringSnapshot(
-                    before.artPathId(),
-                    before.sourceGuid(),
-                    before.closed(),
-                    before.brushGuid(),
-                    before.curveType(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    "drawOrder",
-                    "Set ArtPath keyform draw order",
-                    () -> EditorKeyformWriteSupport.setNativeDrawOrder(resolver, form, drawOrder),
-                    false,
-                    false);
-            return null;
-        });
+        EditorKeyformWriteSupport.setDrawOrder(DRAWABLE_ADAPTER, drawableWriteSession(), drawOrder);
     }
 
     @Override
     public void setOpacity(final float opacity) {
-        EditorKeyformWriteSupport.requireUnitOpacity(opacity);
-        EditorHostThread.dispatch("ArtPath stored keyform opacity edit", () -> {
-            authorizeWrite(resolver);
-            authorizeOpacityWrite(resolver);
-            requireTransaction.run();
-            final ArtPathAuthoringSnapshot before = checked();
-            EditorKeyformSelectionSupport.requireNotDefaultForm(
-                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
-            final float currentOpacity = EditorKeyformWriteSupport.requireStoredOpacity(
-                    target(before).opacity());
-            if (Float.compare(currentOpacity, opacity) == 0) {
-                return null;
-            }
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.controlPoints(),
-                                    value.drawOrder(),
-                                    Optional.of(opacity),
-                                    value.multiplyColor(),
-                                    value.screenColor())
-                            : value)
-                    .toList();
-            final var expected = new ArtPathAuthoringSnapshot(
-                    before.artPathId(),
-                    before.sourceGuid(),
-                    before.closed(),
-                    before.brushGuid(),
-                    before.curveType(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    "opacity",
-                    "Set ArtPath keyform opacity",
-                    () -> EditorKeyformWriteSupport.setNativeOpacity(resolver, form, opacity),
-                    true,
-                    false);
-            return null;
-        });
+        EditorKeyformWriteSupport.setOpacity(DRAWABLE_ADAPTER, drawableWriteSession(), opacity);
     }
 
     @Override
     public void setMultiplyColor(final Color color) {
-        EditorKeyformSelectionSupport.requireUnitColor(color, "multiplyColor");
-        setSingleColor(
-                color,
-                "ArtPath stored keyform multiply color edit",
-                "multiplyColor",
-                "Set ArtPath keyform multiply color",
-                EditorKeyformWriteSupport.MULTIPLY_COLOR_ALIAS,
-                true);
+        EditorKeyformWriteSupport.setMultiplyColor(DRAWABLE_ADAPTER, drawableWriteSession(), color);
     }
 
     @Override
     public void setScreenColor(final Color color) {
-        EditorKeyformSelectionSupport.requireUnitColor(color, "screenColor");
-        setSingleColor(
-                color,
-                "ArtPath stored keyform screen color edit",
-                "screenColor",
-                "Set ArtPath keyform screen color",
-                EditorKeyformWriteSupport.SCREEN_COLOR_ALIAS,
-                false);
+        EditorKeyformWriteSupport.setScreenColor(DRAWABLE_ADAPTER, drawableWriteSession(), color);
     }
 
-    private void setSingleColor(
-            final Color color,
-            final String dispatchLabel,
-            final String property,
-            final String actionLabel,
-            final String colorAlias,
-            final boolean multiply) {
-        EditorHostThread.dispatch(dispatchLabel, () -> {
-            authorizeWrite(resolver);
-            authorizeColorWrite(resolver);
-            requireTransaction.run();
-            final ArtPathAuthoringSnapshot before = checked();
-            EditorKeyformSelectionSupport.requireNotDefaultForm(
-                    defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
-            final Form old = target(before);
-            final Color currentColor = (multiply ? old.multiplyColor() : old.screenColor())
-                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary color is unknown"));
-            if (currentColor.equals(color)) {
-                return null;
-            }
-            final var forms = before.forms().stream()
-                    .map(value -> value.formGuid().equals(selection.formGuid())
-                            ? new Form(
-                                    value.formGuid(),
-                                    value.controlPoints(),
-                                    value.drawOrder(),
-                                    value.opacity(),
-                                    multiply ? Optional.of(color) : value.multiplyColor(),
-                                    multiply ? value.screenColor() : Optional.of(color))
-                            : value)
-                    .toList();
-            final var expected = new ArtPathAuthoringSnapshot(
-                    before.artPathId(),
-                    before.sourceGuid(),
-                    before.closed(),
-                    before.brushGuid(),
-                    before.curveType(),
-                    before.axes(),
-                    before.cells(),
-                    forms,
-                    before.morphKeys());
-            write(
-                    before,
-                    expected,
-                    property,
-                    actionLabel,
-                    () -> EditorKeyformWriteSupport.setNativeColor(resolver, colorAlias, form, color),
-                    false,
-                    true);
-            return null;
-        });
+    private DrawableSingleWriteSession<ArtPathAuthoringSnapshot> drawableWriteSession() {
+        return new DrawableSingleWriteSession<>(
+                resolver,
+                form,
+                selection.formGuid(),
+                () -> authorizeWrite(resolver),
+                () -> authorizeOpacityWrite(resolver),
+                () -> authorizeColorWrite(resolver),
+                requireTransaction,
+                this::guardDefaultKeyform,
+                this::checked,
+                this::write);
+    }
+
+    private void guardDefaultKeyform() {
+        EditorKeyformSelectionSupport.requireNotDefaultForm(defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
     }
 
     private void writeBatchEntries(
@@ -523,40 +429,22 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final boolean restoreOpacity,
             final boolean restoreColor,
             final Set<String> admittedTargets) {
-        final ArtPathAuthoringSnapshot now = read();
-        if (!sameLayout(before, now)) {
-            throw stale();
-        }
-        final Set<String> restorable = EditorKeyformWriteSupport.restorableFormGuids(
-                cellViews(before), morphFormGuids(before), defaultFormGuid, admittedTargets);
-        if (EditorKeyformWriteSupport.hasUnprotectedDrift(
-                writer, before.forms(), now.forms(), Form::formGuid, restorable)) {
-            return;
-        }
-        for (int i = 0; i < before.forms().size(); i++) {
-            final Form old = before.forms().get(i);
-            final Form current = now.forms().get(i);
-            if (!old.controlPoints().equals(current.controlPoints())) {
-                setNativeControlPoints(formByGuid(old.formGuid()), old.controlPoints());
-            }
-            if (!EditorKeyformWriteSupport.restoreDrawableProperties(
-                    resolver,
-                    () -> formByGuid(old.formGuid()),
-                    old.formGuid(),
-                    restorable,
-                    old.drawOrder(),
-                    current.drawOrder(),
-                    old.opacity(),
-                    current.opacity(),
-                    old.multiplyColor(),
-                    current.multiplyColor(),
-                    old.screenColor(),
-                    current.screenColor(),
-                    restoreOpacity,
-                    restoreColor)) {
-                return;
-            }
-        }
+        EditorKeyformWriteSupport.restoreDrawableSnapshot(
+                writer,
+                resolver,
+                DRAWABLE_ADAPTER,
+                before,
+                this::read,
+                defaultFormGuid,
+                admittedTargets,
+                this::formByGuid,
+                restoreOpacity,
+                restoreColor,
+                (old, current) -> {
+                    if (!old.controlPoints().equals(current.controlPoints())) {
+                        setNativeControlPoints(formByGuid(old.formGuid()), old.controlPoints());
+                    }
+                });
     }
 
     private static void authorizeWrite(final VerifiedMemberResolver resolver) {
@@ -597,21 +485,26 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     }
 
     private ArtPathAuthoringSnapshot checked() {
-        final ArtPathAuthoringSnapshot now = read();
-        if (!sameLayout(layout, now)
-                || !selection.equals(EditorKeyformSelectionSupport.select(
-                        axisViews(now), cellViews(now), morphFormGuids(now), selection.coordinates(), "ArtPath", false))
-                || formByGuid(selection.formGuid()) != form) {
-            throw stale();
-        }
-        return now;
+        return EditorKeyformWriteSupport.requireCurrentSnapshot(
+                layout,
+                this::read,
+                EditorArtPathKeyformAccess::sameLayout,
+                EditorArtPathKeyformAccess::axisViews,
+                EditorArtPathKeyformAccess::cellViews,
+                EditorArtPathKeyformAccess::morphFormGuids,
+                selection,
+                "ArtPath",
+                this::formByGuid,
+                form,
+                EditorArtPathKeyformAccess::stale);
     }
 
     private ArtPathAuthoringSnapshot read() {
-        if (currentSource.get() != source) {
-            throw stale();
-        }
-        return new EditorArtPathAuthoringReadAccess(resolver).read(id, source);
+        return EditorKeyformWriteSupport.readSnapshot(
+                currentSource,
+                source,
+                () -> new EditorArtPathAuthoringReadAccess(resolver).read(id, source),
+                EditorArtPathKeyformAccess::stale);
     }
 
     private void setNativeControlPoints(final Object targetForm, final List<ArtPathPoint> controlPoints) {
@@ -654,36 +547,27 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     }
 
     private Form target(final ArtPathAuthoringSnapshot snapshot) {
-        return snapshot.forms().stream()
-                .filter(value -> value.formGuid().equals(selection.formGuid()))
-                .findFirst()
-                .orElseThrow(EditorArtPathKeyformAccess::stale);
+        return EditorKeyformWriteSupport.requireFormByGuid(
+                snapshot.forms(), Form::formGuid, selection.formGuid(), EditorArtPathKeyformAccess::stale);
     }
 
     private static List<AxisView> axisViews(final ArtPathAuthoringSnapshot snapshot) {
-        return snapshot.axes().stream()
-                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
-                .toList();
+        return EditorKeyformWriteSupport.axisViews(
+                snapshot.axes(), Axis::parameterGuid, Axis::defaultValue, Axis::keys);
     }
 
     private static List<CellView> cellViews(final ArtPathAuthoringSnapshot snapshot) {
-        return snapshot.cells().stream()
-                .map(c -> new CellView(c.formGuid(), coordinateViews(c.coordinates())))
-                .toList();
+        return EditorKeyformWriteSupport.cellViews(
+                snapshot.cells(), Cell::formGuid, Cell::coordinates, Coordinate::parameterGuid, Coordinate::value);
     }
 
     private static Set<String> morphFormGuids(final ArtPathAuthoringSnapshot snapshot) {
-        return snapshot.morphKeys().stream()
-                .map(ArtPathAuthoringSnapshot.MorphKey::formGuid)
-                .collect(Collectors.toSet());
+        return EditorKeyformWriteSupport.morphFormGuids(
+                snapshot.morphKeys(), ArtPathAuthoringSnapshot.MorphKey::formGuid);
     }
 
     private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
         return EditorKeyformSelectionSupport.coordinateViews(coordinates, Coordinate::parameterGuid, Coordinate::value);
-    }
-
-    private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
-        return EditorKeyformSelectionSupport.toCoordinates(coordinates, Coordinate::new);
     }
 
     static boolean sameLayout(final ArtPathAuthoringSnapshot before, final ArtPathAuthoringSnapshot after) {
@@ -695,10 +579,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                 && before.axes().equals(after.axes())
                 && before.cells().equals(after.cells())
                 && before.morphKeys().equals(after.morphKeys())
-                && before.forms().stream()
-                        .map(Form::formGuid)
-                        .toList()
-                        .equals(after.forms().stream().map(Form::formGuid).toList());
+                && EditorKeyformWriteSupport.sameFormGuidOrder(before.forms(), after.forms(), Form::formGuid);
     }
 
     private static List<ArtPathPoint> normalizePointIds(
@@ -715,26 +596,18 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     private static ArtPathAuthoringSnapshot withControlPoints(
             final ArtPathAuthoringSnapshot snapshot, final String guid, final List<ArtPathPoint> controlPoints) {
-        return new ArtPathAuthoringSnapshot(
-                snapshot.artPathId(),
-                snapshot.sourceGuid(),
-                snapshot.closed(),
-                snapshot.brushGuid(),
-                snapshot.curveType(),
-                snapshot.axes(),
-                snapshot.cells(),
-                snapshot.forms().stream()
-                        .map(form -> form.formGuid().equals(guid)
-                                ? new Form(
-                                        guid,
-                                        controlPoints,
-                                        form.drawOrder(),
-                                        form.opacity(),
-                                        form.multiplyColor(),
-                                        form.screenColor())
-                                : form)
-                        .toList(),
-                snapshot.morphKeys());
+        final List<Form> forms = EditorKeyformWriteSupport.replaceForm(
+                snapshot.forms(),
+                Form::formGuid,
+                guid,
+                form -> new Form(
+                        guid,
+                        controlPoints,
+                        form.drawOrder(),
+                        form.opacity(),
+                        form.multiplyColor(),
+                        form.screenColor()));
+        return DRAWABLE_ADAPTER.withForms().apply(snapshot, forms);
     }
 
     private static IllegalStateException stale() {

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Window;
 import java.lang.invoke.MethodType;
 
@@ -12,7 +12,7 @@ final class CanvasRefresh {
 
     static Runnable bind(ClassLoader loader) {
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
             final var instance = binder.staticCall("instance", MethodType.methodType(Object.class));
             final var pack = binder.virtual("getCompletePack", MethodType.methodType(Object.class, Object.class));
             final var repaint =

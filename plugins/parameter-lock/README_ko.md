@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-lock` |
 | 카테고리 | `workflow` |
 | 태그 | parameter, lock, palette, safety |
@@ -55,7 +55,7 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 
 ## 설치 및 활성화
 
-이 프리뷰 플러그인은 **Plugin Market**을 통해 배포되며, Turboism 표준 설치 프로그램에는 번들로 포함되지 않습니다. 플러그인 마켓에서 직접 설치하거나 `./gradlew :plugins:parameter-lock:jar`로 빌드하여 **플러그인 관리**에서 활성화하십시오.
+이 프리뷰 플러그인은 Turboism 설치 프로그램에 번들로 포함되며 **Plugin Market**을 통해 배포됩니다. 플러그인 마켓에서 설치하거나 **플러그인 관리**에서 번들 사본을 활성화하십시오. 로컬 개발 시에만 `./gradlew :plugins:parameter-lock:jar`로 JAR를 빌드합니다. 플러그인을 비활성화하면 저장된 잠금 상태를 유지한 채 쓰기 가로채기를 해제합니다.
 
 ## 사용 방법
 
@@ -120,6 +120,10 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 | 다시 연 후 잠금이 복원되지 않음 | 모델이 저장되었고 `.cmo3` 파일의 네이티브 GUID가 수동으로 변경되지 않았는지 확인합니다. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 표준 설치 프로그램에 번들로 포함하고 Plugin Market 배포를 유지합니다.
 
 ### 0.68.7
 
