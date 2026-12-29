@@ -82,6 +82,7 @@ public final class McpMocPackage {
     private static final String PATH_EXPRESSION_SUFFIX = ".exp3.json";
     /** Archive entry path for the persisted cross-version fidelity report. */
     public static final String PATH_FIDELITY_REPORT = "export-fidelity-report.json";
+
     private static final String PATH_MANIFEST = "export-manifest.json";
     private static final String MIME_OCTET_STREAM = "application/octet-stream";
     private static final String MIME_PNG = "image/png";

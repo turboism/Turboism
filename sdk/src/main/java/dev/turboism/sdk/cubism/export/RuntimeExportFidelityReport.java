@@ -15,9 +15,7 @@ import java.util.Objects;
  */
 @CubismEditor
 public record RuntimeExportFidelityReport(
-        CubismMocFormat targetFormat,
-        RuntimeExportFidelitySummary summary,
-        List<RuntimeExportFidelityLoss> losses) {
+        CubismMocFormat targetFormat, RuntimeExportFidelitySummary summary, List<RuntimeExportFidelityLoss> losses) {
 
     /**
      * Validates non-null fields and defensively copies {@code losses}.

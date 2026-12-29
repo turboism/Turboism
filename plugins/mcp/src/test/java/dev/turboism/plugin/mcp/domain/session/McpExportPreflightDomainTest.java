@@ -60,16 +60,14 @@ class McpExportPreflightDomainTest {
                 new McpExportPreflightDomain(fakeCubismWithAdvancedFeatures(), directBridge());
         final McpToolCatalog catalog = domain.tools();
 
-        final Map<String, Object> v53 =
-                invoke(catalog, Map.of("targetFormat", "V5_03_00", "stages", List.of("moc3")));
+        final Map<String, Object> v53 = invoke(catalog, Map.of("targetFormat", "V5_03_00", "stages", List.of("moc3")));
         assertEquals(Boolean.TRUE, v53.get("ok"), v53.toString());
         assertEquals(List.of(), v53.get("fidelityLosses"));
         final Map<?, ?> v53Summary = (Map<?, ?>) v53.get("fidelitySummary");
         assertEquals(Boolean.TRUE, v53Summary.get("lossless"));
         assertEquals(0, ((Number) v53Summary.get("totalLossCount")).intValue());
 
-        final Map<String, Object> v42 =
-                invoke(catalog, Map.of("targetFormat", "V4_02_00", "stages", List.of("moc3")));
+        final Map<String, Object> v42 = invoke(catalog, Map.of("targetFormat", "V4_02_00", "stages", List.of("moc3")));
         assertEquals(Boolean.TRUE, v42.get("ok"), v42.toString());
         final List<?> losses = (List<?>) v42.get("fidelityLosses");
         assertEquals(2, losses.size(), losses.toString());

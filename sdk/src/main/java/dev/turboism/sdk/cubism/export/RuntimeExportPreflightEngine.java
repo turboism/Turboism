@@ -453,13 +453,7 @@ public final class RuntimeExportPreflightEngine {
                 final String aliasId = alias.id().value();
                 final String aliasName = alias.name() == null || alias.name().isBlank() ? aliasId : alias.name();
                 fidelityCollector.add(
-                        RuntimeExportPreflightStage.MOC3,
-                        aliasId,
-                        "alias",
-                        aliasName,
-                        rule,
-                        targetFormat,
-                        rule.note());
+                        RuntimeExportPreflightStage.MOC3, aliasId, "alias", aliasName, rule, targetFormat, rule.note());
                 if (collector != null) {
                     collector.add(
                             RuntimeExportPreflightStage.MOC3,

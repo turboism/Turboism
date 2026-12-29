@@ -36,7 +36,8 @@ public record RuntimeExportFidelitySummary(
             throw new IllegalArgumentException("Fidelity summary counts must be non-negative");
         }
         if (totalLossCount != bakedCount + approximatedCount + droppedCount) {
-            throw new IllegalArgumentException("totalLossCount must equal bakedCount + approximatedCount + droppedCount");
+            throw new IllegalArgumentException(
+                    "totalLossCount must equal bakedCount + approximatedCount + droppedCount");
         }
         if (lossless != (totalLossCount == 0)) {
             throw new IllegalArgumentException("lossless must match totalLossCount == 0");

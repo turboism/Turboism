@@ -233,8 +233,10 @@ public class McpMocPackageTest {
                 "ArtPath baked",
                 "Convert to ArtMesh");
         var summary = RuntimeExportFidelitySummary.fromCounts(1, 1, 1, false);
-        var reportUnordered = new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossB, lossC, lossA));
-        var reportOrdered = new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossA, lossC, lossB));
+        var reportUnordered =
+                new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossB, lossC, lossA));
+        var reportOrdered =
+                new RuntimeExportFidelityReport(CubismMocFormat.V4_02_00, summary, List.of(lossA, lossC, lossB));
         var state = new McpImageBindingDomainTest.Fixture().binding();
 
         var first = McpMocPackage.build(

@@ -390,11 +390,12 @@ public final class McpMocExportDomain implements AutoCloseable {
                             job.phase = "EXPORTING";
                         }
                         var model = context.get().model();
-                        var preExportFormat = plan.settings
-                                .targetFormat()
-                                .orElseGet(() -> resolveTargetFormatFromModel(model));
+                        var preExportFormat =
+                                plan.settings.targetFormat().orElseGet(() -> resolveTargetFormatFromModel(model));
                         var fidelityReport = RuntimeExportPreflightEngine.scanFidelity(
-                                model, preExportFormat, () -> Thread.currentThread().isInterrupted());
+                                model,
+                                preExportFormat,
+                                () -> Thread.currentThread().isInterrupted());
                         enforceFidelityPolicy(plan, fidelityReport);
                         var export = model.exportMoc(plan.settings);
                         if (!export.settings().equals(plan.settings)) throw new IllegalArgumentException();
@@ -407,7 +408,9 @@ public final class McpMocExportDomain implements AutoCloseable {
                             var actualFormat = mocFormatFromVersion(info.version());
                             if (actualFormat != preExportFormat) {
                                 fidelityReport = RuntimeExportPreflightEngine.scanFidelity(
-                                        model, actualFormat, () -> Thread.currentThread().isInterrupted());
+                                        model,
+                                        actualFormat,
+                                        () -> Thread.currentThread().isInterrupted());
                                 enforceFidelityPolicy(plan, fidelityReport);
                             }
                         }
