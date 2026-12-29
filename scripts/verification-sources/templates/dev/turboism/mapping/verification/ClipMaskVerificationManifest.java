@@ -189,6 +189,7 @@ public final class ClipMaskVerificationManifest {
             "${record:cubism-5.3.05-clipmask.json:verificationId}",
             CUBISM_VERSION_5_3_05,
             "${record:cubism-5.3.05-clipmask.json:profileId}");
+
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
             RECORD_5_0_00,
             RECORD_5_0_01,

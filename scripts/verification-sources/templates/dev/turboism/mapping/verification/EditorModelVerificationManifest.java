@@ -453,6 +453,7 @@ public final class EditorModelVerificationManifest {
             EditorEditDeformerSelectorContract.EDIT_WARP_DEFORMER_CAPABILITY_ID,
             EditorIntegrationWebSocketSelectorContract.DISPATCH_CAPABILITY_ID,
             EditorIntegrationSettingsDialogSelectorContract.EDIT_TOGGLE_CAPABILITY_ID);
+
     private static final Set<String> STRUCTURE_ALIASES = Set.of(
             "cubism.editor-model.copy-helper.copy",
             "cubism.editor-model.form-guid.value",
