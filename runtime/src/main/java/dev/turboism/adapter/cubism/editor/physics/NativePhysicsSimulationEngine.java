@@ -183,10 +183,18 @@ final class NativePhysicsSimulationEngine {
     static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
             final PhysicsSimulatorService.TransientSimulationRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
-        });
+        if (!request.applyToLiveOutputs()) {
+            return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
+                final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
+            });
+        }
+        return PhysicsSettingsWriteCoordinator.executeOnCurrentSpec(
+                OPERATION_SIMULATE_TRANSIENT,
+                PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
+                context ->
+                        runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted),
+                result -> result != null && result.available());
     }
 
     /** Asynchronously runs a cooperative, EDT-sliced 60Hz transient or release-response audit. */
@@ -217,7 +225,7 @@ final class NativePhysicsSimulationEngine {
         Objects.requireNonNull(request, "request");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
         final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
-                snapshotCurrentSpec(OPERATION_ADJUST_SCALE, authoring);
+                PhysicsSettingsWriteCoordinator.snapshotCurrentSpec(OPERATION_ADJUST_SCALE, authoring);
         final boolean[] mutated = {false};
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
@@ -315,7 +323,7 @@ final class NativePhysicsSimulationEngine {
         }
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
         final PhysicsSettingsWriteCoordinator.TargetSnapshot fallbackSnapshot =
-                snapshotCurrentSpec(OPERATION_IMPORT_JSON, authoring);
+                PhysicsSettingsWriteCoordinator.snapshotCurrentSpec(OPERATION_IMPORT_JSON, authoring);
         final int[] targetSpec =
                 extractJsonTargetSpec(jsonBytes, fallbackSnapshot.groupCount(), fallbackSnapshot.settingFps());
         final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
@@ -471,7 +479,7 @@ final class NativePhysicsSimulationEngine {
     static int cleanInvalidParameters() {
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
         final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
-                snapshotCurrentSpec(OPERATION_SIMULATE, authoring);
+                PhysicsSettingsWriteCoordinator.snapshotCurrentSpec(OPERATION_SIMULATE, authoring);
         return PhysicsSettingsWriteCoordinator.execute(
                 NativePhysicsSimulatorBridge.lifecycleEvents(),
                 PhysicsSettingsLifecycleEvent.Operation.CLEAN_INVALID_PARAMETERS,
@@ -709,23 +717,6 @@ final class NativePhysicsSimulationEngine {
             }
         }
         return true;
-    }
-
-    private static PhysicsSettingsWriteCoordinator.TargetSnapshot snapshotCurrentSpec(
-            final String operationLabel, final PhysicsAuthoringRuntime authoring) {
-        return EditorHostThread.dispatch(operationLabel, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final Object settingsSet = context.settingsSet();
-            if (settingsSet == null) {
-                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
-            }
-            final String modelIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
-            authoring.requireCurrentModel(modelIdentity, context.model());
-            final int groupCount = asList(invoke(settingsSet, GET_SOURCES)).size();
-            final int settingFps = effectiveFps(settingsSet, 0);
-            return new PhysicsSettingsWriteCoordinator.TargetSnapshot(
-                    modelIdentity, context.model(), settingsSet, groupCount, settingFps);
-        });
     }
 
     static int[] extractJsonTargetSpec(final byte[] jsonBytes, final int fallbackGroupCount, final int fallbackFps) {
