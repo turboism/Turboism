@@ -622,6 +622,99 @@ class EditorFileCommandRequestTest {
                         Optional.of(defaults)));
     }
 
+    @Test
+    void csvOptionsValidateEncodingsObjectTypeFiltersAndCommandCompatibility() {
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+
+        // Encoding version support
+        assertEquals("UTF-8", EditorCsvEncoding.UTF_8.charsetName());
+        assertEquals("Shift_JIS", EditorCsvEncoding.SHIFT_JIS.charsetName());
+        assertTrue(EditorCsvEncoding.UTF_8.supports("5.0.00"));
+        assertTrue(EditorCsvEncoding.UTF_8.supports("5.3.05"));
+        assertEquals(false, EditorCsvEncoding.SHIFT_JIS.supports("5.1.03"));
+        assertTrue(EditorCsvEncoding.SHIFT_JIS.supports("5.2.00"));
+        assertTrue(EditorCsvEncoding.SHIFT_JIS.supports("5.3.05"));
+
+        // Alias version support
+        assertEquals(false, EditorCsvModelIdsExportOptions.ALIAS_SUPPORTED_VERSIONS.contains("5.2.03"));
+        assertTrue(EditorCsvModelIdsExportOptions.ALIAS_SUPPORTED_VERSIONS.contains("5.3.00"));
+        assertTrue(EditorCsvModelIdsExportOptions.ALIAS_SUPPORTED_VERSIONS.contains("5.3.05"));
+
+        // Export model IDs options
+        EditorCsvModelIdsExportOptions exportIdsDefaults = EditorCsvModelIdsExportOptions.defaults();
+        assertTrue(exportIdsDefaults.includeParts());
+        assertEquals(false, exportIdsDefaults.includeAliases());
+        assertEquals(EditorCsvEncoding.UTF_8, exportIdsDefaults.encoding());
+        assertTrue(EditorCsvModelIdsExportOptions.allTypesIncludingAliases().includeAliases());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorCsvModelIdsExportOptions(
+                        false, false, false, false, false, false, false, EditorCsvEncoding.UTF_8));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorCsvModelIdsExportOptions(true, false, false, false, false, false, false, null));
+
+        // Valid pairings
+        EditorCsvModelIdsImportOptions importIdsOpts = new EditorCsvModelIdsImportOptions(EditorCsvEncoding.SHIFT_JIS);
+        EditorCsvParameterExportOptions exportParamOpts =
+                new EditorCsvParameterExportOptions(EditorCsvEncoding.SHIFT_JIS);
+        EditorCsvParameterImportOptions importParamOpts = EditorCsvParameterImportOptions.defaults();
+
+        assertEquals(
+                Optional.of(exportIdsDefaults),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.CSV_EXPORT_MODEL_IDS,
+                                write,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(exportIdsDefaults))
+                        .options());
+        assertEquals(
+                Optional.of(importIdsOpts),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                                read,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                Optional.of(importIdsOpts))
+                        .options());
+        assertEquals(
+                Optional.of(exportParamOpts),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                                write,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                Optional.of(exportParamOpts))
+                        .options());
+        assertEquals(
+                Optional.of(importParamOpts),
+                new EditorFileCommandRequest(
+                                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                                read,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                Optional.of(importParamOpts))
+                        .options());
+
+        // Mismatched command pairings rejected
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.CSV_IMPORT_MODEL_IDS,
+                        read,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(exportIdsDefaults)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                        write,
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        Optional.of(importParamOpts)));
+        assertThrows(NullPointerException.class, () -> new EditorCsvModelIdsImportOptions(null));
+        assertThrows(NullPointerException.class, () -> new EditorCsvParameterExportOptions(null));
+        assertThrows(NullPointerException.class, () -> new EditorCsvParameterImportOptions(null));
+    }
+
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {
         return handle(mode, state, false);
     }

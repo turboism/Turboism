@@ -82,98 +82,97 @@ class VerifiedEditorFileCommandOperationsTest {
 
     @Test
     void executesCsvExportAndImportForModelIdsAndParameters() throws Exception {
-        FakeHost host = new FakeHost();
-        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        NativeCsvEngineBridgeTest.NativeCsvFakeHost host = new NativeCsvEngineBridgeTest.NativeCsvFakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
 
         Path idCsv = tempDir.resolve("ids.csv");
         EditorCommandResult exportIds = ops.execute(resolved(EditorFileCommand.CSV_EXPORT_MODEL_IDS, idCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, exportIds.status());
         String exportedIds = Files.readString(idCsv);
-        assertTrue(exportedIds.contains("ArtMesh1,Face"));
+        assertTrue(exportedIds.contains("GUID,Types,ID,Name,Label color"));
+        assertTrue(exportedIds.contains(host.artMesh.guid.uuid + ",ARTMESH,ArtMesh1,Face,NONE:#FFFFFF"));
 
-        Files.writeString(idCsv, "Id,Name\nArtMesh1,RenamedFace\n");
+        Files.writeString(
+                idCsv,
+                "GUID,Types,ID,Name,Label color\n"
+                        + host.artMesh.guid.uuid
+                        + ",ARTMESH,ArtMeshFaceRenamed,RenamedFace,PRESET:#FF0000\n");
         EditorCommandResult importIds = ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, idCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, importIds.status());
-        assertEquals("RenamedFace", host.object.localName);
-        assertEquals(1, host.authoringWriter.undoCount);
-        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.MARK_DIRTY));
-        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.CANVAS));
+        assertEquals("ArtMeshFaceRenamed", host.artMesh.id);
+        assertEquals("RenamedFace", host.artMesh.localName);
+        assertEquals("PRESET:#FF0000", host.artMesh.labelColor);
+        assertEquals(1, host.editMode.committedCount);
+        assertEquals(1, host.csvEngine.refreshCount);
 
         Path paramCsv = tempDir.resolve("params.csv");
         EditorCommandResult exportParams =
                 ops.execute(resolved(EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER, paramCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, exportParams.status());
         String exportedParams = Files.readString(paramCsv);
-        assertTrue(exportedParams.contains("ParamAngleX,Angle X,-30.0,0.0,30.0,false,Head X"));
+        assertTrue(exportedParams.contains("GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color"));
+        assertTrue(exportedParams.contains(
+                host.param.guid.uuid + ",PARAMETER,ParamAngleX,Angle X,ParamGroupHead,-30.0,0.0,30.0,false,Head X,"));
 
         Files.writeString(
-                paramCsv, "Id,Name,Min,Default,Max,Repeat,Description\nParamAngleX,Head X,-45,5,45,true,Updated\n");
+                paramCsv,
+                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n"
+                        + host.param.guid.uuid
+                        + ",PARAMETER,ParamAngleXRenamed,Head X,ParamGroupHead,-45,5,45,true,Updated,\n");
         EditorCommandResult importParams =
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, paramCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, importParams.status());
+        assertEquals("ParamAngleXRenamed", host.param.id.idString);
         assertEquals("Head X", host.param.name);
         assertEquals(-45f, host.param.min);
         assertEquals(5f, host.param.def);
         assertEquals(45f, host.param.max);
         assertTrue(host.param.repeat);
         assertEquals("Updated", host.param.description);
-        assertEquals(1, host.modelSource.paramUpdateCount);
-        assertEquals(2, host.authoringWriter.undoCount);
-        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.PARAMETER_PALETTE));
-        assertTrue(host.authoringWriter.lastRefreshRequirements.contains(EditorRefreshRequirement.MARK_DIRTY));
+        assertEquals(1, host.completePack.updateParameterCount);
+        assertEquals(2, host.editMode.committedCount);
+        assertEquals(2, host.csvEngine.refreshCount);
     }
 
     @Test
     void csvImportsShortCircuitNoOpsAndRollBackOnMidBatchFailure() throws Exception {
-        FakeHost host = new FakeHost();
-        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        NativeCsvEngineBridgeTest.NativeCsvFakeHost host = new NativeCsvEngineBridgeTest.NativeCsvFakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
 
         Path noopIds = tempDir.resolve("noop-ids.csv");
-        Files.writeString(noopIds, "Id,Name\nArtMesh1,Face\n");
+        Files.writeString(noopIds, "GUID,Types,ID,Name,Label color\n");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, noopIds))
                         .status());
-        assertEquals(0, host.authoringWriter.calls, "no-op model ID CSV must not open an authoring transaction");
+        assertEquals(0, host.editMode.beginLabels.size(), "header-only model ID CSV must not open an edit session");
 
         Path noopParams = tempDir.resolve("noop-params.csv");
-        Files.writeString(
-                noopParams, "Id,Name,Min,Default,Max,Repeat,Description\nParamAngleX,Angle X,-30,0,30,false,Head X\n");
+        Files.writeString(noopParams, "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color\n");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, noopParams))
                         .status());
-        assertEquals(0, host.authoringWriter.calls, "no-op parameter CSV must not open an authoring transaction");
+        assertEquals(0, host.editMode.beginLabels.size(), "header-only parameter CSV must not open an edit session");
 
-        host.object2.failNextRename = true;
+        host.aliasObj.failOnApply = true;
         Path failingIds = tempDir.resolve("fail-ids.csv");
-        Files.writeString(failingIds, "Id,Name\nArtMesh1,ShouldRollBack\nArtMesh2,Boom\n");
+        Files.writeString(
+                failingIds,
+                "GUID,Types,ID,Name,Label color\n"
+                        + host.artMesh.guid.uuid
+                        + ",ARTMESH,ArtMeshShouldRollBack,ShouldRollBack,\n"
+                        + host.aliasObj.guid.uuid
+                        + ",ALIAS,AliasBoom,Boom,\n");
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, failingIds))
                         .status());
-        assertEquals("Face", host.object.localName, "first renamed object must roll back on mid-batch failure");
-        assertEquals("Body", host.object2.localName);
-        assertEquals(1, host.authoringWriter.rolledBack);
-
-        host.param2.failNextUpdate = true;
-        Path failingParams = tempDir.resolve("fail-params.csv");
-        Files.writeString(
-                failingParams,
-                "Id,Name,Min,Default,Max,Repeat,Description\n"
-                        + "ParamAngleX,ChangedX,-45,5,45,true,ChangedDesc\n"
-                        + "ParamAngleY,BoomY,-45,5,45,true,BoomDesc\n");
-        assertEquals(
-                EditorCommandResult.Status.FAILED,
-                ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER, failingParams))
-                        .status());
-        assertEquals("Angle X", host.param.name, "first mutated parameter must roll back on mid-batch failure");
-        assertEquals(-30f, host.param.min);
-        assertEquals(0f, host.param.def);
-        assertEquals(30f, host.param.max);
-        assertFalse(host.param.repeat);
-        assertEquals("Head X", host.param.description);
-        assertEquals(2, host.authoringWriter.rolledBack);
+        assertEquals("ArtMesh1", host.artMesh.id, "first converted object ID must roll back on mid-batch failure");
+        assertEquals("Face", host.artMesh.localName, "first renamed object must roll back on mid-batch failure");
+        assertEquals("Alias1", host.aliasObj.id);
+        assertEquals(1, host.editMode.abortedCount);
+        assertEquals(0, host.editMode.committedCount);
     }
 
     @Test

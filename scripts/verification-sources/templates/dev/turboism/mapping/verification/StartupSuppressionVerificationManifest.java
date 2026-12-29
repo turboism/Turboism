@@ -99,6 +99,7 @@ public final class StartupSuppressionVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-startup-suppression.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-startup-suppression.json:cubismVersion}";
 
     /** Reviewed record admitted for exact Cubism 5.0.00. */
@@ -222,6 +223,7 @@ public final class StartupSuppressionVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-startup-suppression.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-startup-suppression.json:verificationId}",
@@ -308,6 +310,8 @@ public final class StartupSuppressionVerificationManifest {
      * transformer profile, requested suppression policy, and an unloaded target class. This
      * identity opens only startup-suppression installation; broad runtime admission remains
      * closed.</p>
+     *
+     * @return {@code true} when the current JVM matches the exact 5.3.03 startup-suppression lane
      */
     public static boolean admits5303ValidationCandidate() {
         return admits5303ValidationCandidate(

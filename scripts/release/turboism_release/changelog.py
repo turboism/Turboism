@@ -138,7 +138,6 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CHANNEL_STABLE = "stable"
 CHANNEL_BETA = "beta"
 CHANNEL_NIGHTLY = "nightly"
-VALID_CHANNELS = (CHANNEL_STABLE, CHANNEL_BETA, CHANNEL_NIGHTLY)
 COMPARE_LINK_RE = re.compile(
     r"^\[[^\]]+\]\(https://github\.com/turboism/Turboism/compare/v([0-9A-Za-z.-]+)\.\.\.v([0-9A-Za-z.-]+)\)$"
 )

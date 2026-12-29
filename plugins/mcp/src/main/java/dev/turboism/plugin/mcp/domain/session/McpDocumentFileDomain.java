@@ -677,8 +677,57 @@ public final class McpDocumentFileDomain {
                 boolean openImportedScenes = booleanArg(args, "openImportedScenes", false);
                 yield Optional.of(new EditorSceneImportOptions(sceneNames, sceneGuids, tagSuffix, openImportedScenes));
             }
+            case CSV_EXPORT_MODEL_IDS -> {
+                boolean hasAny = args.containsKey("includeParts")
+                        || args.containsKey("includeArtMeshes")
+                        || args.containsKey("includeArtPaths")
+                        || args.containsKey("includeWarpDeformers")
+                        || args.containsKey("includeRotationDeformers")
+                        || args.containsKey("includeGlues")
+                        || args.containsKey("includeAliases")
+                        || args.containsKey("encoding");
+                if (!hasAny) {
+                    yield Optional.empty();
+                }
+                var defaults = EditorCsvModelIdsExportOptions.defaults();
+                var encoding = parseCsvEncoding(args, defaults.encoding());
+                yield Optional.of(new EditorCsvModelIdsExportOptions(
+                        booleanArg(args, "includeParts", defaults.includeParts()),
+                        booleanArg(args, "includeArtMeshes", defaults.includeArtMeshes()),
+                        booleanArg(args, "includeArtPaths", defaults.includeArtPaths()),
+                        booleanArg(args, "includeWarpDeformers", defaults.includeWarpDeformers()),
+                        booleanArg(args, "includeRotationDeformers", defaults.includeRotationDeformers()),
+                        booleanArg(args, "includeGlues", defaults.includeGlues()),
+                        booleanArg(args, "includeAliases", defaults.includeAliases()),
+                        encoding));
+            }
+            case CSV_IMPORT_MODEL_IDS -> {
+                if (!args.containsKey("encoding") || args.get("encoding") == null) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorCsvModelIdsImportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)));
+            }
+            case CSV_EXPORT_MODEL_IDS_PARAMETER -> {
+                if (!args.containsKey("encoding") || args.get("encoding") == null) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorCsvParameterExportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)));
+            }
+            case CSV_IMPORT_MODEL_IDS_PARAMETER -> {
+                if (!args.containsKey("encoding") || args.get("encoding") == null) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(new EditorCsvParameterImportOptions(parseCsvEncoding(args, EditorCsvEncoding.UTF_8)));
+            }
             default -> Optional.empty();
         };
+    }
+
+    private static EditorCsvEncoding parseCsvEncoding(Map<String, Object> args, EditorCsvEncoding fallback) {
+        if (!args.containsKey("encoding") || args.get("encoding") == null) {
+            return fallback;
+        }
+        return EditorCsvEncoding.valueOf(((String) args.get("encoding")).trim());
     }
 
     private static CubismMocExportSettings parseMocExportSettings(Map<String, Object> raw) {

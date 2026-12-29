@@ -223,6 +223,226 @@
           2
         ]
       }
+    },
+    "cubism.editor-command.file.complete-pack.update-parameter": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.apply-param": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.apply-param-group": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.collect-object-rows": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.filter-create-v50": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.filter-create-v53": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.handler.apply": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.object-row.guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.object-row.id": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.object-row.name": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.object-row.type": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.default": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.id": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.max": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.min": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.name": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.param-row.type": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.parse-object-row": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.parse-param-row": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.csv.refresh-document": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.group-undo.undo": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.id-table.all-ids": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.id-validator.is-valid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.label-color.type": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.model-handler.id-table": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.model.handler": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.model.root-part": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.modeling-doc.complete-pack": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.modeling-doc.edit-mode": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.object.get-guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group-guid.root": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group-id.id-string": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group.guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group.id": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group.label-color": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group.name": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-group.visibility-color": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-id.id-string": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-set.groups": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param-set.params": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param.guid": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.param.parent-group": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.part.children": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
     }
   }
 }

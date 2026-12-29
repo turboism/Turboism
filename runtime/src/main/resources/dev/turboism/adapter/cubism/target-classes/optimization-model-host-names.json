@@ -8,9 +8,9 @@
   },
   "values": {
     "default": {
-      "artMeshAlphaOwner": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
-      "partsAlphaOwner": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1",
-      "aliasAlphaOwner": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "artMeshAlphaOwner": "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector.alphaComposition.1",
+      "partsAlphaOwner": "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector.alphaComposition.1",
+      "aliasAlphaOwner": "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting.alphaComposition.1",
       "fieldRandomAccessFile": "a",
       "randomAccessFileImpl": "@binary:serialize.archiver.RandomAccess.c",
       "archiveFormatEntry": "@binary:serialize.archiver.ArchiveFormat.b",

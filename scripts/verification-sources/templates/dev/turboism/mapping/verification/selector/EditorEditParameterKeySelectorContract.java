@@ -14,16 +14,22 @@ import java.util.Set;
  */
 public final class EditorEditParameterKeySelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
 
+    /** Capability identifier constant {@code ADD_PARAMETER_KEY_CAPABILITY_ID}. */
     public static final String ADD_PARAMETER_KEY_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-key.add-parameter-key";
+    /** Capability identifier constant {@code DELETE_PARAMETER_KEY_CAPABILITY_ID}. */
     public static final String DELETE_PARAMETER_KEY_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-key.delete-parameter-key";
+    /** Capability identifier constant {@code MOVE_PARAMETER_KEY_CAPABILITY_ID}. */
     public static final String MOVE_PARAMETER_KEY_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-key.move-parameter-key";
+    /** Capability identifier constant {@code GET_PARAMETER_KEYS_CAPABILITY_ID}. */
     public static final String GET_PARAMETER_KEYS_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-key.get-parameter-keys";
+    /** Capability identifier constant {@code GET_OBJECTS_BY_PARAMETER_KEYS_CAPABILITY_ID}. */
     public static final String GET_OBJECTS_BY_PARAMETER_KEYS_CAPABILITY_ID =
             "cubism.editor-model.edit.parameter-key.get-objects-by-parameter-keys";
 
