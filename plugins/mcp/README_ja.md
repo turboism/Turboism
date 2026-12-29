@@ -138,6 +138,19 @@ java <plugin-state-dir>/TurboismMcpBridge.java help guide modeling-reference --s
 - `turboism.catalog.search`: 操作および同梱ガイドセクションを横断するマルチトークン重み付け検索とスニペットを返します。
 - `turboism.catalog.get_guide_section`: 同梱ガイド一覧、目次、または指定セクション本文（任意の `startLine`/`endLine` 範囲）を返します。
 
+### ワンショット・バッチ CLI（`McpCallCli`）
+
+プラグイン起動時、状態ディレクトリの `TurboismMcpBridge.java`・`help-catalog.json` と同じ場所にクロスプラットフォーム起動スクリプト（`turboism-mcp-call` / `turboism-mcp-call.cmd`）も自動公開されます。ターミナルエージェントや自動化スクリプトは MCP Host なしで直接 MCP ツールを呼び出せ、送信前にローカル `McpJsonSchema` で引数を検証し、PNG/JPEG/WebP の `ImageContent` を自動的に `--out-dir` へ保存します。
+
+```bash
+<plugin-state-dir>/turboism-mcp-call turboism.documents.read
+<plugin-state-dir>/turboism-mcp-call turboism.render.pose --out-dir ./shots --width 512 --height 512
+printf '{"tool":"turboism.documents.read","arguments":{}}\n' | <plugin-state-dir>/turboism-mcp-call --batch-stdin --out-dir ./shots
+java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.documents.read --state-dir <plugin-state-dir>
+```
+
+`--instance`、`--project`、`--endpoint`、`--state-dir`、`--body-json`、`--stdin`、`--batch-stdin`、`--out-dir`、`--inline-images`、`--list-instances` およびスキーマ駆動の `--<param> <value>` オプションに対応します。終了コードは `0`（成功）、`1`（ツール/業務エラー）、`2`（用法/スキーマ検証エラー）、`3`（接続/認証エラー）です。
+
 ## 公開 MCP カタログ
 
 ### ツール
