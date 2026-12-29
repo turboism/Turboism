@@ -8,7 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -16,11 +23,27 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
+import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RecordingHostSnapshotSource;
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -282,6 +305,223 @@ final class AnimationParameterGroupAndFrameStepTest {
         } finally {
             events.detachEventBroker();
         }
+    }
+
+    @Test
+    void permissionCheckedFacadeDefersSemanticLifecycleAcrossAllSevenWritePathsAndNoOpShortCircuits() {
+        final FakeHost host = new FakeHost();
+        final AnimationParameterGroupLifecycleEvents domainEvents = new AnimationParameterGroupLifecycleEvents();
+        final ProjectedTrack rawTrack = createModelTrack(host, domainEvents);
+        final AnimationParameterGroup rawGroupHead = rawTrack.parameterGroups().get(0);
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(rawTrack));
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(rawGroupHead));
+
+        final List<String> semanticEvents = new CopyOnWriteArrayList<>();
+        final List<String> domainObserved = new CopyOnWriteArrayList<>();
+        final AtomicReference<String> vetoReason = new AtomicReference<>();
+
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        Stubs.pluginDescriptor("semantic.param-group"),
+                        List.of(new SemanticOperationHooks() {
+                            @Override
+                            public void beforeCubismOperation(final CubismOperationEvent event) {
+                                assertEquals(CubismOperationOrigin.TURBOISM_API, event.origin());
+                                semanticEvents.add("before:" + event.operation() + ":"
+                                        + event.subjectId().orElse(""));
+                            }
+
+                            @Override
+                            public void onCubismOperationConfirmed(final CubismOperationEvent event) {
+                                assertEquals(CubismOperationOrigin.TURBOISM_API, event.origin());
+                                semanticEvents.add("on:" + event.operation() + ":"
+                                        + event.subjectId().orElse(""));
+                            }
+
+                            @Override
+                            public void afterCubismOperation(final CubismOperationEvent event) {
+                                assertEquals(CubismOperationOrigin.TURBOISM_API, event.origin());
+                                semanticEvents.add("after:" + event.operation() + ":"
+                                        + event.subjectId().orElse(""));
+                            }
+                        }),
+                        Stubs.noopLogger()));
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        try {
+            final PluginEventOwnerKey owner = broker.pluginOwner("test.param-group.facade");
+            broker.subscribe(owner, AnimationParameterGroupLifecycleEvent.BeforeVeto.class, e -> {
+                domainObserved.add("BeforeVeto:" + e.operation());
+                final String reason = vetoReason.get();
+                if (reason != null) {
+                    e.cancel(reason);
+                }
+            });
+            broker.subscribe(
+                    owner,
+                    AnimationParameterGroupLifecycleEvent.Before.class,
+                    e -> domainObserved.add("Before:" + e.operation()));
+            broker.subscribe(
+                    owner,
+                    AnimationParameterGroupLifecycleEvent.On.class,
+                    e -> domainObserved.add("On:" + e.operation()));
+            broker.subscribe(
+                    owner,
+                    AnimationParameterGroupLifecycleEvent.After.class,
+                    e -> domainObserved.add("After:" + e.operation() + ":" + e.succeeded()));
+            domainEvents.attachEventBroker(broker);
+
+            final CubismFacadeImpl facade = createFacadeForTrack(rawTrack, lifecycle);
+            final AnimationTrack track = facade.model()
+                    .active()
+                    .animationDocuments()
+                    .get(0)
+                    .scenes()
+                    .get(0)
+                    .tracks()
+                    .get(0);
+            final AnimationParameterGroup groupHead = track.parameterGroups().get(0);
+            final AnimationParameterGroup groupBody = track.parameterGroups().get(1);
+            final AnimationAttribute visualAttr =
+                    track.visualFrameStepAttribute().orElseThrow();
+
+            // 1. No-op short-circuit #3: deleteFrameStepAttribute when existing == null -> zero semantic/domain events
+            assertFalse(groupHead.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), semanticEvents);
+            assertEquals(List.of(), domainObserved);
+
+            // 2. Vetoed across all 7 write entry points -> zero semantic events and host/undo untouched
+            vetoReason.set("policy-denied");
+            assertThrows(AnimationParameterGroupVetoedException.class, () -> groupHead.setShyMode(true));
+            assertThrows(AnimationParameterGroupVetoedException.class, () -> groupHead.setFreezeMode(true));
+            assertThrows(AnimationParameterGroupVetoedException.class, () -> groupHead.setExpanded(Boolean.TRUE));
+            assertThrows(AnimationParameterGroupVetoedException.class, groupHead::getOrCreateFrameStepAttribute);
+            assertThrows(
+                    AnimationParameterGroupVetoedException.class, () -> groupHead.setFrameStepAttribute(visualAttr));
+            assertThrows(AnimationParameterGroupVetoedException.class, () -> track.setVisualFrameStepAttribute(null));
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), semanticEvents);
+            assertTrue(host.undoStack.isEmpty());
+
+            // Admit creating a frame step on groupBody so we can also test vetoed deleteFrameStepAttribute
+            vetoReason.set(null);
+            final AnimationAttribute bodyAttr = groupBody.getOrCreateFrameStepAttribute();
+            lifecycle.semantic().awaitIdle();
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupBody",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupBody",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupBody"),
+                    semanticEvents);
+            semanticEvents.clear();
+            domainObserved.clear();
+
+            // Vetoed deleteFrameStepAttribute when existing != null -> zero semantic events
+            vetoReason.set("policy-denied-delete");
+            assertThrows(AnimationParameterGroupVetoedException.class, groupBody::deleteFrameStepAttribute);
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), semanticEvents);
+            assertNotNull(host.groupBody.attrFrameStep);
+
+            // 3. No-op short-circuit #1 & #2 on real ProjectedParameterGroup -> zero semantic & domain events
+            vetoReason.set(null);
+            domainObserved.clear();
+            groupBody.getOrCreateFrameStepAttribute();
+            groupBody.setFrameStepAttribute(bodyAttr);
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), semanticEvents);
+            assertEquals(List.of(), domainObserved);
+
+            // 4. Admitted across all 7 write entry points -> full Before/On/After in order
+            groupHead.setShyMode(true);
+            lifecycle.semantic().awaitIdle();
+            groupHead.setFreezeMode(true);
+            lifecycle.semantic().awaitIdle();
+            groupHead.setExpanded(Boolean.TRUE);
+            lifecycle.semantic().awaitIdle();
+            groupHead.getOrCreateFrameStepAttribute();
+            lifecycle.semantic().awaitIdle();
+            groupHead.setFrameStepAttribute(bodyAttr);
+            lifecycle.semantic().awaitIdle();
+            assertTrue(groupHead.deleteFrameStepAttribute());
+            lifecycle.semantic().awaitIdle();
+            track.setVisualFrameStepAttribute(null);
+            lifecycle.semantic().awaitIdle();
+
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "on:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "after:UPDATE_ANIMATION_TRACK:ParamGroupHead",
+                            "before:UPDATE_ANIMATION_TRACK:track-model-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-model-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-model-1"),
+                    semanticEvents);
+        } finally {
+            domainEvents.detachEventBroker();
+            lifecycle.close();
+        }
+    }
+
+    private static CubismFacadeImpl createFacadeForTrack(
+            final AnimationTrack track, final EditorObjectLifecycleCoordinator lifecycle) {
+        final AnimationScene scene = (AnimationScene) Proxy.newProxyInstance(
+                AnimationScene.class.getClassLoader(),
+                new Class<?>[] {AnimationScene.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "guid" -> "scene-model-1";
+                    case "tracks" -> List.of(track);
+                    default -> null;
+                });
+        final AnimationDocument doc = (AnimationDocument) Proxy.newProxyInstance(
+                AnimationDocument.class.getClassLoader(),
+                new Class<?>[] {AnimationDocument.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "animationName" -> "AnimModel";
+                    case "scenes" -> List.of(scene);
+                    default -> null;
+                });
+        final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(),
+                new Class<?>[] {CubismModel.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "id" -> new ModelId("ModelAnim");
+                    case "animationDocuments" -> List.of(doc);
+                    default -> null;
+                });
+        final CubismPermissionGate gate = new CubismPermissionGate(
+                "plugin.param-group.test",
+                List.of(
+                        Stubs.permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        Stubs.permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                ignored -> {},
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+        return CubismFacadeImpl.builder(RecordingHostSnapshotSource.empty(), gate)
+                .modelAccess((CubismModelAccess) () -> model)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new PartLifecycleCoordinator())
+                .textureAtlasLayouts(new TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(() -> true)
+                .build();
     }
 
     // ------------------------------------------------------------------
