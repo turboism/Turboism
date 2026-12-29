@@ -26,10 +26,6 @@ final class EditSubtreeCoordinator {
     private static final float ZERO_F = 0.0f;
     private static final float UNIT_SCALE = 1.0f;
     private static final float NEG_ONE = -1.0f;
-    private static final float ROT_ANGLE_MIN = -3600.0f;
-    private static final float ROT_ANGLE_MAX = 3600.0f;
-    private static final float ROT_SCALE_MIN = 1.0e-4f;
-    private static final float ROT_SCALE_MAX = 100.0f;
     private static final int INITIAL_MORPH_ENTRIES_CAP = 16;
 
     private final EditSubtreeHandles h;
@@ -44,7 +40,7 @@ final class EditSubtreeCoordinator {
     private final BooleanSupplier topologyEpochGatingReady;
     private final BooleanSupplier deformerEpochGatingReady;
     private final BooleanSupplier glueEpochGatingReady;
-    final MutatedDeformerRegistry deformerMutationRegistry;
+    final EditSubtreeMorphAndDagSupport.MutatedDeformerRegistry deformerMutationRegistry;
     final WeakIdentityMap<Object, EditModelTopologyCache> modelCaches = new WeakIdentityMap<>();
     private final ThreadLocal<Boolean> inFastPath = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<Boolean> fastMeshTransformThread;
@@ -197,7 +193,7 @@ final class EditSubtreeCoordinator {
         this.topologyEpochGatingReady = topologyEpochGatingReady == null ? () -> false : topologyEpochGatingReady;
         this.deformerEpochGatingReady = deformerEpochGatingReady == null ? () -> false : deformerEpochGatingReady;
         this.glueEpochGatingReady = glueEpochGatingReady == null ? () -> false : glueEpochGatingReady;
-        this.deformerMutationRegistry = new MutatedDeformerRegistry();
+        this.deformerMutationRegistry = new EditSubtreeMorphAndDagSupport.MutatedDeformerRegistry();
         if (parallelExecutor != null) {
             parallelExecutor.setMeshThreadMarker(fastMeshTransformThread);
         }
@@ -633,7 +629,7 @@ final class EditSubtreeCoordinator {
             }
 
             // Propagate dirty strictly down the deformer child DAG.
-            propagateDeformerDirt(c, ws, stamp);
+            EditSubtreeMorphAndDagSupport.propagateDeformerDirt(c, ws, stamp);
 
             // If any ArtPath is attached inside the dirty subtree, fall back to full update safely.
             if (c.hasArtPaths) {
@@ -779,7 +775,8 @@ final class EditSubtreeCoordinator {
                             stamp,
                             c.deformerChildren,
                             c.deformerParentIdx,
-                            defIdx -> evaluateDirtyDeformerUnchecked(c, ws.resolvedDeformers, defIdx, acc),
+                            defIdx -> EditSubtreeMorphAndDagSupport.evaluateDirtyDeformerUnchecked(
+                                    c, ws.resolvedDeformers, defIdx, acc),
                             initialDirtyMeshCount,
                             pos -> acc.prepareAndTransformArtMesh(
                                     ws.resolvedDirtyMeshes[pos], ws.resolvedDirtyMeshParents[pos], canvasCoordType));
@@ -907,7 +904,7 @@ final class EditSubtreeCoordinator {
             final FrameWorkspace ws,
             final int stamp)
             throws Throwable {
-        pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
+        EditSubtreeMorphAndDagSupport.pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
         final boolean canPrune = isDeformerEpochGatingReady()
                 && c.unsupportedDeformerCount == 0
                 && c.missingChildDeformedFormCount == 0
@@ -1038,7 +1035,7 @@ final class EditSubtreeCoordinator {
             final boolean[] needsReinterp,
             final boolean[] dirtyDef)
             throws Throwable {
-        pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
+        EditSubtreeMorphAndDagSupport.pruneUnselected(c.selectedDeformerBaselines, activeEditSources);
         final boolean canPrune = isDeformerEpochGatingReady()
                 && c.unsupportedDeformerCount == 0
                 && c.missingChildDeformedFormCount == 0
@@ -1197,7 +1194,7 @@ final class EditSubtreeCoordinator {
             return false;
         }
         final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
-        pruneUnselected(c.selectedMeshBaselines, activeEditSources);
+        EditSubtreeMorphAndDagSupport.pruneUnselected(c.selectedMeshBaselines, activeEditSources);
         final boolean hasParentGuidHandle = h.controllableSourceGetParentGuid != null;
         final boolean noMeshEpochsChanged = c.emptyOrNullGMeshCount == 0
                 && startLocalMeshEpoch == c.lastLocalMeshEpoch
@@ -1322,29 +1319,6 @@ final class EditSubtreeCoordinator {
             }
         }
         return true;
-    }
-
-    private static <V> void pruneUnselected(
-            final WeakIdentityMap<Object, V> baselines, final IdentityHashMap<Object, Boolean> activeEditSources) {
-        if (baselines.isEmpty()) {
-            return;
-        }
-        if (activeEditSources.isEmpty()) {
-            baselines.clear();
-        } else {
-            baselines.removeIfKey(key -> !activeEditSources.containsKey(key));
-        }
-    }
-
-    private static void propagateDeformerDirt(
-            final EditModelTopologyCache c, final FrameWorkspace ws, final int stamp) {
-        int head = 0;
-        while (head < ws.dirtyDefCount) {
-            final int parent = ws.dirtyDefList[head++];
-            for (final int child : c.deformerChildren[parent]) {
-                ws.markDirtyDef(child, stamp);
-            }
-        }
     }
 
     boolean computeDirtyGlueClosure(
@@ -1556,7 +1530,7 @@ final class EditSubtreeCoordinator {
                 if (entryCount < 2) {
                     blendedMorph = lower;
                 } else {
-                    blendedMorph = evaluateMorphInterval(
+                    blendedMorph = EditSubtreeMorphAndDagSupport.evaluateMorphInterval(
                             scratch, scratch.entries, entryCount, paramVal, lower, isWarp, acc, copyInfoDefault);
                 }
             } finally {
@@ -1592,59 +1566,14 @@ final class EditSubtreeCoordinator {
         }
 
         final Object existingPreClamp = acc.deformerGetPreClampMorphedForm(deformer);
-        if (canReuseDeformerFormInPlace(existingPreClamp, interpForm, lower, isWarp, acc)) {
-            copyDeformerFormInPlace(existingPreClamp, interpForm, isWarp, isRotation, acc);
+        if (EditSubtreeMorphAndDagSupport.canReuseDeformerFormInPlace(
+                existingPreClamp, interpForm, lower, isWarp, acc)) {
+            EditSubtreeMorphAndDagSupport.copyDeformerFormInPlace(
+                    existingPreClamp, interpForm, isWarp, isRotation, acc);
         } else {
             acc.deformerSetPreClampMorphedForm(deformer, acc.formDeepCopy(interpForm, copyInfoDefault));
         }
-        clampDeformerForm(interpForm, isRotation, acc);
-    }
-
-    private static boolean canReuseDeformerFormInPlace(
-            final Object existing,
-            final Object interpForm,
-            final Object lower,
-            final boolean isWarp,
-            final EditSubtreeCompiledAccessors.HostOps acc) {
-        if (existing == null
-                || existing == interpForm
-                || existing == lower
-                || existing.getClass() != interpForm.getClass()) {
-            return false;
-        }
-        if (!isWarp) {
-            return true;
-        }
-        final float[] srcPos = acc.warpFormGetPositions(interpForm);
-        final float[] dstPos = acc.warpFormGetPositions(existing);
-        return srcPos != null && dstPos != null && srcPos.length == dstPos.length;
-    }
-
-    private static void copyDeformerFormInPlace(
-            final Object dst,
-            final Object src,
-            final boolean isWarp,
-            final boolean isRotation,
-            final EditSubtreeCompiledAccessors.HostOps acc) {
-        if (isWarp) {
-            final float[] srcPos = acc.warpFormGetPositions(src);
-            final float[] dstPos = acc.warpFormGetPositions(dst);
-            System.arraycopy(srcPos, 0, dstPos, 0, srcPos.length);
-        } else if (isRotation) {
-            acc.rotFormSetOriginX(dst, acc.rotFormGetOriginX(src));
-            acc.rotFormSetOriginY(dst, acc.rotFormGetOriginY(src));
-            acc.rotFormSetScale(dst, acc.rotFormGetScale(src));
-            acc.rotFormSetAngle(dst, acc.rotFormGetAngle(src));
-            acc.rotFormSetReflectX(dst, acc.rotFormIsReflectX(src));
-            acc.rotFormSetReflectY(dst, acc.rotFormIsReflectY(src));
-        }
-        acc.deformerFormSetOpacity(dst, acc.deformerFormGetOpacity(src));
-        MorphScratch.copyColor(acc.deformerFormGetMultiplyColor(dst), acc.deformerFormGetMultiplyColor(src), acc);
-        MorphScratch.copyColor(acc.deformerFormGetScreenColor(dst), acc.deformerFormGetScreenColor(src), acc);
-        final Object coordType = acc.deformerFormGetCoordType(src);
-        if (coordType != null) {
-            acc.deformerFormSetCoordType(dst, coordType);
-        }
+        EditSubtreeMorphAndDagSupport.clampDeformerForm(interpForm, isRotation, acc);
     }
 
     private boolean targetsContainGuid(final List<?> targets, final int size, final Object paramGuid) throws Throwable {
@@ -1688,149 +1617,13 @@ final class EditSubtreeCoordinator {
         return count;
     }
 
-    private static Object evaluateMorphInterval(
-            final MorphScratch scratch,
-            final MorphKeyEntry[] entries,
-            final int count,
-            final float paramVal,
-            final Object lower,
-            final boolean isWarp,
-            final EditSubtreeCompiledAccessors.HostOps acc,
-            final Object defaultCopyInfo) {
-        MorphKeyEntry lowEntry = null;
-        for (int i = count - 1; i >= 0; i--) {
-            if (entries[i].keyValue <= paramVal) {
-                lowEntry = entries[i];
-                break;
-            }
-        }
-        MorphKeyEntry highEntry = null;
-        for (int i = 0; i < count; i++) {
-            if (paramVal < entries[i].keyValue) {
-                highEntry = entries[i];
-                break;
-            }
-        }
-        if (lowEntry == null && highEntry == null) {
-            return lower;
-        }
-        if (lowEntry == null) {
-            return highEntry.form;
-        }
-        if (highEntry == null) {
-            return lowEntry.form;
-        }
-        final float t = (paramVal - lowEntry.keyValue) / (highEntry.keyValue - lowEntry.keyValue);
-        final float oneMinusT = UNIT_SCALE - t;
-        final Object blended = scratch.obtainBlendedForm(lowEntry.form, isWarp, acc, defaultCopyInfo);
-        acc.formZero(blended);
-        acc.formBlend(blended, lowEntry.form, oneMinusT);
-        acc.formBlend(blended, highEntry.form, t);
-        acc.formPostBlend(blended);
-        return blended;
-    }
-
-    private static void clampDeformerForm(
-            final Object form, final boolean isRotation, final EditSubtreeCompiledAccessors.HostOps acc) {
-        acc.deformerFormSetOpacity(form, clampFloat(acc.deformerFormGetOpacity(form), ZERO_F, UNIT_SCALE));
-        acc.floatColorClamp(acc.deformerFormGetMultiplyColor(form));
-        acc.floatColorClamp(acc.deformerFormGetScreenColor(form));
-        if (isRotation) {
-            acc.rotFormSetAngle(form, clampFloat(acc.rotFormGetAngle(form), ROT_ANGLE_MIN, ROT_ANGLE_MAX));
-            acc.rotFormSetScale(form, clampFloat(acc.rotFormGetScale(form), ROT_SCALE_MIN, ROT_SCALE_MAX));
-        }
-    }
-
-    private static float clampFloat(final float v, final float min, final float max) {
-        if (v < min) {
-            return min;
-        }
-        return v > max ? max : v;
-    }
-
-    private static Object parentOrNull(final Object[] resolvedDeformers, final int pIdx) {
-        return pIdx < 0 ? null : resolvedDeformers[pIdx];
-    }
-
-    private static void evaluateDirtyDeformerUnchecked(
-            final EditModelTopologyCache c,
-            final Object[] resolvedDeformers,
-            final int defIdx,
-            final EditSubtreeCompiledAccessors.HostOps acc) {
-        final Object parent = parentOrNull(resolvedDeformers, c.deformerParentIdx[defIdx]);
-        final Object deformer = resolvedDeformers[defIdx];
-        acc.updateDeformerTotals(deformer, parent, c.isRotation[defIdx]);
-        acc.transformDeformerIfChild(deformer, parent);
-    }
-
-    /**
-     * Collects dirty deformer indices in DAG order: every parent precedes its children.
-     *
-     * <p>Deformer index order follows the model's palette order, which is draw order, so a child
-     * deformer whose palette row sits above its parent carries a lower index than the parent. The
-     * sequential scheduler runs indices verbatim, and each deformer is transformed through its
-     * parent's deformed form, so raw index order would transform such a child through the parent's
-     * previous grid. After a conversion division change the parent's lattice no longer matches that
-     * stale grid and the child lands far outside the surface until the next native update.</p>
-     *
-     * <p>Breadth-first expansion over the child edges produces that order and reuses the returned
-     * array as its own queue. Seeding uses the true dirty roots, not {@code rootDirty}: that flag
-     * marks every deformer that changed directly, so a parent and its child can both carry it and
-     * seeding the child twice would overflow the array. A dirty deformer whose parent is dirty is
-     * reached through that parent instead. A deformer has exactly one parent, so every dirty
-     * deformer is discovered once and {@code tail} reaches {@code count}; a duplicate edge, a cycle
-     * or a dirty deformer no root reaches means the cached DAG disagrees with the dirty set and
-     * {@code null} asks the caller to fall back to the native update instead of evaluating in a
-     * possibly wrong order.</p>
-     */
     static int[] collectDirtyIndicesInDagOrder(
             final int[][] deformerChildren,
             final int[] deformerParentIdx,
             final boolean[] rootDirty,
             final boolean[] dirtyDef) {
-        int count = 0;
-        for (final boolean flag : dirtyDef) {
-            if (flag) {
-                count++;
-            }
-        }
-        final int[] out = new int[count];
-        int head = 0;
-        int tail = 0;
-        for (int i = 0; i < rootDirty.length && i < dirtyDef.length; i++) {
-            if (!rootDirty[i] || !dirtyDef[i]) {
-                continue;
-            }
-            final int parent = i < deformerParentIdx.length ? deformerParentIdx[i] : -1;
-            if (parent >= 0 && parent < dirtyDef.length && dirtyDef[parent]) {
-                continue;
-            }
-            if (tail >= out.length) {
-                return null;
-            }
-            out[tail++] = i;
-        }
-        while (head < tail) {
-            final int parent = out[head++];
-            if (parent >= deformerChildren.length) {
-                continue;
-            }
-            final int[] children = deformerChildren[parent];
-            if (children == null) {
-                continue;
-            }
-            for (final int child : children) {
-                if (child < 0 || child >= dirtyDef.length || !dirtyDef[child]) {
-                    continue;
-                }
-                if (tail >= out.length) {
-                    // Duplicate child edge or a cycle: refuse instead of overflowing the array.
-                    return null;
-                }
-                out[tail++] = child;
-            }
-        }
-        return tail == count ? out : null;
+        return EditSubtreeMorphAndDagSupport.collectDirtyIndicesInDagOrder(
+                deformerChildren, deformerParentIdx, rootDirty, dirtyDef);
     }
 
     static int collectDirtyIndicesInDagOrder(
@@ -1842,43 +1635,15 @@ final class EditSubtreeCoordinator {
             final int stamp,
             final int expectedDirtyCount,
             final int[] out) {
-        int head = 0;
-        int tail = 0;
-        for (int k = 0; k < rootDirtyCount; k++) {
-            final int i = rootDirtyList[k];
-            if (i < 0 || i >= dirtyDefStamp.length || dirtyDefStamp[i] != stamp) {
-                continue;
-            }
-            final int parent = i < deformerParentIdx.length ? deformerParentIdx[i] : -1;
-            if (parent >= 0 && parent < dirtyDefStamp.length && dirtyDefStamp[parent] == stamp) {
-                continue;
-            }
-            if (tail >= expectedDirtyCount || tail >= out.length) {
-                return -1;
-            }
-            out[tail++] = i;
-        }
-        while (head < tail) {
-            final int parent = out[head++];
-            if (parent >= deformerChildren.length) {
-                continue;
-            }
-            final int[] children = deformerChildren[parent];
-            if (children == null) {
-                continue;
-            }
-            for (final int child : children) {
-                if (child < 0 || child >= dirtyDefStamp.length || dirtyDefStamp[child] != stamp) {
-                    continue;
-                }
-                if (tail >= expectedDirtyCount || tail >= out.length) {
-                    // Duplicate child edge or a cycle: refuse instead of overflowing the array.
-                    return -1;
-                }
-                out[tail++] = child;
-            }
-        }
-        return tail == expectedDirtyCount ? tail : -1;
+        return EditSubtreeMorphAndDagSupport.collectDirtyIndicesInDagOrder(
+                deformerChildren,
+                deformerParentIdx,
+                rootDirtyList,
+                rootDirtyCount,
+                dirtyDefStamp,
+                stamp,
+                expectedDirtyCount,
+                out);
     }
 
     /** Per-thread lazily grown generational stamp and compact dirty-index workspace for zero-allocation steady frames. */
@@ -2189,52 +1954,6 @@ final class EditSubtreeCoordinator {
             acc.colorSetR(dst, acc.colorGetR(src));
             acc.colorSetG(dst, acc.colorGetG(src));
             acc.colorSetB(dst, acc.colorGetB(src));
-        }
-    }
-
-    /** Bounded ring buffer capturing recently mutated deformer keyform sources for O(1) stamp checks. */
-    static final class MutatedDeformerRegistry {
-
-        private static final int RING_CAPACITY = 16;
-        private static final int RING_MASK = RING_CAPACITY - 1;
-
-        final AtomicLong epoch = new AtomicLong();
-        private final WeakReference<Object>[] sources = EditModelTopologyCache.newWeakArray(RING_CAPACITY);
-        private final long[] slotEpochs = new long[RING_CAPACITY];
-
-        synchronized void record(final Object source) {
-            final long next = epoch.incrementAndGet();
-            final int slot = (int) (next & RING_MASK);
-            sources[slot] = EditModelTopologyCache.toWeakRef(source);
-            slotEpochs[slot] = next;
-        }
-
-        synchronized void recordAllDirty() {
-            Arrays.fill(sources, null);
-            record(null);
-        }
-
-        synchronized void clear() {
-            Arrays.fill(sources, null);
-            Arrays.fill(slotEpochs, 0L);
-            record(null);
-        }
-
-        synchronized int collectSince(final long sinceEpoch, final IdentityHashMap<Object, Boolean> outSources) {
-            final long current = epoch.get();
-            final long delta = current - sinceEpoch;
-            if (delta < 0L || delta > RING_CAPACITY) {
-                return -1;
-            }
-            for (long s = sinceEpoch + 1L; s <= current; s++) {
-                final int slot = (int) (s & RING_MASK);
-                final Object src = EditModelTopologyCache.deref(sources[slot]);
-                if (slotEpochs[slot] != s || src == null) {
-                    return -1;
-                }
-                outSources.put(src, Boolean.TRUE);
-            }
-            return outSources.size();
         }
     }
 }
