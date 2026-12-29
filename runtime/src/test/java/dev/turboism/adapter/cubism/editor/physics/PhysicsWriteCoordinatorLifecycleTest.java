@@ -50,15 +50,16 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
     }
 
     @Test
-    void operationEnumPreservesReplaceOrdinalAndCoversAllSixWritePaths() {
+    void operationEnumPreservesReplaceOrdinalAndCoversAllSevenWritePaths() {
         final PhysicsSettingsLifecycleEvent.Operation[] values = PhysicsSettingsLifecycleEvent.Operation.values();
-        assertEquals(6, values.length);
+        assertEquals(7, values.length);
         assertEquals(0, PhysicsSettingsLifecycleEvent.Operation.REPLACE.ordinal());
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.APPLY_PRESET, values[1]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.ADJUST_OUTPUT_SCALE, values[2]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.IMPORT_JSON, values[3]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.RESET_CALCULATION_FPS, values[4]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.CLEAN_INVALID_PARAMETERS, values[5]);
+        assertEquals(PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT, values[6]);
     }
 
     @Test
