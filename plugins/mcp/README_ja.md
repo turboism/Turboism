@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 233 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 235 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -280,6 +280,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.expression_pose.pose` | アクティブな Cubism Original Workflow プロジェクト内のネイティブ `.pose3.json` 設定の読み取り・作成・インポート・更新・保存・別名保存（グラント経由）・削除を行います。 |
 | `turboism.expression_pose.window` | OWViewer の読み取り・開閉、承認済みファイルグラント経由の `.model3.json` プロジェクト開閉/保存、およびライブ表情/ポーズプレビューを実行します。 |
 | `turboism.animation.keyframe.batch_write` | 1 つのネイティブ Undo ステップで複数トラックにまたがるアニメーションキーフレーム・カーブ・属性を一括書き込みします。 |
+| `turboism.animation.selection.retime` | 1 つのネイティブ Undo ステップで複数トラックの明示選択キーフレーム・シーンマーカー・ユーザーデータイベントを `EARLIEST`/`LATEST` 基準でリタイムします（`dryRun` プレビュー対応）。 |
+| `turboism.animation.keyframe.paste` | 1 つのネイティブ Undo ステップでインカミングベジェセグメントまたはイージングプリセット付きキーフレームをオフセット貼り付けし、不足パラメータ属性を自動作成/有効化します（`dryRun` プレビュー対応）。 |
 | `turboism.animation.effects.read` | `.can3` シーン上のアクティブなアニメーショントラックエフェクト（まばたき、リップシンク、MotionSync 再生バインディング）を読み取ります。 |
 | `turboism.animation.effects.write` | ネイティブ Undo 対応で `.can3` シーン上のアニメーショントラックエフェクト設定を更新します。 |
 | `turboism.animation.bookmark.read` | アクティブな `.can3` アニメーションシーン上のタイムラインブックマークとマーカーを読み取ります。 |
@@ -458,7 +460,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 233 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 235 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -653,4 +655,4 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 - **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
 - **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
 - **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 233 ツールを取得してください。
+- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 235 ツールを取得してください。

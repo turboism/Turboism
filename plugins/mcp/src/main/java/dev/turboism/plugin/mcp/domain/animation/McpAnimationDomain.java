@@ -94,6 +94,10 @@ public final class McpAnimationDomain {
     public static final String KEYFRAME_WRITE = "turboism.animation.keyframe.write";
     /** Constant or field for keyframe batch write. */
     public static final String KEYFRAME_BATCH_WRITE = "turboism.animation.keyframe.batch_write";
+    /** Constant or field for selection retime. */
+    public static final String SELECTION_RETIME = "turboism.animation.selection.retime";
+    /** Constant or field for keyframe paste. */
+    public static final String KEYFRAME_PASTE = "turboism.animation.keyframe.paste";
     /** Constant or field for playback. */
     public static final String PLAYBACK = "turboism.animation.playback";
     /** Constant or field for bake. */
@@ -235,6 +239,42 @@ public final class McpAnimationDomain {
                                                 "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
                         execution,
                         this::keyframeBatchWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationRetimePasteSupport.selectionRetimeDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_selection_retime",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events in a single Undo transaction, with dryRun preview."))),
+                        execution,
+                        args -> McpAnimationRetimePasteSupport.handleSelectionRetime(this, args)),
+                McpRegisteredTool.typed(
+                        McpAnimationRetimePasteSupport.keyframePasteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_keyframe_paste",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Atomically pastes keyframes with Bezier segments or easing presets at an offset, auto-creating or activating missing parameter attributes, with dryRun preview."))),
+                        execution,
+                        args -> McpAnimationRetimePasteSupport.handleKeyframePaste(this, args)),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.playbackDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -1819,7 +1859,7 @@ public final class McpAnimationDomain {
         }
     }
 
-    private Map<String, Object> idempotentWrite(
+    Map<String, Object> idempotentWrite(
             final String tool,
             final Map<String, Object> args,
             final java.util.function.Supplier<Map<String, Object>> action) {
@@ -1858,7 +1898,7 @@ public final class McpAnimationDomain {
         }
     }
 
-    private AnimationDocument requireAnimationDocument() {
+    AnimationDocument requireAnimationDocument() {
         final CubismModel activeModel = cubism.model().active();
         if (activeModel == null) {
             throw new NoActiveDocumentException();
@@ -1870,7 +1910,7 @@ public final class McpAnimationDomain {
         return documents.get(0);
     }
 
-    private static AnimationScene resolveScene(final AnimationDocument document, final String sceneGuid) {
+    AnimationScene resolveScene(final AnimationDocument document, final String sceneGuid) {
         final List<AnimationScene> scenes = document.scenes();
         if (sceneGuid != null) {
             for (AnimationScene scene : scenes) {
@@ -2849,11 +2889,11 @@ public final class McpAnimationDomain {
         return McpWriteResults.envelope(out);
     }
 
-    private static Map<String, Object> error(final String code) {
+    static Map<String, Object> error(final String code) {
         return McpWriteResults.envelope(Map.of("ok", false, "error", code));
     }
 
-    private static String errorCode(final RuntimeException failure) {
+    static String errorCode(final RuntimeException failure) {
         if (failure instanceof NoActiveDocumentException) return "NO_ACTIVE_DOCUMENT";
         if (failure instanceof NoAnimationDocumentException) return "NO_ANIMATION_DOCUMENT";
         if (failure instanceof NoSuchElementException) return "NOT_FOUND";

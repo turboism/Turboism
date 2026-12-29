@@ -37,6 +37,16 @@ public final class EditorAnimationTimelineEditSelectorContract {
     public static final Set<String> SET_VALUE_CURVE_EXTENSION_ALIASES = Set.of(SET_VALUE_CURVE_FAST_PATH_ALIAS);
 
     /**
+     * Additive 5.0+ extension aliases used by {@code AnimationScene#pasteKeysWithCurves} for
+     * attribute scalar range inspection and automatic missing {@code live2dParam_} creation.
+     */
+    public static final Set<String> PASTE_PARAMETER_EXTENSION_ALIASES = Set.of(
+            "cubism.editor-model.attr-f.range-min",
+            "cubism.editor-model.attr-f.range-max",
+            "cubism.editor-model.effect-parameter.add-attr",
+            "cubism.editor-model.effect-parameter.attr-by-param-id");
+
+    /**
      * Core 5.0+ selector aliases this contract newly contributes to the editor-model record.
      */
     public static final Set<String> RECORD_ALIASES = Set.of(

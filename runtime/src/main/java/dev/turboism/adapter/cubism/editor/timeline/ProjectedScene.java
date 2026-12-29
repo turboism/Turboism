@@ -5,11 +5,17 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
 import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
@@ -1140,5 +1146,25 @@ final class ProjectedScene implements AnimationScene {
     @Override
     public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
         return ProjectedSceneTemplateSupport.applyKeyframeBatch(this, operations);
+    }
+
+    @Override
+    public AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        return ProjectedSceneRetimeSupport.planSelectionRetime(this, request);
+    }
+
+    @Override
+    public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        return ProjectedSceneRetimeSupport.retimeSelection(this, request);
+    }
+
+    @Override
+    public AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        return ProjectedScenePasteSupport.planBezierKeyPaste(this, request);
+    }
+
+    @Override
+    public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        return ProjectedScenePasteSupport.pasteKeysWithCurves(this, request);
     }
 }

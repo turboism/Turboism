@@ -877,6 +877,75 @@ public interface AnimationScene {
     }
 
     /**
+     * Computes a side-effect-free selection retiming plan against this scene's current state without
+     * opening a native edit transaction.
+     *
+     * @param request non-null selection retime request
+     * @return deterministic retime plan including any preflight validation issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    default AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        return AnimationScenePlanSupport.planSelectionRetime(this, request);
+    }
+
+    /**
+     * Atomically retimes an explicit multi-track selection of keyframes, scene markers, and track
+     * user-data events around {@code request.fixedEnd()} inside a single native Undo transaction.
+     *
+     * <p>Runs full deterministic preflight validation via
+     * {@link AnimationCurveTools#planSelectionRetime(AnimationSelectionRetimePlanRequest)} before
+     * opening the native edit mode. Any boundary, lock, collision, or non-monotonic Bezier handle
+     * violation throws {@link AnimationTimelineEditException} without dirtying the document or
+     * polluting the Undo stack.</p>
+     *
+     * @param request non-null selection retime request
+     * @return summary of affected attributes, moved keyframes, markers, and user-data events
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws AnimationTimelineEditException when preflight validation fails
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException(
+                "Animation scene selection retiming is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Computes a side-effect-free offset paste plan for keyframes carrying incoming Bezier curve
+     * segments or easing presets without opening a native edit transaction.
+     *
+     * @param request non-null Bezier key paste request
+     * @return deterministic paste plan including auto-creation flags, unmatched parameters, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    default AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        return AnimationScenePlanSupport.planBezierKeyPaste(this, request);
+    }
+
+    /**
+     * Atomically pastes keyframes with incoming Bezier curve segments or {@link AnimationEasingPreset}
+     * metadata across one or more tracks at {@code request.offsetFrame()} inside a single native
+     * Undo transaction.
+     *
+     * <p>When a target {@link AnimationTrackKind#LIVE2D_MODEL} track is missing a requested
+     * {@code live2dParam_} attribute (or the attribute is inactive) and the linked model defines
+     * that parameter, the attribute is created or activated according to
+     * {@code request.missingParameterPolicy()} inside the same Undo transaction and curve sequences
+     * are force-updated.</p>
+     *
+     * @param request non-null Bezier key paste request
+     * @return summary of affected attributes, written keyframes, created/activated attributes, and unmatched parameters
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws AnimationTimelineEditException when preflight validation fails
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException(
+                "Animation scene Bezier key pasting is unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Returns all tracks in this scene that support Parameter Controllers
      * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}) as reported by
      * native {@code IParamCtrlTrackSourceProvider.getAllParamCtrlTrackSource()} (Cubism Editor

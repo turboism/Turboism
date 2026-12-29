@@ -669,6 +669,40 @@ public final class AnimationCurveTools {
                 startValue, endValue, valueDiff, startSlope, endSlope, tangentDiff, valueContinuous, tangentContinuous);
     }
 
+    /**
+     * Computes a side-effect-free, EDT-independent affine retiming plan for an explicit multi-track
+     * selection of keyframes, scene markers, and track user-data events.
+     *
+     * <p>Performs full atomic preflight validation before any host edit mode is opened: scene and
+     * track bounds, track/attribute/marker locks, strict chronological collision rejection (no
+     * silent frame collapse), and Bezier handle time-monotonicity verification across both interior
+     * and splice-boundary segments.</p>
+     *
+     * @param request non-null selection retime planning snapshot
+     * @return deterministic plan with planned mutations and any preflight validation issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    public static AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimePlanRequest request) {
+        return AnimationSelectionRetimePlanner.plan(request);
+    }
+
+    /**
+     * Computes a side-effect-free, EDT-independent offset paste plan for keyframes carrying
+     * incoming Bezier segments or {@link AnimationEasingPreset} metadata.
+     *
+     * <p>Recomputes preset handles across new interval endpoints, enforces restricted-thirds
+     * placement when enabled, or translates free Bezier handles by {@code offsetFrame}, while
+     * validating scene/track duration bounds, target parameter/attribute value ranges, missing
+     * parameter policy, and Bezier handle time monotonicity across splice boundaries.</p>
+     *
+     * @param request non-null Bezier key paste planning snapshot
+     * @return deterministic paste plan with planned mutations, unmatched parameters, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    public static AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPastePlanRequest request) {
+        return AnimationBezierKeyPastePlanner.plan(request);
+    }
+
     private static List<AnimationKeyframe> sortScalarKeyframes(final List<AnimationKeyframe> keyframes) {
         Objects.requireNonNull(keyframes, "keyframes");
         if (keyframes.isEmpty()) {
