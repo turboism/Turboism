@@ -174,18 +174,10 @@ final class VerifiedCommandSupport implements AutoCloseable {
 
     /**
      * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
-     * before mutating {@code copyableTarget}. Fails closed when {@code groupUndo} or
-     * {@code copyableTarget} is absent.
+     * before mutating {@code copyableTarget} and returns the admitted undoable for optional listener wiring.
+     * Fails closed when {@code groupUndo} or {@code copyableTarget} is absent.
      */
-    void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
-        admitSimpleUndoAndReturn(groupUndo, undoLabel, copyableTarget);
-    }
-
-    /**
-     * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
-     * before mutating {@code copyableTarget} and returns the admitted undoable for listener wiring.
-     */
-    Object admitSimpleUndoAndReturn(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+    Object admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
         if (groupUndo == null) {
             throw new IllegalStateException("Active GroupUndo is required before mutating " + undoLabel);
         }

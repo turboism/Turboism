@@ -275,52 +275,52 @@ final class VerifiedExtendedEditorCommandsTest {
                 Map.entry(
                         Aliases.EXTENDED_TEXTURE_ATLAS_CLASS,
                         new String[] {"class", "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas"}),
-                Map.entry(Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_GET_LOCK, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
                     "getLockCachedAtlasImage",
                     "()Z"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SET_LOCK, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
                     "setLockCachedAtlasImage",
                     "(Z)V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_ATLAS_SET_DIRTY_CACHED_ATLAS_IMAGE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SET_DIRTY, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
                     "setDirty_cachedAtlasImage",
                     "(Z)V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
                     "updateTexture",
                     "(ZZLcom/live2d/util/a/a;)V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_ATLAS_SETUP_CACHE_IMAGE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SETUP_CACHE, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
                     "setupCacheImage$cubism",
                     "(ZLcom/live2d/util/a/a;)V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_ATLAS, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/CTextureManager",
                     "changeModelTextureInput_toAtlas",
                     "()V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_MODEL_IMAGE, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/texture/CTextureManager",
                     "changeModelTextureInput_toModelImage",
                     "()V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_REINIT_INPUT, new String[] {
                     "method", "com/live2d/cubism/doc/model/texture/CTextureManager", "reinitModelTextureInput", "()V"
                 }),
-                Map.entry(Aliases.EXTENDED_TEXTURE_MANAGER_REMOVE_ALL_TEXTURE_ATLAS, new String[] {
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_REMOVE_ALL, new String[] {
                     "method", "com/live2d/cubism/doc/model/texture/CTextureManager", "removeAllTextureAtlas", "()V"
                 }),
                 Map.entry(
@@ -1840,8 +1840,8 @@ final class VerifiedExtendedEditorCommandsTest {
         assertTrue(host.textureAtlases.isEmpty());
 
         // Missing creation selector fails closed with UNAVAILABLE.
-        final VerifiedWave2ModelingCommandExecutor noCreateExecutor =
-                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_EDITOR_TEXTURE_CREATE_ATLAS));
+        final VerifiedWave2ModelingCommandExecutor noCreateExecutor = host.wave2ModelingExecutorWithoutAliases(
+                Set.of(VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_CREATE_ATLAS));
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 execute(noCreateExecutor, new EditorTextureAtlasRequest(2048, 1024, "FirstAtlas"))
@@ -1904,8 +1904,8 @@ final class VerifiedExtendedEditorCommandsTest {
     @Test
     void textureAtlasFailsClosedWhenCacheOrRefreshSelectorsAreUnauthorized() {
         final FakeHost host = new FakeHost();
-        final VerifiedWave2ModelingCommandExecutor noCacheExecutor =
-                host.wave2ModelingExecutorWithoutAliases(Set.of(Aliases.EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE));
+        final VerifiedWave2ModelingCommandExecutor noCacheExecutor = host.wave2ModelingExecutorWithoutAliases(
+                Set.of(VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE));
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 execute(noCacheExecutor, new EditorTextureAtlasRequest(2048, 2048, "Blocked"))
@@ -2596,101 +2596,106 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_GET_LOCK,
                             textureAtlas,
                             "getLockCachedAtlasImage",
                             "()Z",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SET_LOCK,
                             textureAtlas,
                             "setLockCachedAtlasImage",
                             "(Z)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_DIRTY_CACHED_ATLAS_IMAGE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SET_DIRTY,
                             textureAtlas,
                             "setDirty_cachedAtlasImage",
                             "(Z)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE,
                             textureAtlas,
                             "updateTexture",
                             "(ZZLjava/lang/Object;)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_SETUP_CACHE_IMAGE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SETUP_CACHE,
                             textureAtlas,
                             "setupCacheImage$cubism",
                             "(ZLjava/lang/Object;)V",
                             PUBLIC),
                     StaticSelector.field(
-                            Aliases.EXTENDED_EDITOR_TEXTURE_COMPANION,
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_COMPANION,
                             editorTexture,
                             "a",
                             "L" + editorTextureCompanion + ";",
                             PUBLIC | STATIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_EDITOR_TEXTURE_CREATE_ATLAS,
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_CREATE_ATLAS,
                             editorTextureCompanion,
                             "createAtlas",
                             "(L" + source + ";Ljava/lang/String;IIL" + autoInsertType + ";)L" + textureAtlas + ";",
                             PUBLIC),
                     StaticSelector.field(
-                            Aliases.EXTENDED_EDITOR_TEXTURE_AUTO_INSERT_VISIBLE,
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_INSERT_VISIBLE,
                             autoInsertType,
                             "INSERT_VISIBLE_OBJECTS",
                             "L" + autoInsertType + ";",
                             PUBLIC | STATIC),
                     StaticSelector.constructor(
-                            Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_CTOR, layoutSetting, "()V", PUBLIC),
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_LAYOUT_CTOR, layoutSetting, "()V", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_GET_AUTO_LAYOUT,
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_AUTO_LAYOUT,
                             layoutSetting,
                             "getAutoLayout",
                             "()Ljava/lang/Object;",
                             PUBLIC),
                     StaticSelector.constructor(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_UNDO_CREATE,
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_UNDO_CREATE,
                             atlasUpdateUndo,
                             "(Ljava/lang/String;L" + source + ";Ljava/util/List;Ljava/util/List;)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_SIMPLE_UNDOABLE_FORCE_REDO, undoable, "forceRedo", "()V", PUBLIC),
+                            VerifiedWave2ModelingCommandExecutor.SIMPLE_UNDO_FORCE_REDO,
+                            undoable,
+                            "forceRedo",
+                            "()V",
+                            PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_UNDOABLE_ADD_LISTENER,
+                            VerifiedWave2ModelingCommandExecutor.UNDOABLE_ADD_LISTENER,
                             undoable,
                             "addUndoRedoListener",
                             "(L" + undoListener + ";)Z",
                             PUBLIC),
-                    StaticSelector.classSelector(Aliases.EXTENDED_UNDO_LISTENER_CLASS, undoListener),
+                    StaticSelector.classSelector(
+                            VerifiedWave2ModelingCommandExecutor.UNDO_LISTENER_CLASS, undoListener),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS,
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_ATLAS,
                             textureManager,
                             "changeModelTextureInput_toAtlas",
                             "()V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE,
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_MODEL_IMAGE,
                             textureManager,
                             "changeModelTextureInput_toModelImage",
                             "()V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT,
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_REINIT_INPUT,
                             textureManager,
                             "reinitModelTextureInput",
                             "()V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_MANAGER_REMOVE_ALL_TEXTURE_ATLAS,
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_REMOVE_ALL,
                             textureManager,
                             "removeAllTextureAtlas",
                             "()V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_COMPLETE_PACK_REPAINT_CANVAS,
+                            VerifiedWave2ModelingCommandExecutor.COMPLETE_PACK_REPAINT,
                             completePack,
                             "repaintCanvas",
                             "(Z)V",
