@@ -2957,6 +2957,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.undo.local-simple-factory-create",
                                 "cubism.editor-model.undo.local-simple-factory-instance",
                                 "cubism.editor-model.update-manager.class",
+                                "cubism.editor-model.update-manager.clear-selection",
                                 "cubism.editor-model.update-manager.refresh-selection",
                                 "cubism.editor-model.update-manager.selection-guid-list",
                                 "cubism.editor-model.update-manager.set-selection",

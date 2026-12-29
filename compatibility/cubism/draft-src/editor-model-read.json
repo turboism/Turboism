@@ -8277,6 +8277,12 @@
         "template": 14
       }
     ],
+    "cubism.editor-model.update-manager.clear-selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.update-manager.set-selection": [
       {
         "versions": "5.0.00-5.3.05",

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.object.selection.EditorSelectionWriteAccess;
@@ -16,6 +17,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.service.query.HierarchyNode;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
@@ -45,6 +47,13 @@ class RuntimeModelSelectionServiceTest {
                         .status());
         assertEquals(
                 ModelSelectionResult.SelectionStatus.DENIED,
+                service.selectObjects(List.of(new ModelObjectReference(ModelObjectKind.GLUE, "Glue1")), false)
+                        .status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.DENIED,
+                service.clearSelection().status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.DENIED,
                 service.selectParameter(new ParameterId("ParamAngleX")).status());
 
         // ArtMesh requires mesh.read in addition to model.read + model.write
@@ -61,12 +70,24 @@ class RuntimeModelSelectionServiceTest {
                 noMeshService
                         .selectObject(new ModelObjectReference(ModelObjectKind.ART_MESH, "Mesh1"), false)
                         .status());
-        // Non-ArtMesh passes permission checks and reaches UNAVAILABLE from fail-closed writeAccess
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.DENIED,
+                noMeshService
+                        .selectObjects(
+                                List.of(
+                                        new ModelObjectReference(ModelObjectKind.GLUE, "Glue1"),
+                                        new ModelObjectReference(ModelObjectKind.ART_MESH, "Mesh1")),
+                                false)
+                        .status());
+        // Non-ArtMesh and clearSelection pass permission checks and reach UNAVAILABLE from fail-closed writeAccess
         assertEquals(
                 ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 noMeshService
                         .selectObject(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "Warp1"), false)
                         .status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
+                noMeshService.clearSelection().status());
     }
 
     private static PermissionChecker grantOnly(final Set<String> granted) {
@@ -113,8 +134,115 @@ class RuntimeModelSelectionServiceTest {
                         .status());
         assertEquals(
                 ModelSelectionResult.SelectionStatus.UNAVAILABLE,
+                service.selectObjects(List.of(new ModelObjectReference(ModelObjectKind.PART, "Part1")), true)
+                        .status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
+                service.clearSelection().status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
                 service.selectParameter(new ParameterId("ParamAngleX")).status());
         assertTrue(commands.executed.isEmpty());
+    }
+
+    @Test
+    void selectsBatchWithOptionalViewportFocusAndDelegatesEmptyListToClearSelection() {
+        final RecordingWritePort writePort = new RecordingWritePort();
+        final RecordingEditorCommands commands = new RecordingEditorCommands(true);
+        final AtomicInteger selectionRefreshes = new AtomicInteger();
+        final SelectionQueryService queryService = new SelectionQueryService() {
+            @Override
+            public SelectionSummary currentSelection() {
+                selectionRefreshes.incrementAndGet();
+                return SelectionSummary.empty();
+            }
+
+            @Override
+            public List<ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                return List.of();
+            }
+        };
+        final RuntimeModelSelectionService service = new RuntimeModelSelectionService(
+                writePort, commands, queryService, PermissionChecker.allowAll(), () -> true);
+
+        final List<ModelObjectReference> batch = List.of(
+                new ModelObjectReference(ModelObjectKind.GLUE, "Glue1"),
+                new ModelObjectReference(ModelObjectKind.ART_PATH, "ArtPath1"));
+        final ModelSelectionResult focused = service.selectObjects(batch, true);
+        assertEquals(ModelSelectionResult.SelectionStatus.SELECTED_AND_FOCUSED, focused.status());
+        assertEquals(List.of(batch), writePort.selectObjectsCalls);
+        assertEquals(1, selectionRefreshes.get());
+        assertEquals(List.of(EditorCommand.FOCUS_ON_SELECTED_OBJECTS), commands.executed);
+
+        final ModelSelectionResult unfocused = service.selectObjects(batch, false);
+        assertEquals(ModelSelectionResult.SelectionStatus.SELECTED, unfocused.status());
+        assertEquals(2, selectionRefreshes.get());
+        assertEquals(1, commands.executed.size());
+
+        // Empty list delegates to clearSelection() and does not focus the viewport even when focusViewport=true
+        final ModelSelectionResult clearedByEmpty = service.selectObjects(List.of(), true);
+        assertEquals(ModelSelectionResult.SelectionStatus.SELECTED, clearedByEmpty.status());
+        assertEquals(1, writePort.clearSelectionCalls);
+        assertEquals(3, selectionRefreshes.get());
+        assertEquals(1, commands.executed.size());
+
+        final ModelSelectionResult clearedDirect = service.clearSelection();
+        assertEquals(ModelSelectionResult.SelectionStatus.SELECTED, clearedDirect.status());
+        assertEquals(2, writePort.clearSelectionCalls);
+        assertEquals(4, selectionRefreshes.get());
+
+        assertThrows(NullPointerException.class, () -> service.selectObjects(null, false));
+        final List<ModelObjectReference> withNull = new ArrayList<>();
+        withNull.add(new ModelObjectReference(ModelObjectKind.GLUE, "Glue1"));
+        withNull.add(null);
+        assertThrows(NullPointerException.class, () -> service.selectObjects(withNull, false));
+    }
+
+    @Test
+    void unavailableSentinelFailsClosedForMultiSelectAndClearSelection() {
+        final ModelSelectionService unavailable = ModelSelectionService.unavailable();
+        assertFalse(unavailable.isAvailable());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
+                unavailable
+                        .selectObjects(List.of(new ModelObjectReference(ModelObjectKind.ALIAS, "Alias1")), true)
+                        .status());
+        assertEquals(
+                ModelSelectionResult.SelectionStatus.UNAVAILABLE,
+                unavailable.clearSelection().status());
+        assertThrows(NullPointerException.class, () -> unavailable.selectObjects(null, false));
+    }
+
+    private static final class RecordingWritePort implements ModelSelectionWritePort {
+        final List<List<ModelObjectReference>> selectObjectsCalls = new ArrayList<>();
+        int clearSelectionCalls;
+
+        @Override
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @Override
+        public ModelSelectionResult selectObject(final ModelObjectReference target) {
+            return selectObjects(List.of(target));
+        }
+
+        @Override
+        public ModelSelectionResult selectObjects(final List<ModelObjectReference> targets) {
+            selectObjectsCalls.add(List.copyOf(targets));
+            return ModelSelectionResult.selected();
+        }
+
+        @Override
+        public ModelSelectionResult clearSelection() {
+            clearSelectionCalls++;
+            return ModelSelectionResult.selected();
+        }
+
+        @Override
+        public ModelSelectionResult selectParameter(final ParameterId parameterId) {
+            return ModelSelectionResult.selected();
+        }
     }
 
     @Test

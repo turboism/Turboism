@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.model;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import java.util.List;
 
 /**
  * Port used by {@link RuntimeModelSelectionService} to execute fail-closed host-thread model
@@ -25,6 +26,21 @@ public interface ModelSelectionWritePort {
      * @return typed selection result
      */
     ModelSelectionResult selectObject(ModelObjectReference target);
+
+    /**
+     * Selects multiple model objects in the active modeling document on the host thread.
+     *
+     * @param targets the target object references, never {@code null} and containing no {@code null} elements
+     * @return typed selection result
+     */
+    ModelSelectionResult selectObjects(List<ModelObjectReference> targets);
+
+    /**
+     * Clears the current model object selection in the active modeling document on the host thread.
+     *
+     * @return typed selection result
+     */
+    ModelSelectionResult clearSelection();
 
     /**
      * Selects and scrolls to a parameter row in the active modeling document on the host thread.

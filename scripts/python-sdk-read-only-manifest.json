@@ -4591,11 +4591,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "clearSelection",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "isAvailable",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
     "method": "selectObject",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",
+    "method": "selectObjects",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelSelectionService",

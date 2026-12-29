@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
@@ -68,26 +69,47 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         if (!activeScope.getAsBoolean()) {
             return ModelSelectionResult.unavailable("Plugin scope is closed.");
         }
-        final ModelSelectionResult denied = checkObjectPermissions(target);
+        final ModelSelectionResult denied = checkObjectPermissions(List.of(target), "modelSelection.selectObject");
         if (denied != null) {
             return denied;
         }
         final ModelSelectionResult selected = writeAccess.selectObject(target);
-        if (!selected.isSuccess()) {
-            return selected;
+        return finalizeObjectSelection(selected, focusViewport);
+    }
+
+    @Override
+    public ModelSelectionResult selectObjects(final List<ModelObjectReference> targets, final boolean focusViewport) {
+        Objects.requireNonNull(targets, "targets");
+        final List<ModelObjectReference> copy = List.copyOf(targets);
+        if (copy.isEmpty()) {
+            return clearSelection();
+        }
+        if (!activeScope.getAsBoolean()) {
+            return ModelSelectionResult.unavailable("Plugin scope is closed.");
+        }
+        final ModelSelectionResult denied = checkObjectPermissions(copy, "modelSelection.selectObjects");
+        if (denied != null) {
+            return denied;
+        }
+        final ModelSelectionResult selected = writeAccess.selectObjects(copy);
+        return finalizeObjectSelection(selected, focusViewport);
+    }
+
+    @Override
+    public ModelSelectionResult clearSelection() {
+        if (!activeScope.getAsBoolean()) {
+            return ModelSelectionResult.unavailable("Plugin scope is closed.");
+        }
+        final ModelSelectionResult denied = checkClearSelectionPermissions();
+        if (denied != null) {
+            return denied;
+        }
+        final ModelSelectionResult cleared = writeAccess.clearSelection();
+        if (!cleared.isSuccess()) {
+            return cleared;
         }
         refreshSelectionObservation();
-        if (focusViewport && editorCommands.isAvailable()) {
-            try {
-                final EditorCommandResult focusResult = editorCommands.execute(EditorCommand.FOCUS_ON_SELECTED_OBJECTS);
-                if (focusResult != null && focusResult.executed()) {
-                    return ModelSelectionResult.selectedAndFocused();
-                }
-            } catch (RuntimeException ignored) {
-                // Viewport focus is best-effort once the object itself is selected.
-            }
-        }
-        return ModelSelectionResult.selected();
+        return cleared;
     }
 
     @Override
@@ -118,13 +140,46 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
         return selected;
     }
 
-    private ModelSelectionResult checkObjectPermissions(final ModelObjectReference target) {
-        try {
-            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modelSelection.selectObject");
-            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "modelSelection.selectObject");
-            if (target.kind() == ModelObjectKind.ART_MESH) {
-                permissions.check(PermissionIds.TURBOISM_CUBISM_MESH_READ, "modelSelection.selectObject");
+    private ModelSelectionResult finalizeObjectSelection(
+            final ModelSelectionResult selected, final boolean focusViewport) {
+        if (!selected.isSuccess()) {
+            return selected;
+        }
+        refreshSelectionObservation();
+        if (focusViewport && editorCommands.isAvailable()) {
+            try {
+                final EditorCommandResult focusResult = editorCommands.execute(EditorCommand.FOCUS_ON_SELECTED_OBJECTS);
+                if (focusResult != null && focusResult.executed()) {
+                    return ModelSelectionResult.selectedAndFocused();
+                }
+            } catch (RuntimeException ignored) {
+                // Viewport focus is best-effort once the object itself is selected.
             }
+        }
+        return ModelSelectionResult.selected();
+    }
+
+    private ModelSelectionResult checkObjectPermissions(
+            final List<ModelObjectReference> targets, final String operation) {
+        try {
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, operation);
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, operation);
+            for (final ModelObjectReference target : targets) {
+                if (target.kind() == ModelObjectKind.ART_MESH) {
+                    permissions.check(PermissionIds.TURBOISM_CUBISM_MESH_READ, operation);
+                    break;
+                }
+            }
+            return null;
+        } catch (CubismPermissionException error) {
+            return ModelSelectionResult.denied(error.getMessage());
+        }
+    }
+
+    private ModelSelectionResult checkClearSelectionPermissions() {
+        try {
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "modelSelection.clearSelection");
+            permissions.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "modelSelection.clearSelection");
             return null;
         } catch (CubismPermissionException error) {
             return ModelSelectionResult.denied(error.getMessage());

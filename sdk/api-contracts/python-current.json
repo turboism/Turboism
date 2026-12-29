@@ -71507,6 +71507,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "clear_selection": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -71525,6 +71533,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ModelObjectReference]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
                   },
                   {
                     "annotation": "bool",
@@ -71579,6 +71608,14 @@
           },
           "is_dataclass": false,
           "methods": {
+            "clear_selection": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -71597,6 +71634,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "target"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "focus_viewport"
+                  }
+                ],
+                "return_annotation": "ModelSelectionResult"
+              }
+            ],
+            "select_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ModelObjectReference]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
                   },
                   {
                     "annotation": "bool",
