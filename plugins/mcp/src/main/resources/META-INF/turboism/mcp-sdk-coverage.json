@@ -18602,6 +18602,16 @@
     "supportedVersions": [ ],
     "reason": "Plugin-internal project archive extension entry write (turboism/<namespace>.json); not an MCP modeling tool surface."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#clearSelection()Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "NON_UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Interactive UI selection-clearing service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#isAvailable()Z",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -18621,6 +18631,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Interactive UI selection and viewport-focus navigation service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#selectObjects(Ljava/util/List;Z)Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "NON_UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Interactive UI multi-object selection and viewport-focus navigation service for in-editor plugins (such as Command Palette); not an MCP authoring mutation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelSelectionService#selectParameter(Ldev/turboism/sdk/cubism/id/ParameterId;)Ldev/turboism/sdk/cubism/model/ModelSelectionResult;",
     "classification": "EXCLUDED_WITH_REASON",
