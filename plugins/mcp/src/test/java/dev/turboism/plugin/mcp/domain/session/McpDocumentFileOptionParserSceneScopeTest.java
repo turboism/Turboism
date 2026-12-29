@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
-import dev.turboism.sdk.cubism.command.EditorSceneExportScope;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

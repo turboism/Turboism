@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.command;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import java.util.Objects;
 
 /**

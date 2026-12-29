@@ -1,13 +1,15 @@
-package dev.turboism.sdk.cubism.command;
+package dev.turboism.sdk.cubism.command.export;
 
 import dev.turboism.sdk.CubismEditor;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * Immutable scene selection scope for animation export commands ({@link EditorFileCommand#EXPORT_MOTION},
- * {@link EditorFileCommand#EXPORT_PNG_SEQUENCE}, {@link EditorFileCommand#EXPORT_ANIMATED_GIF},
- * and {@link EditorFileCommand#EXPORT_VIDEO}).
+ * Immutable scene selection scope for animation export commands
+ * ({@link dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_MOTION},
+ * {@link dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_PNG_SEQUENCE},
+ * {@link dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_ANIMATED_GIF},
+ * and {@link dev.turboism.sdk.cubism.command.EditorFileCommand#EXPORT_VIDEO}).
  *
  * <p>Single-scene export ({@link SelectionMode#ACTIVE_SCENE}) preserves default single-scene behavior.
  * Multi-scene scopes ({@link SelectionMode#EXPORT_FLAGGED_SCENES} and {@link SelectionMode#EXPLICIT_SCENES}) require

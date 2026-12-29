@@ -10,7 +10,7 @@ import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from cubism_core_api import DuplicateKeyError, InventoryError, _pairs_without_duplicates
 from turboism_dev.hashing import sha256_text
@@ -27,7 +27,7 @@ ROLES = {"VERSION_PROBE", "STRUCTURAL", "OWNED_MOC"}
 CONSTANT_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     raise InventoryError(message)
 
 

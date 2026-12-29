@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.command.batch;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
-import dev.turboism.sdk.cubism.command.EditorSceneExportScope;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;

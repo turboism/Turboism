@@ -215,6 +215,10 @@ final class VerifiedMediaExportCommandExecutor {
                 .forVersion(ops.resolver.admittedCubismVersion())
                 .orElse(null);
         if (mediaProfile == null) return unavailable(command);
+        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
+        if (options.applyPhysicsAndMotionSync() && !gifContract.hasPhysicsMotionSyncArg()) {
+            return unavailable(command);
+        }
         final Object sceneDoc = ops.activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
         final SceneExportBounds bounds = resolveSceneExportBounds(
@@ -240,17 +244,7 @@ final class VerifiedMediaExportCommandExecutor {
                 .readStatic();
         if (appCtrlImpl == null) return unavailable(command);
         try {
-            return invokeGifExport(
-                            appCtrlImpl,
-                            mediaProfile.gifExport(),
-                            sceneDoc,
-                            bounds.width(),
-                            bounds.height(),
-                            bounds.startFrame(),
-                            bounds.endFrame(),
-                            bounds.outputFps(),
-                            outputPath,
-                            options)
+            return invokeGifExport(appCtrlImpl, gifContract, sceneDoc, toCoordinatorBounds(bounds), outputPath, options)
                     ? executed(command)
                     : failed(command);
         } catch (RuntimeException failure) {
@@ -279,6 +273,10 @@ final class VerifiedMediaExportCommandExecutor {
                 .forVersion(ops.resolver.admittedCubismVersion())
                 .orElse(null);
         if (mediaProfile == null) return unavailable(command);
+        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
+        if (options.applyPhysicsAndMotionSync() && !gifContract.hasPhysicsMotionSyncArg()) {
+            return unavailable(command);
+        }
         final Object appCtrlImpl = ops.callSites(ops.resolver)
                 .fileMediaAppCtrlInstanceStaticField()
                 .readStatic();
@@ -286,7 +284,6 @@ final class VerifiedMediaExportCommandExecutor {
         final BatchSceneExportPlanner.PlanOutcome plan =
                 VerifiedMotionCommandExecutor.planBatchSceneExport(ops, command, options.sceneScope(), ".gif");
         if (!plan.ok()) return VerifiedMotionCommandExecutor.mapPlanFailure(command, plan.status());
-        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
         final BatchSceneExportPlanner.OutcomeStatus status = BatchMediaExportCoordinator.exportAnimatedGifBatch(
                 plan,
                 options,
@@ -731,17 +728,7 @@ final class VerifiedMediaExportCommandExecutor {
                     BatchMediaExportCoordinator.SceneBounds b,
                     Path out,
                     EditorAnimatedGifExportOptions opts) {
-                return invokeGifExport(
-                        appCtrlImpl,
-                        gifContract,
-                        doc,
-                        b.width(),
-                        b.height(),
-                        b.startFrame(),
-                        b.endFrame(),
-                        b.outputFps(),
-                        out,
-                        opts);
+                return invokeGifExport(appCtrlImpl, gifContract, doc, b, out, opts);
             }
         };
     }
@@ -750,40 +737,35 @@ final class VerifiedMediaExportCommandExecutor {
             final Object appCtrlImpl,
             final MediaExportContractCatalog.GifExportContract gifContract,
             final Object sceneDoc,
-            final int width,
-            final int height,
-            final int startFrame,
-            final int endFrame,
-            final double outputFps,
+            final BatchMediaExportCoordinator.SceneBounds bounds,
             final Path outputPath,
             final EditorAnimatedGifExportOptions options) {
         final Object pm = ops.callSites(ops.resolver)
                 .fileMediaProgressMonitorDefaultStatic()
                 .invokeStatic();
         if (pm == null) return false;
-        final Object[] a = new Object[gifContract.parameterCount()];
-        a[gifContract.appCtrlArgIndex()] = appCtrlImpl;
-        a[gifContract.sceneDocArgIndex()] = sceneDoc;
-        a[gifContract.startFrameArgIndex()] = startFrame;
-        a[gifContract.endFrameArgIndex()] = endFrame;
-        a[gifContract.canvasArgIndex()] =
-                ops.callSites(ops.resolver).newFileMediaCanvasCreate().construct(width, height);
-        a[gifContract.widthArgIndex()] = width;
-        a[gifContract.heightArgIndex()] = height;
-        a[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(outputFps));
-        a[gifContract.outputFileArgIndex()] = outputPath.toFile();
-        a[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
-        a[gifContract.qualityArgIndex()] = options.quality();
-        for (final int idx : gifContract.falseFlagArgIndices()) a[idx] = Boolean.FALSE;
-        a[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
-        a[gifContract.fpsArgIndex()] = outputFps;
-        a[gifContract.progressMonitorArgIndex()] = pm;
-        a[gifContract.firstListArgIndex()] =
+        final Object canvas =
+                ops.callSites(ops.resolver).newFileMediaCanvasCreate().construct(bounds.width(), bounds.height());
+        final Object list1 =
                 ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
-        a[gifContract.secondListArgIndex()] =
+        final Object list2 =
                 ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
+        final Object[] gifArgs = gifContract.buildArguments(
+                appCtrlImpl,
+                sceneDoc,
+                bounds.startFrame(),
+                bounds.endFrame(),
+                canvas,
+                bounds.width(),
+                bounds.height(),
+                bounds.outputFps(),
+                outputPath.toFile(),
+                options,
+                pm,
+                list1,
+                list2);
         return Boolean.TRUE.equals(
-                ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(a));
+                ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(gifArgs));
     }
 
     private BatchMediaExportCoordinator.VideoBatchCallbacks<VideoAudioTrackSnapshot> videoBatchCallbacks(

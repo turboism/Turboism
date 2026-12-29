@@ -9,8 +9,8 @@ import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
-import dev.turboism.sdk.cubism.command.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAsset;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
@@ -381,6 +381,13 @@ final class McpAnimationExportSupport {
                     }
                     case "ANIMATED_GIF" -> {
                         final var d = EditorAnimatedGifExportOptions.defaults();
+                        final int quality = intOpt(map, "quality", d.quality());
+                        final int colorCount = map.get("colorCount") instanceof Number n
+                                ? n.intValue()
+                                : (map.containsKey("quality")
+                                        ? new EditorAnimatedGifExportOptions(0, 0, 0.0, 0, 0, false, true, quality)
+                                                .colorCount()
+                                        : d.colorCount());
                         yield new EditorAnimatedGifExportOptions(
                                 intOpt(map, "width", d.width()),
                                 intOpt(map, "height", d.height()),
@@ -391,7 +398,12 @@ final class McpAnimationExportSupport {
                                 endFrameOverride != null ? endFrameOverride : intOpt(map, "endFrame", d.endFrame()),
                                 boolOpt(map, "transparentBackground", d.transparentBackground()),
                                 boolOpt(map, "loop", d.loop()),
-                                intOpt(map, "quality", d.quality()),
+                                quality,
+                                colorCount,
+                                boolOpt(map, "dither", d.dither()),
+                                boolOpt(map, "supersampling", d.supersampling()),
+                                boolOpt(map, "frameOptimization", d.frameOptimization()),
+                                boolOpt(map, "applyPhysicsAndMotionSync", d.applyPhysicsAndMotionSync()),
                                 parseSceneScope(map.get("sceneScope"), d.sceneScope()));
                     }
                     case "PNG_SEQUENCE" -> {

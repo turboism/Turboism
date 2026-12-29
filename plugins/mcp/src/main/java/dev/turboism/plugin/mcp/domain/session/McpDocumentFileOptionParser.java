@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.domain.session;
 
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;

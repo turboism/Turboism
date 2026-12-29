@@ -1,13 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -36,7 +31,6 @@ public final class EditableMeshTopologyOptimizer {
     private static final int MIN_EDGES_FOR_CROSS_GRID = 24;
     private static final int MAX_CELLS_PER_EDGE = 32;
     private static final int INITIAL_EDGE_BUF = 32;
-    private static final int INITIAL_ADD_EDGE_SCOPE_CAP = 4;
     private static final int BITS_PER_VERTEX_KEY = 21;
     private static final int MAX_PACKABLE_VERTEX = (1 << BITS_PER_VERTEX_KEY) - 1;
 
@@ -51,33 +45,36 @@ public final class EditableMeshTopologyOptimizer {
     private static final double HALF = 0.5;
     private static final float ZERO_NEG_CANONICAL = 0.0f;
 
-    private static final String EDGE_TYPE_AUTO = "AUTO_TRIANGULATION";
-    private static final String EDGE_TYPE_USER = "USER_TRIANGULATION";
-
     private static final AtomicInteger FULL_BUILD_COUNT = new AtomicInteger();
     private static final AtomicInteger POINT_DIGEST_SCAN_COUNT = new AtomicInteger();
     private static final AtomicInteger COORD_LOAD_COUNT = new AtomicInteger();
 
     private static final WeakIdentityMap<Object, MeshIndex> MESH_INDICES = new WeakIdentityMap<>();
 
-    private static final ThreadLocal<CrossQueryScratch> CROSS_SCRATCH = ThreadLocal.withInitial(CrossQueryScratch::new);
-    private static final ThreadLocal<AddEdgeScope> ADD_EDGE_SCOPE = ThreadLocal.withInitial(AddEdgeScope::new);
+    private static final ThreadLocal<EditableMeshTopologySupport.CrossQueryScratch> CROSS_SCRATCH =
+            ThreadLocal.withInitial(EditableMeshTopologySupport.CrossQueryScratch::new);
+    private static final ThreadLocal<EditableMeshTopologySupport.AddEdgeScope> ADD_EDGE_SCOPE =
+            ThreadLocal.withInitial(EditableMeshTopologySupport.AddEdgeScope::new);
 
-    private static final ReflectCaches.PerClassCache<MeshHandles> MESH_HANDLES = ReflectCaches.perClass(type -> {
-        return MeshHandles.resolve(type);
-    });
-    private static final ReflectCaches.PerClassCache<EdgeHandles> EDGE_HANDLES = ReflectCaches.perClass(type -> {
-        return EdgeHandles.resolve(type);
-    });
-    private static final ReflectCaches.PerClassCache<PointHandles> POINT_HANDLES = ReflectCaches.perClass(type -> {
-        return PointHandles.resolve(type);
-    });
-    private static final ReflectCaches.PerClassCache<VectorHandles> VECTOR_HANDLES = ReflectCaches.perClass(type -> {
-        return VectorHandles.resolve(type);
-    });
-    private static final ReflectCaches.PerClassCache<TriangleHandles> TRIANGLE_HANDLES =
+    private static final ReflectCaches.PerClassCache<EditableMeshTopologySupport.MeshHandles> MESH_HANDLES =
             ReflectCaches.perClass(type -> {
-                return TriangleHandles.resolve(type.getClassLoader());
+                return EditableMeshTopologySupport.MeshHandles.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<EditableMeshTopologySupport.EdgeHandles> EDGE_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return EditableMeshTopologySupport.EdgeHandles.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<EditableMeshTopologySupport.PointHandles> POINT_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return EditableMeshTopologySupport.PointHandles.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<EditableMeshTopologySupport.VectorHandles> VECTOR_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return EditableMeshTopologySupport.VectorHandles.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<EditableMeshTopologySupport.TriangleHandles> TRIANGLE_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return EditableMeshTopologySupport.TriangleHandles.resolve(type.getClassLoader());
             });
 
     private EditableMeshTopologyOptimizer() {}
@@ -125,7 +122,7 @@ public final class EditableMeshTopologyOptimizer {
             final int[] edgeU = new int[edgeCount];
             final int[] edgeV = new int[edgeCount];
             final int[] degrees = new int[pointCount];
-            EdgeHandles eh = null;
+            EditableMeshTopologySupport.EdgeHandles eh = null;
             for (int e = 0; e < edgeCount; e++) {
                 final Object edge = edges.get(e);
                 if (eh == null) {
@@ -184,7 +181,7 @@ public final class EditableMeshTopologyOptimizer {
                 return table;
             }
             final int mask = cap - 1;
-            EdgeHandles eh = null;
+            EditableMeshTopologySupport.EdgeHandles eh = null;
             for (int e = 0; e < count; e++) {
                 final Object edge = edges.get(e);
                 if (eh == null) {
@@ -240,14 +237,14 @@ public final class EditableMeshTopologyOptimizer {
             return null;
         }
         try {
-            final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
             final List<?> points = (List<?>) mh.getPoints.invokeExact(mesh);
             final int count = points.size();
             final List<List<Integer>> groups = new ArrayList<>();
             if (count <= 1) {
                 return groups;
             }
-            PointHandles ph = null;
+            EditableMeshTopologySupport.PointHandles ph = null;
             final HashMap<Long, List<Integer>> byCoord = new HashMap<>(count * 2);
             for (int i = 0; i < count; i++) {
                 final Object pt = points.get(i);
@@ -311,11 +308,11 @@ public final class EditableMeshTopologyOptimizer {
             return null;
         }
         try {
-            final TriangleHandles th = TRIANGLE_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.TriangleHandles th = TRIANGLE_HANDLES.get(mesh.getClass());
             if (!th.available) {
                 return null;
             }
-            final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
             final List<?> points = (List<?>) mh.getPoints.invokeExact(mesh);
             final List<?> edges = (List<?>) mh.getEdges.invokeExact(mesh);
             final int pointCount = points.size();
@@ -335,7 +332,7 @@ public final class EditableMeshTopologyOptimizer {
             final long[] edgeTable = new long[tableCap];
             Arrays.fill(edgeTable, EMPTY_LONG_KEY);
             final int mask = tableCap - 1;
-            EdgeHandles eh = null;
+            EditableMeshTopologySupport.EdgeHandles eh = null;
             for (int e = 0; e < edgeCount; e++) {
                 final Object edge = edges.get(e);
                 if (eh == null) {
@@ -372,7 +369,7 @@ public final class EditableMeshTopologyOptimizer {
             final float[] xs = new float[pointCount];
             final float[] ys = new float[pointCount];
             final long[] coordKeys = new long[pointCount];
-            PointHandles ph = null;
+            EditableMeshTopologySupport.PointHandles ph = null;
             for (int p = 0; p < pointCount; p++) {
                 final Object pt = points.get(p);
                 if (ph == null) {
@@ -392,7 +389,8 @@ public final class EditableMeshTopologyOptimizer {
             }
 
             final Object[] triPoints = new Object[pointCount];
-            final java.util.HashSet<CoordTriangleKey> seenTriangles = new java.util.HashSet<>(edgeCount);
+            final java.util.HashSet<EditableMeshTopologySupport.CoordTriangleKey> seenTriangles =
+                    new java.util.HashSet<>(edgeCount);
 
             for (int e1 = 0; e1 < edgeCount; e1++) {
                 final int u = eU[e1];
@@ -406,7 +404,8 @@ public final class EditableMeshTopologyOptimizer {
                     if (w == u || w == v || !containsUndirectedIn(edgeTable, mask, w, v)) {
                         continue;
                     }
-                    final CoordTriangleKey key = CoordTriangleKey.of(coordKeys[u], coordKeys[v], coordKeys[w]);
+                    final EditableMeshTopologySupport.CoordTriangleKey key =
+                            EditableMeshTopologySupport.CoordTriangleKey.of(coordKeys[u], coordKeys[v], coordKeys[w]);
                     if (!seenTriangles.add(key)) {
                         continue;
                     }
@@ -589,12 +588,12 @@ public final class EditableMeshTopologyOptimizer {
             return EMPTY_SLOT;
         }
         try {
-            final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
             final MeshIndex index = ensureIndex(mesh, true, true);
             if (index == null || i2 >= index.pointCount || index.nonAutoCount < MIN_EDGES_FOR_CROSS_GRID) {
                 return EMPTY_SLOT;
             }
-            final VectorHandles vh = VECTOR_HANDLES.get(p1.getClass());
+            final EditableMeshTopologySupport.VectorHandles vh = VECTOR_HANDLES.get(p1.getClass());
             final float p1x = (float) vh.getX.invokeExact(p1);
             final float p1y = (float) vh.getY.invokeExact(p1);
             final float p2x = index.pointX[i2];
@@ -682,7 +681,7 @@ public final class EditableMeshTopologyOptimizer {
             return;
         }
         try {
-            final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
             final List<?> edges = (List<?>) mh.getEdges.invokeExact(mesh);
             final int edgeVer = (int) mh.edgeVersion.invokeExact(mesh);
             if (!index.tryAppendOrRefreshEdge(edges, edgeVer, returnedIndex)) {
@@ -715,7 +714,7 @@ public final class EditableMeshTopologyOptimizer {
             return;
         }
         try {
-            final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+            final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
             final List<?> edges = (List<?>) mh.getEdges.invokeExact(mesh);
             final int edgeVer = (int) mh.edgeVersion.invokeExact(mesh);
             if (!index.tryRefreshEdge(edges, edgeVer, returnedIndex)) {
@@ -791,7 +790,7 @@ public final class EditableMeshTopologyOptimizer {
     private static MeshIndex ensureIndex(
             final Object mesh, final boolean needCoordinates, final boolean needSpatialGrid) throws Throwable {
         final long mutationEpoch = EditableMeshRenderOptimizer.currentMutationEpoch(mesh);
-        final MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
+        final EditableMeshTopologySupport.MeshHandles mh = MESH_HANDLES.get(mesh.getClass());
         final List<?> points = (List<?>) mh.getPoints.invokeExact(mesh);
         final List<?> edges = (List<?>) mh.getEdges.invokeExact(mesh);
         final int edgeVer = (int) mh.edgeVersion.invokeExact(mesh);
@@ -901,7 +900,8 @@ public final class EditableMeshTopologyOptimizer {
         if (size == 0) {
             return 0L;
         }
-        final PointHandles ph = POINT_HANDLES.get(points.get(0).getClass());
+        final EditableMeshTopologySupport.PointHandles ph =
+                POINT_HANDLES.get(points.get(0).getClass());
         long h = MeshArrayFingerprint.mix(size);
         for (int i = 0; i < size; i++) {
             final Object pt = points.get(i);
@@ -913,7 +913,11 @@ public final class EditableMeshTopologyOptimizer {
     }
 
     private static Object getOrCreateTriPoint(
-            final TriangleHandles th, final Object[] cache, final List<?> points, final int index) throws Throwable {
+            final EditableMeshTopologySupport.TriangleHandles th,
+            final Object[] cache,
+            final List<?> points,
+            final int index)
+            throws Throwable {
         Object existing = cache[index];
         if (existing == null) {
             existing = th.triPointCtor.invokeExact(points.get(index), index);
@@ -1059,7 +1063,7 @@ public final class EditableMeshTopologyOptimizer {
             final Object lastPt = pCount > 0 ? points.get(pCount - 1) : null;
 
             final long[] uids = new long[pCount];
-            PointHandles ph = null;
+            EditableMeshTopologySupport.PointHandles ph = null;
             for (int p = 0; p < pCount; p++) {
                 final Object pt = points.get(p);
                 if (ph == null) {
@@ -1075,7 +1079,7 @@ public final class EditableMeshTopologyOptimizer {
             final boolean[] eAuto = new boolean[edgeCap];
             final boolean[] eTri = new boolean[edgeCap];
             final boolean[] eUser = new boolean[edgeCap];
-            EdgeHandles eh = null;
+            EditableMeshTopologySupport.EdgeHandles eh = null;
             int nonAuto = 0;
             for (int e = 0; e < eCount; e++) {
                 final Object edge = edges.get(e);
@@ -1163,7 +1167,7 @@ public final class EditableMeshTopologyOptimizer {
                     pointY = new float[pointCount];
                 }
                 long hash = digestKnown ? currentDigest : (pointCount == 0 ? 0L : MeshArrayFingerprint.mix(pointCount));
-                PointHandles ph = null;
+                EditableMeshTopologySupport.PointHandles ph = null;
                 for (int p = 0; p < pointCount; p++) {
                     final Object pt = points.get(p);
                     if (ph == null) {
@@ -1197,7 +1201,7 @@ public final class EditableMeshTopologyOptimizer {
                 return false;
             }
             final Object edge = edges.get(index);
-            final EdgeHandles eh = EDGE_HANDLES.get(edge.getClass());
+            final EditableMeshTopologySupport.EdgeHandles eh = EDGE_HANDLES.get(edge.getClass());
             final int u = (int) eh.index1.invokeExact(edge);
             final int v = (int) eh.index2.invokeExact(edge);
             final Object typeObj = eh.type.invokeExact(edge);
@@ -1242,7 +1246,7 @@ public final class EditableMeshTopologyOptimizer {
                 return false;
             }
             final Object edge = edges.get(index);
-            final EdgeHandles eh = EDGE_HANDLES.get(edge.getClass());
+            final EditableMeshTopologySupport.EdgeHandles eh = EDGE_HANDLES.get(edge.getClass());
             final int u = (int) eh.index1.invokeExact(edge);
             final int v = (int) eh.index2.invokeExact(edge);
             if (u != edgeU[index] || v != edgeV[index]) {
@@ -1763,7 +1767,7 @@ public final class EditableMeshTopologyOptimizer {
                 final float p2x,
                 final float p2y,
                 final boolean checkCollinear,
-                final CrossQueryScratch scratch) {
+                final EditableMeshTopologySupport.CrossQueryScratch scratch) {
             if (!Float.isFinite(p1x) || !Float.isFinite(p1y) || !Float.isFinite(p2x) || !Float.isFinite(p2y)) {
                 return null;
             }
@@ -1828,334 +1832,6 @@ public final class EditableMeshTopologyOptimizer {
                 arr[i] = i;
             }
             return arr;
-        }
-    }
-
-    private static final class CrossQueryScratch {
-
-        int[] seenStamp = new int[INITIAL_EDGE_BUF];
-        int[] candidates = new int[INITIAL_EDGE_BUF];
-        int stamp = 1;
-        int lastCount;
-
-        void reset(final int nonAutoCount) {
-            if (seenStamp.length < nonAutoCount) {
-                seenStamp = new int[nonAutoCount];
-            }
-            stamp++;
-            if (stamp == Integer.MAX_VALUE) {
-                Arrays.fill(seenStamp, 0);
-                stamp = 1;
-            }
-            lastCount = 0;
-        }
-
-        void addUnique(final int idx) {
-            if (seenStamp[idx] == stamp) {
-                return;
-            }
-            seenStamp[idx] = stamp;
-            if (lastCount == candidates.length) {
-                candidates = Arrays.copyOf(candidates, candidates.length << 1);
-            }
-            candidates[lastCount++] = idx;
-        }
-    }
-
-    private static final class AddEdgeScope {
-
-        private Object[] meshes = new Object[INITIAL_ADD_EDGE_SCOPE_CAP];
-        private int[] versionBumps = new int[INITIAL_ADD_EDGE_SCOPE_CAP];
-        private int depth;
-
-        void enter(final Object mesh) {
-            if (depth == meshes.length) {
-                final int nextCap = meshes.length << 1;
-                meshes = Arrays.copyOf(meshes, nextCap);
-                versionBumps = Arrays.copyOf(versionBumps, nextCap);
-            }
-            meshes[depth] = mesh;
-            versionBumps[depth] = 0;
-            depth++;
-        }
-
-        void exit(final Object mesh) {
-            if (depth <= 0) {
-                return;
-            }
-            if (meshes[depth - 1] == mesh) {
-                depth--;
-                meshes[depth] = null;
-                versionBumps[depth] = 0;
-                return;
-            }
-            for (int i = depth - 2; i >= 0; i--) {
-                if (meshes[i] == mesh) {
-                    final int moveCount = depth - 1 - i;
-                    System.arraycopy(meshes, i + 1, meshes, i, moveCount);
-                    System.arraycopy(versionBumps, i + 1, versionBumps, i, moveCount);
-                    depth--;
-                    meshes[depth] = null;
-                    versionBumps[depth] = 0;
-                    return;
-                }
-            }
-        }
-
-        boolean recordEdgeUpdatedIfActive(final Object mesh) {
-            for (int i = depth - 1; i >= 0; i--) {
-                if (meshes[i] == mesh) {
-                    versionBumps[i]++;
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        int allowedEdgeVersionDelta(final Object mesh) {
-            for (int i = depth - 1; i >= 0; i--) {
-                if (meshes[i] == mesh) {
-                    return versionBumps[i];
-                }
-            }
-            return 0;
-        }
-    }
-
-    private static final class CoordTriangleKey {
-
-        private final long a;
-        private final long b;
-        private final long c;
-        private final int hash;
-
-        private CoordTriangleKey(final long a, final long b, final long c) {
-            this.a = a;
-            this.b = b;
-            this.c = c;
-            final long mixed = MeshArrayFingerprint.mix(a) ^ (MeshArrayFingerprint.mix(b) * 31L) ^ (c * 997L);
-            this.hash = (int) (mixed ^ (mixed >>> PACK_SHIFT));
-        }
-
-        static CoordTriangleKey of(final long u, final long v, final long w) {
-            long k0 = u;
-            long k1 = v;
-            long k2 = w;
-            if (k0 > k1) {
-                final long t = k0;
-                k0 = k1;
-                k1 = t;
-            }
-            if (k1 > k2) {
-                final long t = k1;
-                k1 = k2;
-                k2 = t;
-            }
-            if (k0 > k1) {
-                final long t = k0;
-                k0 = k1;
-                k1 = t;
-            }
-            return new CoordTriangleKey(k0, k1, k2);
-        }
-
-        @Override
-        public int hashCode() {
-            return hash;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (!(obj instanceof CoordTriangleKey other)) {
-                return false;
-            }
-            return a == other.a && b == other.b && c == other.c;
-        }
-    }
-
-    private static final class MeshHandles {
-
-        final MethodHandle getPoints;
-        final MethodHandle getEdges;
-        final MethodHandle edgeVersion;
-        final MethodHandle posVersion;
-        final MethodHandle removeEdge;
-
-        private MeshHandles(
-                final MethodHandle getPoints,
-                final MethodHandle getEdges,
-                final MethodHandle edgeVersion,
-                final MethodHandle posVersion,
-                final MethodHandle removeEdge) {
-            this.getPoints = getPoints;
-            this.getEdges = getEdges;
-            this.edgeVersion = edgeVersion;
-            this.posVersion = posVersion;
-            this.removeEdge = removeEdge;
-        }
-
-        static MeshHandles resolve(final Class<?> type) {
-            try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> mEdgeClass =
-                        HostClassCache.load(type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge", false);
-                return new MeshHandles(
-                        lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "getEdges", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "get_edge_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "get_postion_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "removeEdge", MethodType.methodType(void.class, mEdgeClass))
-                                .asType(MethodType.methodType(void.class, Object.class, Object.class)));
-            } catch (final ReflectiveOperationException failure) {
-                throw new IllegalStateException("Failed to bind mesh topology handles for " + type, failure);
-            }
-        }
-    }
-
-    private static final class EdgeHandles {
-
-        final MethodHandle index1;
-        final MethodHandle index2;
-        final MethodHandle type;
-        final Object autoEnum;
-        final Object userEnum;
-
-        private EdgeHandles(
-                final MethodHandle index1,
-                final MethodHandle index2,
-                final MethodHandle type,
-                final Object autoEnum,
-                final Object userEnum) {
-            this.index1 = index1;
-            this.index2 = index2;
-            this.type = type;
-            this.autoEnum = autoEnum;
-            this.userEnum = userEnum;
-        }
-
-        // asSubclass(Enum.class) verifies MEdge$EdgeType before Enum.valueOf lookup.
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        static EdgeHandles resolve(final Class<?> type) {
-            try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = HostClassCache.load(
-                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
-                final Object autoVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_AUTO);
-                final Object userVal = Enum.valueOf((Class<Enum>) edgeTypeClass.asSubclass(Enum.class), EDGE_TYPE_USER);
-                return new EdgeHandles(
-                        lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getIndex2", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getType", MethodType.methodType(edgeTypeClass))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
-                        autoVal,
-                        userVal);
-            } catch (final ReflectiveOperationException failure) {
-                throw new IllegalStateException("Failed to bind edge handles for " + type, failure);
-            }
-        }
-    }
-
-    private static final class PointHandles {
-
-        final MethodHandle getX;
-        final MethodHandle getY;
-        final MethodHandle getIndex;
-        final MethodHandle getUid;
-
-        private PointHandles(
-                final MethodHandle getX,
-                final MethodHandle getY,
-                final MethodHandle getIndex,
-                final MethodHandle getUid) {
-            this.getX = getX;
-            this.getY = getY;
-            this.getIndex = getIndex;
-            this.getUid = getUid;
-        }
-
-        static PointHandles resolve(final Class<?> type) {
-            try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                return new PointHandles(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getIndex", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getPointUid", MethodType.methodType(long.class))
-                                .asType(MethodType.methodType(long.class, Object.class)));
-            } catch (final ReflectiveOperationException failure) {
-                throw new IllegalStateException("Failed to bind point handles for " + type, failure);
-            }
-        }
-    }
-
-    private static final class VectorHandles {
-
-        final MethodHandle getX;
-        final MethodHandle getY;
-
-        private VectorHandles(final MethodHandle getX, final MethodHandle getY) {
-            this.getX = getX;
-            this.getY = getY;
-        }
-
-        static VectorHandles resolve(final Class<?> type) {
-            try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                return new VectorHandles(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)));
-            } catch (final ReflectiveOperationException failure) {
-                throw new IllegalStateException("Failed to bind vector handles for " + type, failure);
-            }
-        }
-    }
-
-    private static final class TriangleHandles {
-
-        final boolean available;
-        final MethodHandle triPointCtor;
-        final MethodHandle triCtor;
-
-        private TriangleHandles(final boolean available, final MethodHandle triPointCtor, final MethodHandle triCtor) {
-            this.available = available;
-            this.triPointCtor = triPointCtor;
-            this.triCtor = triCtor;
-        }
-
-        static TriangleHandles resolve(final ClassLoader loader) {
-            if (loader == null) {
-                return new TriangleHandles(false, null, null);
-            }
-            try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> gVec2 = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
-                final Class<?> triPoint =
-                        HostClassCache.load(loader, "com.live2d.graphics3d.editableMesh.triangulation.TriPoint", false);
-                final Class<?> triClass = HostClassCache.load(loader, OptimizationMeshHostNames.TRI_CLASS, false);
-                return new TriangleHandles(
-                        true,
-                        lookup.findConstructor(triPoint, MethodType.methodType(void.class, gVec2, int.class))
-                                .asType(MethodType.methodType(Object.class, Object.class, int.class)),
-                        lookup.findConstructor(
-                                        triClass, MethodType.methodType(void.class, triPoint, triPoint, triPoint))
-                                .asType(MethodType.methodType(Object.class, Object.class, Object.class, Object.class)));
-            } catch (final ReflectiveOperationException | RuntimeException failure) {
-                return new TriangleHandles(false, null, null);
-            }
         }
     }
 }

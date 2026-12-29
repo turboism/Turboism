@@ -18,18 +18,83 @@
     "known_limitations"
   ],
   "unreleased": {
-    "sections": {
-      "changed": [
-        {
-          "en": "**Breaking (Python SDK)**: Unified zero-argument instance accessors on 50 Python SDK interface families (113 interface properties, 32 non-record proxy classes such as `BeforeVeto`/`Before`, and 3 record non-component overrides) to read-only `@property` attributes so interfaces, non-record proxies, and `@dataclass(frozen=True)` `SdkRecord` variants share identical polymorphic attribute access without `# pyright: ignore[reportIncompatibleMethodOverride]` suppressions (for example, `event.kind()` -> `event.kind`). See the [Python SDK Interface Property Migration Guide](../python-sdk-property-migration.md) for the complete symbol list and migration examples.",
-          "zh": "**破坏性变更（Python SDK）**：将 50 个 Python SDK 接口族中与 `@dataclass(frozen=True)` `SdkRecord` 字段同名的零参数实例访问器统一为只读 `@property` 属性（共涉及 113 个接口属性、32 个非记录代理类如 `BeforeVeto`/`Before`，以及 3 个记录非组件覆写），使接口、非记录代理与记录变体具备一致的多态属性访问方式，并彻底移除生成的 `# pyright: ignore[reportIncompatibleMethodOverride]` 抑制注释（例如 `event.kind()` -> `event.kind`）。完整受影响符号清单与迁移示例请参阅 [Python SDK 接口属性迁移指南](../python-sdk-property-migration.md)。",
-          "ja": "**破壊的変更（Python SDK）**：`@dataclass(frozen=True)` の `SdkRecord` フィールドと衝突する 50 の Python SDK インターフェースファミリーの引数なしインスタンスアクセサーを読み取り専用 `@property` 属性へ統一しました（113 個のインターフェースプロパティ、`BeforeVeto`/`Before` などの 32 個の非レコードプロキシクラス、および 3 個のレコード非コンポーネントオーバーライド）。これによりインターフェース・非レコードプロキシ・レコード間で一貫したポリモーフィック属性アクセスが可能になり、`# pyright: ignore[reportIncompatibleMethodOverride]` 抑制コメントを完全に除去しました（例：`event.kind()` -> `event.kind`）。対象シンボル一覧と移行例は [Python SDK インターフェースプロパティ移行ガイド](../python-sdk-property-migration.md) を参照してください。",
-          "ko": "**호환성 변경 (Python SDK)**: `@dataclass(frozen=True)` `SdkRecord` 필드와 충돌하는 50개 Python SDK 인터페이스 패밀리의 무인자 인스턴스 접근자를 읽기 전용 `@property` 속성으로 통일했습니다(인터페이스 속성 113개, `BeforeVeto`/`Before` 등 비레코드 프록시 클래스 32개, 레코드 비컴포넌트 오버라이드 3개). 이를 통해 인터페이스, 비레코드 프록시 및 레코드 변형 간 동일한 다형성 속성 접근을 제공하며 생성된 `# pyright: ignore[reportIncompatibleMethodOverride]` 억제 주석을 완전히 제거했습니다(예: `event.kind()` -> `event.kind`). 전체 영향 심볼 목록과 마이그레이션 예시는 [Python SDK 인터페이스 속성 마이그레이션 가이드](../python-sdk-property-migration.md)를 참조하세요."
-        }
-      ]
-    }
+    "sections": {}
   },
   "releases": [
+    {
+      "version": "0.70.20",
+      "channel": "stable",
+      "date": "2026-12-29",
+      "previousVersion": "0.70.19-beta.1",
+      "sections": {
+        "added": [
+          {
+            "en": "Added new official bundled plugins — **Virtual Bone Deformer** (Spine 2D FK/IK, 4-DOF physics, LBS/DQS baking, batch canvas-space warp keyform writes, and isolated export), **Rotation Chain IK/FK**, **Modeling Guide**, and **Parameter Lock** — and published **Turbo Mesh** to the Plugin Market.",
+            "zh": "新增官方内置插件：**虚拟骨骼变形器（Virtual Bone Deformer）**（支持 Spine 2D FK/IK、4 自由度物理、LBS/DQS 烘焙、画布空间批量曲面关键帧写入与隔离导出）、**旋转链 IK/FK（Rotation Chain IK/FK）**、**建模辅助线（Modeling Guide）** 与 **参数锁（Parameter Lock）**，并将 **Turbo Mesh** 正式上架插件市场。",
+            "ja": "新たな公式同梱プラグインとして **Virtual Bone Deformer**（Spine 2D FK/IK、4 自由度物理、LBS/DQS ベイク、キャンバス空間ワープキーフォーム一括書き込み、分離エクスポート）、**Rotation Chain IK/FK**、**Modeling Guide**、**Parameter Lock** を追加し、**Turbo Mesh** をプラグインマーケットへ公開しました。",
+            "ko": "새로운 공식 번들 플러그인 **Virtual Bone Deformer**(Spine 2D FK/IK, 4자유도 물리, LBS/DQS 베이크, 캔버스 공간 워프 키폼 일괄 쓰기 및 격리 내보내기), **Rotation Chain IK/FK**, **Modeling Guide**, **Parameter Lock**을 추가하고 **Turbo Mesh**를 플러그인 마켓에 게시했습니다."
+          },
+          {
+            "en": "Added the host canvas overlay render and pointer/cancel dispatch bridge, native CAFF document archive extension API and lifecycle hooks, `ModelSelectionService` (all object kinds, multi-select, and `clearSelection`), per-ArtMesh texel density metrics with a standalone **Texture Atlas Stats** window, and bound image replacement with PSD reload UV alpha coverage diagnostics.",
+            "zh": "新增宿主画布覆盖层渲染与指针/取消分发桥接、原生 CAFF 文档归档扩展 API 与生命周期钩子、`ModelSelectionService`（支持全部对象类型、多选与清空选择）、单 ArtMesh 纹素密度指标与独立**纹理图集统计**窗口，以及绑定图像替换与 PSD 重载 UV Alpha 覆盖诊断。",
+            "ja": "ホストキャンバスオーバーレイ描画・ポインター／キャンセルディスパッチブリッジ、ネイティブ CAFF ドキュメントアーカイブ拡張 API とライフサイクルフック、`ModelSelectionService`（全オブジェクト種別・複数選択・選択解除）、ArtMesh ごとのテクセル密度指標と独立した**テクスチャアトラス統計**ウィンドウ、およびバインド画像置換と PSD 再読み込み時の UV アルファ被覆診断を追加しました。",
+            "ko": "호스트 캔버스 오버레이 렌더링 및 포인터/취소 디스패치 브리지, 네이티브 CAFF 문서 아카이브 확장 API 및 수명 주기 훅, `ModelSelectionService`(모든 객체 유형, 다중 선택, 선택 해제), ArtMesh별 텍셀 밀도 지표와 독립형 **텍스처 아틀라스 통계** 창, 바인드 이미지 교체 및 PSD 다시 불러오기 UV 알파 커버리지 진단을 추가했습니다."
+          },
+          {
+            "en": "Expanded SDK, timeline, and MCP tooling with 2D point keyframe spatial corners, pure selection retime and Bezier-segment offset paste, seamless loop closure and `exactLoop` export, `AnimationParameterGroup` projection and `attrFrameStep`, cross-version MOC3 capability matrix and fidelity loss reports, cross-ArtMesh skinning and Glue weight transfer, rig-preserving local mesh topology editing, 60 Hz physics/VTS face-tracking audit, raster-free interval scanning (`turboism.validation.interval_scan`), event-driven draft sessions, SSE streams, and an offline static MCP help catalog.",
+            "zh": "扩展 SDK、时间轴与 MCP 能力：新增二维点关键帧空间拐角、纯选区变速与贝塞尔段偏移粘贴、无缝循环闭合与 `exactLoop` 导出、`AnimationParameterGroup` 投影与无损 `attrFrameStep`、跨版本 MOC3 能力矩阵与保真度损失报告、跨 ArtMesh 蒙皮与 Glue 权重迁移、保留绑定的局部网格拓扑编辑、60 Hz 物理/VTS 面捕审计、无光栅区间扫描（`turboism.validation.interval_scan`）、事件驱动草稿会话、SSE 流与离线静态 MCP 帮助目录。",
+            "ja": "SDK・タイムライン・MCP 機能を拡張し、2D ポイントキーフレームの空間コーナー、純粋選択リタイムとベジェ区間オフセット貼り付け、シームレスループ閉合と `exactLoop` 書き出し、`AnimationParameterGroup` 投影と非破壊 `attrFrameStep`、バージョン横断 MOC3 機能マトリクスと再現度損失レポート、ArtMesh 間スキニング／Glue ウェイト転送、リグ保持の局所メッシュトポロジ編集、60 Hz 物理／VTS フェイストラッキング監査、ラスタライズ不要の区間スキャン（`turboism.validation.interval_scan`）、イベント駆動ドラフトセッション、SSE ストリーム、オフライン静的 MCP ヘルプカタログを追加しました。",
+            "ko": "SDK, 타임라인 및 MCP 도구를 확장해 2D 포인트 키프레임 공간 코너, 순수 선택 리타임 및 베지어 구간 오프셋 붙여넣기, 심리스 루프 닫기 및 `exactLoop` 내보내기, `AnimationParameterGroup` 투영 및 비파괴 `attrFrameStep`, 버전 간 MOC3 기능 매트릭스 및 충실도 손실 보고서, ArtMesh 간 스키닝·Glue 가중치 전송, 리깅 보존 국소 메시 토폴로지 편집, 60 Hz 물리/VTS 페이스트래킹 감사, 래스터 없는 구간 스캐너(`turboism.validation.interval_scan`), 이벤트 기반 초안 세션, SSE 스트림, 오프라인 정적 MCP 도움말 카탈로그를 추가했습니다."
+          },
+          {
+            "en": "Added launcher **Safe Mode** with crash recovery and bulk plugin disable, non-destructive **Restricted Mode**, `turboism://` URI deep-link intake, portable profile export/import, Plugin Market rollback/bulk updates/changelog previews, WebDAV remote snapshot browser, **ACP** session search/rename/pin/Markdown export, **Settings** default contracts and cross-tab search, **Keybindings** keystroke search and JSON profiles, and **Command Palette** `@` entity hints and shortcut sync.",
+            "zh": "新增启动器**安全模式**（崩溃恢复与批量禁用插件）、无损**受限模式**、`turboism://` URI 深链拉起、便携配置导出/导入、插件市场回滚/批量更新/变更日志预览、WebDAV 远程快照浏览器、**ACP** 会话搜索/重命名/置顶/Markdown 导出、**设置**默认值契约与跨页签搜索、**快捷键**按键搜索与 JSON 方案，以及**命令面板** `@` 实体提示与快捷键同步。",
+            "ja": "ランチャーの**セーフモード**（クラッシュ復旧とプラグイン一括無効化）、非破壊の**制限モード**、`turboism://` URI ディープリンク連携、ポータブルプロファイル入出力、プラグインマーケットのロールバック／一括更新／変更履歴プレビュー、WebDAV リモートスナップショットブラウザ、**ACP** セッション検索・名前変更・ピン留め・Markdown 書き出し、**設定**の既定値契約とタブ横断検索、**キーバインド**のキー入力検索と JSON プロファイル、**コマンドパレット**の `@` エンティティ候補とショートカット同期を追加しました。",
+            "ko": "런처 **안전 모드**(충돌 복구 및 플러그인 일괄 비활성화), 비파괴 **제한 모드**, `turboism://` URI 딥링크 수신, 휴대용 프로필 내보내기/가져오기, 플러그인 마켓 롤백·일괄 업데이트·변경 기록 미리보기, WebDAV 원격 스냅샷 브라우저, **ACP** 세션 검색·이름 변경·고정·Markdown 내보내기, **설정** 기본값 계약 및 탭 통합 검색, **단축키** 키 입력 검색 및 JSON 프로필, **명령 팔레트** `@` 엔티티 힌트 및 단축키 동기화를 추가했습니다."
+          }
+        ],
+        "changed": [
+          {
+            "en": "**Breaking (Python SDK)**: Unified zero-argument instance accessors on 50 Python SDK interface families (113 interface properties, 32 non-record proxy classes such as `BeforeVeto`/`Before`, and 3 record non-component overrides) to read-only `@property` attributes so interfaces, non-record proxies, and `@dataclass(frozen=True)` `SdkRecord` variants share identical polymorphic attribute access without `# pyright: ignore[reportIncompatibleMethodOverride]` suppressions (for example, `event.kind()` -> `event.kind`). See the [Python SDK Interface Property Migration Guide](../python-sdk-property-migration.md) for the complete symbol list and migration examples.",
+            "zh": "**破坏性变更（Python SDK）**：将 50 个 Python SDK 接口族中与 `@dataclass(frozen=True)` `SdkRecord` 字段同名的零参数实例访问器统一为只读 `@property` 属性（共涉及 113 个接口属性、32 个非记录代理类如 `BeforeVeto`/`Before`，以及 3 个记录非组件覆写），使接口、非记录代理与记录变体具备一致的多态属性访问方式，并彻底移除生成的 `# pyright: ignore[reportIncompatibleMethodOverride]` 抑制注释（例如 `event.kind()` -> `event.kind`）。完整受影响符号清单与迁移示例请参阅 [Python SDK 接口属性迁移指南](../python-sdk-property-migration.md)。",
+            "ja": "**破壊的変更（Python SDK）**：`@dataclass(frozen=True)` の `SdkRecord` フィールドと衝突する 50 の Python SDK インターフェースファミリーの引数なしインスタンスアクセサーを読み取り専用 `@property` 属性へ統一しました（113 個のインターフェースプロパティ、`BeforeVeto`/`Before` などの 32 個の非レコードプロキシクラス、および 3 個のレコード非コンポーネントオーバーライド）。これによりインターフェース・非レコードプロキシ・レコード間で一貫したポリモーフィック属性アクセスが可能になり、`# pyright: ignore[reportIncompatibleMethodOverride]` 抑制コメントを完全に除去しました（例：`event.kind()` -> `event.kind`）。対象シンボル一覧と移行例は [Python SDK インターフェースプロパティ移行ガイド](../python-sdk-property-migration.md) を参照してください。",
+            "ko": "**호환성 변경 (Python SDK)**: `@dataclass(frozen=True)` `SdkRecord` 필드와 충돌하는 50개 Python SDK 인터페이스 패밀리의 무인자 인스턴스 접근자를 읽기 전용 `@property` 속성으로 통일했습니다(인터페이스 속성 113개, `BeforeVeto`/`Before` 등 비레코드 프록시 클래스 32개, 레코드 비컴포넌트 오버라이드 3개). 이를 통해 인터페이스, 비레코드 프록시 및 레코드 변형 간 동일한 다형성 속성 접근을 제공하며 생성된 `# pyright: ignore[reportIncompatibleMethodOverride]` 억제 주석을 완전히 제거했습니다(예: `event.kind()` -> `event.kind`). 전체 영향 심볼 목록과 마이그레이션 예시는 [Python SDK 인터페이스 속성 마이그레이션 가이드](../python-sdk-property-migration.md)를 참조하세요."
+          },
+          {
+            "en": "Migrated runtime reflection hot paths to declarative prebound call-site tables, added load-session generation isolation with a unified model-open memory budget, and accelerated physics transient hot paths, render-pass topology epochs, soft-ref atlas LRU caching, analytical `DRY_RUN` pose solving, and PSD/PNG loading.",
+            "zh": "将运行时反射热路径迁移至声明式预绑定调用点表，引入加载会话代际隔离与统一模型打开内存预算，并优化物理瞬态热路径、渲染通道拓扑纪元、软引用图集 LRU 缓存、纯内存解析 `DRY_RUN` 姿势求解以及 PSD/PNG 加载性能。",
+            "ja": "ランタイムのリフレクションホットパスを宣言的プリバインドコールサイトテーブルへ移行し、ロードセッション世代分離と統一モデルオープンメモリ予算を導入するとともに、物理過渡ホットパス、レンダーパストポロジエポック、ソフト参照アトラス LRU キャッシュ、純粋解析 `DRY_RUN` ポーズ計算、および PSD/PNG 読み込みを高速化しました。",
+            "ko": "런타임 리플렉션 핫 패스를 선언적 사전 바인딩 콜 사이트 테이블로 이전하고, 로드 세션 세대 격리 및 통합 모델 열기 메모리 예산을 도입했으며, 물리 과도 핫 패스, 렌더 패스 토폴로지 에포크, 소프트 참조 아틀라스 LRU 캐싱, 순수 해석 `DRY_RUN` 포즈 계산 및 PSD/PNG 로딩 성능을 개선했습니다."
+          },
+          {
+            "en": "Aligned `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, mesh draw-order commands, and `EditorMotionExportOptions` with native Cubism Editor semantics, and surfaced structured plugin failure diagnostics with filtered log navigation.",
+            "zh": "对齐 `EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、网格绘制顺序命令与 `EditorMotionExportOptions` 的原生 Cubism Editor 语义，并在插件管理中展示结构化失败诊断与过滤日志跳转。",
+            "ja": "`EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、メッシュ描画順コマンド、および `EditorMotionExportOptions` をネイティブ Cubism Editor の意味論へ揃え、プラグイン管理で構造化エラー診断と絞り込みログ遷移を表示するようにしました。",
+            "ko": "`EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, 메시 그리기 순서 명령 및 `EditorMotionExportOptions`를 네이티브 Cubism Editor 의미론에 맞추고, 플러그인 관리에서 구조화된 실패 진단과 필터링된 로그 이동을 제공하도록 개선했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Restored the 21-JAR static host-table verification baseline on `main`, wired document format-check bootstrap and CAFF host mappings, and enforced semantic lifecycle and veto guardrails across SDK write services.",
+            "zh": "恢复 `main` 分支的 21-JAR 静态宿主表校验基线，打通文档格式检查引导与 CAFF 宿主映射，并在 SDK 写入服务上统一强制语义生命周期与否决护栏。",
+            "ja": "`main` ブランチの 21-JAR 静的ホストテーブル検証ベースラインを復旧し、ドキュメント形式チェックブートストラップと CAFF ホストマッピングを接続し、SDK 書き込みサービス全体にセマンティックライフサイクルと拒否ガードレールを適用しました。",
+            "ko": "`main` 브랜치의 21-JAR 정적 호스트 테이블 검증 기준선을 복구하고, 문서 형식 검사 부트스트랩 및 CAFF 호스트 매핑을 연결했으며, SDK 쓰기 서비스 전반에 시맨틱 수명 주기 및 거부 가드레일을 적용했습니다."
+          },
+          {
+            "en": "Fixed Python SDK gateway codecs (`OptionalLong`, `BigDecimal`/`BigInteger`, `SdkWritableStream`, overloaded keyword binding), per-owner FIFO callback dispatch, ZIP extension guards, and Python AST scanner rules.",
+            "zh": "修复 Python SDK 网关编解码（`OptionalLong`、`BigDecimal`/`BigInteger`、`SdkWritableStream`、重载关键字参数绑定）、每所有者 FIFO 回调派发、ZIP 扩展守卫以及 Python AST 扫描规则。",
+            "ja": "Python SDK ゲートウェイのコーデック（`OptionalLong`、`BigDecimal`/`BigInteger`、`SdkWritableStream`、オーバーロードのキーワード引数バインド）、所有者ごとの FIFO コールバック配送、ZIP 拡張ガード、および Python AST スキャナールールを修正しました。",
+            "ko": "Python SDK 게이트웨이 코덱(`OptionalLong`, `BigDecimal`/`BigInteger`, `SdkWritableStream`, 오버로드 키워드 인자 바인딩), 소유자별 FIFO 콜백 디스패치, ZIP 확장 가드 및 Python AST 스캐너 규칙을 수정했습니다."
+          },
+          {
+            "en": "Fixed motion-import Undo and lossless overlay merge, History Panel Swing host ID unwrapping and localized target tokens, and unified install/delivery wording across all 44 bundled official plugins.",
+            "zh": "修复动作导入 Undo 与无损叠加合并、历史面板 Swing 宿主 ID 解包与本地化目标词元，并统一全部 44 个官方内置插件的安装与分发说明文案。",
+            "ja": "モーション読み込みの Undo とロスレスオーバーレイ結合、履歴パネルの Swing ホスト ID アンラップとローカライズ対象トークンを修正し、全 44 個の公式同梱プラグインの導入・配布文言を統一しました。",
+            "ko": "모션 가져오기 Undo 및 무손실 오버레이 병합, 기록 패널 Swing 호스트 ID 언래핑 및 현지화 대상 토큰을 수정하고, 44개 공식 번들 플러그인 전체의 설치·배포 안내 문구를 통일했습니다."
+          }
+        ]
+      }
+    },
     {
       "version": "0.70.19-beta.1",
       "channel": "beta",

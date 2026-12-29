@@ -10029,6 +10029,24 @@
             "slots": false
           },
           "fields": {
+            "apply_physics_and_motion_sync": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "color_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "dither": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
             "end_frame": {
               "annotation": "int",
               "has_default": true,
@@ -10039,6 +10057,12 @@
               "annotation": "float",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "frame_optimization": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11,
               "value": null
             },
             "height": {
@@ -10060,15 +10084,21 @@
               "value": null
             },
             "scene_scope": {
-              "annotation": "EditorSceneExportScope",
+              "annotation": "_sdk_cubism_command_export.EditorSceneExportScope",
               "has_default": true,
-              "order": 8,
+              "order": 13,
               "value": null
             },
             "start_frame": {
               "annotation": "int",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "supersampling": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
               "value": null
             },
             "transparent_background": {
@@ -15788,7 +15818,7 @@
               "value": null
             },
             "scene_scope": {
-              "annotation": "EditorSceneExportScope",
+              "annotation": "_sdk_cubism_command_export.EditorSceneExportScope",
               "has_default": true,
               "order": 10,
               "value": null
@@ -17328,7 +17358,7 @@
               "value": null
             },
             "scene_scope": {
-              "annotation": "EditorSceneExportScope",
+              "annotation": "_sdk_cubism_command_export.EditorSceneExportScope",
               "has_default": true,
               "order": 8,
               "value": null
@@ -17733,111 +17763,6 @@
               }
             ]
           }
-        },
-        "EditorSceneExportScope": {
-          "bases": [
-            "SdkRecord"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "mode": {
-              "annotation": "EditorSceneExportScope.SelectionMode",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "scene_identifiers": {
-              "annotation": "list[str]",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {
-            "active_scene": [
-              {
-                "is_async": false,
-                "kind": "staticmethod",
-                "params": [],
-                "return_annotation": "EditorSceneExportScope"
-              }
-            ],
-            "explicit_scenes": [
-              {
-                "is_async": false,
-                "kind": "staticmethod",
-                "params": [
-                  {
-                    "annotation": "list[str]",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "scene_identifiers"
-                  }
-                ],
-                "return_annotation": "EditorSceneExportScope"
-              }
-            ],
-            "export_flagged_scenes": [
-              {
-                "is_async": false,
-                "kind": "staticmethod",
-                "params": [],
-                "return_annotation": "EditorSceneExportScope"
-              }
-            ],
-            "is_multi_scene": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ]
-          }
-        },
-        "EditorSceneExportScope.SelectionMode": {
-          "bases": [
-            "SdkEnum"
-          ],
-          "fields": {
-            "ACTIVE_SCENE": {
-              "annotation": "EditorSceneExportScope.SelectionMode",
-              "has_default": false,
-              "order": 0,
-              "value": [
-                "dev.turboism.sdk.cubism.command.EditorSceneExportScope$SelectionMode",
-                "ACTIVE_SCENE"
-              ]
-            },
-            "EXPLICIT_SCENES": {
-              "annotation": "EditorSceneExportScope.SelectionMode",
-              "has_default": false,
-              "order": 2,
-              "value": [
-                "dev.turboism.sdk.cubism.command.EditorSceneExportScope$SelectionMode",
-                "EXPLICIT_SCENES"
-              ]
-            },
-            "EXPORT_FLAGGED_SCENES": {
-              "annotation": "EditorSceneExportScope.SelectionMode",
-              "has_default": false,
-              "order": 1,
-              "value": [
-                "dev.turboism.sdk.cubism.command.EditorSceneExportScope$SelectionMode",
-                "EXPORT_FLAGGED_SCENES"
-              ]
-            }
-          },
-          "is_dataclass": false,
-          "methods": {}
         },
         "EditorSceneImportOptions": {
           "bases": [
@@ -18252,7 +18177,7 @@
               "value": null
             },
             "scene_scope": {
-              "annotation": "EditorSceneExportScope",
+              "annotation": "_sdk_cubism_command_export.EditorSceneExportScope",
               "has_default": true,
               "order": 9,
               "value": null
@@ -18530,9 +18455,6 @@
         "Property": {
           "annotation": null
         },
-        "SelectionMode": {
-          "annotation": null
-        },
         "SourceMode": {
           "annotation": null
         },
@@ -18633,7 +18555,6 @@
         "EditorReflectFadeRequest",
         "EditorResizeArtMeshWithScaleRequest",
         "EditorResizeModelRequest",
-        "EditorSceneExportScope",
         "EditorSceneImportOptions",
         "EditorShowViewerRequest",
         "EditorTextureAtlasRequest",
@@ -18656,7 +18577,6 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "SelectionMode",
         "SourceMode",
         "Status",
         "StepMode",
@@ -18664,7 +18584,132 @@
         "TargetType",
         "UnfilteredKeyScope",
         "VersionMismatchPolicy",
-        "VideoFormat"
+        "VideoFormat",
+        "export"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.command.export": {
+      "classes": {
+        "EditorSceneExportScope": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "mode": {
+              "annotation": "EditorSceneExportScope.SelectionMode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "scene_identifiers": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "active_scene": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorSceneExportScope"
+              }
+            ],
+            "explicit_scenes": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_identifiers"
+                  }
+                ],
+                "return_annotation": "EditorSceneExportScope"
+              }
+            ],
+            "export_flagged_scenes": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorSceneExportScope"
+              }
+            ],
+            "is_multi_scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorSceneExportScope.SelectionMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ACTIVE_SCENE": {
+              "annotation": "EditorSceneExportScope.SelectionMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.export.EditorSceneExportScope$SelectionMode",
+                "ACTIVE_SCENE"
+              ]
+            },
+            "EXPLICIT_SCENES": {
+              "annotation": "EditorSceneExportScope.SelectionMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.export.EditorSceneExportScope$SelectionMode",
+                "EXPLICIT_SCENES"
+              ]
+            },
+            "EXPORT_FLAGGED_SCENES": {
+              "annotation": "EditorSceneExportScope.SelectionMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.export.EditorSceneExportScope$SelectionMode",
+                "EXPORT_FLAGGED_SCENES"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "SelectionMode": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "ClosableSdkObject",
+        "EditorSceneExportScope",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "SelectionMode"
       ],
       "functions": {}
     },
