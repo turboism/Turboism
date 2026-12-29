@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.model;
 
-import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -39,7 +38,7 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
     private final SelectionQueryService selectionQuery;
     private final PermissionChecker permissions;
     private final BooleanSupplier activeScope;
-    private final SemanticOperationLifecycleCoordinator semanticLifecycle;
+    private final ModelSelectionLifecyclePort semanticLifecycle;
 
     /**
      * Creates a permission-checked runtime model selection service.
@@ -68,7 +67,7 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
      * @param selectionQuery selection query service refreshed after mutations
      * @param permissions plugin permission checker
      * @param activeScope supplier returning {@code true} while the plugin scope is live
-     * @param semanticLifecycle optional semantic operation lifecycle coordinator ({@code null} executes directly)
+     * @param semanticLifecycle optional semantic operation lifecycle port ({@code null} executes directly)
      */
     public RuntimeModelSelectionService(
             final ModelSelectionWritePort writeAccess,
@@ -76,7 +75,7 @@ public final class RuntimeModelSelectionService implements ModelSelectionService
             final SelectionQueryService selectionQuery,
             final PermissionChecker permissions,
             final BooleanSupplier activeScope,
-            final SemanticOperationLifecycleCoordinator semanticLifecycle) {
+            final ModelSelectionLifecyclePort semanticLifecycle) {
         this.writeAccess = Objects.requireNonNull(writeAccess, "writeAccess");
         this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
         this.selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");

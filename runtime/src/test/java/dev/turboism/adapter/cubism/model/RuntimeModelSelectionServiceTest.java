@@ -213,7 +213,12 @@ class RuntimeModelSelectionServiceTest {
                 }
             };
             final RuntimeModelSelectionService service = new RuntimeModelSelectionService(
-                    writePort, commands, queryService, PermissionChecker.allowAll(), () -> true, semantic);
+                    writePort,
+                    commands,
+                    queryService,
+                    PermissionChecker.allowAll(),
+                    () -> true,
+                    semantic::runWithOutcome);
 
             // 1. selectObject success -> Before -> On -> After(confirmed=true)
             final ModelSelectionResult objOk =
@@ -262,7 +267,7 @@ class RuntimeModelSelectionServiceTest {
                     queryService,
                     grantOnly(Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ)),
                     () -> true,
-                    semantic);
+                    semantic::runWithOutcome);
             assertEquals(
                     ModelSelectionResult.SelectionStatus.DENIED,
                     deniedService

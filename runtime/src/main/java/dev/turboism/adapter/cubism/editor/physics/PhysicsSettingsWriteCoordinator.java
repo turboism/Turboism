@@ -11,12 +11,14 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.asList;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.invoke;
 
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -131,6 +133,47 @@ public final class PhysicsSettingsWriteCoordinator {
             }
         };
         return DeferredSemanticLifecycleScope.enterIfPresent(admittedExecution, ignored -> confirmed[0]);
+    }
+
+    /** Captures a pre-veto snapshot of the active model and current physics settings spec on the host thread. */
+    static TargetSnapshot snapshotCurrentSpec(final String operationLabel, final PhysicsAuthoringRuntime authoring) {
+        return EditorHostThread.dispatch(operationLabel, () -> {
+            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+            final Object settingsSet = context.settingsSet();
+            if (settingsSet == null) {
+                throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
+            }
+            final String modelIdentity = NativePhysicsSimulatorBridge.resolveModelIdentity();
+            authoring.requireCurrentModel(modelIdentity, context.model());
+            final int groupCount = asList(invoke(settingsSet, GET_SOURCES)).size();
+            final int settingFps = NativePhysicsSimulationEngine.effectiveFps(settingsSet, 0);
+            return new TargetSnapshot(modelIdentity, context.model(), settingsSet, groupCount, settingFps);
+        });
+    }
+
+    /**
+     * Snapshots the current physics settings spec, executes the write through {@link #execute},
+     * and revalidates the target model inside the host-thread mutation dispatch.
+     */
+    static <T> T executeOnCurrentSpec(
+            final String operationLabel,
+            final PhysicsSettingsLifecycleEvent.Operation operation,
+            final Function<NativePhysicsSimulatorBridge.HostContext, T> mutation,
+            final Predicate<T> reachedResult) {
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
+        final TargetSnapshot snapshot = snapshotCurrentSpec(operationLabel, authoring);
+        return execute(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                operation,
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
+                () -> EditorHostThread.dispatch(operationLabel, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    revalidateTargetModel(authoring, snapshot, context);
+                    return mutation.apply(context);
+                }),
+                reachedResult);
     }
 
     /**
