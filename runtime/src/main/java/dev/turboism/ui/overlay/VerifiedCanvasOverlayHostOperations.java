@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Verified Cubism Editor host realization for {@link CanvasOverlayContributionProvider}.
@@ -131,6 +132,19 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         if (view == null) {
             return;
         }
+        if (SwingUtilities.isEventDispatchThread()) {
+            invokeRepaintCanvas(view);
+        } else {
+            SwingUtilities.invokeLater(() -> {
+                final Object currentView = boundModelingView;
+                if (currentView != null) {
+                    invokeRepaintCanvas(currentView);
+                }
+            });
+        }
+    }
+
+    private void invokeRepaintCanvas(final Object view) {
         try {
             viewContextRepaintCanvas.invoke(view);
         } catch (Throwable failure) {
