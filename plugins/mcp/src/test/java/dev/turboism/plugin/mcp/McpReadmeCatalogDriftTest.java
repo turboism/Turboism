@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
+import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.transport.McpAccessToken;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpProtocol;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
@@ -27,10 +29,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -90,10 +94,42 @@ final class McpReadmeCatalogDriftTest {
 
     private static final Set<String> ALLOWED_UNDECLARED_RUNTIME_PERMISSIONS = Set.of("turboism.host.unsafe");
 
+    /**
+     * Explicit allowlist of non-parameter protocol, output-concept, filename, or native API tokens
+     * that legitimately appear in backticks inside README tool-table descriptions.
+     */
+    private static final Set<String> ALLOWED_NON_PARAMETER_TABLE_TOKENS = Set.of(
+            "transactionEligible",
+            "model3.json",
+            "ffmpeg",
+            "updateMesh",
+            "soloSwitch",
+            "bundleScoped",
+            "includeAudio",
+            "hotReloadSafe",
+            "projectLoaded",
+            "projectPath",
+            "model3JsonName",
+            "baseState");
+
+    private static final Set<String> TRANSACTION_META_TOOLS =
+            Set.of("turboism.transaction.execute", "turboism.capabilities.read");
+
     private static final Pattern TOOL_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism\\.[a-z0-9_.]+)`\\s*\\|");
+    private static final Pattern TOOL_ROW_WITH_DESC_PATTERN =
+            Pattern.compile("^\\|\\s*`(turboism\\.[a-z0-9_.]+)`\\s*\\|\\s*(.*?)\\s*\\|$");
     private static final Pattern RESOURCE_ROW_PATTERN = Pattern.compile("^\\|\\s*`(turboism://[^`]+)`\\s*\\|");
+    private static final Pattern BACKTICK_SPAN_PATTERN = Pattern.compile("`([^`]+)`");
+    private static final Pattern PARAMETER_KEY_PATTERN =
+            Pattern.compile("^[a-z][a-zA-Z0-9_]*(\\[\\])?(\\.[a-z][a-zA-Z0-9_]*(\\[\\])?)*$");
     private static final Pattern BACKTICK_TURBOISM_IDENTIFIER_PATTERN =
             Pattern.compile("`(?:-D)?(turboism\\.[a-zA-Z0-9_.*-]+)(?:=[^`\\r\\n]+|\\([^`\\r\\n]*\\))?`");
+    private static final Pattern POSITIVE_TX_ELIGIBLE_PATTERN = Pattern.compile(
+            "(?:`?transactionEligible`?\\s*(?::\\s*true\\b|为\\s*`?true`?|は\\s*`?true`?|is\\s+`?true`?))");
+    private static final Pattern NEGATIVE_TX_ELIGIBLE_PATTERN = Pattern.compile(
+            "(?:\\bnot\\s+`?transactionEligible`?|`?transactionEligible`?\\s*(?::\\s*false\\b|为\\s*`?false`?|は\\s*`?false`?|is\\s+`?false`?))",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PARENTHESIZED_GROUP_PATTERN = Pattern.compile("\\(([^()]+)\\)");
     private static final Pattern MARKDOWN_HEADING_PATTERN = Pattern.compile("^(#{2,5})\\s+(.+)$");
     private static final Pattern CHANGELOG_VERSION_PATTERN = Pattern.compile("^###\\s+(\\d+\\.\\d+\\.\\d+)$");
 
@@ -379,6 +415,431 @@ final class McpReadmeCatalogDriftTest {
                     localizedStructure.changelogVersions(),
                     "plugins/mcp/" + spec.fileName() + " changelog version ordering drifted from README.md");
         }
+    }
+
+    @Test
+    void readmesToolTableParameterKeysMatchLiveSchemas() throws Exception {
+        final McpToolCatalog catalog = buildProductionToolCatalog();
+        final Map<String, SchemaTokens> schemaTokensByTool = new LinkedHashMap<>();
+        for (final McpRegisteredTool tool : catalog.registrations()) {
+            schemaTokensByTool.put(tool.name(), extractSchemaTokens(tool.publicDefinition()));
+        }
+        final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
+        final List<String> violations = new ArrayList<>();
+
+        for (final ReadmeSpec spec : README_SPECS) {
+            final Path readmePath = mcpDir.resolve(spec.fileName());
+            final List<String> lines = Files.readAllLines(readmePath, StandardCharsets.UTF_8);
+            boolean inToolsSection = false;
+            for (int i = 0; i < lines.size(); i++) {
+                final String line = lines.get(i);
+                if (line.equals(spec.toolsSectionHeading())) {
+                    inToolsSection = true;
+                    continue;
+                }
+                if (inToolsSection && (line.startsWith("### ") || line.startsWith("## "))) {
+                    break;
+                }
+                if (!inToolsSection) {
+                    continue;
+                }
+                final Matcher rowMatcher = TOOL_ROW_WITH_DESC_PATTERN.matcher(line);
+                if (!rowMatcher.matches()) {
+                    continue;
+                }
+                final String toolName = rowMatcher.group(1);
+                final String description = rowMatcher.group(2);
+                final SchemaTokens tokens = schemaTokensByTool.get(toolName);
+                if (tokens == null) {
+                    continue;
+                }
+                final Matcher spanMatcher = BACKTICK_SPAN_PATTERN.matcher(description);
+                while (spanMatcher.find()) {
+                    final String rawToken = spanMatcher.group(1).strip();
+                    final String candidateKey = extractParameterKey(rawToken);
+                    if (!PARAMETER_KEY_PATTERN.matcher(candidateKey).matches()) {
+                        continue;
+                    }
+                    if (schemaTokensByTool.containsKey(candidateKey)
+                            || ALLOWED_NON_PARAMETER_TABLE_TOKENS.contains(candidateKey)) {
+                        continue;
+                    }
+                    final boolean matchesSchema = candidateKey.contains(".") || candidateKey.contains("[]")
+                            ? tokens.nestedPaths().contains(candidateKey)
+                            : tokens.leafProperties().contains(candidateKey)
+                                    || tokens.enumValues().contains(candidateKey);
+                    if (!matchesSchema) {
+                        violations.add("plugins/mcp/"
+                                + spec.fileName()
+                                + ":L"
+                                + (i + 1)
+                                + " ("
+                                + toolName
+                                + ") documents unknown parameter/field `"
+                                + rawToken
+                                + "`");
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+                violations.isEmpty(),
+                "MCP README tool tables contain "
+                        + violations.size()
+                        + " undocumented/mismatched schema parameter key(s):\n - "
+                        + String.join("\n - ", violations));
+    }
+
+    @Test
+    void readmesTransactionEligibleDeclarationsMatchLiveCatalog() throws Exception {
+        final McpToolCatalog catalog = buildProductionToolCatalog();
+        final Map<String, Boolean> liveEligibility = new LinkedHashMap<>();
+        for (final McpRegisteredTool tool : catalog.registrations()) {
+            liveEligibility.put(tool.name(), tool.transactionEligible());
+        }
+        final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
+        final List<String> violations = new ArrayList<>();
+
+        for (final ReadmeSpec spec : README_SPECS) {
+            final Path readmePath = mcpDir.resolve(spec.fileName());
+            final List<String> lines = Files.readAllLines(readmePath, StandardCharsets.UTF_8);
+            final Map<String, List<String>> positiveDecls = new LinkedHashMap<>();
+            final Map<String, List<String>> negativeDecls = new LinkedHashMap<>();
+            boolean inCodeBlock = false;
+            final Set<String> sectionSubjectTools = new LinkedHashSet<>();
+
+            for (int i = 0; i < lines.size(); i++) {
+                final String line = lines.get(i);
+                final int lineNumber = i + 1;
+                if (line.stripLeading().startsWith("```")) {
+                    inCodeBlock = !inCodeBlock;
+                    continue;
+                }
+                if (inCodeBlock) {
+                    continue;
+                }
+                if (line.startsWith("## ") || line.startsWith("### ")) {
+                    sectionSubjectTools.clear();
+                    continue;
+                }
+                final Matcher rowMatcher = TOOL_ROW_WITH_DESC_PATTERN.matcher(line);
+                if (rowMatcher.matches()) {
+                    final String toolName = rowMatcher.group(1);
+                    final String desc = rowMatcher.group(2);
+                    if (POSITIVE_TX_ELIGIBLE_PATTERN.matcher(desc).find()) {
+                        positiveDecls
+                                .computeIfAbsent(toolName, ignored -> new ArrayList<>())
+                                .add("L" + lineNumber);
+                    }
+                    if (NEGATIVE_TX_ELIGIBLE_PATTERN.matcher(desc).find()) {
+                        negativeDecls
+                                .computeIfAbsent(toolName, ignored -> new ArrayList<>())
+                                .add("L" + lineNumber);
+                    }
+                    continue;
+                }
+
+                final boolean hasPositive =
+                        POSITIVE_TX_ELIGIBLE_PATTERN.matcher(line).find();
+                final boolean hasNegative =
+                        NEGATIVE_TX_ELIGIBLE_PATTERN.matcher(line).find();
+                final List<String> lineTools = extractSubjectToolRefs(line, liveEligibility.keySet());
+                if (!hasPositive && !hasNegative) {
+                    sectionSubjectTools.addAll(lineTools);
+                    continue;
+                }
+
+                final String[] sentences = line.split("(?<=[.!?])\\s+|(?<=。)");
+                final Set<String> seenInLine = new LinkedHashSet<>();
+                for (final String sentence : sentences) {
+                    final List<String> allSentenceTools = extractSubjectToolRefs(sentence, liveEligibility.keySet());
+                    final Matcher posMatcher = POSITIVE_TX_ELIGIBLE_PATTERN.matcher(sentence);
+                    while (posMatcher.find()) {
+                        final List<String> precedingTools = extractSubjectToolRefs(
+                                sentence.substring(0, posMatcher.start()), liveEligibility.keySet());
+                        final Set<String> targets =
+                                resolveTransactionTargets(precedingTools, seenInLine, sectionSubjectTools);
+                        for (final String target : targets) {
+                            positiveDecls
+                                    .computeIfAbsent(target, ignored -> new ArrayList<>())
+                                    .add("L" + lineNumber);
+                        }
+                    }
+                    final Matcher negMatcher = NEGATIVE_TX_ELIGIBLE_PATTERN.matcher(sentence);
+                    while (negMatcher.find()) {
+                        final List<String> precedingTools = extractSubjectToolRefs(
+                                sentence.substring(0, negMatcher.start()), liveEligibility.keySet());
+                        final Set<String> targets =
+                                resolveTransactionTargets(precedingTools, seenInLine, sectionSubjectTools);
+                        for (final String target : targets) {
+                            negativeDecls
+                                    .computeIfAbsent(target, ignored -> new ArrayList<>())
+                                    .add("L" + lineNumber);
+                        }
+                    }
+                    seenInLine.addAll(allSentenceTools);
+                }
+                sectionSubjectTools.addAll(lineTools);
+            }
+
+            for (final Map.Entry<String, List<String>> entry : positiveDecls.entrySet()) {
+                final String toolName = entry.getKey();
+                if (!Boolean.TRUE.equals(liveEligibility.get(toolName))) {
+                    violations.add("plugins/mcp/"
+                            + spec.fileName()
+                            + " ("
+                            + String.join(", ", entry.getValue())
+                            + ") declares `"
+                            + toolName
+                            + "` as transactionEligible: true, but live catalog reports transactionEligible="
+                            + liveEligibility.get(toolName));
+                }
+            }
+            for (final Map.Entry<String, List<String>> entry : negativeDecls.entrySet()) {
+                final String toolName = entry.getKey();
+                if (!Boolean.FALSE.equals(liveEligibility.get(toolName))) {
+                    violations.add("plugins/mcp/"
+                            + spec.fileName()
+                            + " ("
+                            + String.join(", ", entry.getValue())
+                            + ") declares `"
+                            + toolName
+                            + "` as not transactionEligible, but live catalog reports transactionEligible="
+                            + liveEligibility.get(toolName));
+                }
+                if (positiveDecls.containsKey(toolName)) {
+                    violations.add("plugins/mcp/"
+                            + spec.fileName()
+                            + " has contradictory transactionEligible declarations for `"
+                            + toolName
+                            + "`: positive at "
+                            + String.join(", ", positiveDecls.get(toolName))
+                            + " vs negative at "
+                            + String.join(", ", entry.getValue()));
+                }
+            }
+        }
+
+        assertTrue(
+                violations.isEmpty(),
+                "MCP README transactionEligible declarations drifted from live catalog:\n - "
+                        + String.join("\n - ", violations));
+    }
+
+    @Test
+    void readmesAwaitTimeoutMsJobListMatchesLiveSchemas() throws Exception {
+        final McpToolCatalog catalog = buildProductionToolCatalog();
+        final Set<String> liveAwaitTools = new TreeSet<>();
+        for (final McpRegisteredTool tool : catalog.registrations()) {
+            if (declaresTopLevelInputProperty(tool.publicDefinition(), "awaitTimeoutMs")) {
+                liveAwaitTools.add(tool.name());
+            }
+        }
+        assertFalse(liveAwaitTools.isEmpty(), "Live MCP catalog must have at least one tool declaring awaitTimeoutMs");
+
+        final Path mcpDir = resolveRepoRoot().resolve("plugins/mcp");
+        final List<String> violations = new ArrayList<>();
+        boolean verifiedEnglishList = false;
+
+        for (final ReadmeSpec spec : README_SPECS) {
+            final Path readmePath = mcpDir.resolve(spec.fileName());
+            final List<String> lines = Files.readAllLines(readmePath, StandardCharsets.UTF_8);
+            for (int i = 0; i < lines.size(); i++) {
+                final String line = lines.get(i);
+                if (!line.contains("`awaitTimeoutMs`") || !line.contains("notifications/turboism/job_completed")) {
+                    continue;
+                }
+                final Matcher groupMatcher = PARENTHESIZED_GROUP_PATTERN.matcher(line);
+                while (groupMatcher.find()) {
+                    final String group = groupMatcher.group(1);
+                    final List<String> tokens = new ArrayList<>();
+                    final Matcher spanMatcher = BACKTICK_SPAN_PATTERN.matcher(group);
+                    while (spanMatcher.find()) {
+                        final String tok = spanMatcher.group(1).strip();
+                        if (tok.contains(".")) {
+                            tokens.add(tok);
+                        }
+                    }
+                    if (tokens.size() < 2) {
+                        continue;
+                    }
+                    if ("README.md".equals(spec.fileName())) {
+                        verifiedEnglishList = true;
+                    }
+                    final int lineNumber = i + 1;
+                    final List<String> unprefixed = tokens.stream()
+                            .filter(tok -> !tok.startsWith("turboism."))
+                            .toList();
+                    if (!unprefixed.isEmpty()) {
+                        violations.add("plugins/mcp/"
+                                + spec.fileName()
+                                + ":L"
+                                + lineNumber
+                                + " awaitTimeoutMs list contains non-canonical unprefixed tool name(s): "
+                                + String.join(", ", unprefixed));
+                    }
+                    final Set<String> documented = new TreeSet<>(tokens);
+                    final List<String> missing = liveAwaitTools.stream()
+                            .filter(tool -> !documented.contains(tool))
+                            .toList();
+                    if (!missing.isEmpty()) {
+                        violations.add("plugins/mcp/"
+                                + spec.fileName()
+                                + ":L"
+                                + lineNumber
+                                + " awaitTimeoutMs list is missing live awaitTimeoutMs tool(s): "
+                                + String.join(", ", missing));
+                    }
+                    final List<String> extra = documented.stream()
+                            .filter(tool -> !liveAwaitTools.contains(tool))
+                            .toList();
+                    if (!extra.isEmpty()) {
+                        violations.add("plugins/mcp/"
+                                + spec.fileName()
+                                + ":L"
+                                + lineNumber
+                                + " awaitTimeoutMs list contains tool(s) that do not declare awaitTimeoutMs: "
+                                + String.join(", ", extra));
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+                verifiedEnglishList,
+                "plugins/mcp/README.md must enumerate the canonical awaitTimeoutMs async job tool list");
+        assertTrue(
+                violations.isEmpty(),
+                "MCP README awaitTimeoutMs async job list drifted from live schemas:\n - "
+                        + String.join("\n - ", violations));
+    }
+
+    private McpToolCatalog buildProductionToolCatalog() {
+        final FakeReadServices reads = new FakeReadServices();
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                reads.cubism,
+                reads.cubism.history(),
+                WorkspaceService.unavailable(),
+                WorkspaceLayoutService.unavailable(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
+                EditorCommandService.unavailable(),
+                new FakeDirectUiScheduler(),
+                temporaryDirectory,
+                0,
+                120,
+                false);
+        return McpServerLauncher.productionToolCatalog(deps);
+    }
+
+    private static SchemaTokens extractSchemaTokens(final Map<String, Object> toolDefinition) {
+        final Set<String> leafProperties = new LinkedHashSet<>();
+        final Set<String> nestedPaths = new LinkedHashSet<>();
+        final Set<String> enumValues = new LinkedHashSet<>();
+        collectSchemaTokens(toolDefinition.get("inputSchema"), "", leafProperties, nestedPaths, enumValues);
+        collectSchemaTokens(toolDefinition.get("outputSchema"), "", leafProperties, nestedPaths, enumValues);
+        return new SchemaTokens(Set.copyOf(leafProperties), Set.copyOf(nestedPaths), Set.copyOf(enumValues));
+    }
+
+    private static void collectSchemaTokens(
+            final Object schemaObj,
+            final String prefix,
+            final Set<String> leafProperties,
+            final Set<String> nestedPaths,
+            final Set<String> enumValues) {
+        if (!(schemaObj instanceof Map<?, ?> schema)) {
+            return;
+        }
+        final Object enumObj = schema.get("enum");
+        if (enumObj instanceof List<?> values) {
+            for (final Object value : values) {
+                if (value instanceof String text) {
+                    enumValues.add(text);
+                }
+            }
+        }
+        final Object constObj = schema.get("const");
+        if (constObj instanceof String text) {
+            enumValues.add(text);
+        }
+        final Object propsObj = schema.get("properties");
+        if (propsObj instanceof Map<?, ?> props) {
+            for (final Map.Entry<?, ?> entry : props.entrySet()) {
+                final String key = String.valueOf(entry.getKey());
+                leafProperties.add(key);
+                final String fullPath = prefix.isEmpty() ? key : prefix + "." + key;
+                if (!prefix.isEmpty()) {
+                    nestedPaths.add(fullPath);
+                }
+                collectSchemaTokens(entry.getValue(), key, leafProperties, nestedPaths, enumValues);
+                if (!prefix.isEmpty()) {
+                    collectSchemaTokens(entry.getValue(), fullPath, leafProperties, nestedPaths, enumValues);
+                }
+            }
+        }
+        final Object itemsObj = schema.get("items");
+        if (itemsObj instanceof Map<?, ?>) {
+            final String arrayPrefix = prefix.isEmpty() ? "" : prefix + "[]";
+            collectSchemaTokens(itemsObj, arrayPrefix, leafProperties, nestedPaths, enumValues);
+        }
+        for (final String combinator : List.of("oneOf", "anyOf", "allOf")) {
+            final Object subObj = schema.get(combinator);
+            if (subObj instanceof List<?> subSchemas) {
+                for (final Object sub : subSchemas) {
+                    collectSchemaTokens(sub, prefix, leafProperties, nestedPaths, enumValues);
+                }
+            }
+        }
+    }
+
+    private static String extractParameterKey(final String rawToken) {
+        if (rawToken.contains(":") && !rawToken.startsWith("turboism://")) {
+            return rawToken.substring(0, rawToken.indexOf(':')).strip();
+        }
+        return rawToken;
+    }
+
+    private static Set<String> resolveTransactionTargets(
+            final List<String> precedingSentenceTools,
+            final Set<String> seenInLine,
+            final Set<String> sectionSubjectTools) {
+        final Set<String> targets = new LinkedHashSet<>();
+        if (!precedingSentenceTools.isEmpty()) {
+            targets.addAll(precedingSentenceTools);
+        } else if (!seenInLine.isEmpty()) {
+            targets.addAll(seenInLine);
+        } else {
+            targets.addAll(sectionSubjectTools);
+        }
+        return targets;
+    }
+
+    private static List<String> extractSubjectToolRefs(final String text, final Set<String> liveToolSet) {
+        final List<String> found = new ArrayList<>();
+        final Matcher matcher = BACKTICK_TURBOISM_IDENTIFIER_PATTERN.matcher(text);
+        while (matcher.find()) {
+            final String id = matcher.group(1);
+            if (liveToolSet.contains(id) && !TRANSACTION_META_TOOLS.contains(id)) {
+                found.add(id);
+            }
+        }
+        return found;
+    }
+
+    private static boolean declaresTopLevelInputProperty(
+            final Map<String, Object> toolDefinition, final String propertyName) {
+        final Object inputSchema = toolDefinition.get("inputSchema");
+        if (!(inputSchema instanceof Map<?, ?> schema)) {
+            return false;
+        }
+        final Object props = schema.get("properties");
+        return props instanceof Map<?, ?> map && map.containsKey(propertyName);
     }
 
     private LiveCatalog queryLiveCatalog() throws Exception {
@@ -754,6 +1215,8 @@ final class McpReadmeCatalogDriftTest {
             List<String> duplicateChangelogVersions) {}
 
     private record TableExtractionResult(boolean sectionFound, Set<String> entries, List<String> duplicates) {}
+
+    private record SchemaTokens(Set<String> leafProperties, Set<String> nestedPaths, Set<String> enumValues) {}
 
     private record LiveCatalog(List<String> toolNames, List<String> metaToolNames, List<String> resourceUris) {}
 }

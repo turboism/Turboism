@@ -30,7 +30,7 @@ Keep every connected layer connected. Verify each milestone with `turboism.valid
 - Select `Consider child keyforms` when you add a parent deformer around children with existing motion.
 - This option protects child extremes and stops them from crossing the parent frame.
 - Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.
-- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: ["warp", "containment"]`, or `turboism.validation.warp` with `includeContainment: true`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.
+- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: ["warp", "containment"]`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.
 
 ### 1.4 Choose conversion grids and smoothing
 
@@ -169,7 +169,7 @@ Draw Order keys can flash during interpolation. Avoid them for ear depth changes
 - Use two coupled parameters for one chest group when both sides share a primary motion.
 - Put main motion on `Bust_Y1` and delayed wave motion on `Bust_Y2`. Combine them in one Warp Deformer with `Ctrl+4`.
 - Put the outer `Bust_Phys_X` deformer around the full travel. Keep every child deformer inside the parent frame.
-- Run `turboism.validation.warp` after each keyform update.
+- Run `turboism.validation.check` (with `checks: ["warp"]`) or `turboism.deformer.validate_containment` after each keyform update.
 
 ### 4.2 Preserve volume with squash and stretch
 
