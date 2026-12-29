@@ -277,6 +277,54 @@ final class VerifiedExtendedEditorCommandsTest {
                 Map.entry(
                         Aliases.EXTENDED_TEXTURE_ATLAS_CLASS,
                         new String[] {"class", "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas"}),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_GET_LOCK, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                    "getLockCachedAtlasImage",
+                    "()Z"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SET_LOCK, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                    "setLockCachedAtlasImage",
+                    "(Z)V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SET_DIRTY, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                    "setDirty_cachedAtlasImage",
+                    "(Z)V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                    "updateTexture",
+                    "(ZZLcom/live2d/util/a/a;)V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.ATLAS_SETUP_CACHE, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                    "setupCacheImage$cubism",
+                    "(ZLcom/live2d/util/a/a;)V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_ATLAS, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/CTextureManager",
+                    "changeModelTextureInput_toAtlas",
+                    "()V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_MODEL_IMAGE, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/CTextureManager",
+                    "changeModelTextureInput_toModelImage",
+                    "()V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_REINIT_INPUT, new String[] {
+                    "method", "com/live2d/cubism/doc/model/texture/CTextureManager", "reinitModelTextureInput", "()V"
+                }),
+                Map.entry(VerifiedWave2ModelingCommandExecutor.TEX_MGR_REMOVE_ALL, new String[] {
+                    "method", "com/live2d/cubism/doc/model/texture/CTextureManager", "removeAllTextureAtlas", "()V"
+                }),
                 Map.entry(
                         Aliases.EXTENDED_WARP_DEFORMER_CLASS,
                         new String[] {"class", "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource"}),
@@ -1740,12 +1788,18 @@ final class VerifiedExtendedEditorCommandsTest {
         host.textureAtlases.add(secondAtlas);
         final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
 
-        // Default (no target specified) updates index 0 and admits native SimpleUndo.
+        // Default (no target specified) updates index 0, rebuilds cache, refreshes instances & canvas,
+        // and admits native SimpleUndo.
         final EditorCommandResult result = execute(executor, new EditorTextureAtlasRequest(2048, 1024, "MainAtlas"));
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
         assertEquals("MainAtlas", host.defaultAtlas.getName());
         assertEquals(2048, host.defaultAtlas.getWidth());
         assertEquals(1024, host.defaultAtlas.getHeight());
+        assertEquals(1, host.defaultAtlas.dirtyCacheCalls);
+        assertEquals(1, host.defaultAtlas.setupCacheCalls);
+        assertEquals(1, host.defaultAtlas.updateTextureCalls);
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.canvasRepaints);
         assertEquals("Texture_01", secondAtlas.getName(), "untouched second atlas must not change");
         assertEquals(1, host.undoPosition);
         assertEquals(1, host.lastModified);
@@ -1762,14 +1816,34 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("HairAtlas", secondAtlas.getName());
         assertEquals(4096, secondAtlas.getWidth());
         assertEquals(2048, secondAtlas.getHeight());
+        assertEquals(1, secondAtlas.setupCacheCalls);
+        assertEquals(1, secondAtlas.updateTextureCalls);
+        assertEquals(2, host.modelInstancesUpdated);
+        assertEquals(2, host.canvasRepaints);
         assertTrue(host.lastAdmittedUndoTargets().contains(secondAtlas));
 
-        // Explicit Undo restores second atlas solely via admitted SimpleUndo.
+        // Explicit Undo restores second atlas via admitted SimpleUndo and fires UndoRedoListener cache sync.
+        final int setupBeforeUndo = secondAtlas.setupCacheCalls;
+        final int instancesBeforeUndo = host.modelInstancesUpdated;
+        final int repaintsBeforeUndo = host.canvasRepaints;
         host.undo();
         assertEquals("Texture_01", secondAtlas.getName());
         assertEquals(512, secondAtlas.getWidth());
         assertEquals(512, secondAtlas.getHeight());
         assertEquals(1, host.undoPosition);
+        assertEquals(setupBeforeUndo + 1, secondAtlas.setupCacheCalls, "Undo listener must rebuild atlas cache");
+        assertEquals(instancesBeforeUndo + 1, host.modelInstancesUpdated, "Undo listener must update model instances");
+        assertEquals(repaintsBeforeUndo + 1, host.canvasRepaints, "Undo listener must repaint canvas");
+
+        // Explicit Redo restores updated dimensions and fires UndoRedoListener cache sync.
+        host.redo();
+        assertEquals("HairAtlas", secondAtlas.getName());
+        assertEquals(4096, secondAtlas.getWidth());
+        assertEquals(2048, secondAtlas.getHeight());
+        assertEquals(setupBeforeUndo + 2, secondAtlas.setupCacheCalls, "Redo listener must rebuild atlas cache");
+        assertEquals(instancesBeforeUndo + 2, host.modelInstancesUpdated, "Redo listener must update model instances");
+        assertEquals(repaintsBeforeUndo + 2, host.canvasRepaints, "Redo listener must repaint canvas");
+        host.undo();
 
         // Target second atlas by index.
         final EditorCommandResult byIndexResult =
@@ -1812,6 +1886,153 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals(1024, host.defaultAtlas.getHeight());
         assertEquals(undoBeforeInvalid, host.undoPosition);
         assertFalse(host.editing);
+    }
+
+    @Test
+    void textureAtlasHandlesLockedCachedAtlasImageWithControlledUnlockRelockAndRollback() {
+        final FakeHost host = new FakeHost();
+        host.defaultAtlas.setLockCachedAtlasImage(true);
+        host.atlasEvents.clear();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // Resizing a locked atlas unlocks before mutation/cache rebuild and relocks afterward.
+        final EditorCommandResult resized = execute(executor, new EditorTextureAtlasRequest(2048, 2048, "LockedAtlas"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, resized.status());
+        assertEquals("LockedAtlas", host.defaultAtlas.getName());
+        assertEquals(2048, host.defaultAtlas.getWidth());
+        assertEquals(2048, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage(), "lockCachedAtlasImage must be restored to true");
+        final int unlockIdx = host.atlasEvents.indexOf("setLock:false");
+        final int dirtyIdx = host.atlasEvents.indexOf("setDirty:true");
+        final int setupIdx = host.atlasEvents.indexOf("setupCache:true");
+        final int updateIdx = host.atlasEvents.indexOf("updateTexture:false:true");
+        final int relockIdx = host.atlasEvents.lastIndexOf("setLock:true");
+        assertTrue(unlockIdx >= 0 && unlockIdx < dirtyIdx, "must unlock before marking cache dirty");
+        assertTrue(dirtyIdx < setupIdx && setupIdx < updateIdx, "must dirty -> setupCache -> updateTexture");
+        assertTrue(updateIdx < relockIdx, "must relock after cache rebuild completes");
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.canvasRepaints);
+
+        // Undo restores old dimensions and lockCachedAtlasImage == true, rebuilding cache while preserving lock.
+        host.atlasEvents.clear();
+        host.undo();
+        assertEquals("Texture_00", host.defaultAtlas.getName());
+        assertEquals(1024, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage(), "Undo must preserve lockCachedAtlasImage=true");
+        assertTrue(host.atlasEvents.contains("setupCache:true"), "Undo listener must rebuild cache");
+        assertEquals(2, host.modelInstancesUpdated);
+        assertEquals(2, host.canvasRepaints);
+
+        // Mid-edit failure while locked rolls back dimensions AND restores lockCachedAtlasImage == true.
+        host.failOnAtlasCacheSetup = true;
+        final int undoPosBeforeFail = host.undoPosition;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(4096, 4096, "FailLocked"), null));
+        assertEquals("Texture_00", host.defaultAtlas.getName());
+        assertEquals(1024, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertTrue(
+                host.defaultAtlas.getLockCachedAtlasImage(),
+                "Rollback must restore lockCachedAtlasImage=true after mid-edit failure");
+        assertEquals(undoPosBeforeFail, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void textureAtlasCreatesFirstAtlasWithAutoLayoutAndSupportsUndoRedoAndRollback() {
+        final FakeHost host = new FakeHost();
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // Empty-atlas model rejects targetAtlasName or non-zero targetAtlasIndex without opening Undo.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, EditorTextureAtlasRequest.byName("Texture_00", 2048, 2048, "Atlas0"))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, EditorTextureAtlasRequest.byIndex(1, 2048, 2048, "Atlas0"))
+                        .status());
+        assertEquals(0, host.undoPosition);
+        assertTrue(host.textureAtlases.isEmpty());
+
+        // Missing creation selector fails closed with UNAVAILABLE.
+        final VerifiedWave2ModelingCommandExecutor noCreateExecutor = host.wave2ModelingExecutorWithoutAliases(
+                Set.of(VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_CREATE_ATLAS));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(noCreateExecutor, new EditorTextureAtlasRequest(2048, 1024, "FirstAtlas"))
+                        .status());
+        assertTrue(host.textureAtlases.isEmpty());
+        assertEquals(0, host.undoPosition);
+
+        // First-time creation creates atlas with auto-layout, rebuilds cache, switches input to atlas,
+        // updates instances, repaints canvas, and marks document dirty in a single Undo step.
+        final EditorCommandResult created = execute(executor, new EditorTextureAtlasRequest(2048, 1024, "FirstAtlas"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, created.status());
+        assertEquals(1, host.textureAtlases.size());
+        final FakeTextureAtlas atlas = (FakeTextureAtlas) host.textureAtlases.get(0);
+        assertEquals("FirstAtlas", atlas.getName());
+        assertEquals(2048, atlas.getWidth());
+        assertEquals(1024, atlas.getHeight());
+        assertEquals(1, host.layoutSettingGetAutoLayoutCalls, "must query native LayoutSetting.getAutoLayout()");
+        assertEquals("ATLAS", host.textureInputMode, "must switch texture manager input to atlas");
+        assertEquals(1, host.reinitTextureInputCalls, "must reinitialize model texture input");
+        assertEquals(1, atlas.dirtyCacheCalls);
+        assertEquals(1, atlas.setupCacheCalls);
+        assertEquals(1, atlas.updateTextureCalls);
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.canvasRepaints);
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+
+        // Explicit Undo removes the newly created atlas and switches texture input back to MODEL_IMAGE.
+        host.undo();
+        assertTrue(host.textureAtlases.isEmpty(), "Undo must restore empty atlas list");
+        assertEquals("MODEL_IMAGE", host.textureInputMode, "Undo listener must switch input back to MODEL_IMAGE");
+        assertEquals(2, host.reinitTextureInputCalls);
+        assertEquals(2, host.modelInstancesUpdated);
+        assertEquals(2, host.canvasRepaints);
+
+        // Explicit Redo restores the created atlas, rebuilds cache, and switches input back to ATLAS.
+        host.redo();
+        assertEquals(1, host.textureAtlases.size(), "Redo must restore created atlas");
+        assertEquals("ATLAS", host.textureInputMode, "Redo listener must switch input back to ATLAS");
+        assertEquals(2, atlas.setupCacheCalls, "Redo listener must rebuild atlas cache");
+        assertEquals(3, host.reinitTextureInputCalls);
+        assertEquals(3, host.modelInstancesUpdated);
+        assertEquals(3, host.canvasRepaints);
+
+        // Mid-creation failure before Undo admission cleans up atlas list and restores MODEL_IMAGE input.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        host.failOnAtlasCacheSetup = true;
+        final int undoBeforeFail = host.undoPosition;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(1024, 1024, "BrokenFirst"), null));
+        assertTrue(host.textureAtlases.isEmpty(), "Rollback must clear partially created atlas");
+        assertEquals("MODEL_IMAGE", host.textureInputMode, "Rollback must keep MODEL_IMAGE input");
+        assertEquals(undoBeforeFail, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void textureAtlasFailsClosedWhenCacheOrRefreshSelectorsAreUnauthorized() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor noCacheExecutor = host.wave2ModelingExecutorWithoutAliases(
+                Set.of(VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(noCacheExecutor, new EditorTextureAtlasRequest(2048, 2048, "Blocked"))
+                        .status());
+        assertEquals("Texture_00", host.defaultAtlas.getName());
+        assertEquals(1024, host.defaultAtlas.getWidth());
+        assertEquals(0, host.undoPosition);
     }
 
     @Test
@@ -1942,6 +2163,13 @@ final class VerifiedExtendedEditorCommandsTest {
         int to30Calls;
         int statisticsWrites;
         int modelInstancesUpdated;
+        int canvasRepaints;
+        String textureInputMode = "ATLAS";
+        int reinitTextureInputCalls;
+        int removeAllAtlasesCalls;
+        int layoutSettingGetAutoLayoutCalls;
+        final List<String> atlasEvents = new ArrayList<>();
+        boolean failOnAtlasCacheSetup;
         int updatePartCalls;
         int updateDeformerCalls;
         int updateParameterCalls;
@@ -2129,12 +2357,19 @@ final class VerifiedExtendedEditorCommandsTest {
                     modelingResolver());
         }
 
+        VerifiedWave2ModelingCommandExecutor wave2ModelingExecutorWithoutAliases(final Set<String> excludedAliases) {
+            return new VerifiedWave2ModelingCommandExecutor(
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(FAKE_VERSION, excludedAliases),
+                    modelingResolver());
+        }
+
         List<Object> lastAdmittedUndoTargets() {
             if (undoPosition <= 0 || undoPosition > undoHistory.size()) {
                 return List.of();
             }
             return undoHistory.get(undoPosition - 1).edits.stream()
-                    .map(edit -> edit.target)
+                    .map(edit -> edit instanceof FakeSimpleUndo simple ? simple.target : edit)
                     .toList();
         }
 
@@ -2590,6 +2825,7 @@ final class VerifiedExtendedEditorCommandsTest {
             final String source = internal(FakeModelSource.class);
             final String groupUndo = internal(FakeGroupUndo.class);
             final String simpleUndo = internal(FakeSimpleUndo.class);
+            final String undoable = internal(FakeUndoable.class);
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.staticMethod(
                             APP_INSTANCE_ALIAS, app, "instance", "()L" + app + ";", PUBLIC | STATIC),
@@ -2619,7 +2855,7 @@ final class VerifiedExtendedEditorCommandsTest {
                             "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.CANVAS_GROUP_ADD, groupUndo, "plusAssign", "(L" + simpleUndo + ";)V", PUBLIC),
+                            Aliases.CANVAS_GROUP_ADD, groupUndo, "plusAssign", "(L" + undoable + ";)V", PUBLIC),
                     StaticSelector.method(
                             Aliases.CANVAS_BEGIN_EDIT,
                             mode,
@@ -2664,10 +2900,14 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         private VerifiedMemberResolver extendedResolver() {
-            return extendedResolver(FAKE_VERSION);
+            return extendedResolver(FAKE_VERSION, Set.of());
         }
 
         private VerifiedMemberResolver extendedResolver(final String version) {
+            return extendedResolver(version, Set.of());
+        }
+
+        private VerifiedMemberResolver extendedResolver(final String version, final Set<String> excludedAliases) {
             final String source = internal(FakeModelSource.class);
             final String groupSet = internal(FakeParameterGroupSet.class);
             final String group = internal(FakeParameterGroup.class);
@@ -2685,6 +2925,13 @@ final class VerifiedExtendedEditorCommandsTest {
             final String statistics = internal(FakeStatisticsController.class);
             final String textureManager = internal(FakeTextureManager.class);
             final String textureAtlas = internal(FakeTextureAtlas.class);
+            final String editorTexture = internal(FakeEditorTexture.class);
+            final String editorTextureCompanion = internal(FakeEditorTextureCompanion.class);
+            final String autoInsertType = internal(FakeAutoInsertType.class);
+            final String layoutSetting = internal(FakeLayoutSetting.class);
+            final String undoable = internal(FakeUndoable.class);
+            final String undoListener = internal(FakeUndoListener.class);
+            final String atlasUpdateUndo = internal(FakeAtlasUpdateUndo.class);
             final String yureDeformConfig = internal(FakeYureDeformConfig.class);
             final String yureRootDirection = internal(FakeYureRootDirection.class);
             final String autoYureConfig = internal(FakeAutoYureConfig.class);
@@ -2887,6 +3134,111 @@ final class VerifiedExtendedEditorCommandsTest {
                             Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, textureAtlas, "getHeight", "()I", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_GET_LOCK,
+                            textureAtlas,
+                            "getLockCachedAtlasImage",
+                            "()Z",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SET_LOCK,
+                            textureAtlas,
+                            "setLockCachedAtlasImage",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SET_DIRTY,
+                            textureAtlas,
+                            "setDirty_cachedAtlasImage",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_UPDATE_TEXTURE,
+                            textureAtlas,
+                            "updateTexture",
+                            "(ZZLjava/lang/Object;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_SETUP_CACHE,
+                            textureAtlas,
+                            "setupCacheImage$cubism",
+                            "(ZLjava/lang/Object;)V",
+                            PUBLIC),
+                    StaticSelector.field(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_COMPANION,
+                            editorTexture,
+                            "a",
+                            "L" + editorTextureCompanion + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_CREATE_ATLAS,
+                            editorTextureCompanion,
+                            "createAtlas",
+                            "(L" + source + ";Ljava/lang/String;IIL" + autoInsertType + ";)L" + textureAtlas + ";",
+                            PUBLIC),
+                    StaticSelector.field(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_INSERT_VISIBLE,
+                            autoInsertType,
+                            "INSERT_VISIBLE_OBJECTS",
+                            "L" + autoInsertType + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_LAYOUT_CTOR, layoutSetting, "()V", PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_AUTO_LAYOUT,
+                            layoutSetting,
+                            "getAutoLayout",
+                            "()Ljava/lang/Object;",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_UNDO_CREATE,
+                            atlasUpdateUndo,
+                            "(Ljava/lang/String;L" + source + ";Ljava/util/List;Ljava/util/List;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.SIMPLE_UNDO_FORCE_REDO,
+                            undoable,
+                            "forceRedo",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.UNDOABLE_ADD_LISTENER,
+                            undoable,
+                            "addUndoRedoListener",
+                            "(L" + undoListener + ";)Z",
+                            PUBLIC),
+                    StaticSelector.classSelector(
+                            VerifiedWave2ModelingCommandExecutor.UNDO_LISTENER_CLASS, undoListener),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_ATLAS,
+                            textureManager,
+                            "changeModelTextureInput_toAtlas",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_TO_MODEL_IMAGE,
+                            textureManager,
+                            "changeModelTextureInput_toModelImage",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_REINIT_INPUT,
+                            textureManager,
+                            "reinitModelTextureInput",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.TEX_MGR_REMOVE_ALL,
+                            textureManager,
+                            "removeAllTextureAtlas",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.COMPLETE_PACK_REPAINT,
+                            completePack,
+                            "repaintCanvas",
+                            "(Z)V",
+                            PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_CONTROLLABLE_GET_ID, controllable, "getId", "()L" + id + ";", PUBLIC),
                     StaticSelector.method(
@@ -3360,6 +3712,9 @@ final class VerifiedExtendedEditorCommandsTest {
                                 "(Ljava/lang/Object;I)V",
                                 PUBLIC)));
             }
+            if (!excludedAliases.isEmpty()) {
+                selectors.removeIf(selector -> excludedAliases.contains(selector.alias()));
+            }
             return TestVerifiedResolvers.create(
                     version,
                     EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
@@ -3460,7 +3815,10 @@ final class VerifiedExtendedEditorCommandsTest {
             FakeHost.current.parameterPaletteRefreshes++;
         }
 
-        public void repaintCanvas(final boolean immediate) {}
+        public void repaintCanvas(final boolean immediate) {
+            FakeHost.current.canvasRepaints++;
+            FakeHost.current.atlasEvents.add("repaintCanvas:" + immediate);
+        }
     }
 
     /** Fake CEUpdateManager recording panel refresh calls. */
@@ -4445,12 +4803,39 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
+    /** Functional listener interface mirroring {@code jp.noids.ui.l.p}. */
+    @FunctionalInterface
+    public interface FakeUndoListener {
+        void onUndoRedo(Object event);
+    }
+
+    /** Base class mirroring {@code ACUndoable} for both {@link FakeSimpleUndo} and {@link FakeAtlasUpdateUndo}. */
+    public abstract static class FakeUndoable {
+        private final List<FakeUndoListener> listeners = new ArrayList<>();
+
+        public boolean addUndoRedoListener(final FakeUndoListener listener) {
+            return listeners.add(listener);
+        }
+
+        public void forceRedo() {}
+
+        final void notifyListeners() {
+            for (final FakeUndoListener listener : listeners) {
+                listener.onUndoRedo(this);
+            }
+        }
+
+        abstract void undo();
+
+        abstract void redo();
+    }
+
     /** Fake native {@code SimpleUndo} snapshotting the admitted target object before mutation. */
-    public static final class FakeSimpleUndo {
+    public static final class FakeSimpleUndo extends FakeUndoable {
         final String label;
         final Object target;
         private final Runnable restoreAction;
-        private Runnable redoAction;
+        private Runnable redoAction = () -> {};
 
         public FakeSimpleUndo(final String label, final Object target, final Object extra) {
             this.label = label;
@@ -4459,7 +4844,15 @@ final class VerifiedExtendedEditorCommandsTest {
                 final String prevName = atlas.getName();
                 final int prevWidth = atlas.getWidth();
                 final int prevHeight = atlas.getHeight();
-                this.restoreAction = () -> atlas.restore(prevName, prevWidth, prevHeight);
+                final boolean prevLocked = atlas.getLockCachedAtlasImage();
+                this.restoreAction = () -> {
+                    final String currName = atlas.getName();
+                    final int currWidth = atlas.getWidth();
+                    final int currHeight = atlas.getHeight();
+                    final boolean currLocked = atlas.getLockCachedAtlasImage();
+                    this.redoAction = () -> atlas.restore(currName, currWidth, currHeight, currLocked);
+                    atlas.restore(prevName, prevWidth, prevHeight, prevLocked);
+                };
             } else if (target instanceof FakeParameter parameter) {
                 final FakeParameterId prevId = parameter.getId();
                 final String prevName = parameter.name();
@@ -4537,28 +4930,69 @@ final class VerifiedExtendedEditorCommandsTest {
             }
         }
 
+        @Override
         void undo() {
             restoreAction.run();
+            notifyListeners();
         }
 
+        @Override
         void redo() {
             if (redoAction != null) {
                 redoAction.run();
             }
+            notifyListeners();
         }
     }
 
-    /** Fake undo group returned by {@code beginEdit} that only restores admitted {@link FakeSimpleUndo} entries. */
+    /** Fake {@code TAE_DataModel$Undo_atlasUpdate} restoring before/after texture atlas lists. */
+    public static final class FakeAtlasUpdateUndo extends FakeUndoable {
+        private final List<Object> beforeAtlases;
+        private final List<Object> afterAtlases;
+        boolean forceRedoCalled;
+
+        public FakeAtlasUpdateUndo(
+                final String label,
+                final FakeModelSource source,
+                final List<Object> beforeAtlases,
+                final List<Object> afterAtlases) {
+            this.beforeAtlases = List.copyOf(beforeAtlases);
+            this.afterAtlases = List.copyOf(afterAtlases);
+        }
+
+        @Override
+        public void forceRedo() {
+            this.forceRedoCalled = true;
+            FakeHost.current.textureAtlases.clear();
+            FakeHost.current.textureAtlases.addAll(afterAtlases);
+        }
+
+        @Override
+        void undo() {
+            FakeHost.current.textureAtlases.clear();
+            FakeHost.current.textureAtlases.addAll(beforeAtlases);
+            notifyListeners();
+        }
+
+        @Override
+        void redo() {
+            FakeHost.current.textureAtlases.clear();
+            FakeHost.current.textureAtlases.addAll(afterAtlases);
+            notifyListeners();
+        }
+    }
+
+    /** Fake undo group returned by {@code beginEdit} that only restores admitted {@link FakeUndoable} entries. */
     public static final class FakeGroupUndo {
         final String label;
-        final List<FakeSimpleUndo> edits = new ArrayList<>();
+        final List<FakeUndoable> edits = new ArrayList<>();
         final List<Runnable> listeners = new ArrayList<>();
 
         FakeGroupUndo(final String label) {
             this.label = label;
         }
 
-        public void plusAssign(final FakeSimpleUndo edit) {
+        public void plusAssign(final FakeUndoable edit) {
             edits.add(edit);
         }
 
@@ -4583,7 +5017,7 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         void redo() {
-            for (final FakeSimpleUndo edit : edits) {
+            for (final FakeUndoable edit : edits) {
                 edit.redo();
             }
             listeners.forEach(Runnable::run);
@@ -4664,18 +5098,78 @@ final class VerifiedExtendedEditorCommandsTest {
     /** Fake image canvas distinct from {@link FakeTextureAtlas} to prove receiver type enforcement. */
     static final class FakeImageCanvas {}
 
-    /** Fake texture manager exposing the model's texture atlases. */
+    /** Fake texture manager exposing the model's texture atlases and texture input transitions. */
     static final class FakeTextureManager {
         public List<Object> getTextureAtlases() {
             return FakeHost.current.textureAtlases;
         }
+
+        public void changeModelTextureInput_toAtlas() {
+            FakeHost.current.textureInputMode = "ATLAS";
+            FakeHost.current.atlasEvents.add("input:ATLAS");
+        }
+
+        public void changeModelTextureInput_toModelImage() {
+            FakeHost.current.textureInputMode = "MODEL_IMAGE";
+            FakeHost.current.atlasEvents.add("input:MODEL_IMAGE");
+        }
+
+        public void reinitModelTextureInput() {
+            FakeHost.current.reinitTextureInputCalls++;
+            FakeHost.current.atlasEvents.add("reinitInput");
+        }
+
+        public void removeAllTextureAtlas() {
+            FakeHost.current.removeAllAtlasesCalls++;
+            FakeHost.current.textureAtlases.clear();
+            FakeHost.current.atlasEvents.add("removeAllAtlases");
+        }
     }
 
-    /** Fake {@code CTextureAtlas} carrying name, width, and height. */
+    /** Fake {@code Editor_Texture} holder exposing companion singleton {@code a}. */
+    static final class FakeEditorTexture {
+        public static final FakeEditorTextureCompanion a = new FakeEditorTextureCompanion();
+    }
+
+    /** Fake {@code Editor_Texture$a} companion creating and auto-laying out a new texture atlas. */
+    static final class FakeEditorTextureCompanion {
+        public FakeTextureAtlas createAtlas(
+                final FakeModelSource source,
+                final String name,
+                final int width,
+                final int height,
+                final FakeAutoInsertType insertType) {
+            final FakeTextureAtlas atlas = new FakeTextureAtlas(name, width, height);
+            FakeHost.current.textureAtlases.add(atlas);
+            FakeHost.current.atlasEvents.add("createAtlas:" + name + ":" + width + "x" + height);
+            return atlas;
+        }
+    }
+
+    /** Fake {@code Editor_Texture$TextureAtlasAutoInsertType} enum. */
+    enum FakeAutoInsertType {
+        INSERT_VISIBLE_OBJECTS
+    }
+
+    /** Fake {@code Editor_Texture$LayoutSetting} exposing {@code getAutoLayout()}. */
+    public static final class FakeLayoutSetting {
+        public FakeLayoutSetting() {}
+
+        public Object getAutoLayout() {
+            FakeHost.current.layoutSettingGetAutoLayoutCalls++;
+            return "AUTO_LAYOUT";
+        }
+    }
+
+    /** Fake {@code CTextureAtlas} carrying name, width, height, lock flag, and cache rebuild counters. */
     static final class FakeTextureAtlas {
         private String name;
         private int width;
         private int height;
+        private boolean lockCachedAtlasImage;
+        int dirtyCacheCalls;
+        int setupCacheCalls;
+        int updateTextureCalls;
 
         FakeTextureAtlas(final String name, final int width, final int height) {
             this.name = name;
@@ -4711,10 +5205,45 @@ final class VerifiedExtendedEditorCommandsTest {
             this.height = value;
         }
 
-        void restore(final String restoredName, final int restoredWidth, final int restoredHeight) {
+        public boolean getLockCachedAtlasImage() {
+            return lockCachedAtlasImage;
+        }
+
+        public void setLockCachedAtlasImage(final boolean locked) {
+            this.lockCachedAtlasImage = locked;
+            FakeHost.current.atlasEvents.add("setLock:" + locked);
+        }
+
+        public void setDirty_cachedAtlasImage(final boolean dirty) {
+            if (dirty) {
+                dirtyCacheCalls++;
+            }
+            FakeHost.current.atlasEvents.add("setDirty:" + dirty);
+        }
+
+        public void setupCacheImage$cubism(final boolean highQuality, final Object progress) {
+            if (FakeHost.current.failOnAtlasCacheSetup) {
+                FakeHost.current.failOnAtlasCacheSetup = false;
+                throw new IllegalStateException("fake host refused setupCacheImage");
+            }
+            setupCacheCalls++;
+            FakeHost.current.atlasEvents.add("setupCache:" + highQuality);
+        }
+
+        public void updateTexture(final boolean generate, final boolean highQuality, final Object progress) {
+            updateTextureCalls++;
+            FakeHost.current.atlasEvents.add("updateTexture:" + generate + ":" + highQuality);
+        }
+
+        void restore(
+                final String restoredName,
+                final int restoredWidth,
+                final int restoredHeight,
+                final boolean restoredLocked) {
             this.name = restoredName;
             this.width = restoredWidth;
             this.height = restoredHeight;
+            this.lockCachedAtlasImage = restoredLocked;
         }
     }
 

@@ -17,7 +17,7 @@ final class McpPoseHierarchyVisuals {
 
     private McpPoseHierarchyVisuals() {}
 
-    static List<McpMeshRasterizer.DeformerOverlayNode> buildDeformerOverlayNodes(
+    static List<McpRasterInspectTypes.DeformerOverlayNode> buildDeformerOverlayNodes(
             final ModelPoseSnapshot snapshot,
             final Map<String, McpPoseStageEvaluators.EvaluatedDeformer> evaluatedDeformers) {
         if (evaluatedDeformers.isEmpty()) {
@@ -29,7 +29,7 @@ final class McpPoseHierarchyVisuals {
                 parentById.put(d.id(), d.parentDeformerId());
             }
         }
-        final List<McpMeshRasterizer.DeformerOverlayNode> nodes = new ArrayList<>(evaluatedDeformers.size());
+        final List<McpRasterInspectTypes.DeformerOverlayNode> nodes = new ArrayList<>(evaluatedDeformers.size());
         for (String id : snapshot.deformersById().keySet()) {
             final McpPoseStageEvaluators.EvaluatedDeformer d = evaluatedDeformers.get(id);
             if (d == null) {
@@ -40,7 +40,7 @@ final class McpPoseHierarchyVisuals {
                 final float[] canvasPts = d.parentDeformerId() != null
                         ? applyDeformerChain(d.warpControlPoints(), d.parentDeformerId(), evaluatedDeformers)
                         : d.warpControlPoints().clone();
-                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                nodes.add(new McpRasterInspectTypes.DeformerOverlayNode(
                         d.id(),
                         d.name(),
                         "warp_deformer",
@@ -60,7 +60,7 @@ final class McpPoseHierarchyVisuals {
                         ? applyDeformerChain(
                                 new float[] {form.originX(), form.originY()}, d.parentDeformerId(), evaluatedDeformers)
                         : new float[] {form.originX(), form.originY()};
-                nodes.add(new McpMeshRasterizer.DeformerOverlayNode(
+                nodes.add(new McpRasterInspectTypes.DeformerOverlayNode(
                         d.id(),
                         d.name(),
                         "rotation_deformer",

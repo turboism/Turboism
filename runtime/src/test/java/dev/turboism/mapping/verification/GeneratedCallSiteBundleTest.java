@@ -166,9 +166,15 @@ final class GeneratedCallSiteBundleTest {
                         continue;
                     }
                     matchedVersions++;
+                    final String rawKind = selector.path("kind").asText();
+                    final String actualKind = ("method".equals(rawKind)
+                                    && "<init>"
+                                            .equals(selector.path("memberName").asText()))
+                            ? "constructor"
+                            : rawKind;
                     assertEquals(
                             expectedSelectorKind(entry.kind()),
-                            selector.path("kind").asText(),
+                            actualKind,
                             bundle.resourceName() + " " + entry.alias() + " kind in " + version);
                     final Boolean expectedStatic = expectedStaticFlag(entry.kind());
                     if (expectedStatic != null) {

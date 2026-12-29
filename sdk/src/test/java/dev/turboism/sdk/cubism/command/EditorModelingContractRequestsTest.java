@@ -188,6 +188,22 @@ final class EditorModelingContractRequestsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorTextureAtlasRequest(1024, 1024, "Atlas", "Texture_01", 1));
+
+        for (int validDim : new int[] {32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16_384}) {
+            var req = new EditorTextureAtlasRequest(validDim, validDim, "Atlas_" + validDim);
+            assertEquals(validDim, req.width());
+            assertEquals(validDim, req.height());
+        }
+        for (int invalidDim : new int[] {-64, 0, 16, 31, 33, 100, 1000, 3000, 32_768}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorTextureAtlasRequest(invalidDim, 1024, "BadWidth"),
+                    "width=" + invalidDim + " must be rejected");
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorTextureAtlasRequest(1024, invalidDim, "BadHeight"),
+                    "height=" + invalidDim + " must be rejected");
+        }
     }
 
     @Test
@@ -231,6 +247,29 @@ final class EditorModelingContractRequestsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorInversionOfMovementRequest(List.of("ParamAngleX"), false, false));
+    }
+
+    @Test
+    void editReverseAllKeysSupportsLegacySingleAndMultiParamDeduplication() {
+        var legacy = new EditorEditReverseAllKeysRequest("  ParamAngleX  ");
+        assertEquals("ParamAngleX", legacy.parameterId());
+        assertEquals(List.of("ParamAngleX"), legacy.parameterIds());
+        assertEquals(EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS, legacy.command());
+
+        var multi = new EditorEditReverseAllKeysRequest(
+                List.of(" ParamAngleX ", "ParamAngleY", "ParamAngleX", " ParamBlendA "));
+        assertEquals("ParamAngleX", multi.parameterId());
+        assertEquals(List.of("ParamAngleX", "ParamAngleY", "ParamBlendA"), multi.parameterIds());
+
+        assertThrows(NullPointerException.class, () -> new EditorEditReverseAllKeysRequest((String) null));
+        assertThrows(NullPointerException.class, () -> new EditorEditReverseAllKeysRequest((List<String>) null));
+        assertThrows(IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest("   "));
+        assertThrows(IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest(List.of()));
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditReverseAllKeysRequest(List.of("ParamAngleX", " ")));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorEditReverseAllKeysRequest(Arrays.asList("ParamAngleX", null)));
     }
 
     @Test

@@ -39,6 +39,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -57,6 +60,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final int MAX_IN_FLIGHT_POINTS = 256_000;
     private static final int MAX_TOTAL_PREPARED_POINTS = 4_000_000;
     private static final int TRIANGLE_EDGES = 3;
+    static final long DEFAULT_IN_FLIGHT_WAIT_MILLIS = 8L;
+    private static volatile long inFlightWaitMillis = DEFAULT_IN_FLIGHT_WAIT_MILLIS;
     private static final String WORKER_NAME = "turboism-texture-atlas-mesh";
     private static final String LOG_COMPONENT = "texture-atlas-mesh";
     private static final String PREPARATION_FAILED = "Could not prepare an atlas mesh for parallel triangulation";
@@ -145,6 +150,14 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         return WORKER.get() != null;
     }
 
+    static void setInFlightWaitMillisForTest(final long waitMillis) {
+        inFlightWaitMillis = Math.max(0L, waitMillis);
+    }
+
+    static void resetInFlightWaitMillisForTest() {
+        inFlightWaitMillis = DEFAULT_IN_FLIGHT_WAIT_MILLIS;
+    }
+
     /**
      * Starts full off-EDT mesh triangulation tasks before the host builds its edit layers.
      *
@@ -231,11 +244,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             final Object mesh = candidate.mesh();
             final int points = candidate.pointCount();
             final Revision revision = candidate.revision();
+            final AtomicBoolean started = new AtomicBoolean();
             try {
                 final Future<PreparedResult> future =
-                        executor.submit(() -> solveOffEdt(admitted, mesh, points, revision));
+                        executor.submit(() -> solveOffEdt(admitted, mesh, points, revision, started));
                 submittedTasks.add(future);
-                prepared.put(mesh, new PreparedTask(revision, future));
+                prepared.put(mesh, new PreparedTask(revision, future, started, true));
             } catch (RejectedExecutionException rejected) {
                 RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, rejected);
                 return;
@@ -246,7 +260,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             final List<BatchedItem> items = new ArrayList<>(batch.size());
             int batchPoints = 0;
             for (final Candidate candidate : batch) {
-                items.add(new BatchedItem(candidate, new CompletableFuture<>()));
+                items.add(new BatchedItem(candidate, new CompletableFuture<>(), new AtomicBoolean()));
                 batchPoints += candidate.pointCount();
             }
             final int permitPoints = batchPoints;
@@ -256,7 +270,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 for (final BatchedItem item : items) {
                     prepared.put(
                             item.candidate().mesh(),
-                            new PreparedTask(item.candidate().revision(), item.future()));
+                            new PreparedTask(item.candidate().revision(), item.future(), item.started(), false));
                 }
             } catch (RejectedExecutionException rejected) {
                 RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, rejected);
@@ -315,6 +329,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 if (future.isCancelled()) {
                     continue;
                 }
+                item.started().set(true);
                 try {
                     final Candidate candidate = item.candidate();
                     final PreparedResult result = solveMesh(admitted, candidate.mesh(), candidate.revision());
@@ -343,10 +358,15 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     }
 
     private PreparedResult solveOffEdt(
-            final Host admitted, final Object mesh, final int pointCount, final Revision expectedRevision)
+            final Host admitted,
+            final Object mesh,
+            final int pointCount,
+            final Revision expectedRevision,
+            final AtomicBoolean started)
             throws Exception {
         final int permitCost = Math.min(pointCount, MAX_IN_FLIGHT_POINTS);
         inFlightBudget.acquire(permitCost);
+        started.set(true);
         WORKER.set(Boolean.TRUE);
         try {
             return solveMesh(admitted, mesh, expectedRevision);
@@ -394,10 +414,10 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         if (entry == null) return false;
         try {
             if (!entry.revision().equals(host.revision(mesh))) {
-                entry.future().cancel(true);
+                entry.future().cancel(entry.interruptOnCancel());
                 return false;
             }
-            final PreparedResult result = entry.future().get();
+            final PreparedResult result = awaitPreparedNonBlockingOrBounded(entry);
             if (result == null || result.stale() || result.emptyContours()) {
                 return false;
             }
@@ -406,7 +426,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             }
             return TextureAtlasMeshFastOps.applyPrepared(
                     mesh, result.cachedIndices(), result.uniqueEdgePairs(), result.triEdgeCallCount());
-        } catch (CancellationException cancelled) {
+        } catch (CancellationException | TimeoutException declined) {
             return false;
         } catch (ExecutionException failure) {
             final Throwable cause = failure.getCause();
@@ -421,6 +441,29 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(LOG_COMPONENT, SOLVE_FAILED, failure);
             return false;
+        }
+    }
+
+    static PreparedResult awaitPreparedNonBlockingOrBounded(final PreparedTask entry)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        final Future<PreparedResult> future = entry.future();
+        if (future.isDone()) {
+            return future.get(0L, TimeUnit.NANOSECONDS);
+        }
+        if (!entry.started().get()) {
+            future.cancel(false);
+            return null;
+        }
+        final long waitMillis = inFlightWaitMillis;
+        if (waitMillis <= 0L) {
+            future.cancel(entry.interruptOnCancel());
+            return null;
+        }
+        try {
+            return future.get(waitMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timedOut) {
+            future.cancel(entry.interruptOnCancel());
+            throw timedOut;
         }
     }
 
@@ -473,11 +516,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
 
     record Revision(int edges, int positions) {}
 
-    private record BatchedItem(Candidate candidate, CompletableFuture<PreparedResult> future) {}
+    private record BatchedItem(Candidate candidate, CompletableFuture<PreparedResult> future, AtomicBoolean started) {}
 
-    private record PreparedTask(Revision revision, Future<PreparedResult> future) {}
+    record PreparedTask(
+            Revision revision, Future<PreparedResult> future, AtomicBoolean started, boolean interruptOnCancel) {}
 
-    private record PreparedResult(
+    record PreparedResult(
             boolean stale, boolean emptyContours, int[] cachedIndices, int[] uniqueEdgePairs, int triEdgeCallCount) {
         static final PreparedResult STALE = new PreparedResult(true, false, null, null, 0);
         static final PreparedResult EMPTY_CONTOURS = new PreparedResult(false, true, null, null, 0);

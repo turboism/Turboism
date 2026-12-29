@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
@@ -114,6 +115,7 @@ final class SlidableIntDragTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void transformsEveryReviewedCubismArtifactCleanly() throws Exception {
         final String refRootEnv = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         Assumptions.assumeTrue(

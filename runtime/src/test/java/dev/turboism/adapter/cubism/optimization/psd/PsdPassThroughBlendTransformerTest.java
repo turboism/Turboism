@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -130,6 +131,7 @@ class PsdPassThroughBlendTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void transformsRealReviewedCubismArtifactsCleanly() throws Exception {
         final String refRootEnv = System.getenv(ENV_REF_ROOT);
         assumeTrue(refRootEnv != null && !refRootEnv.isBlank(), ENV_REF_ROOT + " is not set");

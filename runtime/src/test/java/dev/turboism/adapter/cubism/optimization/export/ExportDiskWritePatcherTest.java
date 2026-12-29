@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
 import java.io.IOException;
@@ -492,6 +493,7 @@ final class ExportDiskWritePatcherTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesAll21HostReleasesWithStrictVerifyAllAndIdempotency(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(

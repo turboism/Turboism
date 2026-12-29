@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
@@ -249,6 +250,7 @@ final class MotionExportAccelerationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesAll21HostReleasesWithStrictVerifyAllAndIdempotency(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(

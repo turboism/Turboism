@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
@@ -32,6 +33,8 @@ import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.GLBuffers) for full host linkage.")
 class MatrixScratchArtifactTest {
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
     private static final String REF_DIR_ENV = "TURBOISM_CUBISM_REF";

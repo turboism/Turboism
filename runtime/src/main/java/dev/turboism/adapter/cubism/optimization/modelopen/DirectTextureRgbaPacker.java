@@ -12,7 +12,10 @@ import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
 import java.awt.image.SinglePixelPackedSampleModel;
 import java.awt.image.WritableRaster;
+import java.lang.ref.SoftReference;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,8 +34,19 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class DirectTextureRgbaPacker {
 
+    static final int MAX_POOLED_BUFFER_BYTES = 67_108_864;
     static final long PARALLEL_PIXEL_THRESHOLD = 262_144L;
     static final int MIN_PARALLEL_ROWS = 64;
+
+    private static final int MAX_POOLED_BUFFERS = 2;
+    private static final Object POOL_LOCK = new Object();
+    private static final ArrayDeque<ByteBuffer> DIRECT_BUFFER_POOL = new ArrayDeque<>(MAX_POOLED_BUFFERS);
+    private static long pooledDirectBytes;
+    private static final AtomicLong POOL_RELEASE_GENERATION = new AtomicLong();
+    private static final Object FALLBACK_LOCK = new Object();
+    private static SoftReference<ByteBuffer> transientFallbackBuffer;
+    private static final AtomicLong OVERSIZED_DIRECT_ALLOCATIONS = new AtomicLong();
+    private static final AtomicLong FALLBACK_BUFFER_REUSES = new AtomicLong();
 
     private static final int BYTES_PER_PIXEL = 4;
     private static final int CHANNEL_COUNT = 4;
@@ -534,6 +548,164 @@ final class DirectTextureRgbaPacker {
             }
         }
         return table;
+    }
+
+    static long poolReleaseGeneration() {
+        return POOL_RELEASE_GENERATION.get();
+    }
+
+    static void clearTransientFallbackBuffer() {
+        synchronized (FALLBACK_LOCK) {
+            POOL_RELEASE_GENERATION.incrementAndGet();
+            transientFallbackBuffer = null;
+        }
+    }
+
+    static void clearDirectBufferPool() {
+        final long releasedBytes;
+        synchronized (POOL_LOCK) {
+            POOL_RELEASE_GENERATION.incrementAndGet();
+            DIRECT_BUFFER_POOL.clear();
+            releasedBytes = pooledDirectBytes;
+            pooledDirectBytes = 0L;
+        }
+        if (releasedBytes > 0L) {
+            ModelOpenMemoryBudget.shared().releaseDirectPool(releasedBytes);
+        }
+    }
+
+    static ByteBuffer borrowDirectBuffer(final int requiredBytes) {
+        if (requiredBytes <= MAX_POOLED_BUFFER_BYTES) {
+            ByteBuffer reused = null;
+            long releasedBytes = 0L;
+            synchronized (POOL_LOCK) {
+                ByteBuffer best = null;
+                for (final ByteBuffer candidate : DIRECT_BUFFER_POOL) {
+                    if (candidate.capacity() >= requiredBytes
+                            && (best == null || candidate.capacity() < best.capacity())) {
+                        best = candidate;
+                    }
+                }
+                if (best != null) {
+                    DIRECT_BUFFER_POOL.remove(best);
+                    releasedBytes = best.capacity();
+                    pooledDirectBytes = Math.max(0L, pooledDirectBytes - releasedBytes);
+                    reused = best;
+                } else if (!DIRECT_BUFFER_POOL.isEmpty()) {
+                    final ByteBuffer evicted = DIRECT_BUFFER_POOL.pollFirst();
+                    if (evicted != null) {
+                        releasedBytes = evicted.capacity();
+                        pooledDirectBytes = Math.max(0L, pooledDirectBytes - releasedBytes);
+                    }
+                }
+            }
+            if (releasedBytes > 0L) {
+                ModelOpenMemoryBudget.shared().releaseDirectPool(releasedBytes);
+            }
+            if (reused != null) {
+                return reused;
+            }
+            return ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+        }
+        return borrowOversizedFallbackBuffer(requiredBytes);
+    }
+
+    static void returnDirectBuffers(final List<ByteBuffer> buffers, final long expectedPoolGeneration) {
+        if (buffers == null) {
+            return;
+        }
+        for (final ByteBuffer buffer : buffers) {
+            returnDirectBuffer(buffer, expectedPoolGeneration);
+        }
+    }
+
+    static void returnDirectBuffer(final ByteBuffer buffer, final long expectedPoolGeneration) {
+        if (buffer == null) {
+            return;
+        }
+        buffer.clear();
+        if (buffer.capacity() > MAX_POOLED_BUFFER_BYTES) {
+            synchronized (FALLBACK_LOCK) {
+                if (POOL_RELEASE_GENERATION.get() != expectedPoolGeneration) {
+                    return;
+                }
+                final ByteBuffer current = transientFallbackBuffer == null ? null : transientFallbackBuffer.get();
+                if (current == null || current.capacity() < buffer.capacity()) {
+                    transientFallbackBuffer = new SoftReference<>(buffer);
+                }
+            }
+            return;
+        }
+        final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
+        synchronized (POOL_LOCK) {
+            if (POOL_RELEASE_GENERATION.get() != expectedPoolGeneration) {
+                return;
+            }
+            final int capacity = buffer.capacity();
+            if (DIRECT_BUFFER_POOL.size() < MAX_POOLED_BUFFERS) {
+                if (budget.tryReserveDirectPool(capacity)) {
+                    DIRECT_BUFFER_POOL.offerLast(buffer);
+                    pooledDirectBytes += capacity;
+                }
+            } else {
+                // Keep larger reusable buffer slots bounded by count and byte limit.
+                final ByteBuffer smallest = findSmallestPooled();
+                if (smallest != null
+                        && smallest.capacity() < capacity
+                        && budget.trySwapDirectPool(smallest.capacity(), capacity)) {
+                    DIRECT_BUFFER_POOL.remove(smallest);
+                    DIRECT_BUFFER_POOL.offerLast(buffer);
+                    pooledDirectBytes = Math.max(0L, pooledDirectBytes - smallest.capacity()) + capacity;
+                }
+            }
+        }
+    }
+
+    static long oversizedDirectAllocationCount() {
+        return OVERSIZED_DIRECT_ALLOCATIONS.get();
+    }
+
+    static long fallbackBufferReuseCount() {
+        return FALLBACK_BUFFER_REUSES.get();
+    }
+
+    static int pooledBufferCount() {
+        synchronized (POOL_LOCK) {
+            return DIRECT_BUFFER_POOL.size();
+        }
+    }
+
+    static boolean hasTransientFallbackBuffer() {
+        synchronized (FALLBACK_LOCK) {
+            return transientFallbackBuffer != null && transientFallbackBuffer.get() != null;
+        }
+    }
+
+    private static ByteBuffer borrowOversizedFallbackBuffer(final int requiredBytes) {
+        synchronized (FALLBACK_LOCK) {
+            final SoftReference<ByteBuffer> ref = transientFallbackBuffer;
+            if (ref != null) {
+                transientFallbackBuffer = null;
+                final ByteBuffer existing = ref.get();
+                if (existing != null && existing.capacity() >= requiredBytes) {
+                    existing.clear();
+                    FALLBACK_BUFFER_REUSES.incrementAndGet();
+                    return existing;
+                }
+            }
+        }
+        OVERSIZED_DIRECT_ALLOCATIONS.incrementAndGet();
+        return ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
+    }
+
+    private static ByteBuffer findSmallestPooled() {
+        ByteBuffer smallest = null;
+        for (final ByteBuffer candidate : DIRECT_BUFFER_POOL) {
+            if (smallest == null || candidate.capacity() < smallest.capacity()) {
+                smallest = candidate;
+            }
+        }
+        return smallest;
     }
 
     @FunctionalInterface

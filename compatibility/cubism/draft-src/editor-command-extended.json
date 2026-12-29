@@ -254,6 +254,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.complete-pack.repaint-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.controllable-instance.get-calculated-form": [
       {
         "versions": "5.0.00-5.3.05",
@@ -477,6 +483,36 @@
       }
     ],
     "cubism.editor-command.extended.drawable.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.auto-insert-visible": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.create-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.layout-setting.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1136,6 +1172,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.simple-undoable.force-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1143,6 +1185,12 @@
       }
     ],
     "cubism.editor-command.extended.texture-atlas.get-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1160,7 +1208,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.texture-atlas.set-dirty-cached-atlas-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.set-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-atlas.set-lock-cached-atlas-image": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1178,7 +1238,49 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.texture-atlas.setup-cache-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-atlas.undo-create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-atlas.update-texture": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-manager.change-input-to-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-manager.change-input-to-model-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-manager.get-texture-atlases": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-manager.reinit-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-manager.remove-all-texture-atlas": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1197,6 +1299,18 @@
       }
     ],
     "cubism.editor-command.extended.track-cursor-setting.get-weight": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.undo-listener.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.undoable.add-listener": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

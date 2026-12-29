@@ -2,8 +2,8 @@ package dev.turboism.plugin.modelimport3d.ui;
 
 import dev.turboism.plugin.modelimport3d.generator.PreparedImport;
 import dev.turboism.plugin.modelimport3d.model.ModelPreset;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.plugin.modelimport3d.viewer.ModelPreviewPanel;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;

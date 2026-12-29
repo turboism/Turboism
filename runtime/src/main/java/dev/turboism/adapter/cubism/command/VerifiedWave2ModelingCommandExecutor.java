@@ -91,8 +91,31 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_ID_GET_ID_STRING,
             Aliases.EXTENDED_WARP_DEFORMER_CLASS,
             Aliases.EXTENDED_CONTROLLABLE_GET_ID);
+    static final String ATLAS_GET_LOCK = "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image";
+    static final String ATLAS_SET_LOCK = "cubism.editor-command.extended.texture-atlas.set-lock-cached-atlas-image";
+    static final String ATLAS_SET_DIRTY = "cubism.editor-command.extended.texture-atlas.set-dirty-cached-atlas-image";
+    static final String ATLAS_UPDATE_TEXTURE = "cubism.editor-command.extended.texture-atlas.update-texture";
+    static final String ATLAS_SETUP_CACHE = "cubism.editor-command.extended.texture-atlas.setup-cache-image";
+    static final String EDITOR_TEX_COMPANION = "cubism.editor-command.extended.editor-texture.companion";
+    static final String EDITOR_TEX_CREATE_ATLAS = "cubism.editor-command.extended.editor-texture.create-atlas";
+    static final String EDITOR_TEX_INSERT_VISIBLE = "cubism.editor-command.extended.editor-texture.auto-insert-visible";
+    static final String EDITOR_TEX_LAYOUT_CTOR = "cubism.editor-command.extended.editor-texture.layout-setting.ctor";
+    static final String EDITOR_TEX_AUTO_LAYOUT =
+            "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout";
+    static final String ATLAS_UNDO_CREATE = "cubism.editor-command.extended.texture-atlas.undo-create";
+    static final String SIMPLE_UNDO_FORCE_REDO = "cubism.editor-command.extended.simple-undoable.force-redo";
+    static final String UNDOABLE_ADD_LISTENER = "cubism.editor-command.extended.undoable.add-listener";
+    static final String UNDO_LISTENER_CLASS = "cubism.editor-command.extended.undo-listener.class";
+    static final String TEX_MGR_TO_ATLAS = "cubism.editor-command.extended.texture-manager.change-input-to-atlas";
+    static final String TEX_MGR_TO_MODEL_IMAGE =
+            "cubism.editor-command.extended.texture-manager.change-input-to-model-image";
+    static final String TEX_MGR_REINIT_INPUT = "cubism.editor-command.extended.texture-manager.reinit-input";
+    static final String TEX_MGR_REMOVE_ALL = "cubism.editor-command.extended.texture-manager.remove-all-texture-atlas";
+    static final String COMPLETE_PACK_REPAINT = "cubism.editor-command.extended.complete-pack.repaint-canvas";
+
     private static final Set<String> TEXTURE_ATLAS_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
             Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES,
             Aliases.EXTENDED_TEXTURE_ATLAS_CLASS,
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME,
@@ -100,7 +123,30 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH,
             Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH,
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT,
-            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT);
+            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT,
+            ATLAS_GET_LOCK,
+            ATLAS_SET_LOCK,
+            ATLAS_SET_DIRTY,
+            ATLAS_UPDATE_TEXTURE,
+            ATLAS_SETUP_CACHE,
+            UNDOABLE_ADD_LISTENER,
+            UNDO_LISTENER_CLASS,
+            Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK,
+            COMPLETE_PACK_REPAINT);
+    private static final Set<String> TEXTURE_ATLAS_CREATE_ALIASES = union(
+            TEXTURE_ATLAS_ALIASES,
+            Set.of(
+                    EDITOR_TEX_COMPANION,
+                    EDITOR_TEX_CREATE_ATLAS,
+                    EDITOR_TEX_INSERT_VISIBLE,
+                    EDITOR_TEX_LAYOUT_CTOR,
+                    EDITOR_TEX_AUTO_LAYOUT,
+                    ATLAS_UNDO_CREATE,
+                    SIMPLE_UNDO_FORCE_REDO,
+                    TEX_MGR_TO_ATLAS,
+                    TEX_MGR_TO_MODEL_IMAGE,
+                    TEX_MGR_REINIT_INPUT,
+                    TEX_MGR_REMOVE_ALL));
 
     private static final YureDeformConfig.Spec DEFAULT_YURE_DEFORM_CONFIG =
             new YureDeformConfig.Spec(100.0f, 100.0f, 1.0f, 0.0);
@@ -205,9 +251,10 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object viewContext = support.resolver().invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
-        if (viewContext == null
-                || extended.isInstance(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, viewContext)) {
+        final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
+        final Object viewContext =
+                support.callSites(support.resolver()).canvasCurrentViewContext().invoke(app);
+        if (viewContext == null || ext.extendedViewContextFormAnimationView().isInstance(viewContext)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
@@ -219,37 +266,37 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         if (clipboardMode) {
-            return blendShapeFromClipboard(extended, app, context, selected, request, v52ClipboardBranch);
+            return blendShapeFromClipboard(ext, app, context, selected, request, v52ClipboardBranch);
         }
-        return blendShapeFromCalculatedForm(extended, context, selected, request);
+        return blendShapeFromCalculatedForm(ext, context, selected, request);
     }
 
     private EditorCommandResult blendShapeFromCalculatedForm(
-            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
             final VerifiedCommandSupport.ModelingContext context,
             final List<?> selected,
             final EditorBlendShapeRequest request) {
         final List<BlendTarget> targets = new ArrayList<>();
         final Set<Object> seenKeyforms = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object obj : selected) {
-            if (obj == null || !extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
+            if (obj == null || !ext.extendedParameterControllableSourceClass().isInstance(obj)) {
                 continue;
             }
-            final Object guid = extended.invoke(Aliases.EXTENDED_CONTROLLABLE_GET_GUID, obj);
+            final Object guid = ext.extendedControllableGetGuid().invoke(obj);
             if (guid == null) {
                 continue;
             }
-            final Object instance = extended.invoke(Aliases.EXTENDED_MODEL_GET_OBJECT, context.model(), guid);
+            final Object instance = ext.extendedModelGetObject().invoke(context.model(), guid);
             if (instance == null) {
                 continue;
             }
             final Object currentKeyform =
-                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM, instance);
+                    ext.extendedControllableInstanceGetCurrentKeyform().invoke(instance);
             final Object calculatedForm =
-                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM, instance);
+                    ext.extendedControllableInstanceGetCalculatedForm().invoke(instance);
             if (currentKeyform != null && calculatedForm != null && seenKeyforms.add(currentKeyform)) {
-                final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(extended, currentKeyform);
-                final FormPropertySnapshot calculatedSnapshot = FormPropertySnapshot.capture(extended, calculatedForm);
+                final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(ext, currentKeyform);
+                final FormPropertySnapshot calculatedSnapshot = FormPropertySnapshot.capture(ext, calculatedForm);
                 targets.add(new BlendTarget(currentKeyform, calculatedForm, beforeSnapshot, calculatedSnapshot));
             }
         }
@@ -273,23 +320,18 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                         undoRegistrar.admit(target.currentKeyform());
                     }
                     for (BlendTarget target : changedTargets) {
-                        extended.invoke(
-                                Aliases.EXTENDED_FORM_INTERPOLATE,
-                                target.currentKeyform(),
-                                target.calculatedForm(),
-                                weight);
+                        ext.extendedFormInterpolate().invoke(target.currentKeyform(), target.calculatedForm(), weight);
                         if (!properties.isEmpty()) {
-                            target.beforeSnapshot()
-                                    .restoreExcludedProperties(extended, target.currentKeyform(), properties);
+                            target.beforeSnapshot().restoreExcludedProperties(ext, target.currentKeyform(), properties);
                         }
                     }
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
                 },
                 () -> {
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
                     for (BlendTarget target : changedTargets) {
                         final FormPropertySnapshot afterSnapshot =
-                                FormPropertySnapshot.capture(extended, target.currentKeyform());
+                                FormPropertySnapshot.capture(ext, target.currentKeyform());
                         if (!target.beforeSnapshot().equals(afterSnapshot)) {
                             throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                                     "blendShape rollback unverified: keyform properties did not restore", null);
@@ -303,40 +345,40 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
     }
 
     private EditorCommandResult blendShapeFromClipboard(
-            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
             final Object app,
             final VerifiedCommandSupport.ModelingContext context,
             final List<?> selected,
             final EditorBlendShapeRequest request,
             final boolean v52ClipboardBranch) {
-        final List<Object> copyDataEntries = readClipboardBlendShapeEntries(extended, app);
+        final List<Object> copyDataEntries = readClipboardBlendShapeEntries(ext, app);
         if (copyDataEntries.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final List<ClipboardBlendTarget> targets = new ArrayList<>();
         final Set<Object> seenKeyforms = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object obj : selected) {
-            if (obj == null || !extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
+            if (obj == null || !ext.extendedParameterControllableSourceClass().isInstance(obj)) {
                 continue;
             }
-            final Object guid = extended.invoke(Aliases.EXTENDED_CONTROLLABLE_GET_GUID, obj);
+            final Object guid = ext.extendedControllableGetGuid().invoke(obj);
             if (guid == null) {
                 continue;
             }
-            final Object instance = extended.invoke(Aliases.EXTENDED_MODEL_GET_OBJECT, context.model(), guid);
+            final Object instance = ext.extendedModelGetObject().invoke(context.model(), guid);
             if (instance == null) {
                 continue;
             }
             final Object currentKeyform =
-                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM, instance);
+                    ext.extendedControllableInstanceGetCurrentKeyform().invoke(instance);
             if (currentKeyform == null || !seenKeyforms.add(currentKeyform)) {
                 continue;
             }
-            final Object matchedCopyData = matchClipboardCopyData(extended, copyDataEntries, guid, instance);
+            final Object matchedCopyData = matchClipboardCopyData(ext, copyDataEntries, guid, instance);
             if (matchedCopyData == null) {
                 continue;
             }
-            final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(extended, currentKeyform);
+            final FormPropertySnapshot beforeSnapshot = FormPropertySnapshot.capture(ext, currentKeyform);
             targets.add(new ClipboardBlendTarget(guid, instance, currentKeyform, matchedCopyData, beforeSnapshot));
         }
         if (targets.isEmpty()) {
@@ -355,7 +397,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                     for (ClipboardBlendTarget target : targets) {
                         undoRegistrar.admit(target.currentKeyform());
                     }
-                    final Object util = extended.readStaticField(Aliases.EXTENDED_COPY_PASTE_UTIL_INSTANCE);
+                    final Object util = ext.extendedCopyPasteUtilInstance().readStatic();
                     if (util == null) {
                         throw new IllegalStateException("ModelingUtil_CopyAndPaste singleton is null");
                     }
@@ -364,67 +406,48 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                         final List<Object> cacheEntries = new ArrayList<>(targets.size());
                         for (ClipboardBlendTarget target : targets) {
                             blendMap.put(target.instance(), target.copyData());
-                            final Object currentClone = cloneHostForm(extended, target.currentKeyform());
-                            final Object interpolatedClone = cloneInterpolatedHostForm(extended, target.instance());
-                            cacheEntries.add(extended.construct(
-                                    Aliases.EXTENDED_COPY_PASTE_V52_CACHE_ENTRY_CTOR,
-                                    target.guid(),
-                                    target.currentKeyform(),
-                                    currentClone,
-                                    interpolatedClone));
+                            final Object currentClone = cloneHostForm(ext, target.currentKeyform());
+                            final Object interpolatedClone = cloneInterpolatedHostForm(ext, target.instance());
+                            cacheEntries.add(ext.extendedCopyPasteV52CacheEntryCtor()
+                                    .construct(
+                                            target.guid(), target.currentKeyform(), currentClone, interpolatedClone));
                         }
-                        extended.invoke(
-                                Aliases.EXTENDED_COPY_PASTE_V52_APPLY_MAP, util, blendMap, weight, cacheEntries, false);
+                        ext.extendedCopyPasteV52ApplyMap().invoke(util, blendMap, weight, cacheEntries, false);
                     } else {
                         final List<Object> copyDataList = new ArrayList<>(targets.size());
                         final List<Object> targetInstances = new ArrayList<>(targets.size());
                         final List<Object> baseForms = new ArrayList<>(targets.size());
                         try {
                             for (ClipboardBlendTarget target : targets) {
-                                final Object currentClone = cloneHostForm(extended, target.currentKeyform());
-                                extended.invoke(
-                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE,
-                                        target.copyData(),
-                                        target.currentKeyform());
-                                extended.invoke(
-                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP,
-                                        target.copyData(),
-                                        currentClone);
+                                final Object currentClone = cloneHostForm(ext, target.currentKeyform());
+                                ext.extendedShapeCopyDataV50SetDstCache()
+                                        .invoke(target.copyData(), target.currentKeyform());
+                                ext.extendedShapeCopyDataV50SetDstBackup().invoke(target.copyData(), currentClone);
                                 copyDataList.add(target.copyData());
                                 targetInstances.add(target.instance());
-                                baseForms.add(cloneInterpolatedHostForm(extended, target.instance()));
+                                baseForms.add(cloneInterpolatedHostForm(ext, target.instance()));
                             }
-                            extended.invoke(
-                                    Aliases.EXTENDED_COPY_PASTE_V50_BLEND_PASTE,
-                                    util,
-                                    copyDataList,
-                                    weight,
-                                    targetInstances,
-                                    baseForms);
+                            ext.extendedCopyPasteV50BlendPaste()
+                                    .invoke(util, copyDataList, weight, targetInstances, baseForms);
                         } finally {
                             for (ClipboardBlendTarget target : targets) {
-                                extended.invoke(
-                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_CACHE, target.copyData(), (Object)
-                                                null);
-                                extended.invoke(
-                                        Aliases.EXTENDED_SHAPE_COPY_DATA_V50_SET_DST_BACKUP, target.copyData(), (Object)
-                                                null);
+                                ext.extendedShapeCopyDataV50SetDstCache().invoke(target.copyData(), (Object) null);
+                                ext.extendedShapeCopyDataV50SetDstBackup().invoke(target.copyData(), (Object) null);
                             }
                         }
                     }
                     if (!properties.isEmpty()) {
                         for (ClipboardBlendTarget target : targets) {
-                            target.beforeSnapshot()
-                                    .restoreExcludedProperties(extended, target.currentKeyform(), properties);
+                            target.beforeSnapshot().restoreExcludedProperties(ext, target.currentKeyform(), properties);
                         }
                     }
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
                 },
                 () -> {
-                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
                     for (ClipboardBlendTarget target : targets) {
                         final FormPropertySnapshot afterSnapshot =
-                                FormPropertySnapshot.capture(extended, target.currentKeyform());
+                                FormPropertySnapshot.capture(ext, target.currentKeyform());
                         if (!target.beforeSnapshot().equals(afterSnapshot)) {
                             throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                                     "blendShape clipboard rollback unverified: keyform properties did not restore",
@@ -438,12 +461,13 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         return result;
     }
 
-    private List<Object> readClipboardBlendShapeEntries(final VerifiedMemberResolver extended, final Object app) {
-        final Object completePack = support.resolver().invoke(Aliases.CANVAS_COMPLETE_PACK, app);
+    private List<Object> readClipboardBlendShapeEntries(final GeneratedCommandExtendedCallSites ext, final Object app) {
+        final Object completePack =
+                support.callSites(support.resolver()).canvasCompletePack().invoke(app);
         if (completePack == null) {
             return List.of();
         }
-        final Object rawClipboard = extended.invoke(Aliases.EXTENDED_COMPLETE_PACK_GET_CLIPBOARD, completePack);
+        final Object rawClipboard = ext.extendedCompletePackGetClipboard().invoke(completePack);
         if (!(rawClipboard instanceof Clipboard clipboard)) {
             return List.of();
         }
@@ -451,7 +475,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (contents == null) {
             return List.of();
         }
-        final Object rawFlavor = extended.invokeStatic(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_FLAVOR);
+        final Object rawFlavor = ext.extendedClipboardTransferableGetFlavor().invokeStatic();
         if (!(rawFlavor instanceof DataFlavor flavor) || !contents.isDataFlavorSupported(flavor)) {
             return List.of();
         }
@@ -461,22 +485,20 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         } catch (UnsupportedFlavorException | IOException unavailable) {
             return List.of();
         }
-        if (transferData == null || !extended.isInstance(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_CLASS, transferData)) {
+        if (transferData == null || !ext.extendedClipboardTransferableClass().isInstance(transferData)) {
             return List.of();
         }
-        final Object clipboardData = extended.invoke(Aliases.EXTENDED_CLIPBOARD_TRANSFERABLE_GET_DATA, transferData);
-        if (clipboardData == null
-                || !extended.isInstance(Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_CLASS, clipboardData)) {
+        final Object clipboardData = ext.extendedClipboardTransferableGetData().invoke(transferData);
+        if (clipboardData == null || !ext.extendedClipboardBlendShapeClass().isInstance(clipboardData)) {
             return List.of();
         }
-        final Object rawList =
-                extended.invoke(Aliases.EXTENDED_CLIPBOARD_BLEND_SHAPE_GET_COPY_DATA_LIST, clipboardData);
+        final Object rawList = ext.extendedClipboardBlendShapeGetCopyDataList().invoke(clipboardData);
         if (!(rawList instanceof List<?> list) || list.isEmpty()) {
             return List.of();
         }
         final List<Object> entries = new ArrayList<>(list.size());
         for (Object item : list) {
-            if (item != null && extended.isInstance(Aliases.EXTENDED_SHAPE_COPY_DATA_CLASS, item)) {
+            if (item != null && ext.extendedShapeCopyDataClass().isInstance(item)) {
                 entries.add(item);
             }
         }
@@ -484,43 +506,43 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
     }
 
     private static Object matchClipboardCopyData(
-            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
             final List<Object> copyDataEntries,
             final Object targetGuid,
             final Object targetInstance) {
         for (Object entry : copyDataEntries) {
-            final Object entryGuid = extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_GET_GUID, entry);
+            final Object entryGuid = ext.extendedShapeCopyDataGetGuid().invoke(entry);
             if (Objects.equals(targetGuid, entryGuid)
                     && Boolean.TRUE.equals(
-                            extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE, entry, targetInstance))) {
+                            ext.extendedShapeCopyDataIsCompatible().invoke(entry, targetInstance))) {
                 return entry;
             }
         }
         if (copyDataEntries.size() == 1) {
             final Object single = copyDataEntries.get(0);
-            if (Boolean.TRUE.equals(
-                    extended.invoke(Aliases.EXTENDED_SHAPE_COPY_DATA_IS_COMPATIBLE, single, targetInstance))) {
+            if (Boolean.TRUE.equals(ext.extendedShapeCopyDataIsCompatible().invoke(single, targetInstance))) {
                 return single;
             }
         }
         return null;
     }
 
-    private static Object cloneHostForm(final VerifiedMemberResolver extended, final Object form) {
-        final Object cloned = extended.invokeStatic(Aliases.EXTENDED_COPYABLE_COPY_DEFAULT, form, null, 1, null);
+    private static Object cloneHostForm(final GeneratedCommandExtendedCallSites ext, final Object form) {
+        final Object cloned = ext.extendedCopyableCopyDefault().invokeStatic(form, null, 1, null);
         if (cloned == null) {
             throw new IllegalStateException("Host form clone returned null");
         }
         return cloned;
     }
 
-    private static Object cloneInterpolatedHostForm(final VerifiedMemberResolver extended, final Object instance) {
+    private static Object cloneInterpolatedHostForm(
+            final GeneratedCommandExtendedCallSites ext, final Object instance) {
         final Object interpolated =
-                extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_INTERPOLATED_FORM, instance);
+                ext.extendedControllableInstanceGetInterpolatedForm().invoke(instance);
         if (interpolated == null) {
             throw new IllegalStateException("Host returned null interpolated form");
         }
-        return cloneHostForm(extended, interpolated);
+        return cloneHostForm(ext, interpolated);
     }
 
     private static Set<String> union(final Set<String> first, final Set<String> second) {
@@ -581,17 +603,19 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (rootDirection == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
         final ParameterId targetParameterId =
-                resolveTargetParameterId(extended, context.modelSource(), request.parameterId());
+                resolveTargetParameterId(ext, context.modelSource(), request.parameterId());
         if (targetParameterId == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
         final List<DeformerId> warpDeformerIds = new ArrayList<>();
         for (Object obj : selected) {
-            if (obj != null && extended.isInstance(Aliases.EXTENDED_WARP_DEFORMER_CLASS, obj)) {
-                final Object idObj = extended.invoke(Aliases.EXTENDED_CONTROLLABLE_GET_ID, obj);
-                final Object idStr = idObj == null ? null : extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, idObj);
+            if (obj != null && ext.extendedWarpDeformerClass().isInstance(obj)) {
+                final Object idObj = ext.extendedControllableGetId().invoke(obj);
+                final Object idStr =
+                        idObj == null ? null : ext.extendedIdGetIdString().invoke(idObj);
                 if (idStr instanceof String text && !text.isBlank()) {
                     warpDeformerIds.add(new DeformerId(text));
                 }
@@ -618,8 +642,8 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
     }
 
     private static ParameterId resolveTargetParameterId(
-            final VerifiedMemberResolver extended, final Object modelSource, final String requestedParameterId) {
-        final Object rawParameters = extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS, modelSource);
+            final GeneratedCommandExtendedCallSites ext, final Object modelSource, final String requestedParameterId) {
+        final Object rawParameters = ext.extendedModelSourceGetAllParameters().invoke(modelSource);
         if (!(rawParameters instanceof List<?> parameters) || parameters.isEmpty()) {
             return null;
         }
@@ -628,8 +652,9 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                 if (parameter == null) {
                     continue;
                 }
-                final Object idObj = extended.invoke(Aliases.EXTENDED_PARAMETER_GET_ID, parameter);
-                final Object idStr = idObj == null ? null : extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, idObj);
+                final Object idObj = ext.extendedParameterGetId().invoke(parameter);
+                final Object idStr =
+                        idObj == null ? null : ext.extendedIdGetIdString().invoke(idObj);
                 if (requestedParameterId.equals(idStr)) {
                     return new ParameterId(requestedParameterId);
                 }
@@ -640,8 +665,9 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             if (parameter == null) {
                 continue;
             }
-            final Object idObj = extended.invoke(Aliases.EXTENDED_PARAMETER_GET_ID, parameter);
-            final Object idStr = idObj == null ? null : extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, idObj);
+            final Object idObj = ext.extendedParameterGetId().invoke(parameter);
+            final Object idStr =
+                    idObj == null ? null : ext.extendedIdGetIdString().invoke(idObj);
             if (idStr instanceof String text && !text.isBlank()) {
                 return new ParameterId(text);
             }
@@ -682,62 +708,263 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object textureManager =
-                extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER, context.modelSource());
+        final Object textureManager = support.extendedCallSites(extended)
+                .extendedModelSourceGetTextureManager()
+                .invoke(context.modelSource());
         if (textureManager == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object rawAtlases = extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, textureManager);
-        if (!(rawAtlases instanceof List<?> atlases) || atlases.isEmpty()) {
+        final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
+        final Object rawAtlases = ext.extendedTextureManagerGetTextureAtlases().invoke(textureManager);
+        if (!(rawAtlases instanceof List<?> atlases)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object atlas = resolveTargetAtlas(extended, atlases, request);
-        if (atlas == null || !extended.isInstance(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, atlas)) {
+        if (atlases.isEmpty()) {
+            return createFirstTextureAtlas(extended, ext, context, textureManager, request);
+        }
+        return updateExistingTextureAtlas(extended, ext, context, atlases, request);
+    }
+
+    private EditorCommandResult createFirstTextureAtlas(
+            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object textureManager,
+            final EditorTextureAtlasRequest request) {
+        if (request.targetAtlasName() != null
+                || (request.targetAtlasIndex() != null && request.targetAtlasIndex() != 0)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String oldName = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
-        final int oldWidth = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
-        final int oldHeight = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
+        if (!extended.authorizesFeature(
+                EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                TEXTURE_ATLAS_CREATE_ALIASES)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        VerifiedCommandSupport.requireResolvable(extended, TEXTURE_ATLAS_CREATE_ALIASES.toArray(String[]::new));
+        final List<Object> beforeAtlases = List.of();
+        final int undoPosBefore = support.undoPosition(context.editMode());
+        final Object groupUndo = support.beginCanvasEdit(context, "Texture Atlas");
+        boolean undoAdmitted = false;
+        try {
+            final Object editorTextureCompanion =
+                    ext.extendedEditorTextureCompanion().readStatic();
+            final Object insertType =
+                    ext.extendedEditorTextureAutoInsertVisible().readStatic();
+            final Object layoutSetting =
+                    ext.extendedEditorTextureLayoutSettingCtor().construct();
+            final Object autoLayout =
+                    ext.extendedEditorTextureLayoutSettingGetAutoLayout().invoke(layoutSetting);
+            if (editorTextureCompanion == null || insertType == null || autoLayout == null) {
+                throw new IllegalStateException("Native texture atlas creation entrypoints returned null");
+            }
+            final Object createdAtlas = ext.extendedEditorTextureCreateAtlas()
+                    .invoke(
+                            editorTextureCompanion,
+                            context.modelSource(),
+                            request.atlasName(),
+                            request.width(),
+                            request.height(),
+                            insertType);
+            if (createdAtlas == null || !ext.extendedTextureAtlasClass().isInstance(createdAtlas)) {
+                throw new IllegalStateException("Native texture atlas creation did not return a CTextureAtlas");
+            }
+            rebuildAtlasCache(ext, createdAtlas);
+            final Object rawAfter =
+                    ext.extendedTextureManagerGetTextureAtlases().invoke(textureManager);
+            if (!(rawAfter instanceof List<?> afterList) || afterList.isEmpty()) {
+                throw new IllegalStateException("Texture atlas manager remained empty after creation");
+            }
+            final List<Object> afterAtlases = new ArrayList<>(afterList);
+            final Object atlasUndo = ext.extendedTextureAtlasUndoCreate()
+                    .construct("Texture Atlas", context.modelSource(), beforeAtlases, afterAtlases);
+            ext.extendedSimpleUndoableForceRedo().invoke(atlasUndo);
+            support.admitUndoable(groupUndo, "Texture Atlas", atlasUndo);
+            undoAdmitted = true;
+            registerCreateUndoRedoListener(extended, ext, context, textureManager, atlasUndo);
+            ext.extendedTextureManagerChangeInputToAtlas().invoke(textureManager);
+            ext.extendedTextureManagerReinitInput().invoke(textureManager);
+            verifyAtlasReadback(ext, createdAtlas, request.atlasName(), request.width(), request.height());
+            refreshModelAndCanvas(ext, context);
+            support.endCanvasEditAndMarkDirty(context);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
+            final boolean admitted = undoAdmitted;
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
+                if (!admitted) {
+                    ext.extendedTextureManagerRemoveAllTextureAtlas().invoke(textureManager);
+                    ext.extendedTextureManagerChangeInputToModelImage().invoke(textureManager);
+                    ext.extendedTextureManagerReinitInput().invoke(textureManager);
+                    refreshModelAndCanvas(ext, context);
+                }
+                final Object afterRollback =
+                        ext.extendedTextureManagerGetTextureAtlases().invoke(textureManager);
+                if (!(afterRollback instanceof List<?> remaining) || !remaining.isEmpty()) {
+                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                            "texture atlas creation rollback unverified: remaining=" + afterRollback, null);
+                }
+            });
+        }
+    }
+
+    private EditorCommandResult updateExistingTextureAtlas(
+            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
+            final VerifiedCommandSupport.ModelingContext context,
+            final List<?> atlases,
+            final EditorTextureAtlasRequest request) {
+        final Object atlas = resolveTargetAtlas(ext, atlases, request);
+        if (atlas == null || !ext.extendedTextureAtlasClass().isInstance(atlas)) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final String oldName = (String) ext.extendedTextureAtlasGetName().invoke(atlas);
+        final int oldWidth = (Integer) ext.extendedTextureAtlasGetWidth().invoke(atlas);
+        final int oldHeight = (Integer) ext.extendedTextureAtlasGetHeight().invoke(atlas);
+        final boolean wasLocked = Boolean.TRUE.equals(
+                ext.extendedTextureAtlasGetLockCachedAtlasImage().invoke(atlas));
+        final boolean sizeChanged = oldWidth != request.width() || oldHeight != request.height();
         final int undoPosBefore = support.undoPosition(context.editMode());
         final Object groupUndo = support.beginCanvasEdit(context, "Texture Atlas");
         try {
-            support.admitSimpleUndo(groupUndo, "Texture Atlas", atlas);
-            extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_NAME, atlas, request.atlasName());
-            extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH, atlas, request.width());
-            extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, atlas, request.height());
-            final String actualName = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
-            final int actualWidth = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
-            final int actualHeight = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
-            if (!request.atlasName().equals(actualName)
-                    || actualWidth != request.width()
-                    || actualHeight != request.height()) {
-                throw new IllegalStateException("Texture atlas readback mismatch");
+            final Object simpleUndo = support.admitSimpleUndo(groupUndo, "Texture Atlas", atlas);
+            registerUpdateUndoRedoListener(extended, ext, context, atlas, simpleUndo);
+            if (sizeChanged && wasLocked) {
+                ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.FALSE);
             }
+            ext.extendedTextureAtlasSetName().invoke(atlas, request.atlasName());
+            ext.extendedTextureAtlasSetWidth().invoke(atlas, request.width());
+            ext.extendedTextureAtlasSetHeight().invoke(atlas, request.height());
+            rebuildAtlasCache(ext, atlas);
+            if (sizeChanged && wasLocked) {
+                ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.TRUE);
+            }
+            verifyAtlasReadback(ext, atlas, request.atlasName(), request.width(), request.height());
+            if (Boolean.TRUE.equals(
+                            ext.extendedTextureAtlasGetLockCachedAtlasImage().invoke(atlas))
+                    != wasLocked) {
+                throw new IllegalStateException("Texture atlas lockCachedAtlasImage readback mismatch");
+            }
+            refreshModelAndCanvas(ext, context);
             support.endCanvasEditAndMarkDirty(context);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
-                final String nameAfter = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
-                final int widthAfter = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
-                final int heightAfter = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
-                if (!Objects.equals(oldName, nameAfter) || widthAfter != oldWidth || heightAfter != oldHeight) {
+                final String nameAfter =
+                        (String) ext.extendedTextureAtlasGetName().invoke(atlas);
+                final int widthAfter =
+                        (Integer) ext.extendedTextureAtlasGetWidth().invoke(atlas);
+                final int heightAfter =
+                        (Integer) ext.extendedTextureAtlasGetHeight().invoke(atlas);
+                final boolean lockedAfter = Boolean.TRUE.equals(
+                        ext.extendedTextureAtlasGetLockCachedAtlasImage().invoke(atlas));
+                if (!Objects.equals(oldName, nameAfter)
+                        || widthAfter != oldWidth
+                        || heightAfter != oldHeight
+                        || lockedAfter != wasLocked) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                             "texture atlas rollback unverified: name=" + nameAfter + " size=" + widthAfter + "x"
-                                    + heightAfter + " expected name=" + oldName + " size=" + oldWidth + "x"
-                                    + oldHeight,
+                                    + heightAfter + " locked=" + lockedAfter + " expected name=" + oldName + " size="
+                                    + oldWidth + "x" + oldHeight + " locked=" + wasLocked,
                             null);
                 }
             });
         }
     }
 
+    private static void rebuildAtlasCache(final GeneratedCommandExtendedCallSites ext, final Object atlas) {
+        ext.extendedTextureAtlasSetDirtyCachedAtlasImage().invoke(atlas, Boolean.TRUE);
+        ext.extendedTextureAtlasSetupCacheImage().invoke(atlas, Boolean.TRUE, null);
+        ext.extendedTextureAtlasUpdateTexture().invoke(atlas, Boolean.FALSE, Boolean.TRUE, null);
+    }
+
+    private static void rebuildAtlasCachePreservingLock(
+            final GeneratedCommandExtendedCallSites ext, final Object atlas) {
+        final boolean locked = Boolean.TRUE.equals(
+                ext.extendedTextureAtlasGetLockCachedAtlasImage().invoke(atlas));
+        if (locked) {
+            ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.FALSE);
+        }
+        try {
+            rebuildAtlasCache(ext, atlas);
+        } finally {
+            if (locked) {
+                ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.TRUE);
+            }
+        }
+    }
+
+    private static void refreshModelAndCanvas(
+            final GeneratedCommandExtendedCallSites ext, final VerifiedCommandSupport.ModelingContext context) {
+        ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
+        final Object completePack = ext.extendedViewContextGetCompletePack().invoke(context.viewContext());
+        if (completePack != null) {
+            ext.extendedCompletePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+        }
+    }
+
+    private static void registerCreateUndoRedoListener(
+            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object textureManager,
+            final Object undoable) {
+        final Object listener = extended.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+            final Object raw = ext.extendedTextureManagerGetTextureAtlases().invoke(textureManager);
+            if (raw instanceof List<?> current && !current.isEmpty()) {
+                for (final Object atlas : current) {
+                    if (atlas != null && ext.extendedTextureAtlasClass().isInstance(atlas)) {
+                        rebuildAtlasCachePreservingLock(ext, atlas);
+                    }
+                }
+                ext.extendedTextureManagerChangeInputToAtlas().invoke(textureManager);
+            } else {
+                ext.extendedTextureManagerChangeInputToModelImage().invoke(textureManager);
+            }
+            ext.extendedTextureManagerReinitInput().invoke(textureManager);
+            refreshModelAndCanvas(ext, context);
+            return null;
+        });
+        ext.extendedUndoableAddListener().invoke(undoable, listener);
+    }
+
+    private static void registerUpdateUndoRedoListener(
+            final VerifiedMemberResolver extended,
+            final GeneratedCommandExtendedCallSites ext,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object atlas,
+            final Object undoable) {
+        final Object listener = extended.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+            rebuildAtlasCachePreservingLock(ext, atlas);
+            refreshModelAndCanvas(ext, context);
+            return null;
+        });
+        ext.extendedUndoableAddListener().invoke(undoable, listener);
+    }
+
+    private static void verifyAtlasReadback(
+            final GeneratedCommandExtendedCallSites ext,
+            final Object atlas,
+            final String expectedName,
+            final int expectedWidth,
+            final int expectedHeight) {
+        final String actualName = (String) ext.extendedTextureAtlasGetName().invoke(atlas);
+        final int actualWidth = (Integer) ext.extendedTextureAtlasGetWidth().invoke(atlas);
+        final int actualHeight = (Integer) ext.extendedTextureAtlasGetHeight().invoke(atlas);
+        if (!expectedName.equals(actualName) || actualWidth != expectedWidth || actualHeight != expectedHeight) {
+            throw new IllegalStateException("Texture atlas readback mismatch");
+        }
+    }
+
     private static Object resolveTargetAtlas(
-            final VerifiedMemberResolver extended, final List<?> atlases, final EditorTextureAtlasRequest request) {
+            final GeneratedCommandExtendedCallSites ext,
+            final List<?> atlases,
+            final EditorTextureAtlasRequest request) {
         if (request.targetAtlasName() != null) {
             for (Object candidate : atlases) {
-                if (candidate != null && extended.isInstance(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, candidate)) {
-                    final Object name = extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, candidate);
+                if (candidate != null && ext.extendedTextureAtlasClass().isInstance(candidate)) {
+                    final Object name = ext.extendedTextureAtlasGetName().invoke(candidate);
                     if (request.targetAtlasName().equals(name)) {
                         return candidate;
                     }

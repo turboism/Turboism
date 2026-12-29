@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
  * jar. Without it the bridge cannot resolve a single member and the test could not report the
  * behavior it exists to check.</p>
  */
+@ReviewedCubismArtifactTest
 class LineRendererUploadSplitArtifactTest {
 
     @Test

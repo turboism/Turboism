@@ -12,6 +12,7 @@ import dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedHostDefaultsReadyHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.ui.appearance.SwingFlatLafHostOperations;
 import java.awt.Color;
@@ -216,6 +217,7 @@ final class VerifiedHostDefaultsReadyHookInstallerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void staticVerificationConfirmsSetupSignatureAndWeavingAcrossAllReviewedReleases() throws Exception {
         final Path refRoot = ReviewedCubismArtifactTestPaths.root();
         Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);

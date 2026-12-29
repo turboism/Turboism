@@ -83,7 +83,7 @@ val reviewedCubismArtifactTest by
         val resolvedRefRoot = refRoot.get().trim()
         testClassesDirs = sourceSets.test.get().output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath
-        useJUnitPlatform()
+        useJUnitPlatform { includeTags("reviewed-21jar") }
         maxParallelForks = 1
         maxHeapSize = "1g"
         systemProperty("turboism.test.repositoryRoot", rootProject.projectDir.absolutePath)
@@ -114,62 +114,7 @@ val reviewedCubismArtifactTest by
                 "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to a directory containing <version>/Live2D_Cubism.jar"
             }
         }
-        filter {
-            includeTestsMatching("dev.turboism.bootstrap.RepackedHostHookAdmissionTest")
-            includeTestsMatching(
-                "dev.turboism.bootstrap.ObjectContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.ParameterPointContextMenuHostProfileTest.transformsRealHostBytecodeForEveryReviewedArtifact"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedHostDefaultsReadyHookInstallerTest.staticVerificationConfirmsSetupSignatureAndWeavingAcrossAllReviewedReleases"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedExternalAppCallbackHookInstallerTest.staticVerificationSkips50xAndVerifiesSetCallbackWeavingAcrossAll21ReviewedReleases"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedDocumentArchiveHookInstallerTest.contributorAdmitsEveryReviewedCubismArtifactWhenReferenceJarsArePresent"
-            )
-            // Bundled-JOGL tests (VerifiedElisionInstallerRollbackTest,
-            // VerifiedMatrixScratchInstallerTest, VerifiedUniformLocationInstallerTest,
-            // VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallers...) require
-            // Cubism's app/lib jogl-all.jar (not present in the 21-JAR cubism-host-artifacts
-            // archive) and remain excluded from this pure 21-JAR static suite.
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsViewerInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedFloatArrayParseCacheInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedImageArchiveReuseInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedIncrementalUpdateInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedModelUpdateSkipInstallerTest")
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedReinitPairElisionInstallerTest")
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedTextureUploadPreparationInstallerTest"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedWarpDeformEditAccelerationInstallerTest"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedEditDragResponsivenessInstallerTest"
-            )
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedPhysicsAccelerationInstallerTest")
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedAnimationAccelerationInstallerTest"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest"
-            )
-            includeTestsMatching("dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest")
-            includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedPsdPassThroughBlendInstallerTest.admitsAvailableReviewedCubismArtifacts"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.HookRoutingArchitectureTest.staticMultiVersionVerificationProvesZeroMissedTargetsAcrossAllCubismJars"
-            )
-            includeTestsMatching(
-                "dev.turboism.bootstrap.AnimationBakingHookContributorTest.reviewedArtifactsAdmitAndWeaveAllEightOwnersAcrossAllTwentyOneReleases"
-            )
-            isFailOnNoMatchingTests = true
-        }
+        filter { isFailOnNoMatchingTests = true }
     }
 
 tasks.processResources {

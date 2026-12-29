@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
  * These tests are skipped when the properties are absent; real-host launch
  * validation still goes through the repository host-validation queue.
  */
+@HostAppLibArtifactTest(reason = "Requires full installed Cubism app/lib layout including Live2DCubismCore.jar.")
 class CubismHostCompatibilityRealSampleTest {
 
     private static Optional<Path> property(final String name) {

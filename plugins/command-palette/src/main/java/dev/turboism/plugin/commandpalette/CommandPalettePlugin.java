@@ -1,5 +1,9 @@
 package dev.turboism.plugin.commandpalette;
 
+import dev.turboism.plugin.commandpalette.domain.ModelEntityIndex;
+import dev.turboism.plugin.commandpalette.domain.PinnedCommandStore;
+import dev.turboism.plugin.commandpalette.domain.RecentCommandStore;
+import dev.turboism.plugin.commandpalette.ui.CommandPaletteDialog;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;

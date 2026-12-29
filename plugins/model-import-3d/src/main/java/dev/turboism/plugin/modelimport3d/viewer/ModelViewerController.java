@@ -1,5 +1,7 @@
 package dev.turboism.plugin.modelimport3d.viewer;
 
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.ui.*;
 import java.awt.image.BufferedImage;
 import java.util.List;

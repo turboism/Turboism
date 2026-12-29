@@ -171,7 +171,12 @@ class ArtPathHistoryDecoderTest {
         final var gridRes = new NativeHistoryDecoderRegistry()
                 .decode(
                         resolver,
-                        new KeyFormGridUndoEntry(artPath, List.of("k1"), List.of("k1", "k2")),
+                        new KeyFormGridUndoEntry(
+                                artPath,
+                                List.of("k1"),
+                                List.of("k1", "k2"),
+                                new Grid(List.of(), Map.of()),
+                                new Grid(List.of(new Binding()), Map.of())),
                         "Edit keyforms");
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, gridRes.outcome());
         final var gridDetail = gridRes.detail().orElseThrow();
@@ -179,6 +184,9 @@ class ArtPathHistoryDecoderTest {
         assertEquals(Optional.of("keyforms"), gridDetail.changes().get(0).property());
         assertEquals(Optional.of("1"), gridDetail.changes().get(0).before());
         assertEquals(Optional.of("2"), gridDetail.changes().get(0).after());
+        assertEquals(Optional.of("keyformBindings"), gridDetail.changes().get(1).property());
+        assertEquals(Optional.of("0"), gridDetail.changes().get(1).before());
+        assertEquals(Optional.of("1"), gridDetail.changes().get(1).after());
 
         // Part membership on ART_PATH
         final var leave = new NativeHistoryDecoderRegistry()
@@ -916,6 +924,11 @@ class ArtPathHistoryDecoderTest {
         selectors.add(method("cubism.editor-model.float-color.blue", FloatColor.class, "b", "()F"));
         selectors.add(method("cubism.editor-model.float-color.alpha", FloatColor.class, "a", "()F"));
         selectors.add(method(
+                "cubism.editor-model.parameter-controllable.keyforms",
+                ArtPathSource.class,
+                "getKeyforms",
+                "()Ljava/util/List;"));
+        selectors.add(method(
                 "cubism.editor-model.parameter-controllable.keyform-grid",
                 ArtPathSource.class,
                 "getKeyFormGrid",
@@ -1016,6 +1029,16 @@ class ArtPathHistoryDecoderTest {
                 KeyFormGridUndoEntry.class,
                 "after",
                 "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+                KeyFormGridUndoEntry.class,
+                "beforeGrid",
+                desc(Grid.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
+                KeyFormGridUndoEntry.class,
+                "afterGrid",
+                desc(Grid.class)));
 
         return selectors;
     }
@@ -1124,6 +1147,10 @@ class ArtPathHistoryDecoderTest {
 
         public Grid getKeyFormGrid() {
             return grid;
+        }
+
+        public List<Object> getKeyforms() {
+            return List.of();
         }
     }
 
@@ -1501,11 +1528,20 @@ class ArtPathHistoryDecoderTest {
         private final Object target;
         private final List<Object> before;
         private final List<Object> after;
+        private final Grid beforeGrid;
+        private final Grid afterGrid;
 
-        KeyFormGridUndoEntry(final Object target, final List<Object> before, final List<Object> after) {
+        KeyFormGridUndoEntry(
+                final Object target,
+                final List<Object> before,
+                final List<Object> after,
+                final Grid beforeGrid,
+                final Grid afterGrid) {
             this.target = target;
             this.before = before;
             this.after = after;
+            this.beforeGrid = beforeGrid;
+            this.afterGrid = afterGrid;
         }
 
         public Object target() {
@@ -1518,6 +1554,14 @@ class ArtPathHistoryDecoderTest {
 
         public List<Object> after() {
             return after;
+        }
+
+        public Grid beforeGrid() {
+            return beforeGrid;
+        }
+
+        public Grid afterGrid() {
+            return afterGrid;
         }
     }
 

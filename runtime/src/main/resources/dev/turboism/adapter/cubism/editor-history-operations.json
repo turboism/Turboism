@@ -86,6 +86,11 @@
   }, {
     "targetType": "ART_MESH",
     "changeOperation": "SET",
+    "property": "keyformBindings",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
     "property": "labelColor",
     "operation": "UPDATE_DRAWABLE_PROPERTIES"
   }, {
@@ -212,6 +217,11 @@
     "targetType": "ART_PATH",
     "changeOperation": "SET",
     "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "keyformBindings",
     "operation": "BIND_PARAMETER"
   }, {
     "targetType": "ART_PATH_BRUSH",
@@ -444,6 +454,11 @@
     "property": "keyforms",
     "operation": "BIND_PARAMETER"
   }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "keyformBindings",
+    "operation": "BIND_PARAMETER"
+  }, {
     "targetType": "GLUE",
     "changeOperation": "SET",
     "property": "name",
@@ -467,6 +482,11 @@
     "targetType": "GLUE",
     "changeOperation": "SET",
     "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "keyformBindings",
     "operation": "BIND_PARAMETER"
   }, {
     "targetType": "GLUE",
@@ -542,6 +562,11 @@
     "targetType": "WARP_DEFORMER",
     "changeOperation": "SET",
     "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "keyformBindings",
     "operation": "BIND_PARAMETER"
   }, {
     "targetType": "WARP_DEFORMER",
@@ -622,6 +647,11 @@
     "targetType": "ROTATION_DEFORMER",
     "changeOperation": "SET",
     "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "keyformBindings",
     "operation": "BIND_PARAMETER"
   }, {
     "targetType": "ROTATION_DEFORMER",
