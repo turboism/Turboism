@@ -1,5 +1,6 @@
 package dev.turboism.plugin.commandpalette.ui;
 
+import dev.turboism.plugin.commandpalette.domain.CommandCatalog;
 import dev.turboism.plugin.commandpalette.domain.CommandMatcher;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -10,24 +11,39 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.ListModel;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import javax.swing.text.Document;
 
 /** Swing widget primitives and theme color helpers for {@link CommandPaletteDialog}. */
 final class PaletteDialogWidgets {
@@ -282,5 +298,120 @@ final class PaletteDialogWidgets {
             graphics.setFont(getFont());
             graphics.drawString(hint, x, y);
         }
+    }
+
+    static void installInputKeys(
+            final JComponent component,
+            final Runnable onEscape,
+            final Runnable onExecute,
+            final Runnable onComplete,
+            final IntConsumer onMoveSelection,
+            final Runnable onTogglePin,
+            final Runnable onConfigureShortcut) {
+        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "escape");
+        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "execute");
+        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), "complete");
+        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "selectNext");
+        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), "selectPrevious");
+        component
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK), "selectPrevious");
+        component
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.ALT_DOWN_MASK), "togglePin");
+        component
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK), "configureShortcut");
+
+        component.getActionMap().put("escape", action(onEscape));
+        component.getActionMap().put("execute", action(onExecute));
+        component.getActionMap().put("complete", action(onComplete));
+        component.getActionMap().put("selectNext", action(() -> onMoveSelection.accept(1)));
+        component.getActionMap().put("selectPrevious", action(() -> onMoveSelection.accept(-1)));
+        component.getActionMap().put("togglePin", action(onTogglePin));
+        component.getActionMap().put("configureShortcut", action(onConfigureShortcut));
+    }
+
+    private static AbstractAction action(final Runnable task) {
+        return new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                task.run();
+            }
+        };
+    }
+
+    static String formatFooterSelection(
+            final CommandMatcher.Entry entry, final BiFunction<String, String, String> text) {
+        if (entry == null) {
+            return " ";
+        }
+        final String source;
+        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
+            source = text.apply("palette.source.command", "Editor Command");
+        } else if (entry.kind() == CommandMatcher.Kind.PROJECT) {
+            source = CommandCatalog.isAnimationProject(entry)
+                    ? text.apply("palette.source.project.animation", "Recent Animation")
+                    : text.apply("palette.source.project.model", "Recent Model");
+        } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
+            source = entitySourceLabel(entry.entityKind(), text);
+        } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
+            source = text.apply("palette.source.shell", "Core Shell");
+        } else {
+            source = text.apply("palette.source.action", "Plugin Action");
+        }
+        return source + " · " + entry.secondaryText();
+    }
+
+    private static String entitySourceLabel(
+            final CommandMatcher.EntityKind kind, final BiFunction<String, String, String> text) {
+        if (kind == null) {
+            return text.apply("palette.source.entity.art-mesh", "ArtMesh");
+        }
+        return switch (kind) {
+            case ART_MESH -> text.apply("palette.source.entity.art-mesh", "ArtMesh");
+            case WARP_DEFORMER -> text.apply("palette.source.entity.warp-deformer", "Warp Deformer");
+            case ROTATION_DEFORMER -> text.apply("palette.source.entity.rotation-deformer", "Rotation Deformer");
+            case PART -> text.apply("palette.source.entity.part", "Part");
+            case PARAMETER -> text.apply("palette.source.entity.parameter", "Parameter");
+        };
+    }
+
+    static void onDocumentChange(final Document document, final Runnable listener) {
+        document.addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(final DocumentEvent event) {
+                listener.run();
+            }
+
+            @Override
+            public void removeUpdate(final DocumentEvent event) {
+                listener.run();
+            }
+
+            @Override
+            public void changedUpdate(final DocumentEvent event) {
+                listener.run();
+            }
+        });
+    }
+
+    static void onPopupVisibilityChange(final JPopupMenu menu, final Consumer<Boolean> onVisible) {
+        menu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {
+                onVisible.accept(true);
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {
+                onVisible.accept(false);
+            }
+
+            @Override
+            public void popupMenuCanceled(final PopupMenuEvent event) {
+                onVisible.accept(false);
+            }
+        });
     }
 }

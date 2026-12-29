@@ -33,19 +33,45 @@ public final class ExternalPsdEditUiFeedback {
     private final PluginLocalization localization;
     private volatile JDialog exportProgressDialog;
 
+    /**
+     * Creates the UI feedback helper for external PSD editing.
+     *
+     * @param context plugin context
+     * @param localization plugin localization bundle
+     */
     public ExternalPsdEditUiFeedback(final PluginContext context, final PluginLocalization localization) {
         this.context = Objects.requireNonNull(context, "context");
         this.localization = Objects.requireNonNull(localization, "localization");
     }
 
+    /**
+     * Resolves a localized text string by key.
+     *
+     * @param key localization key
+     * @return localized string
+     */
     public String text(final String key) {
         return localization.text(key);
     }
 
+    /**
+     * Formats a localized message template with positional arguments.
+     *
+     * @param key localization key
+     * @param arguments format arguments
+     * @return formatted localized string
+     */
     public String format(final String key, final Object... arguments) {
         return localization.format(key, arguments);
     }
 
+    /**
+     * Emits a status bar notification if the UI host capability is available.
+     *
+     * @param id notification identifier
+     * @param severity severity string
+     * @param message localized message text
+     */
     public void notifyStatus(final String id, final String severity, final String message) {
         try {
             context.services()
@@ -57,7 +83,12 @@ public final class ExternalPsdEditUiFeedback {
         }
     }
 
-    /** Surfaces export and editor-launch failures in a dialog so dismissed progress bars never fail silently. */
+    /**
+     * Surfaces export and editor-launch failures in a dialog so dismissed progress bars never fail silently.
+     *
+     * @param id dialog identifier
+     * @param message localized error message
+     */
     public void showErrorDialog(final String id, final String message) {
         final Runnable openDialog = () -> {
             try {
@@ -76,6 +107,12 @@ public final class ExternalPsdEditUiFeedback {
         }
     }
 
+    /**
+     * Prompts the user to confirm opening multiple PSD files simultaneously.
+     *
+     * @param count number of PSD files to open
+     * @return {@code true} if the user confirmed
+     */
     public boolean confirmMultiple(final int count) {
         try {
             return context.services()
@@ -94,6 +131,11 @@ public final class ExternalPsdEditUiFeedback {
         }
     }
 
+    /**
+     * Displays a modal export progress dialog when running in a non-headless environment.
+     *
+     * @param count number of PSD targets being exported
+     */
     public void beginExportProgress(final int count) {
         final JDialog progress = GraphicsEnvironment.isHeadless() ? null : createExportProgressDialog(count);
         if (progress != null) {
@@ -102,6 +144,7 @@ public final class ExternalPsdEditUiFeedback {
         }
     }
 
+    /** Disposes the active export progress dialog on the EDT, if one is open. */
     public void dismissExportProgress() {
         final JDialog dialog = exportProgressDialog;
         exportProgressDialog = null;
@@ -110,7 +153,12 @@ public final class ExternalPsdEditUiFeedback {
         }
     }
 
-    /** Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe. */
+    /**
+     * Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe.
+     *
+     * @param count number of PSD targets being exported
+     * @return newly created progress dialog, or {@code null} if creation failed or was interrupted
+     */
     public JDialog createExportProgressDialog(final int count) {
         if (SwingUtilities.isEventDispatchThread()) {
             return newExportProgressDialog(count);

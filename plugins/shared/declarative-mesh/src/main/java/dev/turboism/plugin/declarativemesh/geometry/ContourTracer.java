@@ -164,6 +164,11 @@ public final class ContourTracer {
     /**
      * Resamples a closed ring so every edge is at most {@code maxSpacingPx} and no consecutive
      * vertices lie closer than {@code minSpacingPx}.
+     *
+     * @param ring input closed polygon vertices
+     * @param maxSpacingPx maximum allowed edge length in pixels
+     * @param minSpacingPx minimum allowed distance between consecutive vertices in pixels
+     * @return resampled closed ring
      */
     public static List<Point2> resampleClosedRing(
             final List<Point2> ring, final double maxSpacingPx, final double minSpacingPx) {
@@ -204,6 +209,11 @@ public final class ContourTracer {
 
     /**
      * Adaptively subdivides a closed ring using a spatially varying spacing function {@code spacingFn}.
+     *
+     * @param ring input closed polygon vertices
+     * @param spacingFn spatially varying target edge spacing query
+     * @param minSpacingPx minimum allowed edge spacing in pixels
+     * @return adaptively subdivided closed ring
      */
     public static List<Point2> resampleClosedRingAdaptive(
             final List<Point2> ring, final SpacingFunction spacingFn, final double minSpacingPx) {
@@ -236,15 +246,36 @@ public final class ContourTracer {
     /** Target local edge spacing query in crop-local pixel coordinates. */
     @FunctionalInterface
     public interface SpacingFunction {
+        /**
+         * Returns the desired edge spacing at {@code (x, y)}.
+         *
+         * @param x crop-local X coordinate
+         * @param y crop-local Y coordinate
+         * @return desired spacing in pixels
+         */
         double targetSpacing(double x, double y);
     }
 
-    /** Reports whether {@code (x, y)} lies inside or on the boundary of {@code ring}. */
+    /**
+     * Reports whether {@code (x, y)} lies inside or on the boundary of {@code ring}.
+     *
+     * @param ring closed polygon vertices
+     * @param x query X coordinate
+     * @param y query Y coordinate
+     * @return {@code true} if inside or within boundary epsilon of {@code ring}
+     */
     public static boolean pointInOrOnPolygon(final List<Point2> ring, final double x, final double y) {
         return pointInPolygon(ring, x, y) || distanceToPolygon(ring, x, y) <= ON_EDGE_EPS;
     }
 
-    /** Reports whether {@code (x, y)} lies strictly inside {@code ring} using ray casting. */
+    /**
+     * Reports whether {@code (x, y)} lies strictly inside {@code ring} using ray casting.
+     *
+     * @param ring closed polygon vertices
+     * @param x query X coordinate
+     * @param y query Y coordinate
+     * @return {@code true} if strictly inside {@code ring}
+     */
     public static boolean pointInPolygon(final List<Point2> ring, final double x, final double y) {
         boolean inside = false;
         final int n = ring.size();
@@ -258,7 +289,14 @@ public final class ContourTracer {
         return inside;
     }
 
-    /** Computes the shortest Euclidean distance from {@code (x, y)} to any edge of {@code ring}. */
+    /**
+     * Computes the shortest Euclidean distance from {@code (x, y)} to any edge of {@code ring}.
+     *
+     * @param ring closed polygon vertices
+     * @param x query X coordinate
+     * @param y query Y coordinate
+     * @return minimum Euclidean distance to the polygon boundary
+     */
     public static double distanceToPolygon(final List<Point2> ring, final double x, final double y) {
         double best = Double.POSITIVE_INFINITY;
         final int n = ring.size();
@@ -271,7 +309,14 @@ public final class ContourTracer {
         return best;
     }
 
-    /** Computes the convex hull area of all {@code true} pixels in {@code mask} via Andrew's monotone chain. */
+    /**
+     * Computes the convex hull area of all {@code true} pixels in {@code mask} via Andrew's monotone chain.
+     *
+     * @param mask row-major foreground pixel mask
+     * @param width mask width in pixels
+     * @param height mask height in pixels
+     * @return area of the foreground convex hull in square pixels
+     */
     public static double convexHullArea(final boolean[] mask, final int width, final int height) {
         final List<Point2> boundary = new ArrayList<>();
         for (int y = 0; y < height; y++) {
@@ -322,7 +367,12 @@ public final class ContourTracer {
         return Math.abs(signedArea(hull));
     }
 
-    /** Computes the signed shoelace area of {@code ring}. */
+    /**
+     * Computes the signed shoelace area of {@code ring}.
+     *
+     * @param ring closed polygon vertices
+     * @return signed polygon area
+     */
     public static double signedArea(final List<Point2> ring) {
         double sum = 0.0;
         final int n = ring.size();
@@ -334,17 +384,38 @@ public final class ContourTracer {
         return sum / SHOELACE_DIVISOR;
     }
 
-    /** Computes the Euclidean distance between two points. */
+    /**
+     * Computes the Euclidean distance between two points.
+     *
+     * @param a first point
+     * @param b second point
+     * @return Euclidean distance between {@code a} and {@code b}
+     */
     public static double distance(final Point2 a, final Point2 b) {
         return Math.hypot(b.x() - a.x(), b.y() - a.y());
     }
 
-    /** Computes the 2D cross product {@code (b - a) x (c - a)}. */
+    /**
+     * Computes the 2D cross product {@code (b - a) x (c - a)}.
+     *
+     * @param a origin point
+     * @param b first endpoint
+     * @param c second endpoint
+     * @return signed 2D cross product
+     */
     public static double cross(final Point2 a, final Point2 b, final Point2 c) {
         return (double) (b.x() - a.x()) * (c.y() - a.y()) - (double) (b.y() - a.y()) * (c.x() - a.x());
     }
 
-    /** Computes distance from point {@code (px, py)} to line segment {@code [a, b]}. */
+    /**
+     * Computes distance from point {@code (px, py)} to line segment {@code [a, b]}.
+     *
+     * @param px query X coordinate
+     * @param py query Y coordinate
+     * @param a segment start point
+     * @param b segment end point
+     * @return Euclidean distance from {@code (px, py)} to {@code [a, b]}
+     */
     public static double pointToSegmentDistance(final double px, final double py, final Point2 a, final Point2 b) {
         final double dx = b.x() - a.x();
         final double dy = b.y() - a.y();
@@ -356,7 +427,15 @@ public final class ContourTracer {
         return Math.hypot(px - (a.x() + t * dx), py - (a.y() + t * dy));
     }
 
-    /** Reports whether open segments {@code (a, b)} and {@code (c, d)} properly cross. */
+    /**
+     * Reports whether open segments {@code (a, b)} and {@code (c, d)} properly cross.
+     *
+     * @param a first segment start
+     * @param b first segment end
+     * @param c second segment start
+     * @param d second segment end
+     * @return {@code true} if the open segments strictly intersect
+     */
     public static boolean segmentsProperlyIntersect(final Point2 a, final Point2 b, final Point2 c, final Point2 d) {
         final double o1 = cross(a, b, c);
         final double o2 = cross(a, b, d);
@@ -508,7 +587,12 @@ public final class ContourTracer {
         return out;
     }
 
-    /** Reports whether a closed polygon has zero non-adjacent edge self-intersections. */
+    /**
+     * Reports whether a closed polygon has zero non-adjacent edge self-intersections.
+     *
+     * @param ring closed polygon vertices
+     * @return {@code true} if the polygon is simple
+     */
     public static boolean isSimplePolygon(final List<Point2> ring) {
         final int n = ring.size();
         if (n < MIN_RING_VERTICES) {
@@ -534,6 +618,10 @@ public final class ContourTracer {
     /**
      * Filters constraint edges so zero crossing, duplicate, or collinearly overlapping pairs enter
      * {@link dev.turboism.sdk.geometry.ConstrainedDelaunay}, guaranteeing finite edge enforcement.
+     *
+     * @param vertices vertex list indexed by constraint endpoints
+     * @param rawConstraints candidate constraint edge pairs
+     * @return filtered non-crossing constraint edge pairs
      */
     public static List<int[]> sanitizeNonCrossingConstraints(
             final List<Point2> vertices, final List<int[]> rawConstraints) {

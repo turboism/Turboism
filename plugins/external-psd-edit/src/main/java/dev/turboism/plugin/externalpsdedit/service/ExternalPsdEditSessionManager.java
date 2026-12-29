@@ -69,6 +69,12 @@ public final class ExternalPsdEditSessionManager {
     private final ExternalPsdReplacementCoordinator replacementCoordinator;
     private volatile boolean stopped;
 
+    /**
+     * Creates a session manager coordinating external PSD exports and live reloads.
+     *
+     * @param context plugin context
+     * @param localization plugin localization bundle
+     */
     public ExternalPsdEditSessionManager(final PluginContext context, final PluginLocalization localization) {
         this.context = Objects.requireNonNull(context, "context");
         this.ui = new ExternalPsdEditUiFeedback(context, Objects.requireNonNull(localization, "localization"));
@@ -78,7 +84,11 @@ public final class ExternalPsdEditSessionManager {
                 new ExternalPsdReplacementCoordinator(context, ui, taskSequence, this::resolveTarget, this::invalidate);
     }
 
-    /** Entry point for the ArtMesh context-menu action. */
+    /**
+     * Entry point for the ArtMesh context-menu action.
+     *
+     * @param actionContext context-menu invocation context
+     */
     public void openFromContextMenu(final ActionRegistry.ActionContext actionContext) {
         Objects.requireNonNull(actionContext, "actionContext");
         ContextMenuSelection selection;
@@ -248,7 +258,12 @@ public final class ExternalPsdEditSessionManager {
         openFreshWithProgress(model.textures(), fresh);
     }
 
-    /** Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe. */
+    /**
+     * Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe.
+     *
+     * @param count number of PSD targets being exported
+     * @return newly created progress dialog, or {@code null} if creation failed
+     */
     public JDialog createExportProgressDialog(final int count) {
         return ui.createExportProgressDialog(count);
     }
@@ -275,7 +290,11 @@ public final class ExternalPsdEditSessionManager {
         relationRefresher.requestRelationRefresh();
     }
 
-    /** Stops every session: unsubscribes saves and stops each file without deleting it. */
+    /**
+     * Stops every session: unsubscribes saves and stops each file without deleting it.
+     *
+     * @param reason human-readable stop reason for diagnostics
+     */
     public void stopAll(final String reason) {
         final List<Session> snapshot;
         final TaskHandle refreshToClose;
@@ -294,6 +313,11 @@ public final class ExternalPsdEditSessionManager {
         }
     }
 
+    /**
+     * Returns the number of currently live (non-stopped) sessions.
+     *
+     * @return count of live sessions
+     */
     public int liveSessionCount() {
         synchronized (sessions) {
             return (int) sessions.values().stream().filter(Session::isLive).count();

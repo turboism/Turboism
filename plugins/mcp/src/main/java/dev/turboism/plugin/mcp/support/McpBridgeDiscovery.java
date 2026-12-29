@@ -37,19 +37,46 @@ public final class McpBridgeDiscovery {
 
     private McpBridgeDiscovery() {}
 
+    /** Snapshot of a live Turboism MCP instance discovered from connection metadata. */
     public static final class DiscoveredInstance {
+        /** Unique instance identifier, or {@code null} for legacy connection files. */
         public final String instanceId;
+        /** Operating system process identifier of the Cubism Editor host. */
         public final long pid;
+        /** ISO-8601 process start timestamp used to detect recycled PIDs. */
         public final String processStartInstant;
+        /** Validated loopback HTTP {@code /mcp} endpoint URL. */
         public final String endpoint;
+        /** Configured preferred port for this instance. */
         public final int preferredPort;
+        /** {@code true} when the server bound a fallback port instead of {@link #preferredPort}. */
         public final boolean portFallback;
+        /** ISO-8601 timestamp when the MCP server started. */
         public final String startedAt;
+        /** ISO-8601 timestamp of the most recent recorded activity. */
         public final String lastActiveAt;
+        /** Active document identifier, or {@code null} when none is open. */
         public final String docId;
+        /** Active document display name, or {@code null} when none is open. */
         public final String docName;
+        /** Active document relative path, or {@code null} when none is open. */
         public final String docRelativePath;
 
+        /**
+         * Creates a discovered MCP instance record.
+         *
+         * @param instanceId unique instance identifier
+         * @param pid host process id
+         * @param processStartInstant ISO-8601 process start timestamp
+         * @param endpoint validated loopback {@code /mcp} endpoint URL
+         * @param preferredPort preferred TCP port
+         * @param portFallback whether a fallback port was bound
+         * @param startedAt server start timestamp
+         * @param lastActiveAt last active timestamp
+         * @param docId active document identifier
+         * @param docName active document name
+         * @param docRelativePath active document relative path
+         */
         public DiscoveredInstance(
                 final String instanceId,
                 final long pid,
@@ -76,6 +103,13 @@ public final class McpBridgeDiscovery {
         }
     }
 
+    /**
+     * Validates that {@code raw} is an HTTP loopback {@code /mcp} URL.
+     *
+     * @param raw candidate endpoint URL
+     * @return stripped validated endpoint URL
+     * @throws IllegalArgumentException if {@code raw} is blank, malformed, or not a loopback {@code /mcp} URL
+     */
     public static String validateLoopbackEndpoint(final String raw) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("MCP endpoint must not be blank");
@@ -108,6 +142,19 @@ public final class McpBridgeDiscovery {
         return candidate;
     }
 
+    /**
+     * Waits until an MCP endpoint matching the optional selectors is published under {@code stateDir} or {@code timeout}
+     * elapses.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param explicitEndpoint optional explicit endpoint override
+     * @param instanceSelector optional instance id or PID selector
+     * @param projectSelector optional project/document selector
+     * @param timeout maximum duration to wait for discovery
+     * @param notices optional stream for multi-instance selection notices
+     * @return validated loopback {@code /mcp} endpoint URL
+     * @throws InterruptedException if interrupted while waiting for watch events
+     */
     public static String awaitEndpoint(
             final Path stateDir,
             final String explicitEndpoint,
@@ -223,6 +270,16 @@ public final class McpBridgeDiscovery {
         return null;
     }
 
+    /**
+     * Resolves an MCP endpoint immediately without blocking.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param explicitEndpoint optional explicit endpoint override
+     * @param instanceSelector optional instance id or PID selector
+     * @param projectSelector optional project/document selector
+     * @param notices optional stream for multi-instance selection notices
+     * @return matching endpoint URL, or {@code null} when none is currently available
+     */
     public static String resolveEndpoint(
             final Path stateDir,
             final String explicitEndpoint,
@@ -259,6 +316,12 @@ public final class McpBridgeDiscovery {
         return legacy == null ? null : legacy.endpoint;
     }
 
+    /**
+     * Discovers all live MCP instances registered under {@code stateDir/instances}, removing stale entries.
+     *
+     * @param stateDir MCP state directory
+     * @return immutable list of live instances ordered by most recent activity
+     */
     public static List<DiscoveredInstance> discoverLiveInstances(final Path stateDir) {
         final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
         if (!Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(instancesDir)) {
@@ -289,6 +352,12 @@ public final class McpBridgeDiscovery {
         return List.copyOf(live);
     }
 
+    /**
+     * Discovers live MCP instances and falls back to the legacy {@code mcp-connection.json} file when none exist.
+     *
+     * @param stateDir MCP state directory
+     * @return immutable list of discovered instances
+     */
     public static List<DiscoveredInstance> discoverLiveInstancesWithFallback(final Path stateDir) {
         final List<DiscoveredInstance> live = discoverLiveInstances(stateDir);
         if (!live.isEmpty()) {
@@ -298,6 +367,12 @@ public final class McpBridgeDiscovery {
         return legacy == null ? List.of() : List.of(legacy);
     }
 
+    /**
+     * Serializes a list of discovered MCP instances as a JSON array string.
+     *
+     * @param instances discovered instances to format
+     * @return JSON array representation
+     */
     public static String formatInstancesJson(final List<DiscoveredInstance> instances) {
         final StringBuilder out = new StringBuilder(256);
         out.append('[');

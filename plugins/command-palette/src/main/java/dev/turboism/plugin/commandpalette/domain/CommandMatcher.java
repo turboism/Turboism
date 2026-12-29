@@ -625,17 +625,33 @@ public final class CommandMatcher {
     /** Parsed query representation capturing optional {@code @}-prefixed entity filters. */
     public record ParsedQuery(boolean entityOnly, Set<EntityKind> allowedKinds, String rawPrefix, String remainder) {}
 
-    /** Reports whether {@code query} starts with a model-entity {@code @} prefix filter. */
+    /**
+     * Reports whether {@code query} starts with a model-entity {@code @} prefix filter.
+     *
+     * @param query raw search input
+     * @return {@code true} if entity-prefixed
+     */
     public static boolean isEntityPrefixed(final String query) {
         return parseQuery(query).entityOnly();
     }
 
-    /** Reports whether {@code query} should produce search results rather than the blank default view. */
+    /**
+     * Reports whether {@code query} should produce search results rather than the blank default view.
+     *
+     * @param query raw search input
+     * @return {@code true} if the query triggers search filtering
+     */
     public static boolean isSearchQuery(final String query) {
         final ParsedQuery parsed = parseQuery(query);
         return parsed.entityOnly() || !normalize(parsed.remainder()).isEmpty();
     }
 
+    /**
+     * Parses optional {@code @}-prefixed entity filters and remaining search terms from {@code query}.
+     *
+     * @param query raw search input
+     * @return parsed query descriptor
+     */
     public static ParsedQuery parseQuery(final String query) {
         if (query == null || query.isEmpty()) {
             return new ParsedQuery(false, ALL_ENTITY_KINDS, "", "");
@@ -777,6 +793,12 @@ public final class CommandMatcher {
         return null;
     }
 
+    /**
+     * Returns an inline completion for an unfinished {@code @} entity-filter prefix, or {@code null} if none applies.
+     *
+     * @param query raw search input
+     * @return completed prefix string ending with a space, or {@code null}
+     */
     public static String entityPrefixCompletion(final String query) {
         if (query == null || query.isEmpty()) {
             return null;
@@ -811,6 +833,10 @@ public final class CommandMatcher {
     /**
      * Zero-allocation subsequence check over a precomputed {@link NormalizedText}, allocating the
      * hit-index array only when all characters of {@code normalizedQuery} match.
+     *
+     * @param normalizedQuery normalized query string
+     * @param field precomputed normalized candidate field
+     * @return original-text match indices, or {@code null} when not a subsequence
      */
     public static int[] matchIndexed(final String normalizedQuery, final NormalizedText field) {
         final int queryLength = normalizedQuery.length();
@@ -860,6 +886,10 @@ public final class CommandMatcher {
      * Greedy subsequence scan of the normalized query over the normalized candidate.
      * Earliest-possible indices keep contiguous runs contiguous; returns {@code null}
      * when the query is not a subsequence.
+     *
+     * @param normalizedQuery normalized query string
+     * @param text raw candidate text
+     * @return original-text match indices, or {@code null} when not a subsequence
      */
     public static int[] hits(final String normalizedQuery, final String text) {
         return matchIndexed(normalizedQuery, NormalizedText.of(text));
@@ -878,7 +908,12 @@ public final class CommandMatcher {
         return scatter * 8 + hits[0] * 4 + textLength;
     }
 
-    /** Normalizes {@code text} for comparison; never {@code null}. */
+    /**
+     * Normalizes {@code text} for comparison; never {@code null}.
+     *
+     * @param text raw input string
+     * @return normalized lowercase comparison string
+     */
     public static String normalize(final String text) {
         if (text == null || text.isEmpty()) {
             return "";

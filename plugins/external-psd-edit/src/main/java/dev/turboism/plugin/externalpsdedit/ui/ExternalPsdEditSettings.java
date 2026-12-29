@@ -12,17 +12,29 @@ import java.util.List;
 
 /** Plugin-owned editor preference; document paths remain owned by the runtime PSD handle. */
 public final class ExternalPsdEditSettings {
+    /** Configuration file name storing external PSD editor preferences. */
     public static final String CONFIG = "external-editor.properties";
+    /** Property key storing the configured external editor executable path. */
     public static final String APPLICATION = "applicationPath";
     /** Machine-local executable path keys are explicitly non-portable across workstations. */
     public static final java.util.Set<String> NON_PORTABLE_KEYS = java.util.Set.of(APPLICATION, "application");
 
     private final PluginContext context;
 
+    /**
+     * Creates the settings controller for the external PSD edit plugin.
+     *
+     * @param context plugin context providing config and UI host services
+     */
     public ExternalPsdEditSettings(final PluginContext context) {
         this.context = context;
     }
 
+    /**
+     * Registers config read/write scopes and contributes the external editor settings UI tab.
+     *
+     * @param localization plugin localization bundle
+     */
     public void enable(final PluginLocalization localization) {
         context.disposableScope().register(context.config().readScope(CONFIG));
         context.disposableScope().register(context.config().writeScope(CONFIG));
@@ -46,6 +58,11 @@ public final class ExternalPsdEditSettings {
                         "external-psd-edit.application-note", localization.text("external-psd-edit.settings.note"))));
     }
 
+    /**
+     * Returns the configured external editor application path, or an empty string if unset.
+     *
+     * @return stripped application path
+     */
     public String applicationPath() {
         return context.config().readString(CONFIG, APPLICATION).orElse("").strip();
     }

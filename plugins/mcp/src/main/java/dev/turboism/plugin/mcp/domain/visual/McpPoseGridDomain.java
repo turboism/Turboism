@@ -587,8 +587,21 @@ public final class McpPoseGridDomain {
         }
     }
 
+    /**
+     * Named parameter assignment evaluated as a single cell in a pose grid.
+     *
+     * @param label display label for the pose cell
+     * @param values parameter id to target value map
+     */
     public record Pose(String label, Map<String, Float> values) {}
 
+    /**
+     * Wraps a structured pose-grid result payload and rendered image attachments into an MCP tool envelope.
+     *
+     * @param output structured JSON-encodable response map
+     * @param images rendered image content blocks to attach
+     * @return MCP tool response map containing {@code content}, {@code structuredContent}, and {@code isError}
+     */
     public static Map<String, Object> envelope(Map<String, Object> output, List<Map<String, Object>> images) {
         var safe = McpJsonSupport.encodable(output);
         var content = new ArrayList<Map<String, Object>>();

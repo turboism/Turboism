@@ -14,9 +14,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Toolkit;
-import java.awt.event.ActionEvent;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -25,12 +22,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -39,14 +34,9 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 
 /**
  * The Ctrl+K command palette window: an undecorated launcher dialog holding a search bar,
@@ -76,8 +66,11 @@ import javax.swing.event.PopupMenuListener;
  */
 public final class CommandPaletteDialog {
 
+    /** Maximum number of visible result rows before scrolling. */
     public static final int MAX_VISIBLE_ROWS = 10;
+    /** Fixed row height in pixels for each palette item. */
     public static final int ROW_HEIGHT = 28;
+
     private static final int DIALOG_WIDTH = 580;
     private static final int EMPTY_STATE_HEIGHT = 128;
     private static final int FIELD_FONT_INCREMENT = 1;
@@ -118,6 +111,12 @@ public final class CommandPaletteDialog {
     private boolean contextMenuOpen;
     private CompletableFuture<Void> pendingExecution = CompletableFuture.completedFuture(null);
 
+    /**
+     * Creates a command palette dialog using default recent and pinned stores.
+     *
+     * @param context plugin context
+     * @param hintText localized search field placeholder supplier
+     */
     public CommandPaletteDialog(final PluginContext context, final java.util.function.Supplier<String> hintText) {
         this(
                 context,
@@ -126,6 +125,13 @@ public final class CommandPaletteDialog {
                 hintText);
     }
 
+    /**
+     * Creates a command palette dialog with a custom recent-command store.
+     *
+     * @param context plugin context
+     * @param recentStore recent command history store
+     * @param hintText localized search field placeholder supplier
+     */
     public CommandPaletteDialog(
             final PluginContext context,
             final RecentCommandStore recentStore,
@@ -133,6 +139,14 @@ public final class CommandPaletteDialog {
         this(context, recentStore, new PinnedCommandStore(context.storage(), context.logger()), hintText);
     }
 
+    /**
+     * Creates a command palette dialog with custom recent and pinned stores.
+     *
+     * @param context plugin context
+     * @param recentStore recent command history store
+     * @param pinnedStore pinned command store
+     * @param hintText localized search field placeholder supplier
+     */
     public CommandPaletteDialog(
             final PluginContext context,
             final RecentCommandStore recentStore,
@@ -141,6 +155,15 @@ public final class CommandPaletteDialog {
         this(context, recentStore, pinnedStore, new ModelEntityIndex(), hintText);
     }
 
+    /**
+     * Creates a command palette dialog with explicit stores and model-entity index.
+     *
+     * @param context plugin context
+     * @param recentStore recent command history store
+     * @param pinnedStore pinned command store
+     * @param entityIndex lazy model entity cache
+     * @param hintText localized search field placeholder supplier
+     */
     public CommandPaletteDialog(
             final PluginContext context,
             final RecentCommandStore recentStore,
@@ -277,40 +300,10 @@ public final class CommandPaletteDialog {
         configureShortcutMenuItem = new JMenuItem(text("palette.context.configure-shortcut", "Configure Shortcut..."));
         configureShortcutMenuItem.addActionListener(event -> configureShortcutSelection());
         rowContextMenu.add(configureShortcutMenuItem);
-        rowContextMenu.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(final PopupMenuEvent event) {
-                contextMenuOpen = true;
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(final PopupMenuEvent event) {
-                contextMenuOpen = false;
-            }
-
-            @Override
-            public void popupMenuCanceled(final PopupMenuEvent event) {
-                contextMenuOpen = false;
-            }
-        });
+        PaletteDialogWidgets.onPopupVisibilityChange(rowContextMenu, visible -> contextMenuOpen = visible);
 
         installKeys();
-        input.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(final DocumentEvent event) {
-                onQueryChanged();
-            }
-
-            @Override
-            public void removeUpdate(final DocumentEvent event) {
-                onQueryChanged();
-            }
-
-            @Override
-            public void changedUpdate(final DocumentEvent event) {
-                onQueryChanged();
-            }
-        });
+        PaletteDialogWidgets.onDocumentChange(input.getDocument(), this::onQueryChanged);
         list.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 updateFooter();
@@ -370,12 +363,23 @@ public final class CommandPaletteDialog {
         return PaletteDialogWidgets.createResultList(model, ROW_HEIGHT);
     }
 
-    /** Creates the sectioned result list with non-selectable headers and fixed cell metrics. */
+    /**
+     * Creates the sectioned result list with non-selectable headers and fixed cell metrics.
+     *
+     * @param model sectioned palette row list model
+     * @return configured result list component
+     */
     public static JList<PaletteRow> createSectionedResultList(final ListModel<PaletteRow> model) {
         return createSectionedResultList(model, id -> false);
     }
 
-    /** Creates the sectioned result list with non-selectable headers, pin state, and fixed cell metrics. */
+    /**
+     * Creates the sectioned result list with non-selectable headers, pin state, and fixed cell metrics.
+     *
+     * @param model sectioned palette row list model
+     * @param isPinned predicate reporting whether an entry id is pinned
+     * @return configured result list component
+     */
     public static JList<PaletteRow> createSectionedResultList(
             final ListModel<PaletteRow> model, final Predicate<String> isPinned) {
         return PaletteDialogWidgets.createSectionedResultList(model, isPinned, ROW_HEIGHT);
@@ -429,7 +433,11 @@ public final class CommandPaletteDialog {
         list.repaint();
     }
 
-    /** Whether the palette window is currently on screen. */
+    /**
+     * Reports whether the palette window is currently on screen.
+     *
+     * @return {@code true} if visible
+     */
     public boolean isShowing() {
         return showing && dialog != null && dialog.isShowing();
     }
@@ -469,7 +477,7 @@ public final class CommandPaletteDialog {
         pendingExecution.complete(null);
     }
 
-    /** Clears the search input, restores focus to {@link HintField}, and shows categorized rows. */
+    /** Clears the search input, restores focus to {@code HintField}, and shows categorized rows. */
     public void clearQuery() {
         if (input == null) {
             return;
@@ -483,7 +491,11 @@ public final class CommandPaletteDialog {
         relayout();
     }
 
-    /** Displays the inline error banner with {@code message} and updates layout. */
+    /**
+     * Displays the inline error banner with {@code message} and updates layout.
+     *
+     * @param message localized error message to display
+     */
     public void showErrorBanner(final String message) {
         if (errorBanner == null || errorLabel == null) {
             return;
@@ -497,6 +509,7 @@ public final class CommandPaletteDialog {
         }
     }
 
+    /** Hides and clears the inline error banner. */
     public void hideErrorBanner() {
         if (errorBanner == null || errorLabel == null) {
             return;
@@ -537,68 +550,20 @@ public final class CommandPaletteDialog {
     }
 
     private void installKeys() {
-        final JComponent component = input;
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "escape");
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "execute");
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), "complete");
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "selectNext");
-        component.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), "selectPrevious");
-        component
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK), "selectPrevious");
-        component
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.ALT_DOWN_MASK), "togglePin");
-        component
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.ALT_DOWN_MASK), "configureShortcut");
-
-        component.getActionMap().put("escape", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                if (!input.getText().isEmpty()) {
-                    clearQuery();
-                } else {
-                    close();
-                }
-            }
-        });
-        component.getActionMap().put("execute", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                executeSelection();
-            }
-        });
-        component.getActionMap().put("complete", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                acceptCompletion();
-            }
-        });
-        component.getActionMap().put("selectNext", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                moveSelection(1);
-            }
-        });
-        component.getActionMap().put("selectPrevious", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                moveSelection(-1);
-            }
-        });
-        component.getActionMap().put("togglePin", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                togglePinSelection();
-            }
-        });
-        component.getActionMap().put("configureShortcut", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                configureShortcutSelection();
-            }
-        });
+        PaletteDialogWidgets.installInputKeys(
+                input,
+                () -> {
+                    if (!input.getText().isEmpty()) {
+                        clearQuery();
+                    } else {
+                        close();
+                    }
+                },
+                this::executeSelection,
+                this::acceptCompletion,
+                this::moveSelection,
+                this::togglePinSelection,
+                this::configureShortcutSelection);
     }
 
     private void onQueryChanged() {
@@ -674,6 +639,11 @@ public final class CommandPaletteDialog {
         dialog.setSize(Math.max(dialog.getWidth(), DIALOG_WIDTH), dialog.getHeight());
     }
 
+    /**
+     * Moves the list selection by {@code delta} selectable rows, wrapping across section headers.
+     *
+     * @param delta signed row offset ({@code +1} or {@code -1})
+     */
     public void moveSelection(final int delta) {
         final int next = PaletteRow.nextSelectableIndex(model, list.getSelectedIndex(), delta);
         if (next < 0) {
@@ -702,11 +672,21 @@ public final class CommandPaletteDialog {
         list.repaint();
     }
 
-    /** Opens the Keybindings window targeting the currently selected command or plugin action. */
+    /**
+     * Opens the Keybindings window targeting the currently selected command or plugin action.
+     *
+     * @return {@code true} if the Keybindings window opened
+     */
     public boolean configureShortcutSelection() {
         return configureShortcut(selectedEntry());
     }
 
+    /**
+     * Opens the Keybindings window targeting {@code entry}.
+     *
+     * @param entry target palette entry
+     * @return {@code true} if the Keybindings window opened
+     */
     public boolean configureShortcut(final CommandMatcher.Entry entry) {
         if (!CommandCatalog.supportsKeybindingConfig(entry)) {
             Toolkit.getDefaultToolkit().beep();
@@ -744,12 +724,20 @@ public final class CommandPaletteDialog {
         rowContextMenu.show(list, event.getX(), event.getY());
     }
 
-    /** Package-private test seam exposing the row context menu. */
+    /**
+     * Test seam exposing the row context menu.
+     *
+     * @return row context popup menu
+     */
     public JPopupMenu rowContextMenuForTest() {
         return rowContextMenu;
     }
 
-    /** Package-private test seam exposing the Configure Shortcut menu item. */
+    /**
+     * Test seam exposing the Configure Shortcut menu item.
+     *
+     * @return configure shortcut menu item
+     */
     public JMenuItem configureShortcutMenuItemForTest() {
         return configureShortcutMenuItem;
     }
@@ -772,6 +760,11 @@ public final class CommandPaletteDialog {
         input.setCaretPosition(input.getText().length());
     }
 
+    /**
+     * Executes the currently selected palette entry (or exact-id match) asynchronously after hiding the dialog.
+     *
+     * @return future completing once execution finishes
+     */
     public CompletableFuture<Void> executeSelection() {
         CommandMatcher.Entry entry = selectedEntry();
         if (entry == null) {
@@ -838,6 +831,11 @@ public final class CommandPaletteDialog {
         updateGhost();
     }
 
+    /**
+     * Returns the currently selected palette entry, or the top match when no row is selected.
+     *
+     * @return selected entry, or {@code null} when the list has no selectable items
+     */
     public CommandMatcher.Entry selectedEntry() {
         final int index = list.getSelectedIndex();
         if (index >= 0 && index < model.getSize()) {
@@ -889,101 +887,84 @@ public final class CommandPaletteDialog {
         if (footerSelectionLabel == null) {
             return;
         }
-        final CommandMatcher.Entry entry = selectedEntry();
-        if (entry == null) {
-            footerSelectionLabel.setText(" ");
-            return;
-        }
-        final String source;
-        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
-            source = text("palette.source.command", "Editor Command");
-        } else if (entry.kind() == CommandMatcher.Kind.PROJECT) {
-            source = CommandCatalog.isAnimationProject(entry)
-                    ? text("palette.source.project.animation", "Recent Animation")
-                    : text("palette.source.project.model", "Recent Model");
-        } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
-            source = entitySourceLabel(entry.entityKind());
-        } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
-            source = text("palette.source.shell", "Core Shell");
-        } else {
-            source = text("palette.source.action", "Plugin Action");
-        }
-        footerSelectionLabel.setText(source + " · " + entry.secondaryText());
-    }
-
-    private String entitySourceLabel(final CommandMatcher.EntityKind kind) {
-        if (kind == null) {
-            return text("palette.source.entity.art-mesh", "ArtMesh");
-        }
-        return switch (kind) {
-            case ART_MESH -> text("palette.source.entity.art-mesh", "ArtMesh");
-            case WARP_DEFORMER -> text("palette.source.entity.warp-deformer", "Warp Deformer");
-            case ROTATION_DEFORMER -> text("palette.source.entity.rotation-deformer", "Rotation Deformer");
-            case PART -> text("palette.source.entity.part", "Part");
-            case PARAMETER -> text("palette.source.entity.parameter", "Parameter");
-        };
+        footerSelectionLabel.setText(PaletteDialogWidgets.formatFooterSelection(selectedEntry(), this::text));
     }
 
     private String text(final String key, final String fallback) {
         return context.localization().text(key, fallback);
     }
 
+    /** @return backing Swing dialog, or {@code null} in headless environments */
     public JDialog dialog() {
         return dialog;
     }
 
+    /** @return search input field */
     public JTextField inputField() {
         return input;
     }
 
+    /** @return result list component */
     public JList<PaletteRow> resultList() {
         return list;
     }
 
+    /** @return sectioned result list model */
     public ListModel<PaletteRow> listModel() {
         return model;
     }
 
+    /** @return inline error banner panel */
     public JPanel errorBanner() {
         return errorBanner;
     }
 
+    /** @return current error banner text, or empty string */
     public String errorMessage() {
         return errorLabel != null ? errorLabel.getText() : "";
     }
 
+    /** @return dismiss button inside the error banner */
     public JButton dismissErrorButton() {
         return dismissErrorButton;
     }
 
+    /** @return empty-state panel shown when no rows match */
     public JPanel emptyStatePanel() {
         return emptyStatePanel;
     }
 
+    /** @return empty-state heading text */
     public String emptyTitleText() {
         return emptyTitleLabel != null ? emptyTitleLabel.getText() : "";
     }
 
+    /** @return empty-state hint text */
     public String emptyHintText() {
         return emptyHintLabel != null ? emptyHintLabel.getText() : "";
     }
 
+    /** @return current inline ghost completion suffix, or {@code null} */
     public String ghostText() {
         return input != null ? input.ghost() : null;
     }
 
+    /** @return clear-query button inside the empty state panel */
     public JButton clearQueryButton() {
         return clearQueryButton;
     }
 
+    /** @return clear-input button inside the search field */
     public JButton clearInputButton() {
         return clearInputButton;
     }
 
+    /** @return current footer selection summary text */
     public String footerSelectionText() {
         return footerSelectionLabel != null ? footerSelectionLabel.getText() : "";
     }
 
+    /** @return localized keyboard shortcut hints shown in the footer */
     public String footerHintsText() {
         return footerHintsLabel != null ? footerHintsLabel.getText() : "";
     }

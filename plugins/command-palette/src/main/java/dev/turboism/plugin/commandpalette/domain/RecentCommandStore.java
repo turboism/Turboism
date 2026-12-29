@@ -21,8 +21,11 @@ import java.util.concurrent.CompletionStage;
  */
 public final class RecentCommandStore {
 
+    /** Maximum number of recently executed command identifiers retained. */
     public static final int MAX_RECENT = 8;
+    /** Plugin storage path storing serialized recent command identifiers. */
     public static final StoragePath STORAGE_PATH = new StoragePath(StorageRoot.STATE, "recent-commands.txt");
+
     private static final String FORMAT_HEADER = "# turboism.command-palette.recent v1";
     private static final int MAX_BYTES = 16 * 1024;
 
@@ -32,12 +35,22 @@ public final class RecentCommandStore {
     private final List<String> recentIds = new ArrayList<>();
     private CompletionStage<Void> writeTail = CompletableFuture.completedStage(null);
 
+    /**
+     * Creates a recent-command store backed by {@code storage}.
+     *
+     * @param storage plugin storage handle
+     * @param logger plugin logger for I/O warnings
+     */
     public RecentCommandStore(final PluginStorage storage, final PluginLogger logger) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.logger = Objects.requireNonNull(logger, "logger");
     }
 
-    /** Returns an immutable snapshot of recent IDs, most recent first. Never blocks on I/O. */
+    /**
+     * Returns an immutable snapshot of recent IDs, most recent first. Never blocks on I/O.
+     *
+     * @return immutable list of recent command identifiers
+     */
     public List<String> snapshot() {
         synchronized (lock) {
             return List.copyOf(recentIds);
@@ -47,6 +60,8 @@ public final class RecentCommandStore {
     /**
      * Loads persisted recent IDs asynchronously and merges them behind any IDs already recorded
      * in memory during this session.
+     *
+     * @return stage completing with the merged immutable list of recent IDs
      */
     public CompletionStage<List<String>> loadAsync() {
         if (!storage.isAvailable()) {
@@ -96,6 +111,9 @@ public final class RecentCommandStore {
     /**
      * Records a successfully executed command or action ID at the head of recent history and
      * persists the updated list asynchronously when storage is available.
+     *
+     * @param id executed command or action identifier
+     * @return stage completing when any asynchronous persistence finishes
      */
     public CompletionStage<Void> record(final String id) {
         if (id == null || id.isBlank()) {
@@ -142,6 +160,12 @@ public final class RecentCommandStore {
         });
     }
 
+    /**
+     * Parses a serialized recent-commands file into a deduplicated list capped at {@link #MAX_RECENT}.
+     *
+     * @param content raw UTF-8 file content
+     * @return immutable list of parsed command identifiers
+     */
     public static List<String> parse(final String content) {
         if (content == null || content.isBlank()) {
             return List.of();
@@ -160,6 +184,12 @@ public final class RecentCommandStore {
         return List.copyOf(parsed);
     }
 
+    /**
+     * Serializes recent command identifiers into the line-delimited storage format.
+     *
+     * @param ids recent command identifiers to serialize
+     * @return formatted file text
+     */
     public static String serialize(final List<String> ids) {
         final StringBuilder out = new StringBuilder(FORMAT_HEADER).append('\n');
         int count = 0;

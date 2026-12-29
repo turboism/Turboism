@@ -25,20 +25,55 @@ import java.util.stream.Collectors;
 public final class ExternalPsdCoverageDiagnostics {
     private static final int MAX_REPORTED_MESH_IDS = 5;
 
+    /** Callback sink for emitting localized status notifications. */
     @FunctionalInterface
     public interface StatusNotifier {
+        /**
+         * Emits a status notification.
+         *
+         * @param key notification identifier
+         * @param severity severity level (e.g. {@code INFO}, {@code WARNING})
+         * @param message localized message text
+         */
         void notify(String key, String severity, String message);
     }
 
+    /** Callback for formatting localized message templates. */
     @FunctionalInterface
     public interface MessageFormatter {
+        /**
+         * Formats a localized message key with positional arguments.
+         *
+         * @param key localization key
+         * @param args format arguments
+         * @return formatted localized string
+         */
         String format(String key, Object... args);
     }
 
     private ExternalPsdCoverageDiagnostics() {}
 
+    /**
+     * Summary of ArtMeshes whose UV coverage dropped below threshold after a PSD replace.
+     *
+     * @param uncoveredAlertCount total number of alerted ArtMeshes
+     * @param formattedMeshIds comma-separated preview of alerted ArtMesh identifiers
+     */
     public record Alert(int uncoveredAlertCount, String formattedMeshIds) {}
 
+    /**
+     * Emits the applied-reload notification and runs post-replace UV alpha coverage diagnostics.
+     *
+     * @param context plugin context for logging diagnostic failures
+     * @param notifier status notification sink
+     * @param formatter localization formatter
+     * @param model active Cubism model
+     * @param sources current texture source relations
+     * @param sessionModelImageIds model image identifiers bound to the edit session
+     * @param requestedRaw raw image identifier prior to replacement
+     * @param afterRaw raw image identifier after replacement
+     * @param result PSD replace result metadata
+     */
     public static void notifyAppliedAndReport(
             final PluginContext context,
             final StatusNotifier notifier,
@@ -72,6 +107,17 @@ public final class ExternalPsdCoverageDiagnostics {
         }
     }
 
+    /**
+     * Evaluates UV alpha coverage for all ArtMeshes affected by the PSD replacement.
+     *
+     * @param model active Cubism model
+     * @param sources current texture source relations
+     * @param sessionModelImageIds model image identifiers bound to the edit session
+     * @param requestedRaw raw image identifier prior to replacement
+     * @param afterRaw raw image identifier after replacement
+     * @param result PSD replace result metadata
+     * @return coverage alert when uncovered ArtMeshes are detected, otherwise empty
+     */
     public static Optional<Alert> evaluate(
             final CubismModel model,
             final TextureSourcesSnapshot sources,

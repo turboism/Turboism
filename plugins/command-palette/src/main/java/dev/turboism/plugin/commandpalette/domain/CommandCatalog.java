@@ -64,6 +64,9 @@ public final class CommandCatalog {
     /**
      * Returns all palette entries — host commands, plugin actions, and recent projects — ordered
      * by display name. Never throws: absent or failing services contribute nothing.
+     *
+     * @param context plugin context used to query host services
+     * @return immutable sorted list of palette entries
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context) {
         final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
@@ -77,6 +80,10 @@ public final class CommandCatalog {
     /**
      * Returns all palette entries — host commands, plugin actions, recent projects, and cached
      * model entities from {@code entityIndex} — ordered by display name.
+     *
+     * @param context plugin context used to query host services
+     * @param entityIndex cached model entity index
+     * @return immutable sorted list of palette entries
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
         Objects.requireNonNull(entityIndex, "entityIndex");
@@ -97,11 +104,22 @@ public final class CommandCatalog {
         NO_ACTIVE_MODEL
     }
 
-    /** Immutable snapshot of indexed model entities paired with active-model availability. */
+    /**
+     * Immutable snapshot of indexed model entities paired with active-model availability.
+     *
+     * @param entries indexed model entity entries
+     * @param status active-model availability status
+     */
     public record ModelEntitySnapshot(List<CommandMatcher.Entry> entries, ModelEntityStatus status) {
         static final ModelEntitySnapshot NO_MODEL =
                 new ModelEntitySnapshot(List.of(), ModelEntityStatus.NO_ACTIVE_MODEL);
 
+        /**
+         * Defensively copies {@code entries} and validates {@code status}.
+         *
+         * @param entries indexed model entity entries
+         * @param status active-model availability status
+         */
         public ModelEntitySnapshot {
             entries = entries == null ? List.of() : List.copyOf(entries);
             status = Objects.requireNonNull(status, "status");
@@ -115,6 +133,9 @@ public final class CommandCatalog {
     /**
      * Reads a detached point-in-time shortcut snapshot from {@link ActionCatalogService}. Never
      * throws: absent, unavailable, or failing services yield {@link ActionCatalogService.ShortcutSnapshot#EMPTY}.
+     *
+     * @param context plugin context
+     * @return shortcut snapshot
      */
     public static ActionCatalogService.ShortcutSnapshot shortcuts(final PluginContext context) {
         Objects.requireNonNull(context, "context");
@@ -130,13 +151,24 @@ public final class CommandCatalog {
         }
     }
 
-    /** Reports whether {@code entry} supports jumping to the Keybindings window. */
+    /**
+     * Reports whether {@code entry} supports jumping to the Keybindings window.
+     *
+     * @param entry candidate palette entry
+     * @return {@code true} if keybinding configuration is supported
+     */
     public static boolean supportsKeybindingConfig(final CommandMatcher.Entry entry) {
         return entry != null
                 && (entry.kind() == CommandMatcher.Kind.COMMAND || entry.kind() == CommandMatcher.Kind.ACTION);
     }
 
-    /** Resolves the backing keybinding table row id for {@code entry} from {@code snapshot}, if known. */
+    /**
+     * Resolves the backing keybinding table row id for {@code entry} from {@code snapshot}, if known.
+     *
+     * @param snapshot shortcut snapshot
+     * @param entry palette entry
+     * @return keybinding row id when present
+     */
     public static Optional<String> keybindingRowId(
             final ActionCatalogService.ShortcutSnapshot snapshot, final CommandMatcher.Entry entry) {
         if (snapshot == null || entry == null) {
@@ -167,6 +199,9 @@ public final class CommandCatalog {
     /**
      * Returns searchable entities from the active modeling document together with whether an
      * active modeling document was available during the query.
+     *
+     * @param context plugin context
+     * @return model entity snapshot
      */
     public static ModelEntitySnapshot modelEntitySnapshot(final PluginContext context) {
         Objects.requireNonNull(context, "context");
@@ -419,6 +454,12 @@ public final class CommandCatalog {
         return List.copyOf(entries);
     }
 
+    /**
+     * Reports whether {@code file} refers to a {@code .can3} animation project.
+     *
+     * @param file recent file summary
+     * @return {@code true} if the file name or path ends with {@code .can3}
+     */
     public static boolean isAnimationProject(final RecentFileSummary file) {
         if (file == null) {
             return false;
@@ -431,6 +472,12 @@ public final class CommandCatalog {
                 .orElse(false);
     }
 
+    /**
+     * Reports whether {@code entry} represents a {@code .can3} animation project.
+     *
+     * @param entry palette entry
+     * @return {@code true} if {@code entry} is a project ending with {@code .can3}
+     */
     public static boolean isAnimationProject(final CommandMatcher.Entry entry) {
         if (entry == null || entry.kind() != CommandMatcher.Kind.PROJECT) {
             return false;
@@ -445,6 +492,9 @@ public final class CommandCatalog {
      * Catalog key for one command: {@code command.<id>} with a digit-led segment folded
      * into the previous one ({@code edit.level.1} becomes {@code command.edit.level1})
      * because catalog keys require every dot segment to start with a letter.
+     *
+     * @param command editor command
+     * @return localization catalog key
      */
     public static String key(final EditorCommand command) {
         return "command." + command.id().replaceAll("\\.(\\d)", "$1");
@@ -454,12 +504,21 @@ public final class CommandCatalog {
      * Localized display name for one command: the {@code command.<id>} catalog value when
      * present, else a humanized English rendering of the enum constant so a missing
      * translation degrades to readable text instead of a raw id.
+     *
+     * @param command editor command
+     * @param localization plugin localization bundle
+     * @return localized command display name
      */
     public static String name(final EditorCommand command, final PluginLocalization localization) {
         return localization.text(key(command), humanize(command.name()));
     }
 
-    /** Splits {@code UNDO_LAST_STEP}-style constants into {@code "Undo Last Step"} words. */
+    /**
+     * Splits {@code UNDO_LAST_STEP}-style constants into {@code "Undo Last Step"} words.
+     *
+     * @param constant uppercase underscore-separated constant name
+     * @return title-cased human-readable phrase
+     */
     public static String humanize(final String constant) {
         final String[] words = constant.toLowerCase(Locale.ROOT).split("_");
         final StringBuilder text = new StringBuilder(constant.length());

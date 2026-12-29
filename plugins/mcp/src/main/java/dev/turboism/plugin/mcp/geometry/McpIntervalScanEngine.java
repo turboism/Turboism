@@ -286,7 +286,7 @@ public final class McpIntervalScanEngine {
 
         /**
          * Evaluates this curve at any floating-point frame position using
-         * {@link AnimationCurveTools#evaluateScalarSegment}.
+         * {@code AnimationCurveTools#evaluateScalarSegment}.
          *
          * @param frame target floating-point frame position
          * @return evaluated scalar value, or {@code null} when the curve has no keyframes
@@ -554,7 +554,7 @@ public final class McpIntervalScanEngine {
     }
 
     /**
-     * Animation-timeline scan source evaluated offline via {@link AnimationCurveTools} with track
+     * Animation-timeline scan source evaluated offline via {@code AnimationCurveTools} with track
      * timing ({@code trackStartFrame}, {@code trackDurationFrames}, {@code trackInternalOffset},
      * {@code trackRepeat}) and per-attribute fade-in/fade-out blending.
      *

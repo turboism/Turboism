@@ -16,6 +16,10 @@ public final class McpBridgeJson {
      * the member is absent. The scan walks the document structurally - strings
      * honour backslash escapes and nested containers are skipped by depth - so a
      * same-named key inside a nested value cannot shadow the top-level member.
+     *
+     * @param json raw JSON object text
+     * @param name top-level member name to locate
+     * @return verbatim JSON token for the member, or {@code null} when absent
      */
     public static String jsonMember(final String json, final String name) {
         int index = skipWhitespace(json, 0);
@@ -68,7 +72,13 @@ public final class McpBridgeJson {
         return null;
     }
 
-    /** Returns the decoded string of the top-level member {@code name}, or {@code null}. */
+    /**
+     * Returns the decoded string of the top-level member {@code name}, or {@code null}.
+     *
+     * @param json raw JSON object text
+     * @param name top-level member name to read
+     * @return decoded string value, or {@code null} when absent or not a string
+     */
     public static String jsonString(final String json, final String name) {
         final String token = jsonMember(json, name);
         if (token == null || !token.startsWith("\"") || token.length() < 2) {
@@ -77,6 +87,14 @@ public final class McpBridgeJson {
         return decodeString(token, 0, token.length());
     }
 
+    /**
+     * Parses a top-level integer JSON member as a {@code long}, returning {@code defaultValue} if missing or invalid.
+     *
+     * @param json raw JSON object text
+     * @param name top-level member name to read
+     * @param defaultValue fallback value when absent or unparseable
+     * @return parsed long value or {@code defaultValue}
+     */
     public static long jsonLong(final String json, final String name, final long defaultValue) {
         final String token = jsonMember(json, name);
         if (token == null) return defaultValue;
@@ -87,18 +105,43 @@ public final class McpBridgeJson {
         }
     }
 
+    /**
+     * Appends a JSON object field with a pre-encoded raw JSON value to {@code out}.
+     *
+     * @param out destination buffer
+     * @param first {@code true} when this is the first field in the object (omits leading comma)
+     * @param name JSON field name
+     * @param rawJsonValue pre-encoded JSON value token
+     */
     public static void appendJsonField(
             final StringBuilder out, final boolean first, final String name, final String rawJsonValue) {
         if (!first) out.append(',');
         out.append('"').append(name).append("\":").append(rawJsonValue);
     }
 
+    /**
+     * Formats a JSON-RPC 2.0 error response without extra data.
+     *
+     * @param id pre-encoded JSON-RPC request id token
+     * @param code JSON-RPC error code
+     * @param message human-readable error message
+     * @return serialized JSON-RPC 2.0 error payload
+     */
     public static String error(final String id, final int code, final String message) {
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"error\":{\"code\":" + code + ",\"message\":\""
                 + escape(message) + "\"}}";
     }
 
+    /**
+     * Formats a JSON-RPC 2.0 error response with a pre-encoded {@code data} member.
+     *
+     * @param id pre-encoded JSON-RPC request id token
+     * @param code JSON-RPC error code
+     * @param message human-readable error message
+     * @param rawJsonData pre-encoded JSON value for the error {@code data} field
+     * @return serialized JSON-RPC 2.0 error payload
+     */
     public static String errorWithData(
             final String id, final int code, final String message, final String rawJsonData) {
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id
@@ -106,6 +149,12 @@ public final class McpBridgeJson {
                 + escape(message) + "\",\"data\":" + rawJsonData + "}}";
     }
 
+    /**
+     * Escapes a Java string for inclusion inside JSON double quotes.
+     *
+     * @param value raw string to escape
+     * @return JSON-escaped string content without surrounding quotes
+     */
     public static String escape(final String value) {
         final StringBuilder out = new StringBuilder(value.length() + 8);
         for (int index = 0; index < value.length(); index++) {

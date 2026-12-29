@@ -30,7 +30,11 @@ public final class ModelEntityIndex {
         }
     }
 
-    /** Reports whether the index will rebuild on the next {@link #entries(PluginContext)} call. */
+    /**
+     * Reports whether the index will rebuild on the next {@link #entries(PluginContext)} call.
+     *
+     * @return {@code true} if dirty
+     */
     public boolean isDirty() {
         return dirty;
     }
@@ -40,7 +44,11 @@ public final class ModelEntityIndex {
         return cached.status();
     }
 
-    /** Reports whether the last cached snapshot observed an active modeling document. */
+    /**
+     * Reports whether the last cached snapshot observed an active modeling document.
+     *
+     * @return {@code true} if an active model was observed
+     */
     public boolean hasActiveModel() {
         return cached.hasActiveModel();
     }

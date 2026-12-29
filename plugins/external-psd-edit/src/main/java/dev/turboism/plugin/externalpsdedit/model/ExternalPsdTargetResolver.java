@@ -24,11 +24,27 @@ public final class ExternalPsdTargetResolver {
 
     private ExternalPsdTargetResolver() {}
 
+    /**
+     * Builds a target seed for {@code raw} when it maps uniquely to model images in {@code relations}.
+     *
+     * @param relations texture source relations snapshot
+     * @param modelId target Cubism model identifier
+     * @param raw raw image identifier
+     * @return target seed when unambiguous, otherwise empty
+     */
     public static Optional<TargetSeed> targetSeed(
             final TextureSourcesSnapshot relations, final ModelId modelId, final RawImageId raw) {
         return sessionKeyForRaw(relations, modelId, raw).map(key -> new TargetSeed(key, raw));
     }
 
+    /**
+     * Resolves a unique session key anchored on the model images referencing {@code raw}.
+     *
+     * @param relations texture source relations snapshot
+     * @param modelId target Cubism model identifier
+     * @param raw raw image identifier
+     * @return session key when unique and non-empty, otherwise empty
+     */
     public static Optional<SessionKey> sessionKeyForRaw(
             final TextureSourcesSnapshot relations, final ModelId modelId, final RawImageId raw) {
         if (relations.rawImages().stream()
@@ -47,6 +63,13 @@ public final class ExternalPsdTargetResolver {
         return Optional.of(new SessionKey(relations.binding(), modelId, relations.generation(), Set.copyOf(imageIds)));
     }
 
+    /**
+     * Finds the single raw image currently backing all {@code imageIds} in {@code relations}.
+     *
+     * @param relations texture source relations snapshot
+     * @param imageIds model image identifiers
+     * @return unique raw image identifier, or empty when ambiguous or missing
+     */
     public static Optional<RawImageId> uniqueRawForModelImages(
             final TextureSourcesSnapshot relations, final Set<ModelImageId> imageIds) {
         if (imageIds.isEmpty()) {
@@ -78,6 +101,13 @@ public final class ExternalPsdTargetResolver {
                 : Optional.empty();
     }
 
+    /**
+     * Resolves the current raw image backing {@code artMesh} via explicit model-image bindings.
+     *
+     * @param relations texture source relations snapshot
+     * @param artMesh target ArtMesh identifier
+     * @return resolved raw image identifier, or empty when ambiguous or unresolved
+     */
     public static Optional<RawImageId> currentRawImage(
             final TextureSourcesSnapshot relations, final ArtMeshId artMesh) {
         ArtMeshTextureInputs matched = null;
@@ -128,6 +158,15 @@ public final class ExternalPsdTargetResolver {
         return Optional.ofNullable(source);
     }
 
+    /**
+     * Verifies that {@code relations} matches {@code session}'s context and binds every anchored model image to
+     * {@code observedAfter}.
+     *
+     * @param session active external edit session
+     * @param relations texture relations snapshot reported by the host
+     * @param observedAfter raw image identifier observed after replacement
+     * @return {@code true} when all anchored model images resolve to {@code observedAfter}
+     */
     public static boolean suppliedRelationsMatch(
             final Session session, final TextureRelationsSnapshot relations, final RawImageId observedAfter) {
         if (!relations.isAvailable() || !session.matchesRelationContext(relations.binding(), relations.generation())) {
