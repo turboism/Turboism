@@ -572,6 +572,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.extended-interp.add-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.extended-interp.apply": [
       {
         "versions": "5.0.00-5.3.05",
@@ -579,6 +585,12 @@
       }
     ],
     "cubism.editor-command.modeling.extended-interp.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.extended-interp.sync-objects": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -806,6 +818,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-source.all-objects": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.all-parameters": [
       {
         "versions": "5.0.00-5.3.05",
@@ -854,6 +872,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.morph-target-set.contains-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.morph-target-set.list-for-parameter": [
       {
         "versions": "5.0.00-5.3.05",
@@ -867,6 +891,12 @@
       }
     ],
     "cubism.editor-command.modeling.morph-target-utils.add-key": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target-utils.change-parameter": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -1194,6 +1224,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.view-context.form-animation.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.view-updater.instance": [

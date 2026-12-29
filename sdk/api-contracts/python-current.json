@@ -14304,6 +14304,12 @@
               "has_default": true,
               "order": 0,
               "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1,
+              "value": null
             }
           },
           "is_dataclass": true,

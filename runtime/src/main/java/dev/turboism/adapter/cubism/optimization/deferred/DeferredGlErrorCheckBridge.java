@@ -241,6 +241,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         }
         completedFrames.incrementAndGet();
         frameState.endScope(current, retired);
+        GlFrameLifecycleHooks.notifyRenderFrameCompleted();
     }
 
     /**

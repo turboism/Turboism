@@ -92,7 +92,10 @@ final class McpPluginSettingsTest {
         assertEquals(McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ, settings.requireAuthForRead());
         assertEquals(McpHttpServer.DEFAULT_PORT, settings.port());
         assertEquals(McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK, settings.autoPortFallback());
-        assertEquals(6, contributed.size());
+        assertEquals(McpServerDefaults.DEFAULT_TOOL_SHAPE, settings.defaultToolShape());
+        assertEquals(McpServerDefaults.DEFAULT_TOOL_SCOPE, settings.defaultToolScope());
+        assertEquals(McpServerDefaults.DEFAULT_STRICT_SCOPE, settings.defaultStrictScope());
+        assertEquals(9, contributed.size());
 
         final SettingsControl.Text rateControl =
                 (SettingsControl.Text) contributed.get(1).control();
@@ -131,6 +134,41 @@ final class McpPluginSettingsTest {
         fallbackControl.binding().write(false);
         assertFalse(settings.autoPortFallback());
         assertEquals(3, liveUpdates.get());
+
+        final SettingsControl.Choice shapeControl =
+                (SettingsControl.Choice) contributed.get(6).control();
+        assertEquals("flat", shapeControl.binding().read());
+        shapeControl.binding().write("grouped");
+        assertEquals("grouped", settings.defaultToolShape());
+        assertEquals(
+                dev.turboism.plugin.mcp.transport.McpToolShape.GROUPED,
+                dev.turboism.plugin.mcp.transport.McpToolShape.parse(settings.defaultToolShape()));
+
+        final SettingsControl.Choice scopeControl =
+                (SettingsControl.Choice) contributed.get(7).control();
+        assertEquals("all", scopeControl.binding().read());
+        scopeControl.binding().write("modeling");
+        assertEquals("modeling", settings.defaultToolScope());
+        assertEquals(
+                dev.turboism.plugin.mcp.transport.McpCapabilityScope.MODELING,
+                dev.turboism.plugin.mcp.transport.McpCapabilityScope.parse(settings.defaultToolScope()));
+
+        final SettingsControl.Toggle strictControl =
+                (SettingsControl.Toggle) contributed.get(8).control();
+        assertFalse(strictControl.binding().read());
+        strictControl.binding().write(true);
+        assertTrue(settings.defaultStrictScope());
+        assertTrue(dev.turboism.plugin.mcp.transport.McpSessionToolPolicy.parseStrictScope(
+                Boolean.toString(settings.defaultStrictScope())));
+        assertEquals(3, liveUpdates.get());
+
+        // Invalid persisted values must safely fall back to defaults.
+        store.put(McpPluginSettings.CONFIG_FILE + ":" + McpPluginSettings.KEY_DEFAULT_TOOL_SHAPE, "unknown-shape");
+        store.put(McpPluginSettings.CONFIG_FILE + ":" + McpPluginSettings.KEY_DEFAULT_TOOL_SCOPE, "invalid-scope");
+        store.put(McpPluginSettings.CONFIG_FILE + ":" + McpPluginSettings.KEY_DEFAULT_STRICT_SCOPE, "maybe");
+        assertEquals("flat", settings.defaultToolShape());
+        assertEquals("all", settings.defaultToolScope());
+        assertFalse(settings.defaultStrictScope());
 
         settings.disable();
     }
