@@ -293,4 +293,100 @@ final class ConversationHistoryTest {
         final ConversationHistory.Message floatOverflow = ConversationHistory.Message.parse(floatOverflowLine);
         assertEquals(Integer.MAX_VALUE, floatOverflow.checkpointSteps());
     }
+
+    @Test
+    void renameNormalizesClipsAtSurrogateBoundaryAndPreservesUpdatedTimestamp() throws Exception {
+        final ConversationHistory history = history();
+        history.useAgent(scope("claude", "claude"), "Claude Code");
+        history.bind(new AcpSession("native-a", List.of(), DURABLE), false, "model.cmo3");
+        history.append(List.of(message(USER, "Claude Code", "2026-01-01T00:00:00Z", "Initial")), true);
+        final String id = history.id();
+
+        assertTrue(history.rename(id, "  \tRenamed\u0007   Title \n "));
+        final AcpSessionSummary renamed = history.sessions().get(0);
+        assertEquals("Renamed Title", renamed.title());
+        assertEquals("2026-01-01T00:00:00Z", renamed.updatedAt());
+
+        // 79 ASCII chars + surrogate pair emoji -> must not split the surrogate pair at index 80.
+        final String overlong = "a".repeat(79) + "\uD83D\uDE00tail";
+        assertTrue(history.rename(id, overlong));
+        final String clipped = history.sessions().get(0).title();
+        assertEquals(79, clipped.length());
+        assertEquals("a".repeat(79), clipped);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> history.rename(id, "   \r\n\t  "));
+        assertFalse(history.rename("missing-id", "Valid"));
+
+        final ConversationHistory reopened = history();
+        assertEquals("a".repeat(79), reopened.sessions().get(0).title());
+    }
+
+    @Test
+    void pinnedSessionsSortFirstWithinActivityGroupsAndPreserveUpdatedTimestamp() throws Exception {
+        final ConversationHistory history = history();
+        history.useAgent(scope("claude", "claude"), "Claude Code");
+        history.bind(new AcpSession("native-a", List.of(), DURABLE), false, "");
+        final String oldestId = history.id();
+        history.append(List.of(message(USER, "Claude Code", "2026-01-01T00:00:00Z", "Oldest")), true);
+
+        history.select(null);
+        history.bind(new AcpSession("native-b", List.of(), DURABLE), false, "");
+        final String middleId = history.id();
+        history.append(List.of(message(USER, "Claude Code", "2026-02-01T00:00:00Z", "Middle")), true);
+
+        history.select(null);
+        history.bind(new AcpSession("native-c", List.of(), DURABLE), false, "");
+        history.append(List.of(message(USER, "Claude Code", "2026-03-01T00:00:00Z", "Newest")), true);
+
+        assertTrue(history.setPinned(oldestId, true));
+        assertTrue(history.setPinned(middleId, true));
+        assertEquals(
+                List.of("Middle", "Oldest", "Newest"),
+                history.sessions().stream().map(AcpSessionSummary::title).toList());
+        assertEquals(
+                List.of(true, true, false),
+                history.sessions().stream().map(AcpSessionSummary::pinned).toList());
+        assertEquals("2026-01-01T00:00:00Z", history.summary(oldestId).updatedAt());
+
+        final ConversationHistory reopened = history();
+        assertEquals(
+                List.of("Middle", "Oldest", "Newest"),
+                reopened.sessions().stream().map(AcpSessionSummary::title).toList());
+
+        assertTrue(reopened.setPinned(middleId, false));
+        assertEquals(
+                List.of("Oldest", "Newest", "Middle"),
+                reopened.sessions().stream().map(AcpSessionSummary::title).toList());
+    }
+
+    @Test
+    void legacyMetadataWithoutPinnedFieldDefaultsToFalseAndMessagesReadsWithoutSwitching() throws Exception {
+        final ConversationHistory history = history();
+        history.useAgent(scope("claude", "claude"), "Claude Code");
+        history.bind(new AcpSession("native-a", List.of(), DURABLE), false, "first.cmo3");
+        final String firstId = history.id();
+        history.append(List.of(message(USER, "Claude Code", "2026-01-01T00:00:00Z", "First chat")), true);
+
+        history.select(null);
+        history.bind(new AcpSession("native-b", List.of(), DURABLE), false, "second.cmo3");
+        final String secondId = history.id();
+        history.append(List.of(message(USER, "Claude Code", "2026-02-01T00:00:00Z", "Second chat")), true);
+
+        // Strip "pinned" from firstId's metadata.json to simulate legacy format.
+        final Path metadata = state.resolve("conversations").resolve(firstId).resolve("metadata.json");
+        final String legacyJson = Files.readString(metadata, StandardCharsets.UTF_8)
+                .replace(",\"pinned\":false", "")
+                .replace("\"pinned\":false,", "");
+        Files.writeString(metadata, legacyJson, StandardCharsets.UTF_8);
+
+        final ConversationHistory reopened = history();
+        assertEquals(secondId, reopened.id());
+        assertFalse(reopened.summary(firstId).pinned());
+        final List<ConversationHistory.Message> firstMessages = reopened.messages(firstId);
+        assertEquals(1, firstMessages.size());
+        assertEquals("First chat", firstMessages.get(0).text());
+        assertEquals(secondId, reopened.id(), "reading another session's messages must not change selection");
+        assertEquals("Second chat", reopened.messages().get(0).text());
+    }
 }

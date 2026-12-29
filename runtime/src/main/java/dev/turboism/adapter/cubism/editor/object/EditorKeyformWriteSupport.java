@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.HashMap;
@@ -11,9 +13,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Shared stateless batch grid validation, native form verification, restorable-domain rollback
@@ -505,5 +513,661 @@ public final class EditorKeyformWriteSupport {
             setNativeColor(resolver, SCREEN_COLOR_ALIAS, targetForm.get(), oldScreenColor.get());
         }
         return true;
+    }
+
+    /**
+     * Per-form rollback callback invoked for each snapshot form during recovery.
+     *
+     * @param <F> snapshot form type
+     */
+    @FunctionalInterface
+    public interface FormRestorer<F> {
+        /**
+         * Restores a single form from {@code current} back to {@code old}.
+         *
+         * @param old snapshot form before the write
+         * @param current snapshot form observed during recovery
+         * @param restorable restorable form GUID domain
+         * @return {@code true} to continue restoring remaining forms, or {@code false} to abort recovery
+         */
+        boolean restore(F old, F current, Set<String> restorable);
+    }
+
+    /**
+     * Single-field write sink for drawable keyform property mutations.
+     *
+     * @param <S> authoring snapshot type
+     */
+    @FunctionalInterface
+    public interface DrawableSingleFieldWriter<S> {
+        /**
+         * Executes a transactional single-field write with postcondition verification and rollback.
+         *
+         * @param before snapshot before mutation
+         * @param expected expected snapshot after mutation
+         * @param property logical property name
+         * @param label undo/action label
+         * @param mutation native mutation callback
+         * @param restoreOpacity whether rollback may restore opacity
+         * @param restoreColor whether rollback may restore colors
+         */
+        void write(
+                S before,
+                S expected,
+                String property,
+                String label,
+                Runnable mutation,
+                boolean restoreOpacity,
+                boolean restoreColor);
+    }
+
+    /**
+     * Stateless descriptor bridging a drawable authoring snapshot and form model to shared write and
+     * rollback templates.
+     *
+     * @param objectLabel object label used in host dispatch and action messages
+     * @param forms snapshot forms extractor
+     * @param formGuid form GUID extractor
+     * @param drawOrder draw order extractor
+     * @param opacity opacity extractor
+     * @param multiplyColor multiply color extractor
+     * @param screenColor screen color extractor
+     * @param withDrawOrder form updater for draw order
+     * @param withOpacity form updater for opacity
+     * @param withMultiplyColor form updater for multiply color
+     * @param withScreenColor form updater for screen color
+     * @param withForms snapshot updater replacing its form list
+     * @param axisViews axis view converter
+     * @param cellViews cell view converter
+     * @param morphFormGuids morph form GUID extractor
+     * @param sameLayout layout equality predicate
+     * @param stale stale-state exception factory
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public record DrawableSnapshotAdapter<S, F>(
+            String objectLabel,
+            Function<S, List<F>> forms,
+            Function<F, String> formGuid,
+            ToIntFunction<F> drawOrder,
+            Function<F, Optional<Float>> opacity,
+            Function<F, Optional<Color>> multiplyColor,
+            Function<F, Optional<Color>> screenColor,
+            BiFunction<F, Integer, F> withDrawOrder,
+            BiFunction<F, Optional<Float>, F> withOpacity,
+            BiFunction<F, Optional<Color>, F> withMultiplyColor,
+            BiFunction<F, Optional<Color>, F> withScreenColor,
+            BiFunction<S, List<F>, S> withForms,
+            Function<S, List<AxisView>> axisViews,
+            Function<S, List<CellView>> cellViews,
+            Function<S, Set<String>> morphFormGuids,
+            BiPredicate<S, S> sameLayout,
+            Supplier<IllegalStateException> stale) {}
+
+    /**
+     * Per-keyform single-property write session collaborators for drawable keyform edits.
+     *
+     * @param resolver verified member resolver
+     * @param form native keyform object
+     * @param formGuid selected form GUID
+     * @param authorizeWrite base write authorization check
+     * @param authorizeOpacityWrite opacity write authorization check
+     * @param authorizeColorWrite color write authorization check
+     * @param requireTransaction active transaction check
+     * @param guardDefaultKeyform object-specific default-keyform write policy check
+     * @param checkCurrent current-session freshness check returning the live snapshot
+     * @param singleWriter transactional single-field write sink
+     * @param <S> authoring snapshot type
+     */
+    public record DrawableSingleWriteSession<S>(
+            VerifiedMemberResolver resolver,
+            Object form,
+            String formGuid,
+            Runnable authorizeWrite,
+            Runnable authorizeOpacityWrite,
+            Runnable authorizeColorWrite,
+            Runnable requireTransaction,
+            Runnable guardDefaultKeyform,
+            Supplier<S> checkCurrent,
+            DrawableSingleFieldWriter<S> singleWriter) {}
+
+    /**
+     * Converts snapshot axes into shared {@link AxisView} instances.
+     *
+     * @param axes snapshot axes
+     * @param parameterGuid parameter GUID extractor
+     * @param defaultValue default value extractor
+     * @param keys declared keys extractor
+     * @param <A> axis type
+     * @return converted axis views
+     */
+    public static <A> List<AxisView> axisViews(
+            final List<A> axes,
+            final Function<A, String> parameterGuid,
+            final Function<A, Float> defaultValue,
+            final Function<A, List<Float>> keys) {
+        return axes.stream()
+                .map(a -> new AxisView(parameterGuid.apply(a), defaultValue.apply(a), keys.apply(a)))
+                .toList();
+    }
+
+    /**
+     * Converts snapshot cells into shared {@link CellView} instances.
+     *
+     * @param cells snapshot cells
+     * @param formGuid cell form GUID extractor
+     * @param coordinates cell coordinates extractor
+     * @param parameterGuid coordinate parameter GUID extractor
+     * @param value coordinate value extractor
+     * @param <C> cell type
+     * @param <K> coordinate type
+     * @return converted cell views
+     */
+    public static <C, K> List<CellView> cellViews(
+            final List<C> cells,
+            final Function<C, String> formGuid,
+            final Function<C, List<K>> coordinates,
+            final Function<K, String> parameterGuid,
+            final Function<K, Float> value) {
+        return cells.stream()
+                .map(c -> new CellView(
+                        formGuid.apply(c),
+                        EditorKeyformSelectionSupport.coordinateViews(coordinates.apply(c), parameterGuid, value)))
+                .toList();
+    }
+
+    /**
+     * Extracts the set of form GUIDs referenced by morph keys.
+     *
+     * @param morphKeys snapshot morph keys
+     * @param formGuid morph key form GUID extractor
+     * @param <M> morph key type
+     * @return set of morph form GUIDs
+     */
+    public static <M> Set<String> morphFormGuids(final List<M> morphKeys, final Function<M, String> formGuid) {
+        return morphKeys.stream().map(formGuid).collect(Collectors.toSet());
+    }
+
+    /**
+     * Compares two form lists for identical form GUID sequence order.
+     *
+     * @param beforeForms forms before the operation
+     * @param afterForms forms after the operation
+     * @param formGuid form GUID extractor
+     * @param <F> form type
+     * @return {@code true} when both lists contain the exact same form GUIDs in the same order
+     */
+    public static <F> boolean sameFormGuidOrder(
+            final List<F> beforeForms, final List<F> afterForms, final Function<F, String> formGuid) {
+        if (beforeForms.size() != afterForms.size()) {
+            return false;
+        }
+        for (int i = 0; i < beforeForms.size(); i++) {
+            if (!formGuid.apply(beforeForms.get(i)).equals(formGuid.apply(afterForms.get(i)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns a new list with the form matching {@code targetFormGuid} transformed by {@code updater}.
+     *
+     * @param forms existing forms
+     * @param formGuid form GUID extractor
+     * @param targetFormGuid target form GUID
+     * @param updater replacement function for the matching form
+     * @param <F> form type
+     * @return updated immutable form list
+     */
+    public static <F> List<F> replaceForm(
+            final List<F> forms,
+            final Function<F, String> formGuid,
+            final String targetFormGuid,
+            final UnaryOperator<F> updater) {
+        return forms.stream()
+                .map(value -> formGuid.apply(value).equals(targetFormGuid) ? updater.apply(value) : value)
+                .toList();
+    }
+
+    /**
+     * Reads a live authoring snapshot after confirming the underlying native source reference is unchanged.
+     *
+     * @param currentSource live source supplier
+     * @param expectedSource pinned source reference
+     * @param reader snapshot reader
+     * @param stale stale-state exception factory
+     * @param <S> authoring snapshot type
+     * @return live authoring snapshot
+     */
+    public static <S> S readSnapshot(
+            final Supplier<Object> currentSource,
+            final Object expectedSource,
+            final Supplier<S> reader,
+            final Supplier<IllegalStateException> stale) {
+        if (currentSource.get() != expectedSource) {
+            throw stale.get();
+        }
+        return reader.get();
+    }
+
+    /**
+     * Validates that the live snapshot still matches the pinned layout, keyform selection, and native form identity.
+     *
+     * @param layout pinned layout snapshot
+     * @param readSnapshot live snapshot reader
+     * @param sameLayout layout equality predicate
+     * @param axisViews axis view converter
+     * @param cellViews cell view converter
+     * @param morphFormGuids morph form GUID extractor
+     * @param selection pinned keyform selection
+     * @param objectLabel object label for selection validation
+     * @param formByGuid native form lookup by GUID
+     * @param expectedForm pinned native form identity
+     * @param stale stale-state exception factory
+     * @param <S> authoring snapshot type
+     * @return verified live snapshot
+     */
+    public static <S> S requireCurrentSnapshot(
+            final S layout,
+            final Supplier<S> readSnapshot,
+            final BiPredicate<S, S> sameLayout,
+            final Function<S, List<AxisView>> axisViews,
+            final Function<S, List<CellView>> cellViews,
+            final Function<S, Set<String>> morphFormGuids,
+            final Selection selection,
+            final String objectLabel,
+            final Function<String, Object> formByGuid,
+            final Object expectedForm,
+            final Supplier<IllegalStateException> stale) {
+        final S now = readSnapshot.get();
+        if (!sameLayout.test(layout, now)
+                || !selection.equals(EditorKeyformSelectionSupport.select(
+                        axisViews.apply(now),
+                        cellViews.apply(now),
+                        morphFormGuids.apply(now),
+                        selection.coordinates(),
+                        objectLabel,
+                        false))
+                || formByGuid.apply(selection.formGuid()) != expectedForm) {
+            throw stale.get();
+        }
+        return now;
+    }
+
+    /**
+     * Looks up a form in {@code forms} by GUID or throws {@code stale}.
+     *
+     * @param forms snapshot forms
+     * @param formGuid form GUID extractor
+     * @param targetFormGuid target form GUID
+     * @param stale stale-state exception factory
+     * @param <F> form type
+     * @return matching form
+     */
+    public static <F> F requireFormByGuid(
+            final List<F> forms,
+            final Function<F, String> formGuid,
+            final String targetFormGuid,
+            final Supplier<IllegalStateException> stale) {
+        return forms.stream()
+                .filter(value -> formGuid.apply(value).equals(targetFormGuid))
+                .findFirst()
+                .orElseThrow(stale);
+    }
+
+    /**
+     * Dispatches a host-thread read of the keyform's validated coordinates.
+     *
+     * @param objectLabel object label for dispatch
+     * @param checkCurrent session freshness check
+     * @param selection pinned keyform selection
+     * @param coordinateFactory coordinate constructor
+     * @param <K> coordinate type
+     * @return validated keyform coordinates
+     */
+    public static <K> List<K> readCoordinates(
+            final String objectLabel,
+            final Runnable checkCurrent,
+            final Selection selection,
+            final BiFunction<String, Float, K> coordinateFactory) {
+        return EditorHostThread.dispatch(objectLabel + " keyform coordinates", () -> {
+            checkCurrent.run();
+            return EditorKeyformSelectionSupport.toCoordinates(selection.coordinates(), coordinateFactory);
+        });
+    }
+
+    /**
+     * Dispatches a host-thread read of the keyform's current form snapshot.
+     *
+     * @param objectLabel object label for dispatch
+     * @param checkCurrent session freshness check returning live snapshot
+     * @param targetForm target form extractor
+     * @param <S> authoring snapshot type
+     * @param <F> form type
+     * @return current form snapshot
+     */
+    public static <S, F> F readFormSnapshot(
+            final String objectLabel, final Supplier<S> checkCurrent, final Function<S, F> targetForm) {
+        return EditorHostThread.dispatch(objectLabel + " keyform snapshot", () -> targetForm.apply(checkCurrent.get()));
+    }
+
+    /**
+     * Dispatches a host-thread check for whether the keyform is the object's default keyform.
+     *
+     * @param objectLabel object label for dispatch
+     * @param checkCurrent session freshness check
+     * @param defaultFormGuid optional default form GUID
+     * @param selection pinned keyform selection
+     * @return {@code true} when the selected form is the default keyform
+     */
+    public static boolean isDefaultKeyform(
+            final String objectLabel,
+            final Runnable checkCurrent,
+            final Optional<String> defaultFormGuid,
+            final Selection selection) {
+        return EditorHostThread.dispatch(objectLabel + " default keyform identity", () -> {
+            checkCurrent.run();
+            return EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, selection.formGuid());
+        });
+    }
+
+    /**
+     * Executes the shared snapshot rollback skeleton: verifies layout stability, computes the restorable
+     * form domain, aborts on unprotected drift, and restores each form in order.
+     *
+     * @param writer keyform writer owning transaction/recovery policy
+     * @param before snapshot captured before the write
+     * @param readSnapshot live snapshot reader
+     * @param sameLayout layout equality predicate
+     * @param cellViews cell view converter
+     * @param morphFormGuids morph form GUID extractor
+     * @param defaultFormGuid optional default form GUID
+     * @param admittedTargets explicitly admitted target form GUIDs
+     * @param formsExtractor snapshot forms extractor
+     * @param formGuidExtractor form GUID extractor
+     * @param stale stale-state exception factory
+     * @param restoreForm per-form recovery callback
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void restoreSnapshot(
+            final EditorKeyformWriter writer,
+            final S before,
+            final Supplier<S> readSnapshot,
+            final BiPredicate<S, S> sameLayout,
+            final Function<S, List<CellView>> cellViews,
+            final Function<S, Set<String>> morphFormGuids,
+            final Optional<String> defaultFormGuid,
+            final Set<String> admittedTargets,
+            final Function<S, List<F>> formsExtractor,
+            final Function<F, String> formGuidExtractor,
+            final Supplier<IllegalStateException> stale,
+            final FormRestorer<F> restoreForm) {
+        final S now = readSnapshot.get();
+        if (!sameLayout.test(before, now)) {
+            throw stale.get();
+        }
+        final Set<String> restorable = restorableFormGuids(
+                cellViews.apply(before), morphFormGuids.apply(before), defaultFormGuid, admittedTargets);
+        final List<F> beforeForms = formsExtractor.apply(before);
+        final List<F> currentForms = formsExtractor.apply(now);
+        // KEYFORM_EDIT snapshots every member. Restore its ordinary editable domain plus explicitly
+        // admitted default/shared targets, not just our last field: native abort may already have
+        // reverted earlier contributions. Never repair un-targeted protected (default/shared/morph/non-grid) forms.
+        if (hasUnprotectedDrift(writer, beforeForms, currentForms, formGuidExtractor, restorable)) {
+            return; // Complete restored() remains false; the coordinator reports recovery failure.
+        }
+        for (int i = 0; i < beforeForms.size(); i++) {
+            if (!restoreForm.restore(beforeForms.get(i), currentForms.get(i), restorable)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Executes the shared drawable snapshot rollback skeleton, invoking object-specific geometry
+     * recovery followed by shared drawable property restoration for each form.
+     *
+     * @param writer keyform writer owning transaction/recovery policy
+     * @param resolver verified member resolver
+     * @param adapter drawable snapshot adapter
+     * @param before snapshot captured before the write
+     * @param readSnapshot live snapshot reader
+     * @param defaultFormGuid optional default form GUID
+     * @param admittedTargets explicitly admitted target form GUIDs
+     * @param formByGuid native form lookup by GUID
+     * @param restoreOpacity whether rollback may restore opacity
+     * @param restoreColor whether rollback may restore colors
+     * @param restoreGeometry object-specific geometry recovery callback receiving {@code (old, current)}
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void restoreDrawableSnapshot(
+            final EditorKeyformWriter writer,
+            final VerifiedMemberResolver resolver,
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final S before,
+            final Supplier<S> readSnapshot,
+            final Optional<String> defaultFormGuid,
+            final Set<String> admittedTargets,
+            final Function<String, Object> formByGuid,
+            final boolean restoreOpacity,
+            final boolean restoreColor,
+            final BiConsumer<F, F> restoreGeometry) {
+        restoreSnapshot(
+                writer,
+                before,
+                readSnapshot,
+                adapter.sameLayout(),
+                adapter.cellViews(),
+                adapter.morphFormGuids(),
+                defaultFormGuid,
+                admittedTargets,
+                adapter.forms(),
+                adapter.formGuid(),
+                adapter.stale(),
+                (old, current, restorable) -> {
+                    restoreGeometry.accept(old, current);
+                    final String guid = adapter.formGuid().apply(old);
+                    return restoreDrawableProperties(
+                            resolver,
+                            () -> formByGuid.apply(guid),
+                            guid,
+                            restorable,
+                            adapter.drawOrder().applyAsInt(old),
+                            adapter.drawOrder().applyAsInt(current),
+                            adapter.opacity().apply(old),
+                            adapter.opacity().apply(current),
+                            adapter.multiplyColor().apply(old),
+                            adapter.multiplyColor().apply(current),
+                            adapter.screenColor().apply(old),
+                            adapter.screenColor().apply(current),
+                            restoreOpacity,
+                            restoreColor);
+                });
+    }
+
+    /**
+     * Executes the shared drawable single-keyform draw order write flow.
+     *
+     * @param adapter drawable snapshot adapter
+     * @param session single-property write session
+     * @param drawOrder target draw order
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void setDrawOrder(
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final DrawableSingleWriteSession<S> session,
+            final int drawOrder) {
+        requireDrawOrder(drawOrder);
+        EditorHostThread.dispatch(adapter.objectLabel() + " stored keyform draw order edit", () -> {
+            session.authorizeWrite().run();
+            session.requireTransaction().run();
+            final S before = session.checkCurrent().get();
+            session.guardDefaultKeyform().run();
+            final F targetForm = requireFormByGuid(
+                    adapter.forms().apply(before), adapter.formGuid(), session.formGuid(), adapter.stale());
+            if (adapter.drawOrder().applyAsInt(targetForm) == drawOrder) {
+                return null;
+            }
+            final List<F> forms = replaceForm(
+                    adapter.forms().apply(before),
+                    adapter.formGuid(),
+                    session.formGuid(),
+                    value -> adapter.withDrawOrder().apply(value, drawOrder));
+            final S expected = adapter.withForms().apply(before, forms);
+            session.singleWriter()
+                    .write(
+                            before,
+                            expected,
+                            "drawOrder",
+                            "Set " + adapter.objectLabel() + " keyform draw order",
+                            () -> setNativeDrawOrder(session.resolver(), session.form(), drawOrder),
+                            false,
+                            false);
+            return null;
+        });
+    }
+
+    /**
+     * Executes the shared drawable single-keyform opacity write flow.
+     *
+     * @param adapter drawable snapshot adapter
+     * @param session single-property write session
+     * @param opacity target opacity in {@code [0, 1]}
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void setOpacity(
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final DrawableSingleWriteSession<S> session,
+            final float opacity) {
+        requireUnitOpacity(opacity);
+        EditorHostThread.dispatch(adapter.objectLabel() + " stored keyform opacity edit", () -> {
+            session.authorizeWrite().run();
+            session.authorizeOpacityWrite().run();
+            session.requireTransaction().run();
+            final S before = session.checkCurrent().get();
+            session.guardDefaultKeyform().run();
+            final F targetForm = requireFormByGuid(
+                    adapter.forms().apply(before), adapter.formGuid(), session.formGuid(), adapter.stale());
+            final float currentOpacity = requireStoredOpacity(adapter.opacity().apply(targetForm));
+            if (Float.compare(currentOpacity, opacity) == 0) {
+                return null;
+            }
+            final List<F> forms = replaceForm(
+                    adapter.forms().apply(before),
+                    adapter.formGuid(),
+                    session.formGuid(),
+                    value -> adapter.withOpacity().apply(value, Optional.of(opacity)));
+            final S expected = adapter.withForms().apply(before, forms);
+            session.singleWriter()
+                    .write(
+                            before,
+                            expected,
+                            "opacity",
+                            "Set " + adapter.objectLabel() + " keyform opacity",
+                            () -> setNativeOpacity(session.resolver(), session.form(), opacity),
+                            true,
+                            false);
+            return null;
+        });
+    }
+
+    /**
+     * Executes the shared drawable single-keyform multiply color write flow.
+     *
+     * @param adapter drawable snapshot adapter
+     * @param session single-property write session
+     * @param color target multiply color
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void setMultiplyColor(
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final DrawableSingleWriteSession<S> session,
+            final Color color) {
+        EditorKeyformSelectionSupport.requireUnitColor(color, "multiplyColor");
+        setSingleColor(
+                adapter,
+                session,
+                color,
+                adapter.objectLabel() + " stored keyform multiply color edit",
+                "multiplyColor",
+                "Set " + adapter.objectLabel() + " keyform multiply color",
+                MULTIPLY_COLOR_ALIAS,
+                true);
+    }
+
+    /**
+     * Executes the shared drawable single-keyform screen color write flow.
+     *
+     * @param adapter drawable snapshot adapter
+     * @param session single-property write session
+     * @param color target screen color
+     * @param <S> authoring snapshot type
+     * @param <F> snapshot form type
+     */
+    public static <S, F> void setScreenColor(
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final DrawableSingleWriteSession<S> session,
+            final Color color) {
+        EditorKeyformSelectionSupport.requireUnitColor(color, "screenColor");
+        setSingleColor(
+                adapter,
+                session,
+                color,
+                adapter.objectLabel() + " stored keyform screen color edit",
+                "screenColor",
+                "Set " + adapter.objectLabel() + " keyform screen color",
+                SCREEN_COLOR_ALIAS,
+                false);
+    }
+
+    private static <S, F> void setSingleColor(
+            final DrawableSnapshotAdapter<S, F> adapter,
+            final DrawableSingleWriteSession<S> session,
+            final Color color,
+            final String dispatchLabel,
+            final String property,
+            final String actionLabel,
+            final String colorAlias,
+            final boolean multiply) {
+        EditorHostThread.dispatch(dispatchLabel, () -> {
+            session.authorizeWrite().run();
+            session.authorizeColorWrite().run();
+            session.requireTransaction().run();
+            final S before = session.checkCurrent().get();
+            session.guardDefaultKeyform().run();
+            final F old = requireFormByGuid(
+                    adapter.forms().apply(before), adapter.formGuid(), session.formGuid(), adapter.stale());
+            final Color currentColor = (multiply
+                            ? adapter.multiplyColor().apply(old)
+                            : adapter.screenColor().apply(old))
+                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary color is unknown"));
+            if (currentColor.equals(color)) {
+                return null;
+            }
+            final List<F> forms = replaceForm(
+                    adapter.forms().apply(before),
+                    adapter.formGuid(),
+                    session.formGuid(),
+                    value -> multiply
+                            ? adapter.withMultiplyColor().apply(value, Optional.of(color))
+                            : adapter.withScreenColor().apply(value, Optional.of(color)));
+            final S expected = adapter.withForms().apply(before, forms);
+            session.singleWriter()
+                    .write(
+                            before,
+                            expected,
+                            property,
+                            actionLabel,
+                            () -> setNativeColor(session.resolver(), colorAlias, session.form(), color),
+                            false,
+                            true);
+            return null;
+        });
     }
 }

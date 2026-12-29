@@ -675,16 +675,8 @@ public final class EditorDeformerAndGlueReadViews {
                             model,
                             expected,
                             canvasControlPoints,
-                            () -> {
-                                if (authoringCoordinator == null
-                                        || !resolver.authorizesFeature(
-                                                "adapter.editor-model.readwrite",
-                                                "cubism.editor-history.read",
-                                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
-                                    throw new UnsupportedOperationException(
-                                            "Canvas-space Warp writes require the authoring transaction coordinator");
-                                }
-                            },
+                            () -> requireWarpAuthoringCoordinator(
+                                    "Canvas-space Warp writes require the authoring transaction coordinator"),
                             (label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
                                     modelSource, current().source(), label, mutation, applied, compensation, restored));
         }
@@ -714,14 +706,8 @@ public final class EditorDeformerAndGlueReadViews {
                 final float keyValue,
                 final Float absoluteOpacity,
                 final List<Point2> controls) {
-            final Runnable requireTransaction = () -> {
-                if (authoringCoordinator == null
-                        || !resolver.authorizesFeature(
-                                "adapter.editor-model.readwrite",
-                                "cubism.editor-history.read",
-                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES))
-                    throw new UnsupportedOperationException("Warp opacity morph requires authoring coordinator");
-            };
+            final Runnable requireTransaction =
+                    () -> requireWarpAuthoringCoordinator("Warp opacity morph requires authoring coordinator");
             // Reject stale public handles now; captured history callbacks use source identity.
             EditorHostThread.dispatch(
                     "Warp morph source identity", () -> current().source());
@@ -753,6 +739,21 @@ public final class EditorDeformerAndGlueReadViews {
                     });
         }
 
+        private void requireWarpAuthoringCoordinator(final String message) {
+            if (authoringCoordinator == null
+                    || !resolver.authorizesFeature(
+                            "adapter.editor-model.readwrite",
+                            "cubism.editor-history.read",
+                            EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(message);
+            }
+        }
+
+        private EditorWarpKeyformAccess.Writer warpKeyformWriter() {
+            return (form, property, label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
+                    modelSource, current().source(), label, mutation, applied, compensation, restored);
+        }
+
         @Override
         public void setOrdinaryKeyformPositions(
                 final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
@@ -764,18 +765,9 @@ public final class EditorDeformerAndGlueReadViews {
                     modelSource,
                     expected,
                     edits,
-                    () -> {
-                        if (authoringCoordinator == null
-                                || !resolver.authorizesFeature(
-                                        "adapter.editor-model.readwrite",
-                                        "cubism.editor-history.read",
-                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
-                            throw new UnsupportedOperationException(
-                                    "Stored Warp batches require the authoring transaction coordinator");
-                        }
-                    },
-                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
-                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+                    () -> requireWarpAuthoringCoordinator(
+                            "Stored Warp batches require the authoring transaction coordinator"),
+                    warpKeyformWriter());
         }
 
         @Override
@@ -790,25 +782,9 @@ public final class EditorDeformerAndGlueReadViews {
                             model,
                             expected,
                             edits,
-                            () -> {
-                                if (authoringCoordinator == null
-                                        || !resolver.authorizesFeature(
-                                                "adapter.editor-model.readwrite",
-                                                "cubism.editor-history.read",
-                                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
-                                    throw new UnsupportedOperationException(
-                                            "Canvas-space Warp batches require the authoring transaction coordinator");
-                                }
-                            },
-                            (form, property, label, mutation, applied, compensation, restored) ->
-                                    writes.writeWarpKeyforms(
-                                            modelSource,
-                                            current().source(),
-                                            label,
-                                            mutation,
-                                            applied,
-                                            compensation,
-                                            restored));
+                            () -> requireWarpAuthoringCoordinator(
+                                    "Canvas-space Warp batches require the authoring transaction coordinator"),
+                            warpKeyformWriter());
         }
 
         @Override
@@ -822,18 +798,9 @@ public final class EditorDeformerAndGlueReadViews {
                     modelSource,
                     expected,
                     edits,
-                    () -> {
-                        if (authoringCoordinator == null
-                                || !resolver.authorizesFeature(
-                                        "adapter.editor-model.readwrite",
-                                        "cubism.editor-history.read",
-                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
-                            throw new UnsupportedOperationException(
-                                    "Stored Warp batches require the authoring transaction coordinator");
-                        }
-                    },
-                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
-                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+                    () -> requireWarpAuthoringCoordinator(
+                            "Stored Warp batches require the authoring transaction coordinator"),
+                    warpKeyformWriter());
         }
     }
 

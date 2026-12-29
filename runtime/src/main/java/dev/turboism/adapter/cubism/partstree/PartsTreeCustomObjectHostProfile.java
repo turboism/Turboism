@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.adapter.cubism.customtree.CustomTreeHostProfile;
+import dev.turboism.adapter.cubism.customtree.TreeNodeSelectors;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.CubismVersionAdapter;
@@ -52,7 +54,8 @@ public record PartsTreeCustomObjectHostProfile(
         String partsVisualMetaClass,
         String inspectorContainerClass,
         String treeNodeBaseClass,
-        NodeSelectors nodeSelectors) {
+        NodeSelectors nodeSelectors)
+        implements CustomTreeHostProfile {
 
     /** Table. */
     public static final String TABLE = "parts-tree-custom-object";
@@ -74,15 +77,6 @@ public record PartsTreeCustomObjectHostProfile(
     private static final String PARTS_VISUAL_META_CLASS_KEY = "partsVisualMetaClass";
     private static final String INSPECTOR_CONTAINER_CLASS_KEY = "inspectorContainerClass";
     private static final String TREE_NODE_BASE_CLASS_KEY = "treeNodeBaseClass";
-    private static final String NODE_GET_USER_OBJECT_METHOD_KEY = "nodeGetUserObjectMethod";
-    private static final String NODE_SET_USER_OBJECT_METHOD_KEY = "nodeSetUserObjectMethod";
-    private static final String NODE_SET_GUID_METHOD_KEY = "nodeSetGuidMethod";
-    private static final String NODE_GET_CHILDREN_METHOD_KEY = "nodeGetChildrenMethod";
-    private static final String NODE_SET_CHILDREN_METHOD_KEY = "nodeSetChildrenMethod";
-    private static final String NODE_SET_NAME_METHOD_KEY = "nodeSetNameMethod";
-    private static final String NODE_SET_VISIBLE_METHOD_KEY = "nodeSetVisibleMethod";
-    private static final String NODE_SET_LOCKED_METHOD_KEY = "nodeSetLockedMethod";
-    private static final String NODE_SET_ID_METHOD_KEY = "nodeSetIdMethod";
 
     private static final CubismVersionAdapter<PartsTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, PartsTreeCustomObjectHostProfile::reviewed);
@@ -125,15 +119,51 @@ public record PartsTreeCustomObjectHostProfile(
          * @param setIdMethod the set id method
          */
         public NodeSelectors {
-            getUserObjectMethod = Requirements.text(getUserObjectMethod, NODE_GET_USER_OBJECT_METHOD_KEY);
-            setUserObjectMethod = Requirements.text(setUserObjectMethod, NODE_SET_USER_OBJECT_METHOD_KEY);
-            setGuidMethod = Requirements.text(setGuidMethod, NODE_SET_GUID_METHOD_KEY);
-            getChildrenMethod = Requirements.text(getChildrenMethod, NODE_GET_CHILDREN_METHOD_KEY);
-            setChildrenMethod = Requirements.text(setChildrenMethod, NODE_SET_CHILDREN_METHOD_KEY);
-            setNameMethod = Requirements.text(setNameMethod, NODE_SET_NAME_METHOD_KEY);
-            setVisibleMethod = Requirements.text(setVisibleMethod, NODE_SET_VISIBLE_METHOD_KEY);
-            setLockedMethod = Requirements.text(setLockedMethod, NODE_SET_LOCKED_METHOD_KEY);
-            setIdMethod = Requirements.text(setIdMethod, NODE_SET_ID_METHOD_KEY);
+            final TreeNodeSelectors validated = new TreeNodeSelectors(
+                    getUserObjectMethod,
+                    setUserObjectMethod,
+                    setGuidMethod,
+                    getChildrenMethod,
+                    setChildrenMethod,
+                    setNameMethod,
+                    setVisibleMethod,
+                    setLockedMethod,
+                    setIdMethod);
+            getUserObjectMethod = validated.getUserObjectMethod();
+            setUserObjectMethod = validated.setUserObjectMethod();
+            setGuidMethod = validated.setGuidMethod();
+            getChildrenMethod = validated.getChildrenMethod();
+            setChildrenMethod = validated.setChildrenMethod();
+            setNameMethod = validated.setNameMethod();
+            setVisibleMethod = validated.setVisibleMethod();
+            setLockedMethod = validated.setLockedMethod();
+            setIdMethod = validated.setIdMethod();
+        }
+
+        private TreeNodeSelectors toShared() {
+            return new TreeNodeSelectors(
+                    getUserObjectMethod,
+                    setUserObjectMethod,
+                    setGuidMethod,
+                    getChildrenMethod,
+                    setChildrenMethod,
+                    setNameMethod,
+                    setVisibleMethod,
+                    setLockedMethod,
+                    setIdMethod);
+        }
+
+        private static NodeSelectors fromShared(final TreeNodeSelectors selectors) {
+            return new NodeSelectors(
+                    selectors.getUserObjectMethod(),
+                    selectors.setUserObjectMethod(),
+                    selectors.setGuidMethod(),
+                    selectors.getChildrenMethod(),
+                    selectors.setChildrenMethod(),
+                    selectors.setNameMethod(),
+                    selectors.setVisibleMethod(),
+                    selectors.setLockedMethod(),
+                    selectors.setIdMethod());
         }
     }
 
@@ -185,6 +215,21 @@ public record PartsTreeCustomObjectHostProfile(
         nodeSelectors = Objects.requireNonNull(nodeSelectors, "nodeSelectors");
     }
 
+    @Override
+    public String panelOwner() {
+        return partsPanelOwner;
+    }
+
+    @Override
+    public String treeTablePrefix() {
+        return partsTreeTablePrefix;
+    }
+
+    @Override
+    public TreeNodeSelectors treeNodeSelectors() {
+        return nodeSelectors.toShared();
+    }
+
     /**
      * Resolves the reviewed profile for a verified Cubism host artifact digest.
      *
@@ -214,11 +259,7 @@ public record PartsTreeCustomObjectHostProfile(
      * @return the default profile
      */
     public static PartsTreeCustomObjectHostProfile defaultProfile() {
-        String latest = null;
-        for (final String version : TargetClassTable.load(TABLE).keySet()) {
-            latest = version;
-        }
-        return forReviewedVersion(latest)
+        return forReviewedVersion(CustomTreeHostProfile.latestVersion(TABLE))
                 .orElseThrow(() -> new IllegalStateException("Missing default parts-tree-custom-object profile."));
     }
 
@@ -229,11 +270,7 @@ public record PartsTreeCustomObjectHostProfile(
         final String inspector = facts.value(INSPECTOR_CTRL_OWNER_KEY);
         final List<String> expectedDeclared =
                 tableModel != null ? List.of(panel, tableModel, inspector) : List.of(panel, inspector);
-        final List<String> declared = facts.classes();
-        if (!declared.equals(expectedDeclared)) {
-            throw new IllegalStateException(TABLE + " scopes " + declared + " for version " + facts.version()
-                    + " but names " + expectedDeclared);
-        }
+        CustomTreeHostProfile.validateDeclaredScope(TABLE, facts, expectedDeclared);
         return new PartsTreeCustomObjectHostProfile(
                 facts.version(),
                 panel,
@@ -253,15 +290,6 @@ public record PartsTreeCustomObjectHostProfile(
                 facts.value(PARTS_VISUAL_META_CLASS_KEY),
                 facts.value(INSPECTOR_CONTAINER_CLASS_KEY),
                 facts.value(TREE_NODE_BASE_CLASS_KEY),
-                new NodeSelectors(
-                        facts.value(NODE_GET_USER_OBJECT_METHOD_KEY),
-                        facts.value(NODE_SET_USER_OBJECT_METHOD_KEY),
-                        facts.value(NODE_SET_GUID_METHOD_KEY),
-                        facts.value(NODE_GET_CHILDREN_METHOD_KEY),
-                        facts.value(NODE_SET_CHILDREN_METHOD_KEY),
-                        facts.value(NODE_SET_NAME_METHOD_KEY),
-                        facts.value(NODE_SET_VISIBLE_METHOD_KEY),
-                        facts.value(NODE_SET_LOCKED_METHOD_KEY),
-                        facts.value(NODE_SET_ID_METHOD_KEY)));
+                NodeSelectors.fromShared(TreeNodeSelectors.fromFacts(facts)));
     }
 }

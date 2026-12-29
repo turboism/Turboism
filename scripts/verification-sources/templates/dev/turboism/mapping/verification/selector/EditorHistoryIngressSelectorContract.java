@@ -20,7 +20,9 @@ import java.util.Set;
  */
 public final class EditorHistoryIngressSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "adapter.editor-model.readwrite";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = EditorHistoryReadSelectorContract.CAPABILITY_ID;
 
     /**
@@ -80,6 +82,7 @@ public final class EditorHistoryIngressSelectorContract {
             MANAGER_ENABLED_FIELD_ALIAS,
             MANAGER_CURRENT_POS_FIELD_ALIAS);
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.manager.undo-state-listener",
             "cubism.editor-history.manager.undo-state-listener-remove",

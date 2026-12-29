@@ -64,8 +64,7 @@ final class BackupPluginTest {
     @Test
     void runtimeDiscoveredArtifactsTriggerAnUploadWithoutTheScanner() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -381,8 +380,7 @@ final class BackupPluginTest {
     @Test
     void settingsContributionBuildsTheTargetDeterministically() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -408,8 +406,7 @@ final class BackupPluginTest {
     void rejectedUploadTaskIsDiagnosedInsteadOfRunningInline() throws Exception {
         FakeContext context = new FakeContext();
         context.rejectTasks = true;
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -428,8 +425,7 @@ final class BackupPluginTest {
     @Test
     void uploadRebuildsANulledTargetFromTheLastSavedConfig() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -456,8 +452,7 @@ final class BackupPluginTest {
         FakeContext context = new FakeContext();
         java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-event-");
         context.hostBackupDir = backupDir;
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -480,8 +475,7 @@ final class BackupPluginTest {
         FakeContext context = new FakeContext();
         java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-watch-");
         context.hostBackupDir = backupDir;
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -499,8 +493,7 @@ final class BackupPluginTest {
         java.nio.file.Path existingParent = java.nio.file.Files.createTempDirectory("host-backup-ancestor-");
         java.nio.file.Path missingBackupDir = existingParent.resolve("cubism").resolve("auto-backup");
         context.hostBackupDir = missingBackupDir;
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -525,8 +518,7 @@ final class BackupPluginTest {
     @Test
     void registerWatchDirectoryClosesWatchServiceWhenRegistrationFails() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -628,8 +620,7 @@ final class BackupPluginTest {
         java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-startup-");
         java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120003.cmo3"), "preexisting");
         context.hostBackupDir = backupDir;
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -642,8 +633,7 @@ final class BackupPluginTest {
     @Test
     void autoBackupScanUploadsNewHostArtifactsWithoutDeletingThem() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -701,8 +691,7 @@ final class BackupPluginTest {
         final FakeContext context = new FakeContext();
         final CompletableFuture<dev.turboism.sdk.cubism.backup.BackupRunResult> pending = new CompletableFuture<>();
         context.backupAfterSave = pending;
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         context.registry.completeSchema();
@@ -720,8 +709,7 @@ final class BackupPluginTest {
     @Test
     void saveTriggeredTempArtifactsAreDeletedAfterTheEvent() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -740,8 +728,7 @@ final class BackupPluginTest {
     @Test
     void disableDiscardsPendingTempArtifactsWhileAnUploadIsInFlight() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -772,8 +759,7 @@ final class BackupPluginTest {
     @Test
     void disableTerminatesEveryPluginWorkerThread() throws Exception {
         FakeContext context = new FakeContext();
-        BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -804,8 +790,7 @@ final class BackupPluginTest {
         // RecordingUiHost keeps the SDK default contributeSettings, which rejects every
         // contribution: the settings surface refuses the plugin's controls.
         final FakeContext context = new FakeContext(actionRegistry, new dev.turboism.test.ui.RecordingUiHost());
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
 
@@ -818,8 +803,7 @@ final class BackupPluginTest {
     void connectionTestProbesTheStoredEndpointAndReportsThroughTheRuntimeDialog() throws Exception {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -840,8 +824,7 @@ final class BackupPluginTest {
     void connectionTestReportsAnUnreadableConfigurationInsteadOfProbing() throws Exception {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable(); // registerSchema stays pending: no readable endpoint exists yet
@@ -857,8 +840,7 @@ final class BackupPluginTest {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
         context.backupAfterSave = CompletableFuture.failedFuture(new IllegalStateException("disk full"));
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -883,8 +865,7 @@ final class BackupPluginTest {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
         context.rejectTasks = true;
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -909,8 +890,7 @@ final class BackupPluginTest {
     void failedUploadNotifiesStatusBarRecordsHistoryAndRetrySucceeds() throws Exception {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -958,8 +938,7 @@ final class BackupPluginTest {
         }
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -980,8 +959,7 @@ final class BackupPluginTest {
     @Test
     void parallelBatchUploadsDoNotHeadOfLineBlockAndCleanTempFilesOnlyAfterBatchCompletes() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1091,8 +1069,7 @@ final class BackupPluginTest {
     @Test
     void parallelAutoBackupScanRollsBackOnlyFailedArtifacts() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1170,8 +1147,7 @@ final class BackupPluginTest {
     @Test
     void disableInterruptsActiveBatchUploadsJoinsWorkersWithinBoundAndDiscardsPendingTempArtifacts() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1266,8 +1242,7 @@ final class BackupPluginTest {
             mockRequests.clear();
             final FakeContext context = new FakeContext();
             context.hostBackupDir = backupDir;
-            final BackupPlugin plugin =
-                    new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+            final BackupPlugin plugin = new BackupPlugin();
             plugins.add(plugin);
             plugin.init(context);
             plugin.enable();
@@ -1410,8 +1385,7 @@ final class BackupPluginTest {
                     new dev.turboism.test.event.RecordingEventBus(),
                     null,
                     ui);
-            final BackupPlugin plugin =
-                    new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+            final BackupPlugin plugin = new BackupPlugin();
             plugins.add(plugin);
             plugin.init(context);
             context.seed(savedConfig());
@@ -1550,8 +1524,7 @@ final class BackupPluginTest {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
         context.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-plugin-data-");
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1637,8 +1610,7 @@ final class BackupPluginTest {
         final SettingsHost ui = new SettingsHost();
         final FakeContext context = new FakeContext(null, ui);
         context.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-");
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1670,8 +1642,7 @@ final class BackupPluginTest {
         };
         final FakeContext failingContext = new FakeContext(null, failingUi);
         failingContext.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-fail-");
-        final BackupPlugin failingPlugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin failingPlugin = new BackupPlugin();
         plugins.add(failingPlugin);
         failingPlugin.init(failingContext);
         failingPlugin.enable();
@@ -1802,8 +1773,7 @@ final class BackupPluginTest {
     @Test
     void animationSaveLifecycleEventTriggersSaveBackupUpload() throws Exception {
         final FakeContext context = new FakeContext();
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
@@ -1829,8 +1799,7 @@ final class BackupPluginTest {
     void nonSaveAndNonOnProjectFileLifecycleEventsAreIgnored() throws Exception {
         final FakeContext context = new FakeContext();
         context.backupAfterSave = CompletableFuture.failedFuture(new IllegalStateException("must not be called"));
-        final BackupPlugin plugin =
-                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        final BackupPlugin plugin = new BackupPlugin();
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();

@@ -92,13 +92,15 @@ public final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookIns
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    static final WeavePlan<CameraMatrixCacheTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedCameraMatrixCacheInstaller::targets, VerifiedCameraMatrixCacheInstaller::sitesProven);
+
     private WeaveSpec<CameraMatrixCacheTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 "camera matrix cache",
                 VerifiedCameraMatrixCacheInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedCameraMatrixCacheInstaller::targets, VerifiedCameraMatrixCacheInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     final CameraMatrixCacheBridge bridge = new CameraMatrixCacheBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);
