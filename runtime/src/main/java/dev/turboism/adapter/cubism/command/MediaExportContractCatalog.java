@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.command;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
+import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -123,6 +125,46 @@ final class MediaExportContractCatalog {
 
         boolean hasPhysicsMotionSyncArg() {
             return physicsMotionSyncArgIndex >= 0;
+        }
+
+        Object[] buildArguments(
+                final Object appCtrlImpl,
+                final Object sceneDoc,
+                final int startFrame,
+                final int endFrame,
+                final Object canvas,
+                final int width,
+                final int height,
+                final double outputFps,
+                final File outputFile,
+                final EditorAnimatedGifExportOptions options,
+                final Object progressMonitor,
+                final Object firstList,
+                final Object secondList) {
+            final Object[] gifArgs = new Object[parameterCount];
+            gifArgs[appCtrlArgIndex] = appCtrlImpl;
+            gifArgs[sceneDocArgIndex] = sceneDoc;
+            gifArgs[startFrameArgIndex] = startFrame;
+            gifArgs[endFrameArgIndex] = endFrame;
+            gifArgs[canvasArgIndex] = canvas;
+            gifArgs[widthArgIndex] = width;
+            gifArgs[heightArgIndex] = height;
+            gifArgs[roundedFpsArgIndex] = (int) Math.max(1L, Math.round(outputFps));
+            gifArgs[outputFileArgIndex] = outputFile;
+            gifArgs[colorCountArgIndex] = options.colorCount();
+            gifArgs[ditherArgIndex] = options.dither();
+            gifArgs[loopCountArgIndex] = options.loop() ? 0 : 1;
+            gifArgs[supersamplingArgIndex] = options.supersampling();
+            gifArgs[frameOptimizationArgIndex] = options.frameOptimization();
+            if (hasExtraBooleanArg) {
+                gifArgs[physicsMotionSyncArgIndex] = options.applyPhysicsAndMotionSync();
+            }
+            gifArgs[transparentBackgroundArgIndex] = options.transparentBackground();
+            gifArgs[fpsArgIndex] = outputFps;
+            gifArgs[progressMonitorArgIndex] = progressMonitor;
+            gifArgs[firstListArgIndex] = firstList;
+            gifArgs[secondListArgIndex] = secondList;
+            return gifArgs;
         }
 
         private static void claimSlot(final boolean[] occupied, final int index, final String field) {

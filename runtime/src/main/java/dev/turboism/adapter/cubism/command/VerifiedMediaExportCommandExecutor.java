@@ -215,29 +215,20 @@ final class VerifiedMediaExportCommandExecutor {
                     ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
             final Object list2 =
                     ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
-            final Object[] gifArgs = new Object[gifContract.parameterCount()];
-            gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
-            gifArgs[gifContract.sceneDocArgIndex()] = sceneDoc;
-            gifArgs[gifContract.startFrameArgIndex()] = bounds.startFrame();
-            gifArgs[gifContract.endFrameArgIndex()] = bounds.endFrame();
-            gifArgs[gifContract.canvasArgIndex()] = canvas;
-            gifArgs[gifContract.widthArgIndex()] = bounds.width();
-            gifArgs[gifContract.heightArgIndex()] = bounds.height();
-            gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.outputFps()));
-            gifArgs[gifContract.outputFileArgIndex()] = outputPath.toFile();
-            gifArgs[gifContract.colorCountArgIndex()] = options.colorCount();
-            gifArgs[gifContract.ditherArgIndex()] = options.dither();
-            gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
-            gifArgs[gifContract.supersamplingArgIndex()] = options.supersampling();
-            gifArgs[gifContract.frameOptimizationArgIndex()] = options.frameOptimization();
-            if (gifContract.hasExtraBooleanArg()) {
-                gifArgs[gifContract.physicsMotionSyncArgIndex()] = options.applyPhysicsAndMotionSync();
-            }
-            gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
-            gifArgs[gifContract.fpsArgIndex()] = bounds.outputFps();
-            gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
-            gifArgs[gifContract.firstListArgIndex()] = list1;
-            gifArgs[gifContract.secondListArgIndex()] = list2;
+            final Object[] gifArgs = gifContract.buildArguments(
+                    appCtrlImpl,
+                    sceneDoc,
+                    bounds.startFrame(),
+                    bounds.endFrame(),
+                    canvas,
+                    bounds.width(),
+                    bounds.height(),
+                    bounds.outputFps(),
+                    outputPath.toFile(),
+                    options,
+                    progressMonitor,
+                    list1,
+                    list2);
             final Object rawResult =
                     ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(gifArgs);
             return Boolean.TRUE.equals(rawResult) ? executed(command) : failed(command);

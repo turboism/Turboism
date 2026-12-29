@@ -67,14 +67,14 @@ public record EditorAnimatedGifExportOptions(
      * @param quality legacy quality hint in {@code [1, 100]}
      */
     public EditorAnimatedGifExportOptions(
-            final int width,
-            final int height,
-            final double fps,
-            final int startFrame,
-            final int endFrame,
-            final boolean transparentBackground,
-            final boolean loop,
-            final int quality) {
+            int width,
+            int height,
+            double fps,
+            int startFrame,
+            int endFrame,
+            boolean transparentBackground,
+            boolean loop,
+            int quality) {
         this(
                 width,
                 height,
