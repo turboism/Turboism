@@ -1,6 +1,11 @@
 package dev.turboism.sdk.ui;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import javax.imageio.ImageIO;
 
 final class UiContracts {
 
@@ -52,5 +57,77 @@ final class UiContracts {
             throw new IllegalArgumentException(name + " exceeds " + maxLength + " characters");
         }
         return value;
+    }
+
+    static List<PanelView> immutableChildren(final List<PanelView> children) {
+        final List<PanelView> snapshot = List.copyOf(Objects.requireNonNull(children, "children"));
+        if (snapshot.isEmpty()) {
+            throw new IllegalArgumentException("children must not be empty");
+        }
+        return snapshot;
+    }
+
+    static byte[] checkedPngBytes(final byte[] value) {
+        final byte[] pngBytes = Objects.requireNonNull(value, "pngBytes").clone();
+        if (pngBytes.length == 0 || pngBytes.length > MAX_PNG_BYTES) {
+            throw new IllegalArgumentException("pngBytes must contain between 1 and " + MAX_PNG_BYTES + " bytes");
+        }
+        if (pngBytes.length < PNG_SIGNATURE.length) {
+            throw new IllegalArgumentException("pngBytes must start with the PNG signature");
+        }
+        for (int index = 0; index < PNG_SIGNATURE.length; index++) {
+            if (pngBytes[index] != PNG_SIGNATURE[index]) {
+                throw new IllegalArgumentException("pngBytes must start with the PNG signature");
+            }
+        }
+        try {
+            final var decoded = ImageIO.read(new ByteArrayInputStream(pngBytes));
+            if (decoded == null || decoded.getWidth() < 1 || decoded.getHeight() < 1) {
+                throw new IllegalArgumentException("pngBytes must be a readable PNG");
+            }
+        } catch (IOException failure) {
+            throw new IllegalArgumentException("pngBytes must be a readable PNG", failure);
+        }
+        return pngBytes;
+    }
+
+    static List<PanelView.Option> checkedSelectOptions(final List<PanelView.Option> options) {
+        final List<PanelView.Option> snapshot = List.copyOf(Objects.requireNonNull(options, "options"));
+        if (snapshot.isEmpty()) {
+            throw new IllegalArgumentException("options must not be empty");
+        }
+        final HashSet<String> values = new HashSet<>();
+        for (PanelView.Option option : snapshot) {
+            Objects.requireNonNull(option, "option");
+            if (!values.add(option.value())) {
+                throw new IllegalArgumentException("option values must be unique");
+            }
+        }
+        return snapshot;
+    }
+
+    static String requireSelectedOption(final List<PanelView.Option> options, final String selectedValue) {
+        final String selected = requireText(selectedValue, "selectedValue");
+        for (PanelView.Option option : options) {
+            if (option.value().equals(selected)) {
+                return selected;
+            }
+        }
+        throw new IllegalArgumentException("selectedValue must identify an option");
+    }
+
+    static List<PanelView.SeriesSpec> checkedChartSeries(final List<PanelView.SeriesSpec> series) {
+        final List<PanelView.SeriesSpec> snapshot = List.copyOf(Objects.requireNonNull(series, "series"));
+        if (snapshot.isEmpty()) {
+            throw new IllegalArgumentException("series must not be empty");
+        }
+        final HashSet<String> names = new HashSet<>();
+        for (PanelView.SeriesSpec spec : snapshot) {
+            Objects.requireNonNull(spec, "series entry");
+            if (!names.add(spec.name())) {
+                throw new IllegalArgumentException("series names must be unique");
+            }
+        }
+        return snapshot;
     }
 }

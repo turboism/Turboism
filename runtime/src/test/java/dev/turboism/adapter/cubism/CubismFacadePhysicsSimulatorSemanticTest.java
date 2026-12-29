@@ -78,7 +78,23 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             final PhysicsSimulatorService service =
                     buildFacade(objectLifecycle, stub).physicsSimulator();
 
-            // 7 read-only methods must emit ZERO semantic operation events.
+            // Read-only methods (including simulateTransient with applyToLiveOutputs=false or null) must emit ZERO
+            // semantic operation events.
+            final PhysicsSimulatorService.TransientSimulationRequest readOnlyTransientReq =
+                    new PhysicsSimulatorService.TransientSimulationRequest(
+                            List.of("Group1"),
+                            PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                            List.of(),
+                            12,
+                            24,
+                            18,
+                            1.0F,
+                            false,
+                            0.05F,
+                            5.0F,
+                            false,
+                            1,
+                            120);
             service.listPresets();
             service.exportPresetsXml();
             service.exportPhysicsJson(true);
@@ -86,6 +102,8 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             service.windowState();
             service.playlists();
             service.randomPoseConfig();
+            service.simulateTransient(readOnlyTransientReq);
+            service.simulateTransient(null);
             assertTrue(events.isEmpty(), "Read-only PhysicsSimulatorService methods must emit zero semantic events");
 
             // All 20 write methods must emit Before -> On -> After(confirmed=true).
@@ -102,6 +120,21 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     new PhysicsSimulatorService.ApplyPresetRequest("Group1", "Hair", "InputA", null, false);
             final PhysicsSimulatorService.SimulationRequest simReq =
                     new PhysicsSimulatorService.SimulationRequest(List.of("Group1"), 16, 1.0F, false);
+            final PhysicsSimulatorService.TransientSimulationRequest liveTransientReq =
+                    new PhysicsSimulatorService.TransientSimulationRequest(
+                            List.of("Group1"),
+                            PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                            List.of(),
+                            12,
+                            24,
+                            18,
+                            1.0F,
+                            true,
+                            0.05F,
+                            5.0F,
+                            false,
+                            1,
+                            120);
             final PhysicsSimulatorService.OutputAdjustmentRequest adjustReq =
                     new PhysicsSimulatorService.OutputAdjustmentRequest(
                             PhysicsSimulatorService.OutputAdjustmentAction.FIT,
@@ -204,6 +237,12 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     events,
                     afterLatch,
                     CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    "physics.simulate.transient",
+                    () -> service.simulateTransient(liveTransientReq));
+            assertConfirmedWrite(
+                    events,
+                    afterLatch,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.output-scale",
                     () -> service.adjustOutputScale(adjustReq));
             assertConfirmedWrite(
@@ -288,6 +327,11 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     () -> service.importPhysicsJson("{}".getBytes(StandardCharsets.UTF_8)));
             assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::openWindow);
             assertUnconfirmedWrite(events, afterLatch, CubismOperation.UPDATE_EDITOR_UI_STATE, service::closeWindow);
+            assertUnconfirmedWrite(
+                    events,
+                    afterLatch,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    () -> service.simulateTransient(liveTransientReq));
             assertUnconfirmedWrite(
                     events, afterLatch, CubismOperation.SET_PARAMETER_VALUE, () -> service.executeRandomPose(0));
         } finally {
@@ -455,10 +499,26 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             final PhysicsSimulatorService service =
                     buildFacade(objectLifecycle, delegate).physicsSimulator();
 
-            // 1. Vetoed path across all 5 BeforeVeto-guarded methods: ZERO CubismOperationLifecycleEvent phases.
-            final List<Runnable> fiveGuardedCalls = List.of(
+            // 1. Vetoed path across all 6 BeforeVeto-guarded methods: ZERO CubismOperationLifecycleEvent phases.
+            final PhysicsSimulatorService.TransientSimulationRequest liveTransientReq =
+                    new PhysicsSimulatorService.TransientSimulationRequest(
+                            List.of("Group1"),
+                            PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                            List.of(),
+                            12,
+                            24,
+                            18,
+                            1.0F,
+                            true,
+                            0.05F,
+                            5.0F,
+                            false,
+                            1,
+                            120);
+            final List<Runnable> sixGuardedCalls = List.of(
                     () -> service.applyPreset(
                             new PhysicsSimulatorService.ApplyPresetRequest("Group1", "Hair", "InputA", null, false)),
+                    () -> service.simulateTransient(liveTransientReq),
                     () -> service.adjustOutputScale(new PhysicsSimulatorService.OutputAdjustmentRequest(
                             PhysicsSimulatorService.OutputAdjustmentAction.FIT,
                             List.of("Group1"),
@@ -470,7 +530,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     service::resetCalculationFps,
                     service::cleanInvalidParameters);
 
-            for (final Runnable call : fiveGuardedCalls) {
+            for (final Runnable call : sixGuardedCalls) {
                 timeline.clear();
                 final IllegalStateException thrown = assertThrows(IllegalStateException.class, call::run);
                 assertTrue(thrown.getMessage().contains("blocked-by-policy"));
@@ -742,6 +802,11 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
         }
 
         @Override
+        public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
+            return new TransientSimulationResult(confirmOutcomes, 60, 16, true, List.of(), List.of(), List.of());
+        }
+
+        @Override
         public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
             return new OutputAdjustmentResult(confirmOutcomes, request.action(), List.of());
         }
@@ -870,6 +935,20 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     1,
                     60,
                     () -> super.applyPreset(request));
+        }
+
+        @Override
+        public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
+            if (request == null || !request.applyToLiveOutputs()) {
+                return super.simulateTransient(request);
+            }
+            return PhysicsWriteCoordinatorLifecycleTest.executeThroughCoordinator(
+                    physicsEvents,
+                    PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
+                    "model-guarded",
+                    1,
+                    60,
+                    () -> super.simulateTransient(request));
         }
 
         @Override

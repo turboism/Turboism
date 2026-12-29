@@ -235,8 +235,51 @@ record KernelPluginRuntimeResources(
         contextFactory.bindPluginManagement(pluginManagement);
         projectLifecycleHookRegistry.projectFiles().attachEventBroker(contextFactory.eventBroker());
         projectLifecycleHookRegistry.editor().attachEventBroker(contextFactory.eventBroker());
-        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service()
-                .attachEventBroker(contextFactory.eventBroker());
+        final dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService archiveService =
+                dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service();
+        archiveService.attachEventBroker(contextFactory.eventBroker());
+        projectLifecycleHookRegistry
+                .projectFiles()
+                .registerBeforeListener(archiveService::onBeforeProjectFileOperation);
+        projectLifecycleHookRegistry
+                .projectFiles()
+                .registerCompletionListener(archiveService::onProjectFileOperationCompleted);
+        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.setArchiveLifecycleSink(
+                new dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.ArchiveLifecycleSink() {
+                    @Override
+                    public void associateDocumentPath(final String documentId, final java.nio.file.Path archivePath) {
+                        archiveService.associateDocumentPath(documentId, archivePath);
+                    }
+
+                    @Override
+                    public void enrichActiveSaveContext(
+                            final java.util.List<String> candidateDocumentIds, final java.nio.file.Path targetPath) {
+                        archiveService.enrichActiveSaveContext(candidateDocumentIds, targetPath);
+                    }
+
+                    @Override
+                    public void onDocumentOpened(
+                            final String documentId, final java.nio.file.Path archivePath, final ClassLoader hostLoader)
+                            throws java.io.IOException {
+                        archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
+                    }
+                });
+        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(
+                new dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook() {
+                    @Override
+                    public java.nio.file.Path resolveTargetSavePath(final java.nio.file.Path requestedPath) {
+                        return archiveService.resolveTargetSavePath(requestedPath);
+                    }
+
+                    @Override
+                    public java.nio.file.Path exportRuntimeModel(
+                            final String documentId,
+                            final java.nio.file.Path requestedMoc3Path,
+                            final byte[] moc3Payload)
+                            throws java.io.IOException {
+                        return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                    }
+                });
         final dev.turboism.config.RuntimeSettingsFileService runtimeSettings =
                 new dev.turboism.config.RuntimeSettingsFileService(
                         home,

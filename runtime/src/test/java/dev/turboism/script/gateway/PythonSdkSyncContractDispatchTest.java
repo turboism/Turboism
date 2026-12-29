@@ -678,6 +678,23 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 22b. AnimationParameterGroupLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-parameter-group-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Operation
+                            .CREATE_FRAME_STEP_ATTRIBUTE,
+                    Optional.of("track-1"),
+                    Optional.of("ParamGroup1"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-parameter-group-vetoed"),
+                        cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // 23. OwViewerLifecycleEvent.BeforeVeto
             testedVetoTypes.add(OwViewerLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("ow-viewer-vetoed");
@@ -1159,6 +1176,11 @@ final class PythonSdkSyncContractDispatchTest {
                 new dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
                         Optional.of("bm-1")),
+                new dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Operation
+                                .CREATE_FRAME_STEP_ATTRIBUTE,
+                        Optional.of("track-1"),
+                        Optional.of("ParamGroup1")),
                 new OwViewerLifecycleEvent.Before(
                         OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json")),
                 new dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before(
@@ -1272,7 +1294,7 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
-    void allSixPhysicsSettingsOperationsDispatchSynchronouslyOnBeforeVetoAndAsyncOnBefore() throws Exception {
+    void allSevenPhysicsSettingsOperationsDispatchSynchronouslyOnBeforeVetoAndAsyncOnBefore() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         final DisposableScope scope = new DisposableScope();
         try {
@@ -1291,15 +1313,15 @@ final class PythonSdkSyncContractDispatchTest {
 
             final PhysicsSettingsLifecycleEvent.Operation[] operations =
                     PhysicsSettingsLifecycleEvent.Operation.values();
-            assertEquals(6, operations.length);
+            assertEquals(7, operations.length);
             for (final PhysicsSettingsLifecycleEvent.Operation op : operations) {
                 try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(op, "model-py", 2, 60)) {
                     consumer.accept(cb.event());
                 }
                 consumer.accept(new PhysicsSettingsLifecycleEvent.Before(op, "model-py", 2, 60));
             }
-            assertEquals(6, syncCalls.get(), "All 6 BeforeVeto physics operations must dispatch synchronously");
-            assertEquals(6, asyncCalls.size(), "All 6 Before physics operations must dispatch asynchronously");
+            assertEquals(7, syncCalls.get(), "All 7 BeforeVeto physics operations must dispatch synchronously");
+            assertEquals(7, asyncCalls.size(), "All 7 Before physics operations must dispatch asynchronously");
         } finally {
             scope.close();
             scheduler.shutdown();

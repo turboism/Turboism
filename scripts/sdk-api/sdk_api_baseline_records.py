@@ -27,6 +27,7 @@ from sdk_api_baseline_render import annotations_value
 
 
 def check_forbidden(record: str) -> None:
+    """Reject canonical API records that expose forbidden internal or third-party type tokens."""
     # Package-scoped no-Swing/no-AWT exception, authorized by
     # specs/window-icon-port-v1.md section 4a: records owned by the excepted
     # package may expose the tokens in EXCEPTED_API_TOKENS; every other
@@ -86,11 +87,12 @@ def _stable_class(parsed_class: ParsedClass) -> ParsedClass:
 
 
 def canonical_records(input_path: Path, package_prefix: str | None) -> tuple[list[str], str, int]:
+    """Extract sorted canonical API record lines plus artifact SHA-256 and byte size."""
     parsed, artifact_sha, artifact_size = load_parsed_classes(input_path, package_prefix)
     exported = api_classes(parsed)
     incubating_names = {item.info.name for item in exported if is_incubating(item.info.attributes)}
 
-    def incubated(name: str) -> bool:
+    def _incubated(name: str) -> bool:
         # Nested classes do not inherit annotations: a class nested inside an
         # incubating owner (A$B, A$B$C, ...) is excluded with its owner.
         segments = name.split("$")
@@ -101,7 +103,7 @@ def canonical_records(input_path: Path, package_prefix: str | None) -> tuple[lis
     stable = [
         item
         for item in exported
-        if not is_incubating(item.info.attributes) and not incubated(item.info.name)
+        if not is_incubating(item.info.attributes) and not _incubated(item.info.name)
     ]
     if not stable:
         raise BaselineError("input contains no public/protected API classes")
@@ -135,6 +137,7 @@ def _class_records(parsed_class: ParsedClass) -> list[str]:
 
 
 def canonical_dump(input_path: Path, package_prefix: str | None) -> tuple[bytes, str, int]:
+    """Render the full UTF-8 canonical SDK API dump with schema header."""
     records, artifact_sha, artifact_size = canonical_records(input_path, package_prefix)
     text = HEADER + "".join(record + "\n" for record in records)
     return text.encode("utf-8"), artifact_sha, artifact_size

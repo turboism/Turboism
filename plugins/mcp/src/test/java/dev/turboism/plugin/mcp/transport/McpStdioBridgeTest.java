@@ -326,4 +326,75 @@ final class McpStdioBridgeTest {
         assertTrue(blankStateDir.portableNames());
         assertEquals("grouped", blankStateDir.toolShape());
     }
+
+    @Test
+    void publishesHelpCatalogAtomicallyAndSkipsRewriteWhenUnchanged() throws Exception {
+        final Path catalog = McpStdioBridge.publishHelpCatalog(stateDir);
+        assertEquals(stateDir.resolve(McpStdioBridge.HELP_CATALOG_FILE_NAME), catalog);
+        assertTrue(Files.isRegularFile(catalog));
+
+        final Map<String, ?> decoded = Json.parseObject(Files.readAllBytes(catalog));
+        assertEquals(1, ((Number) decoded.get("schemaVersion")).intValue());
+        assertTrue(((Number) decoded.get("operationCount")).intValue() > 0);
+        assertTrue(((Number) decoded.get("guideCount")).intValue() >= 7);
+
+        final long mtime = Files.getLastModifiedTime(catalog).toMillis();
+        assertEquals(catalog, McpStdioBridge.publishHelpCatalog(stateDir));
+        assertEquals(mtime, Files.getLastModifiedTime(catalog).toMillis());
+    }
+
+    @Test
+    void publishedBridgeRunsOfflineHelpSubcommandsWithoutLiveServer() throws Exception {
+        final Path launcher = javaLauncher();
+        org.junit.jupiter.api.Assumptions.assumeTrue(launcher != null, "no JVM launcher in test");
+
+        final Path bridge = McpStdioBridge.publish(stateDir);
+
+        // Missing help-catalog.json yields non-zero exit code and actionable hint
+        final Process missingProc = new ProcessBuilder(
+                        launcher.toString(), bridge.toString(), "help", "domains", "--output", "json")
+                .start();
+        final String missingOut = new String(missingProc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(missingProc.waitFor(30, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(1, missingProc.exitValue());
+        final Map<String, ?> missingJson = Json.parseObject(missingOut.getBytes(StandardCharsets.UTF_8));
+        assertEquals(false, missingJson.get("ok"));
+        final Map<?, ?> errObj = (Map<?, ?>) missingJson.get("error");
+        assertEquals("HELP_CATALOG_MISSING", errObj.get("code"));
+        assertTrue(String.valueOf(errObj.get("message")).contains("help-catalog.json"));
+
+        // After publishing help-catalog.json, offline help subcommands work with zero network
+        McpStdioBridge.publishHelpCatalog(stateDir);
+
+        final Map<String, ?> domainsJson = runBridgeHelpJson(launcher, bridge, "help", "domains", "--output", "json");
+        assertEquals(true, domainsJson.get("ok"));
+        assertTrue(((Number) domainsJson.get("total")).intValue() > 0);
+
+        final Map<String, ?> searchJson = runBridgeHelpJson(
+                launcher, bridge, "help", "search", "blend", "shape", "--limit", "5", "--output", "json");
+        assertEquals(true, searchJson.get("ok"));
+        assertTrue(((Number) searchJson.get("total")).intValue() > 0);
+        final List<?> results = (List<?>) searchJson.get("results");
+        assertFalse(results.isEmpty());
+
+        final Map<String, ?> guideJson = runBridgeHelpJson(
+                launcher, bridge, "help", "guide", "modeling-reference", "--section", "Workflow", "--output", "json");
+        assertEquals(true, guideJson.get("ok"));
+        assertEquals("modeling-reference", guideJson.get("guideId"));
+        assertTrue(String.valueOf(guideJson.get("content")).contains("turboism://active/document"));
+    }
+
+    private static Map<String, ?> runBridgeHelpJson(final Path launcher, final Path bridge, final String... args)
+            throws Exception {
+        final java.util.ArrayList<String> cmd = new java.util.ArrayList<>();
+        cmd.add(launcher.toString());
+        cmd.add(bridge.toString());
+        cmd.addAll(List.of(args));
+        final Process process = new ProcessBuilder(cmd).start();
+        final byte[] stdout = process.getInputStream().readAllBytes();
+        final byte[] stderr = process.getErrorStream().readAllBytes();
+        assertTrue(process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS), "bridge help timed out");
+        assertEquals(0, process.exitValue(), "bridge help failed: " + new String(stderr, StandardCharsets.UTF_8));
+        return Json.parseObject(stdout);
+    }
 }

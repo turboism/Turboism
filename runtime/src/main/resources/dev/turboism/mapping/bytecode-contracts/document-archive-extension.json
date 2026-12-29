@@ -79,10 +79,47 @@
           "expectedShapeSha256": "d2a8eaf0c74a6ed54d2e1b9b1d2a3f76a00a0e7cae8a660828a21721bb27bc5a"
         }
       }
+    },
+    "serializeToFile": {
+      "owner": "@targetTable:document-archive-extension#uuSerializeOwner",
+      "method": "@targetTable:document-archive-extension#uuSerializeToFileMethod",
+      "descriptor": "(Ljava/io/File;Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)Z",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "hostSlots": {
+        "this": 0,
+        "file": 1,
+        "target": 2,
+        "formatVersion": 3,
+        "compressOption": 4,
+        "previewImage": 5,
+        "contextMap": 6,
+        "flagA": 7,
+        "flagB": 8
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "method": "write",
+        "descriptor": "(Ljava/io/File;)V"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "method": "verifyAfterWrite",
+        "descriptor": "(Ljava/io/File;)Z"
+      } ],
+      "expectedShapeSha256": "472abcd0748c00977a68952cb4f8390e566bf7dc8b5e83d3fb0cf970dd99a14e",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "expectedShapeSha256": "8df98629a949d5580473d665fb62e3bfa4d09fa25f56a832c0c945e27c0b2bd4"
+        }
+      }
     }
   },
   "metadata": {
-    "transformer": "dev.turboism.adapter.cubism.archive.DocumentFormatCheckTransformer",
-    "description": "Reviewed standalone format check method contracts (.tcmo3/.tcan3) across Cubism 5.0.00-5.3.05."
+    "transformer": "dev.turboism.adapter.cubism.archive.DocumentFormatCheckTransformer,dev.turboism.adapter.cubism.archive.DocumentArchiveSaveTransformer",
+    "description": "Reviewed standalone format check (.tcmo3/.tcan3) and native CAFF serializeToFile save hook contracts across Cubism 5.0.00-5.3.05."
   }
 }

@@ -102,6 +102,31 @@ final class RotationChainPreferenceStoreTest {
         assertEquals(backToExternal, store.load("model-2"));
     }
 
+    @Test
+    void findBookmarkAndWithoutBookmarkPersistCleanly() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final RotationChainPreferenceStore store = new RotationChainPreferenceStore(
+                new ExternalDataPreferenceAdapter(storage, noopLogger()),
+                ArchiveExtensionPreferenceAdapter.unavailable());
+
+        final ChainBookmark arm = new ChainBookmark("Arm", List.of("arm_root", "arm_mid"));
+        final ChainBookmark hair = new ChainBookmark("Hair", List.of("hair_1", "hair_2", "hair_3"));
+        final RotationChainPreferences withTwo =
+                RotationChainPreferences.defaults().withBookmark(arm).withBookmark(hair);
+
+        assertEquals(Optional.of(arm), withTwo.findBookmark("Arm"));
+        assertEquals(Optional.of(hair), withTwo.findBookmark("Hair"));
+        assertEquals(Optional.empty(), withTwo.findBookmark("Missing"));
+
+        final RotationChainPreferences afterDelete = withTwo.withoutBookmark("Arm");
+        assertEquals(1, afterDelete.bookmarks().size());
+        assertEquals(Optional.empty(), afterDelete.findBookmark("Arm"));
+        assertEquals(Optional.of(hair), afterDelete.findBookmark("Hair"));
+
+        assertTrue(store.save("model-bookmarks", afterDelete));
+        assertEquals(afterDelete, store.load("model-bookmarks"));
+    }
+
     private static PluginLogger noopLogger() {
         return (PluginLogger) Proxy.newProxyInstance(
                 PluginLogger.class.getClassLoader(), new Class<?>[] {PluginLogger.class}, (p, m, a) -> null);
