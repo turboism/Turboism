@@ -138,7 +138,7 @@ public final class VirtualBoneRigCompilerFacade {
             final boolean allSkipped = outcome.writtenKeyformCount() == 0;
             final String key = allSkipped ? "status.bake_all_default_locked" : "status.baked_preserved_default";
             final int count = allSkipped ? outcome.skippedDefaultKeyformCount() : outcome.writtenKeyformCount();
-            statusNotifier.accept("INFO", i18n.text(key, String.valueOf(count)));
+            statusNotifier.accept("INFO", i18n.format(key, String.valueOf(count)));
             return outcome.plans();
         }
         final int totalKeyforms =
