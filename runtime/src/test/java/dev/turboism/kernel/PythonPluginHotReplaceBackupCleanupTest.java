@@ -9,11 +9,14 @@ import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.script.host.PythonHostConfiguration;
+import dev.turboism.test.concurrent.Await;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -69,8 +72,39 @@ final class PythonPluginHotReplaceBackupCleanupTest {
             }
         } finally {
             runtime.close();
+            awaitSchedulerLeasesReleased(scheduler);
             scheduler.shutdown();
             work.shutdownAll();
+        }
+    }
+
+    /**
+     * A deliberate close failure during {@code hotReplace} hands the plugin generation to the
+     * asynchronous retention watcher to finish closing its scope (which releases its
+     * {@link RuntimeScheduler} lease). Wait for that lease to be released before shutting down
+     * the scheduler so teardown is deterministic.
+     */
+    private static void awaitSchedulerLeasesReleased(final RuntimeScheduler scheduler) throws Exception {
+        final Field leases = RuntimeScheduler.class.getDeclaredField("pluginTaskSchedulerLeases");
+        leases.setAccessible(true);
+        final Field lockField = RuntimeScheduler.class.getDeclaredField("lifecycleLock");
+        lockField.setAccessible(true);
+        final Object lifecycleLock = lockField.get(scheduler);
+        try {
+            Await.condition(
+                    "plugin task scheduler leases never released",
+                    () -> {
+                        try {
+                            synchronized (lifecycleLock) {
+                                return leases.getInt(scheduler) == 0;
+                            }
+                        } catch (IllegalAccessException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                    },
+                    Duration.ofSeconds(10));
+        } catch (AssertionError ignored) {
+            // scheduler.shutdown() below reports the same condition with the real error.
         }
     }
 

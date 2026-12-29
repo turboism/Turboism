@@ -15,9 +15,11 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -241,6 +243,50 @@ class RuntimeHostViewPanelRegistryTest {
             handle.close();
             registry.close();
         }
+    }
+
+    @Test
+    void buttonControlsInvokeTheRegisteredActionHandler() throws Exception {
+        final RuntimeHostViewPanelRegistry registry = new RuntimeHostViewPanelRegistry();
+        final JPanel view = new JPanel(new BorderLayout());
+        final java.util.List<String> invoked = new java.util.ArrayList<>();
+        final HostViewPanelHandle handle = registry.attach(
+                ANCHOR,
+                PanelView.button("stats-open", "Statistics...", "stats.open"),
+                0,
+                (actionId, event) -> invoked.add(actionId));
+        registry.ingress(ANCHOR).accept(view);
+
+        final JButton button = (JButton) ((JPanel) view.getComponent(0)).getComponent(0);
+        SwingUtilities.invokeAndWait(button::doClick);
+
+        assertEquals(java.util.List.of("stats.open"), invoked);
+        handle.close();
+        registry.close();
+    }
+
+    @Test
+    void textureAtlasAnchorMountsInRightSplitPaneSouthSlotWhenAvailable() {
+        final RuntimeHostViewPanelRegistry registry = new RuntimeHostViewPanelRegistry();
+        final JPanel root = new JPanel(new BorderLayout());
+        final JPanel leftPane = new JPanel(new BorderLayout());
+        final JPanel rightPane = new JPanel(new BorderLayout());
+        rightPane.add(new JLabel("Model Image List"), BorderLayout.NORTH);
+        rightPane.add(new JPanel(), BorderLayout.CENTER);
+        final JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPane, rightPane);
+        root.add(splitPane, BorderLayout.CENTER);
+
+        final HostViewPanelHandle handle = registry.attach(ANCHOR, PanelView.text("stats"), 0);
+        registry.ingress(ANCHOR).accept(root);
+
+        final BorderLayout rightLayout = (BorderLayout) rightPane.getLayout();
+        final Component south = rightLayout.getLayoutComponent(BorderLayout.SOUTH);
+        assertTrue(south instanceof JPanel, "plugin panel mounts in the right split pane south slot");
+        assertEquals("<html>stats</html>", ((JLabel) ((JPanel) south).getComponent(0)).getText());
+
+        handle.close();
+        assertNull(rightLayout.getLayoutComponent(BorderLayout.SOUTH), "closing detaches from the right split pane");
+        registry.close();
     }
 
     /** Drains queued EDT hierarchy events until the panel reports the expected visibility. */
