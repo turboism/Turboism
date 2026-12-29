@@ -180,6 +180,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ModelTextures.class.getName() + "#rebindModelImage",
             ModelTextures.class.getName() + "#rebindTextureAtlasRegion",
             ModelTextures.class.getName() + "#registerImageAndBind",
+            ModelTextures.class.getName() + "#registerImageAndRebind",
             ModelTextures.class.getName() + "#replaceRawImagePsd",
             ModelTextures.class.getName() + "#switchModelImageRawSource",
             ModelTextures.class.getName() + "#updateModelImageLayerInputs",

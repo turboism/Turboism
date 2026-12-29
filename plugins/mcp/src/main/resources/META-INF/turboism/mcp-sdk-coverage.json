@@ -12042,6 +12042,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Session-owned asynchronous authorized PNG registration and binding. One-use READ png grant, bounded 16MiB container/16M pixels and optional content hash, complete preflight and renewed TTL/CAS before native admission. Native registration/group/image/binding use an owned SDK transaction with exact old/new metadata and stored geometry preservation. File reads and grant consumption are not Undoable; cancellation before native admission only, explicit result retention and unknown-outcome semantics. Runtime exact-host permission/Undo/extension admission remains authoritative; no real-host acceptance or pixel visibility claim."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#registerImageAndRebind(Ldev/turboism/sdk/cubism/model/AuthorizedImageContent;Ldev/turboism/sdk/cubism/id/ArtMeshId;ZZ)Ldev/turboism/sdk/cubism/model/ModelImageBinding;",
+    "classification": "MCP_AUTHORIZED_JOB",
+    "endpoint": "turboism.assets.images.replace",
+    "operation": "authorized_png_replacement",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Session-owned asynchronous authorized PNG registration and single-transaction rebind for already-bound ArtMeshes (including targets under parent deformers) with post-commit UV alpha coverage report."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#relations()Ldev/turboism/sdk/cubism/model/TextureRelationsSnapshot;",
     "classification": "MCP_READ",
     "endpoint": "turboism.assets.relations.read",

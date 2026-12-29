@@ -1203,10 +1203,16 @@ final class ExternalPsdEditSessionManager {
                 session.inFlightTask = new RevisionTask(pending);
             }
         }
-        notifyStatus(
-                "external-psd-edit.status.applied",
-                "INFO",
-                format("external-psd-edit.status.applied", target.rawImageId().value()));
+        ExternalPsdCoverageDiagnostics.notifyAppliedAndReport(
+                context,
+                this::notifyStatus,
+                this::format,
+                target.model(),
+                target.relations(),
+                session.key.modelImageIds(),
+                requestedRaw,
+                target.rawImageId(),
+                result);
         if (pending != null) {
             synchronized (session) {
                 if (!session.isInFlight(pending)) {

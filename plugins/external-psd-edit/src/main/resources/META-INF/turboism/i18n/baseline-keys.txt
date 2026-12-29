@@ -31,6 +31,7 @@ external-psd-edit.status.exporting
 external-psd-edit.status.paused-partial
 external-psd-edit.status.paused-reason
 external-psd-edit.status.preparing
+external-psd-edit.warn.mesh-coverage
 external-psd-edit.warn.session-invalidated
 external-psd-edit.warn.unresolved
 plugin.description

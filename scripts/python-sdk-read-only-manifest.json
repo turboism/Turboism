@@ -4651,6 +4651,10 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "registerImageAndRebind",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "relations",
     "readOnly": true
   }, {

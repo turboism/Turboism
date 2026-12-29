@@ -165,6 +165,16 @@ final class SessionModelTextures
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ModelImageBinding registerImageAndRebind(
+            final dev.turboism.sdk.cubism.model.AuthorizedImageContent image,
+            final dev.turboism.sdk.cubism.id.ArtMeshId target,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        return host.guarded(
+                generation, () -> delegate.registerImageAndRebind(image, target, syncSourceUvs, removePreviousInputs));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.ModelImageBinding bindModelImage(
             final dev.turboism.sdk.cubism.id.ModelImageId image, final dev.turboism.sdk.cubism.id.ArtMeshId target) {
         return host.guarded(generation, () -> delegate.bindModelImage(image, target));

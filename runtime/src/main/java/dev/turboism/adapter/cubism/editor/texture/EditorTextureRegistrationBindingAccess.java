@@ -292,6 +292,75 @@ final class EditorTextureRegistrationBindingAccess {
         });
     }
 
+    ModelImageBinding registerImageAndRebind(
+            final String identity,
+            final Object source,
+            final Object model,
+            final AuthorizedImageContent image,
+            final ArtMeshId target,
+            final boolean syncSourceUvs,
+            final boolean removePreviousInputs) {
+        requireRegisterBindAuthorization();
+        requireRebindAuthorization();
+        Objects.requireNonNull(image, "image");
+        Objects.requireNonNull(target, "target");
+        modelGuard.requireCurrent(identity, model);
+        return EditorHostThread.dispatch("Model image registration and rebinding", () -> {
+            modelGuard.requireCurrent(identity, model);
+            resolveBoundDocument(source, model);
+            final long generation = generationOf(identity);
+            final VerifiedEditorAuthoringTransactionHost host = selfHost(identity, source, model, generation);
+            final EditorAuthoringTransactionCoordinator active = authoringCoordinator != null
+                    ? authoringCoordinator
+                    : new EditorAuthoringTransactionCoordinator(host);
+            final EditorAuthoringTransactionCoordinator.Binding binding = bindingSupplier != null
+                    ? bindingSupplier.get()
+                    : host.binding(REGISTER_PLUGIN_ID)
+                            .orElseThrow(() -> new IllegalStateException("Editor authoring binding is unavailable."));
+            final Object meshSource = resolveArtMeshSource(source, target);
+            final Object extension = requireRebindableExtension(meshSource);
+            final List<Object> oldInputs = List.copyOf(list(EXTENSION_INPUTS, extension, "texture input"));
+            final Object targetState = callSites.readStaticField(TEXTURE_STATE_MODEL_IMAGE);
+            image.claim();
+            return participateOrExecute(active, binding, "Turboism: Register and Rebind Model Image", () -> {
+                final RegistrationMembers registration = buildRegistration(source, model, image);
+                active.mutate(
+                        binding,
+                        registrationContribution(
+                                binding, CubismOperation.REGISTER_MODEL_IMAGE.id(), source, registration));
+                final Object targetInput = callSites.construct(INPUT_CREATE, extension, registration.modelImage);
+                final List<Object> inputsToRemove = removePreviousInputs
+                        ? oldInputs.stream()
+                                .filter(input -> input != targetInput)
+                                .toList()
+                        : List.of();
+                final RebindMembers members = new RebindMembers(
+                        target.value(),
+                        extension,
+                        oldInputs,
+                        targetInput,
+                        inputsToRemove,
+                        callSites.invoke(EXTENSION_CURRENT_INPUT, extension),
+                        callSites.invoke(MESH_TEXTURE, meshSource),
+                        callSites.invoke(MESH_TEXTURE_STATE, meshSource),
+                        targetState,
+                        copyUvs(meshSource),
+                        syncSourceUvs,
+                        "model-image:" + registration.modelImageGuidValue);
+                active.mutate(
+                        binding,
+                        rebindContribution(
+                                binding,
+                                CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT.id(),
+                                meshSource,
+                                "Turboism: Register and Rebind Model Image",
+                                members));
+                return handle(
+                        identity, binding, registration.rawImageGuidValue, registration.modelImageGuidValue, target);
+            });
+        });
+    }
+
     ModelImageBinding bindModelImage(
             final String identity,
             final Object source,

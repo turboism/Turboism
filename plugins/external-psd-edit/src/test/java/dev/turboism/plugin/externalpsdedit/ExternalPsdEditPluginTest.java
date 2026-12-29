@@ -2120,4 +2120,95 @@ class ExternalPsdEditPluginTest {
         assertNotNull(created.get());
         assertEquals(0, schedulerCalls.get(), "EDT reentrancy must construct inline without re-queuing");
     }
+
+    @Test
+    void appliedSaveWithUncoveredPixelsEmitsCoverageWarningWhileCoveredMeshDoesNot() {
+        final int[] argb = new int[16 * 16];
+        java.util.Arrays.fill(argb, 0xFFFFFFFF);
+        final var tex = new dev.turboism.sdk.cubism.model.TexturePixels(16, 16, argb);
+        final var halfQuad = new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(0.5f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final var fullQuad = new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 0f),
+                        new dev.turboism.sdk.cubism.model.Point2(1f, 1f),
+                        new dev.turboism.sdk.cubism.model.Point2(0f, 1f)),
+                List.of(0, 1, 2, 0, 2, 3));
+
+        for (final boolean uncovered : List.of(true, false)) {
+            final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
+            final var rel = singleRelation(BINDING, 7L, 1L, RAW_A);
+            context.cubism().relations(rel);
+            final var meshGeom = uncovered ? halfQuad : fullQuad;
+            context.cubism().drawablesOverride = (dev.turboism.sdk.cubism.model.Drawables)
+                    java.lang.reflect.Proxy.newProxyInstance(
+                            dev.turboism.sdk.cubism.model.Drawables.class.getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.cubism.model.Drawables.class},
+                            (proxy, method, args) -> {
+                                if ("find".equals(method.getName()) && args != null && args.length == 1) {
+                                    final var id = (ArtMeshId) args[0];
+                                    return java.lang.reflect.Proxy.newProxyInstance(
+                                            dev.turboism.sdk.cubism.model.Drawable.class.getClassLoader(),
+                                            new Class<?>[] {dev.turboism.sdk.cubism.model.Drawable.class},
+                                            (dp, dm, da) -> switch (dm.getName()) {
+                                                case "id" -> id;
+                                                case "geometry" -> meshGeom;
+                                                case "texturePixels" -> Optional.of(tex);
+                                                default -> throw new UnsupportedOperationException(dm.getName());
+                                            });
+                                }
+                                throw new UnsupportedOperationException(method.getName());
+                            });
+
+            final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
+            plugin.init(context);
+            plugin.enable();
+            context.actions()
+                    .execute(
+                            ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                            selection(
+                                    BINDING,
+                                    ContextMenuRegistry.Location.PART_TAB,
+                                    item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+            final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
+            final var afterRel = singleRelation(BINDING, 7L, 2L, RAW_B);
+            final CompletableFuture<PsdReplaceResult> completion = new CompletableFuture<>();
+            context.cubism().textures().replaceCompletions.add(completion);
+
+            file.saveListener.accept(new TestRevision("save-cov"));
+            context.cubism().relations(afterRel);
+            completion.complete(new PsdReplaceResult(
+                    PsdReplaceResult.Status.APPLIED,
+                    "test",
+                    RAW_A,
+                    Optional.of(RAW_B),
+                    Optional.of(new TestRevision("save-cov")),
+                    Optional.of(afterRel)));
+
+            final boolean hasWarning = context.uiHost.notifications().stream()
+                    .anyMatch(n -> "external-psd-edit.warn.mesh-coverage".equals(n.id())
+                            && "WARNING".equals(n.severity())
+                            && n.message().contains("mesh-1"));
+            assertEquals(
+                    uncovered,
+                    hasWarning,
+                    "uncovered=" + uncovered + " notifications=" + context.uiHost.notifications());
+        }
+    }
 }

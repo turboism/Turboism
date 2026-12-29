@@ -19,11 +19,14 @@ import dev.turboism.plugin.mcp.transport.McpJobAwait;
 import dev.turboism.plugin.mcp.transport.McpJobEvent;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.plugin.psd.PsdLayerRelationDiff;
+import dev.turboism.plugin.psd.UvAlphaCoverageEvaluator;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
+import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdExportResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
@@ -35,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -304,9 +308,12 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 pruneSessionJobsLocked(sessionId);
             }
 
-            final CompletionStage<PsdReplaceResult> stage = execution.ui(() -> {
+            final ReplaceDispatch dispatch = execution.ui(() -> {
                 final ModelTextures textures = verifiedTexturesOnUi(rawExpectedState, rawImageId);
-                return textures.replaceRawImagePsd(new RawImageId(rawImageId), editFile, revision);
+                final Optional<TextureRelationsSnapshot> beforeRelations = safeRelations(textures);
+                final CompletionStage<PsdReplaceResult> stage =
+                        textures.replaceRawImagePsd(new RawImageId(rawImageId), editFile, revision);
+                return new ReplaceDispatch(stage, beforeRelations);
             });
 
             final String jobId = UUID.randomUUID().toString();
@@ -317,7 +324,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 jobs.put(jobId, job);
             }
 
-            stage.whenComplete((result, error) -> completeReplace(job, result, error));
+            dispatch.stage()
+                    .whenComplete((result, error) -> completeReplace(job, dispatch.beforeRelations(), result, error));
 
             return successEnvelope(job.snapshotForReplaceStart());
         } catch (PsdDomainException rejected) {
@@ -429,7 +437,11 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 job.sessionId, "textures.psd.export", job.jobId, terminalStatus, terminalStatus, false));
     }
 
-    private void completeReplace(final JobRecord job, final PsdReplaceResult result, final Throwable error) {
+    private void completeReplace(
+            final JobRecord job,
+            final Optional<TextureRelationsSnapshot> beforeRelations,
+            final PsdReplaceResult result,
+            final Throwable error) {
         if (error != null || result == null) {
             synchronized (lock) {
                 job.status = "FAILED";
@@ -442,6 +454,21 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
         final PsdReplaceResult.Status status = result.status();
         final String terminalStatus = status.name();
         final boolean ok = status == PsdReplaceResult.Status.APPLIED;
+        Map<String, Object> computedLayerDiff = null;
+        Map<String, Object> computedCoverageSummary = null;
+        if (ok) {
+            final RawImageId beforeRaw = result.before() != null ? result.before() : new RawImageId(job.rawImageId);
+            final RawImageId afterRaw = result.after().orElse(beforeRaw);
+            final Optional<TextureRelationsSnapshot> afterRelations = resolveAfterRelations(result);
+            final PsdLayerRelationDiff.Result diff =
+                    PsdLayerRelationDiff.diff(beforeRelations, afterRelations, beforeRaw, afterRaw);
+            if (diff.beforeAvailable() || diff.afterAvailable()) {
+                computedLayerDiff = diff.toMap();
+            }
+            if (!diff.affectedArtMeshIds().isEmpty()) {
+                computedCoverageSummary = analyzeAffectedMeshesCoverage(diff.affectedArtMeshIds());
+            }
+        }
         synchronized (lock) {
             job.status = terminalStatus;
             job.beforeRawImageId = result.before() != null ? result.before().value() : job.rawImageId;
@@ -452,11 +479,46 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         ? handle.findRevisionId(result.consumedRevision().orElseThrow())
                         : job.revisionId;
             }
+            job.layerDiff = computedLayerDiff;
+            job.meshCoverageSummary = computedCoverageSummary;
             job.diagnostic = sanitizeDiagnostic(result.diagnostic());
             job.completed.complete(null);
         }
         emitJobEvent(new McpJobEvent(
                 job.sessionId, "textures.psd.replace", job.jobId, terminalStatus, ok ? "" : terminalStatus, ok));
+    }
+
+    private Optional<TextureRelationsSnapshot> resolveAfterRelations(final PsdReplaceResult result) {
+        final Optional<TextureRelationsSnapshot> direct =
+                result.relations().filter(TextureRelationsSnapshot::isAvailable);
+        if (direct.isPresent()) {
+            return direct;
+        }
+        try {
+            return execution.ui(() -> safeRelations(cubism.model().active().textures()));
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private Map<String, Object> analyzeAffectedMeshesCoverage(
+            final List<dev.turboism.sdk.cubism.id.ArtMeshId> affectedArtMeshIds) {
+        try {
+            final UvAlphaCoverageEvaluator.BatchReport report = execution.ui(
+                    () -> UvAlphaCoverageEvaluator.analyzeBatch(cubism.model().active(), affectedArtMeshIds));
+            return report.toMap();
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static Optional<TextureRelationsSnapshot> safeRelations(final ModelTextures textures) {
+        try {
+            final TextureRelationsSnapshot snapshot = textures.relations();
+            return snapshot != null && snapshot.isAvailable() ? Optional.of(snapshot) : Optional.empty();
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private void emitJobEvent(final McpJobEvent event) {
@@ -644,6 +706,9 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
 
     // ---- records ------------------------------------------------------------
 
+    private record ReplaceDispatch(
+            CompletionStage<PsdReplaceResult> stage, Optional<TextureRelationsSnapshot> beforeRelations) {}
+
     private record RevisionEntry(String revisionId, int sequence, PsdFileRevision revision) {}
 
     private static final class HandleRecord {
@@ -715,6 +780,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
         String beforeRawImageId;
         String afterRawImageId;
         String consumedRevisionId;
+        Map<String, Object> layerDiff;
+        Map<String, Object> meshCoverageSummary;
         String diagnostic = "";
 
         JobRecord(final String jobId, final String sessionId, final String jobType, final String rawImageId) {
@@ -752,6 +819,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 if (beforeRawImageId != null) out.put("beforeRawImageId", beforeRawImageId);
                 if (afterRawImageId != null) out.put("afterRawImageId", afterRawImageId);
                 if (consumedRevisionId != null) out.put("consumedRevisionId", consumedRevisionId);
+                if (layerDiff != null) out.put("layerDiff", layerDiff);
+                if (meshCoverageSummary != null) out.put("meshCoverageSummary", meshCoverageSummary);
                 if (diagnostic != null && !diagnostic.isBlank()) out.put("diagnostic", diagnostic);
                 return out;
             }
@@ -779,6 +848,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                 if (beforeRawImageId != null) out.put("beforeRawImageId", beforeRawImageId);
                 if (afterRawImageId != null) out.put("afterRawImageId", afterRawImageId);
                 if (consumedRevisionId != null) out.put("consumedRevisionId", consumedRevisionId);
+                if (layerDiff != null) out.put("layerDiff", layerDiff);
+                if (meshCoverageSummary != null) out.put("meshCoverageSummary", meshCoverageSummary);
                 if (diagnostic != null && !diagnostic.isBlank()) out.put("diagnostic", diagnostic);
                 return out;
             }
@@ -843,6 +914,98 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("revisionId", idSchema()),
                         entry("sequence", linked(entry("type", "integer"), entry("minimum", 1)))),
                 List.of("revisionId", "sequence"));
+    }
+
+    private static Map<String, Object> layerSummarySchema() {
+        return object(
+                linked(
+                        entry("rawLayerId", idSchema()),
+                        entry("psdLayerId", linked(entry("type", List.of("string", "null")))),
+                        entry("name", linked(entry("type", "string"))),
+                        entry("entryKind", enumSchema(List.of("PIXEL", "GROUP")))),
+                List.of("rawLayerId", "psdLayerId", "name", "entryKind"));
+    }
+
+    private static Map<String, Object> layerDiffSchema() {
+        return object(
+                linked(
+                        entry("beforeAvailable", linked(entry("type", "boolean"))),
+                        entry("afterAvailable", linked(entry("type", "boolean"))),
+                        entry("addedLayers", array(layerSummarySchema())),
+                        entry("removedLayers", array(layerSummarySchema())),
+                        entry("retainedLayers", array(layerSummarySchema())),
+                        entry("addedCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("removedCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("retainedCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("affectedModelImageIds", array(idSchema())),
+                        entry("affectedArtMeshIds", array(idSchema()))),
+                List.of(
+                        "beforeAvailable",
+                        "afterAvailable",
+                        "addedLayers",
+                        "removedLayers",
+                        "retainedLayers",
+                        "addedCount",
+                        "removedCount",
+                        "retainedCount",
+                        "affectedModelImageIds",
+                        "affectedArtMeshIds"));
+    }
+
+    private static Map<String, Object> meshCoverageItemSchema() {
+        return object(
+                linked(
+                        entry("artMeshId", idSchema()),
+                        entry("status", enumSchema(List.of("ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED"))),
+                        entry("coverageScope", enumSchema(List.of("MODEL_IMAGE_FULL", "ATLAS_UV_BOUNDS"))),
+                        entry("sampledPixels", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("coveredPixels", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("opaquePixels", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("uncoveredOpaquePixels", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("uncoveredOpaqueFraction", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("uncoveredExceeded", linked(entry("type", "boolean"))),
+                        entry("pixelCellsTested", linked(entry("type", "integer"), entry("minimum", 0)))),
+                List.of(
+                        "artMeshId",
+                        "status",
+                        "coverageScope",
+                        "sampledPixels",
+                        "coveredPixels",
+                        "opaquePixels",
+                        "uncoveredOpaquePixels",
+                        "uncoveredOpaqueFraction",
+                        "uncoveredExceeded",
+                        "pixelCellsTested"));
+    }
+
+    private static Map<String, Object> meshCoverageSummarySchema() {
+        return object(
+                linked(
+                        entry("status", enumSchema(List.of("ANALYZED", "TEXTURE_UNAVAILABLE", "BUDGET_EXCEEDED"))),
+                        entry("alphaThreshold", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("maximumUncoveredOpaqueFraction", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("totalMeshes", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("analyzedMeshes", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("budgetExceededMeshes", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("textureUnavailableMeshes", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("uncoveredAlertCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("maxUncoveredOpaqueFraction", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("totalPixelCellsTested", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("pixelTestBudget", linked(entry("type", "integer"), entry("minimum", 1))),
+                        entry("meshes", array(meshCoverageItemSchema()))),
+                List.of(
+                        "status",
+                        "alphaThreshold",
+                        "maximumUncoveredOpaqueFraction",
+                        "totalMeshes",
+                        "analyzedMeshes",
+                        "budgetExceededMeshes",
+                        "textureUnavailableMeshes",
+                        "uncoveredAlertCount",
+                        "maxUncoveredOpaqueFraction",
+                        "totalPixelCellsTested",
+                        "pixelTestBudget",
+                        "meshes"));
     }
 
     private static Map<String, Object> exportDefinition() {
@@ -914,6 +1077,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("beforeRawImageId", idSchema()),
                         entry("afterRawImageId", idSchema()),
                         entry("consumedRevisionId", idSchema()),
+                        entry("layerDiff", layerDiffSchema()),
+                        entry("meshCoverageSummary", meshCoverageSummarySchema()),
                         entry("diagnostic", linked(entry("type", "string")))),
                 List.of("ok", "operation", "kind", "jobId", "jobType", "rawImageId", "status"));
         final Map<String, Object> handleOk = object(
@@ -985,6 +1150,8 @@ public final class McpPsdRoundTripDomain implements AutoCloseable {
                         entry("beforeRawImageId", idSchema()),
                         entry("afterRawImageId", idSchema()),
                         entry("consumedRevisionId", idSchema()),
+                        entry("layerDiff", layerDiffSchema()),
+                        entry("meshCoverageSummary", meshCoverageSummarySchema()),
                         entry("diagnostic", linked(entry("type", "string")))),
                 List.of("ok", "operation", "jobId", "rawImageId", "handleId", "revisionId", "status"));
         return linked(
