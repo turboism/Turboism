@@ -81,6 +81,9 @@ interface: swing
 | `turboism.file.read` | `application` | プラグインに限定されたキャッシュストレージから、キャッシュ済みプレビュー PNG を読み取ります。 |
 | `turboism.file.write` | `application` | プレビュー PNG とパスを含まないインデックスを、プラグインに限定されたキャッシュストレージへアトミックに書き込みます。 |
 | `turboism.event.publish` | `application` | 公開 `thumbnail.captured`/`thumbnail.deleted` イベントをインポートした依存プラグインへ、確定済みサムネイルと削除結果を配信します。 |
+| `turboism.event.subscribe` | `application` | プレビューキャプチャをスケジュールするドキュメント変更イベントを購読します。 |
+| `turboism.cubism.project.read` | `application` | プロジェクトのライフサイクルイベントからアクティブなドキュメント識別子を読み取ります。 |
+| `turboism.plugin.lifecycle.observe` | `application` | プラグインのライフサイクルイベントを監視し、コンシューマプラグインの読み込み時にキャッシュ済みプレビューサムネイルを再配信します。 |
 
 ## プライバシーとデータ
 

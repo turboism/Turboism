@@ -277,6 +277,68 @@ class LocalizedReadmeTest(unittest.TestCase):
             errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
         self.assertEqual(errors, [])
 
+    def test_translation_must_match_interface_when_declared_in_front_matter(self):
+        text = TRANSLATED_FRONT_MATTER.replace(
+            "version: 0.68.2\n---", "version: 0.68.2\ninterface: none\n---"
+        )
+        with ModuleFixture(README_zh__md=text) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR)
+        self.assertTrue(
+            any("front matter interface='none'; expected 'panel'" in error for error in errors),
+            errors,
+        )
+
+    def test_translation_rejects_missing_required_permission(self):
+        desc = descriptor(
+            permissions=[{"id": "turboism.file.read", "scope": "application", "reason": "Read."}]
+        )
+        with ModuleFixture(README_zh__md=TRANSLATED) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
+        self.assertTrue(
+            any("permissions missing from README: turboism.file.read" in e for e in errors),
+            errors,
+        )
+
+    def test_translation_rejects_undeclared_ghost_permission(self):
+        desc = descriptor(
+            permissions=[
+                {"id": "turboism.event.subscribe", "scope": "application", "reason": "Sub."}
+            ]
+        )
+        ghost_zh = (
+            TRANSLATED
+            + "\n## 权限\n\n"
+            + "| 权限 | 范围 | 请求原因 |\n|---|---|---|\n"
+            + "| `turboism.event.subscribe` | `application` | 订阅事件。 |\n"
+            + "| `turboism.file.write` | `application` | 幽灵权限。 |\n"
+        )
+        with ModuleFixture(README_zh__md=ghost_zh) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
+        self.assertTrue(
+            any(
+                "undeclared permissions listed in README: turboism.file.write" in e for e in errors
+            ),
+            errors,
+        )
+
+    def test_translation_ignores_removed_permission_in_changelog(self):
+        desc = descriptor(
+            permissions=[
+                {"id": "turboism.event.subscribe", "scope": "application", "reason": "Sub."}
+            ]
+        )
+        with_changelog = (
+            TRANSLATED
+            + "\n## 自定义安全说明\n\n"
+            + "- `turboism.event.subscribe`：订阅事件。\n\n"
+            + "## 更新日志\n\n"
+            + "### 0.68.2\n\n"
+            + "- 移除了不再使用的 `turboism.file.write` 权限。\n"
+        )
+        with ModuleFixture(README_zh__md=with_changelog) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
+        self.assertEqual(errors, [])
+
 
 class PrimaryReadmeTest(unittest.TestCase):
     def test_missing_primary_readme_is_an_error(self):
@@ -463,6 +525,46 @@ Project License.
         with ModuleFixture(README__md=bad_bundled) as module:
             errors = CHECK.validate_primary_readme(module, DESCRIPTOR, bundled_role)
         self.assertTrue(any("conflicts with front matter" in error for error in errors), errors)
+
+    def test_primary_readme_rejects_missing_and_ghost_permissions(self):
+        expected_role = ("feature", "development", "development-only")
+        desc = descriptor(
+            permissions=[
+                {"id": "turboism.event.subscribe", "scope": "application", "reason": "Sub."}
+            ]
+        )
+        missing_readme = self._primary_readme()
+        with ModuleFixture(README__md=missing_readme) as module:
+            errors = CHECK.validate_primary_readme(module, desc, expected_role)
+        self.assertTrue(
+            any("permissions missing from README: turboism.event.subscribe" in e for e in errors),
+            errors,
+        )
+
+        ghost_readme = self._primary_readme().replace(
+            "The manifest declares no permissions.",
+            "| Permission | Scope | Why |\n|---|---|---|\n"
+            "| `turboism.event.subscribe` | `application` | Sub. |\n"
+            "| `turboism.file.read` | `application` | Ghost. |",
+        )
+        with ModuleFixture(README__md=ghost_readme) as module:
+            errors = CHECK.validate_primary_readme(module, desc, expected_role)
+        self.assertTrue(
+            any("undeclared permissions listed in README: turboism.file.read" in e for e in errors),
+            errors,
+        )
+
+        changelog_readme = self._primary_readme().replace(
+            "The manifest declares no permissions.",
+            "| Permission | Scope | Why |\n|---|---|---|\n"
+            "| `turboism.event.subscribe` | `application` | Sub. |",
+        ).replace(
+            "- Initial release.",
+            "- Removed unused `turboism.file.read` permission.",
+        )
+        with ModuleFixture(README__md=changelog_readme) as module:
+            errors = CHECK.validate_primary_readme(module, desc, expected_role)
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":
