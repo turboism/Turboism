@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.test.Stubs;
 import java.net.URLClassLoader;
@@ -15,6 +16,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Type;
 
+@HostAppLibArtifactTest(
+        reason = "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) outside the 21-JAR archive")
 class ProjectLifecycleHostProfileTest {
 
     private static final Path PROJECT_ROOT = locateProjectRoot();

@@ -18,6 +18,7 @@ import dev.turboism.adapter.cubism.performance.ClipMaskProbeTargets;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
@@ -53,6 +54,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies 20-version bytecode rewriting, multi-transformer composition, fail-closed guards,
  * allocation reduction, and behavioral parity for {@link RenderPassTraversalTransformer}.
  */
+@ReviewedCubismArtifactTest
 class RenderPassTraversalArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";

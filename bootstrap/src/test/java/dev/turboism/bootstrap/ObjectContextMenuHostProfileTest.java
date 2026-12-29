@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.profile.ContextMenuBindingSpec;
 import dev.turboism.adapter.cubism.profile.ObjectContextMenuHostProfile;
 import dev.turboism.bootstrap.installer.VerifiedObjectContextMenuHookInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -389,6 +390,7 @@ class ObjectContextMenuHostProfileTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void transformsRealHostBytecodeForEveryReviewedArtifact() throws Exception {
         final Path refRoot = ReviewedCubismArtifactTestPaths.root();
         Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);

@@ -22,6 +22,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -84,6 +85,7 @@ final class DeserializeFastOptimizationTest {
     private static final String FINAL_FIELD_VALUE = "updated-final";
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesRealHostJarsAndIsIdempotent() throws Exception {
         final List<Path> jars = discoverHostJars();
         Assumptions.assumeFalse(jars.isEmpty(), "No Cubism host JARs present under ~/cubism-host-artifacts");

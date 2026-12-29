@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.bytecode.ui.ParameterPointContextMenuNativeMethodTransformer;
 import dev.turboism.adapter.cubism.profile.ParameterPointContextMenuHostProfile;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.net.URL;
@@ -91,6 +92,7 @@ class ParameterPointContextMenuHostProfileTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void transformsRealHostBytecodeForEveryReviewedArtifact() throws Exception {
         final Path refRoot = ReviewedCubismArtifactTestPaths.root();
         Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);

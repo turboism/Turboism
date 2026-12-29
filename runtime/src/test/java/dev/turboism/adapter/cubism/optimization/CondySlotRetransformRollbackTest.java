@@ -35,6 +35,7 @@ import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTra
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.invoke.MethodHandles;
@@ -71,6 +72,7 @@ import org.objectweb.asm.Opcodes;
  * {@code ConstantDynamic} slot dispatch and {@link DeferredGlErrorCheckTransformer}.
  */
 @ExtendWith(SyntheticReferenceShapeExtension.class)
+@HostAppLibArtifactTest(reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.GL3) for real host class linkage.")
 final class CondySlotRetransformRollbackTest {
 
     private static final String TEST_SLOT_PROPERTY = "turboism.test.condy-rollback-slot";

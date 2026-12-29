@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -110,6 +111,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
     private static final int OPAQUE_GREEN = 0xFF00FF00;
 
     @Test
+    @ReviewedCubismArtifactTest
     void pageLoopPatchReplacesBothHandoffCallSitesOnAll21Releases(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(
@@ -141,6 +143,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void modelExporterPatchStartsSpeculativePageWorkOnAll21Releases(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(
@@ -339,6 +342,7 @@ final class ExportPipelineOverlapAndZeroCopyTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void imageResourceGetImageUsesInstanceSynchronizationOnAll21Releases() throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(

@@ -18,6 +18,7 @@ import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUpload
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -54,6 +55,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
+@ReviewedCubismArtifactTest
 class MemoryLeakMitigationTest {
 
     private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";

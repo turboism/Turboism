@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
  * validates live end-to-end invalidation, no-op setter guards, sort-prep reuse, and pooled
  * traversal stack reuse on both Cubism 5.0.00 and Cubism 5.3.05.
  */
+@ReviewedCubismArtifactTest
 final class RenderPassFlatCacheArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";

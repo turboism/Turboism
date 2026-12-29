@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -258,6 +259,7 @@ final class ExportCloneAndDeformerOptimizationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesAll21HostReleasesForNewTargetsWithStrictVerifyAll(@TempDir final Path tempDir) throws Exception {
         final Map<String, Path> releaseJars = discoverAll21ReleaseJars();
         Assumptions.assumeTrue(

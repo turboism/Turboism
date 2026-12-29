@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.bootstrap.installer.VerifiedPsdPassThroughBlendInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,6 +51,7 @@ class VerifiedPsdPassThroughBlendInstallerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void admitsAvailableReviewedCubismArtifacts() {
         int admitted = 0;
         final RuntimeStartupConfig normal = new RuntimeStartupConfig(false, false, false, false);

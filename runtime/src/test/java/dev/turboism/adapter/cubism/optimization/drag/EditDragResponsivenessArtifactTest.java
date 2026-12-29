@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
  * linkage, bridge handle resolution, and {@link InputPathElisionTransformer} composition across
  * all locally available reviewed Cubism artifacts.
  */
+@ReviewedCubismArtifactTest
 final class EditDragResponsivenessArtifactTest {
 
     private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";

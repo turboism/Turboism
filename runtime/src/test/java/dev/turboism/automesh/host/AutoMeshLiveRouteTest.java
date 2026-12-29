@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,6 +49,7 @@ class AutoMeshLiveRouteTest {
             "(L" + MESH_EDITOR_POPUP_OWNER + "$AutoGenerateMeshDialog;Lcom/live2d/ui/event/z;)V";
 
     @Test
+    @ReviewedCubismArtifactTest
     void theMeshEditorPopupPlacesThroughTheGuardedFunnel() throws Exception {
         final Path root = AutoMeshFunnelTestSupport.refRoot();
         assumeTrue(root != null, NO_ARCHIVE_MESSAGE);

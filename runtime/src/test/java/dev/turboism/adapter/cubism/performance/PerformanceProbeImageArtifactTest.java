@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 
 /** Opt-in static check; reads exact class bytes but never starts or initializes Cubism. */
+@ReviewedCubismArtifactTest
 class PerformanceProbeImageArtifactTest {
     @Test
     void transformsEverySelectorOfTheExact5302ImageProfile() throws Exception {

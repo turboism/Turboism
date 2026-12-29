@@ -15,6 +15,7 @@ import dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedExternalAppCallbackHookInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
@@ -254,6 +255,7 @@ final class VerifiedExternalAppCallbackHookInstallerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void staticVerificationSkips50xAndVerifiesSetCallbackWeavingAcrossAll21ReviewedReleases() throws Exception {
         final Path refRoot = ReviewedCubismArtifactTestPaths.root();
         Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);

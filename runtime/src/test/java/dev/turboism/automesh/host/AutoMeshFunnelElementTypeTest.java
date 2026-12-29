@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -28,6 +29,7 @@ import org.objectweb.asm.signature.SignatureVisitor;
  *
  * <p>Without the artifact archive every case is skipped with an explicit assumption message.</p>
  */
+@ReviewedCubismArtifactTest
 class AutoMeshFunnelElementTypeTest {
 
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "
