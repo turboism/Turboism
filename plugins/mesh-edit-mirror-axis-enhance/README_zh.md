@@ -78,6 +78,12 @@ interface: embedded
 | `turboism.action.register` | `application` | 注册网格检查操作。 |
 | `turboism.cubism.model.write` | `application` | 更改当前网格镜像轴工具角度。 |
 | `turboism.ui.panel.contribute` | `application` | 将镜像轴角度控件贡献给 Cubism 的网格编辑器。 |
+| `turboism.event.subscribe` | `application` | 订阅项目文档生命周期和归档设置变更事件。 |
+| `turboism.cubism.project.read` | `application` | 在恢复或迁移按模型保存的镜像轴角度时标识当前活动项目文档。 |
+| `turboism.file.read` | `application` | 从插件存储加载按模型持久化的镜像轴角度。 |
+| `turboism.file.write` | `application` | 在插件存储中以原子方式持久化按模型的镜像轴角度。 |
+| `turboism.cubism.archive.read` | `application` | 在项目归档存在时读取内嵌的 `turboism/mirror-axis.json` 条目。 |
+| `turboism.cubism.archive.write` | `application` | 根据 Turboism 设置在项目归档中写入或移除 `turboism/mirror-axis.json` 条目。 |
 
 ## 隐私与数据
 

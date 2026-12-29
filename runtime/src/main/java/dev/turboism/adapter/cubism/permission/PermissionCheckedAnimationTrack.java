@@ -531,7 +531,8 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setVisualFrameStepAttribute");
         final AnimationAttribute unwrapped =
                 PermissionCheckedAnimationParameterGroup.unwrapAttribute(facade, attribute);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_TRACK,
                 delegate.guid(),
                 () -> delegate.setVisualFrameStepAttribute(unwrapped));

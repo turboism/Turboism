@@ -78,6 +78,12 @@ interface: embedded
 | `turboism.action.register` | `application` | メッシュ検査アクションを登録します。 |
 | `turboism.cubism.model.write` | `application` | 現在のメッシュのミラー軸ツール角度を変更します。 |
 | `turboism.ui.panel.contribute` | `application` | Cubism のメッシュエディターにミラー軸角度コントロールを追加します。 |
+| `turboism.event.subscribe` | `application` | プロジェクトドキュメントのライフサイクルおよびアーカイブ設定変更イベントを購読します。 |
+| `turboism.cubism.project.read` | `application` | モデルごとのミラー軸角度を復元または移行する際に、アクティブなプロジェクトドキュメントを識別します。 |
+| `turboism.file.read` | `application` | プラグインストレージからモデルごとに保存されたミラー軸角度を読み込みます。 |
+| `turboism.file.write` | `application` | モデルごとのミラー軸角度をプラグインストレージへアトミックに保存します。 |
+| `turboism.cubism.archive.read` | `application` | プロジェクトアーカイブ内に埋め込まれた `turboism/mirror-axis.json` エントリが存在する場合に読み取ります。 |
+| `turboism.cubism.archive.write` | `application` | Turboism の設定に従ってプロジェクトアーカイブ内の `turboism/mirror-axis.json` エントリを書き込みまたは削除します。 |
 
 ## プライバシーとデータ
 

@@ -81,6 +81,8 @@ final class HostTableJarVerifier {
             Set.of("artMeshAlphaCompMethod", "deformerCloseMethod", "deformerInitFlagField", "partsCloseMethod"),
             "parts-tree-custom-object.json",
             Set.of("attachTableMethod", "buildTreeMethod", "inspectorSetSelectionMethod", "tableValueMethod"),
+            "canvas-overlay.json",
+            Set.of("keyPressedMethod", "mouseActionMethod", "updateSceneMethod"),
             "deformer-tree-custom-object.json",
             Set.of("attachTableMethod", "buildTreeMethod"));
 
