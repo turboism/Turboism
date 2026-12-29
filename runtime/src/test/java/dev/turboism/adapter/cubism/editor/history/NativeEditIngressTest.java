@@ -612,6 +612,54 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void aTipKeyFormGridCommitDecodesLivePostStateAndNonTipSkipsObservedCache() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final List<Published> published = new ArrayList<>();
+        final NativeEditIngress ingress = new NativeEditIngress(
+                keyformGridUndoResolver(), manager, (o, r, s, l) -> published.add(new Published(o, r, s, l)));
+        ingress.attach();
+
+        // 1. Fresh tip commit (afterGrid == null): live read captures 3 keyforms and 1 binding -> BIND_PARAMETER
+        final MutableControllableMesh mesh = new MutableControllableMesh(
+                "ArtMesh1", "Face", List.of("k1", "k2", "k3"), new KeyformGridDouble(List.of("b1")));
+        final KeyFormGridCommitEntry tipEntry = new KeyFormGridCommitEntry(
+                "Bind parameter", mesh, List.of("k1"), List.of(), new KeyformGridDouble(List.of()), null);
+        manager.commit(tipEntry);
+        assertEquals(1, ingress.drain());
+
+        assertEquals(1, published.size());
+        assertEquals(CubismOperation.BIND_PARAMETER, published.get(0).operation());
+        assertEquals(Optional.of("ArtMesh1"), published.get(0).subjectId());
+        final var tipObserved = EditorHistoryMetadataRegistry.observed(tipEntry).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, tipObserved.detailLevel());
+        assertTrue(tipObserved.degradationCode().isEmpty());
+        assertEquals(Optional.of("3"), tipObserved.changes().get(0).after());
+        assertEquals(Optional.of("1"), tipObserved.changes().get(1).after());
+
+        // 2. Non-tip commit (two commits before drain): first degrades to PARTIAL + post-state-unavailable
+        // and MUST NOT be persisted into EditorHistoryMetadataRegistry.
+        published.clear();
+        mesh.keyforms = List.of("k1", "k2", "k3", "k4");
+        final KeyFormGridCommitEntry nonTipEntry = new KeyFormGridCommitEntry(
+                "Add point 1", mesh, List.of("k1", "k2", "k3"), List.of(), new KeyformGridDouble(List.of("b1")), null);
+        final KeyFormGridCommitEntry latestTipEntry = new KeyFormGridCommitEntry(
+                "Add point 2", mesh, List.of("k1", "k2", "k3"), List.of(), new KeyformGridDouble(List.of("b1")), null);
+        manager.commit(nonTipEntry);
+        manager.commit(latestTipEntry);
+        assertTrue(ingress.drain() >= 1);
+
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(nonTipEntry).isEmpty(),
+                "degraded KeyFormGridUndo must not be permanently cached in observed metadata");
+        final var latestObserved =
+                EditorHistoryMetadataRegistry.observed(latestTipEntry).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, latestObserved.detailLevel());
+        assertEquals(
+                CubismOperation.CREATE_PARAMETER_BINDING_POINT,
+                NativeHistoryOperations.resolve(latestObserved).operation());
+    }
+
+    @Test
     void commitCaptureWithoutEventPublicationPersistsPostStateWithoutPublishingEvents() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {
@@ -846,4 +894,139 @@ class NativeEditIngressTest {
     public record SourceId(String value) {}
 
     public record PartId(String value) {}
+
+    private static VerifiedMemberResolver keyformGridUndoResolver() {
+        final ArrayList<StaticSelector> all = new ArrayList<>();
+        for (final StaticSelector selector : selectors()) {
+            if (!selector.alias().equals("cubism.editor-model.art-mesh-source.class")) {
+                all.add(selector);
+            }
+        }
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(MutableControllableMesh.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(PartId.class)));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.keyform-grid-undo.class", internal(KeyFormGridCommitEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.target",
+                KeyFormGridCommitEntry.class,
+                "target",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.before",
+                KeyFormGridCommitEntry.class,
+                "before",
+                "()Ljava/util/List;"));
+        all.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.after",
+                KeyFormGridCommitEntry.class,
+                "after",
+                "()Ljava/util/List;"));
+        all.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+                KeyFormGridCommitEntry.class,
+                "beforeGrid",
+                "()L" + internal(KeyformGridDouble.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
+                KeyFormGridCommitEntry.class,
+                "afterGrid",
+                "()L" + internal(KeyformGridDouble.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable.keyforms",
+                MutableControllableMesh.class,
+                "keyforms",
+                "()Ljava/util/List;"));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable.keyform-grid",
+                MutableControllableMesh.class,
+                "keyformGrid",
+                "()L" + internal(KeyformGridDouble.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.keyform-grid.bindings",
+                KeyformGridDouble.class,
+                "bindings",
+                "()Ljava/util/List;"));
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                all,
+                NativeEditIngressTest.class.getClassLoader());
+    }
+
+    public record KeyformGridDouble(List<Object> bindings) {}
+
+    public static final class MutableControllableMesh extends ControllableSource {
+        private final SourceId id;
+        List<Object> keyforms;
+        KeyformGridDouble keyformGrid;
+
+        MutableControllableMesh(
+                final String id,
+                final String localName,
+                final List<Object> keyforms,
+                final KeyformGridDouble keyformGrid) {
+            super(localName);
+            this.id = new SourceId(id);
+            this.keyforms = keyforms;
+            this.keyformGrid = keyformGrid;
+        }
+
+        @Override
+        public SourceId id() {
+            return id;
+        }
+
+        public List<Object> keyforms() {
+            return keyforms;
+        }
+
+        public KeyformGridDouble keyformGrid() {
+            return keyformGrid;
+        }
+    }
+
+    public static final class KeyFormGridCommitEntry extends NativeUndoIngressObserverTest.Entry {
+        private final Object target;
+        private final List<Object> before;
+        private final List<Object> after;
+        private final KeyformGridDouble beforeGrid;
+        private final KeyformGridDouble afterGrid;
+
+        KeyFormGridCommitEntry(
+                final String name,
+                final Object target,
+                final List<Object> before,
+                final List<Object> after,
+                final KeyformGridDouble beforeGrid,
+                final KeyformGridDouble afterGrid) {
+            super(name);
+            this.target = target;
+            this.before = before;
+            this.after = after;
+            this.beforeGrid = beforeGrid;
+            this.afterGrid = afterGrid;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public List<Object> before() {
+            return before;
+        }
+
+        public List<Object> after() {
+            return after;
+        }
+
+        public KeyformGridDouble beforeGrid() {
+            return beforeGrid;
+        }
+
+        public KeyformGridDouble afterGrid() {
+            return afterGrid;
+        }
+    }
 }

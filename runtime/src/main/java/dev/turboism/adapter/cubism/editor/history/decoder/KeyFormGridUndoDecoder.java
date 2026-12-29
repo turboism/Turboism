@@ -15,10 +15,8 @@ import java.util.Optional;
 final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
 
     private static final String CLASS_ALIAS = "cubism.editor-history.semantic.keyform-grid-undo.class";
-    private static final String TARGET_ALIAS = "cubism.editor-history.semantic.keyform-grid-undo.target";
-    private static final String BEFORE_ALIAS = "cubism.editor-history.semantic.keyform-grid-undo.before";
-    private static final String AFTER_ALIAS = "cubism.editor-history.semantic.keyform-grid-undo.after";
     private static final String PROPERTY_KEYFORMS = "keyforms";
+    private static final String PROPERTY_KEYFORM_BINDINGS = "keyformBindings";
     private static final String DIAGNOSTIC_TARGET_UNRESOLVED = "history.target-unresolved";
     private static final String DIAGNOSTIC_POST_UNAVAILABLE = "history.detail.post-state-unavailable";
 
@@ -46,27 +44,70 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
         if (target.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
-        final Object rawBefore = handles.keyformGridUndoBefore().invoke(entry);
-        final Object rawAfter = handles.keyformGridUndoAfter().invoke(entry);
-        final Optional<String> before =
-                rawBefore instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
-        final Optional<String> after =
-                rawAfter instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
-        final boolean full = before.isPresent() && after.isPresent();
-        final HistoryChange change = new HistoryChange(
+        final Optional<String> beforeKeyforms =
+                listSize(handles.keyformGridUndoBefore().invoke(entry));
+        final Optional<String> beforeBindings =
+                bindingsSize(handles, handles.keyformGridUndoBeforeGrid().invoke(entry));
+
+        // KeyFormGridUndo initializes afterKeyformCopies as an empty list and afterKeyformGridCopy
+        // as null until the first undo() calls endEdit(). Only a non-null afterKeyformGridCopy
+        // proves that the post-state snapshot has been populated.
+        final Object rawAfterGrid = handles.keyformGridUndoAfterGrid().invoke(entry);
+        final Optional<String> afterKeyforms;
+        final Optional<String> afterBindings;
+        if (rawAfterGrid != null) {
+            afterKeyforms = listSize(handles.keyformGridUndoAfter().invoke(entry));
+            afterBindings = bindingsSize(handles, rawAfterGrid);
+        } else if (context.mayReadLiveTarget(entry)) {
+            afterKeyforms = listSize(handles.controllableSourceKeyforms().invoke(rawTarget));
+            afterBindings = bindingsSize(handles, handles.keyformGrid().invoke(rawTarget));
+        } else {
+            afterKeyforms = Optional.empty();
+            afterBindings = Optional.empty();
+        }
+
+        final boolean full = beforeKeyforms.isPresent()
+                && afterKeyforms.isPresent()
+                && beforeBindings.isPresent()
+                && afterBindings.isPresent();
+        final HistoryEditContext editContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryChange keyformsChange = new HistoryChange(
                 HistoryChange.Operation.SET,
                 Optional.of(0),
                 Optional.of(PROPERTY_KEYFORMS),
-                before,
-                after,
-                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+                beforeKeyforms,
+                afterKeyforms,
+                editContext);
+        final List<HistoryChange> changes = beforeBindings.isPresent() || afterBindings.isPresent()
+                ? List.of(
+                        keyformsChange,
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of(PROPERTY_KEYFORM_BINDINGS),
+                                beforeBindings,
+                                afterBindings,
+                                editContext))
+                : List.of(keyformsChange);
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 context.boundedLabel(label),
                 full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(target.orElseThrow()),
-                List.of(change),
+                changes,
                 Optional.empty(),
                 full ? Optional.empty() : Optional.of(DIAGNOSTIC_POST_UNAVAILABLE)));
+    }
+
+    private static Optional<String> listSize(final Object rawList) {
+        return rawList instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
+    }
+
+    private static Optional<String> bindingsSize(final HistoryDecoderCallSites handles, final Object rawGrid) {
+        if (rawGrid == null) {
+            return Optional.empty();
+        }
+        return listSize(handles.keyformGridBindings().invoke(rawGrid));
     }
 }

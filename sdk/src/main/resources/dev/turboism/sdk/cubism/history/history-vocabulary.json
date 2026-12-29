@@ -698,6 +698,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.keyforms"
   }, {
+    "name": "keyformBindings",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-bindings"
+  }, {
     "name": "brushGuid",
     "category": "CORE",
     "operations": [ "SET" ],

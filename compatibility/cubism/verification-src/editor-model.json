@@ -100019,6 +100019,120 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.pt-tns_set-corner"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-controllable.keyforms",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getKeyforms",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_controllable_keyforms"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_controllable_keyforms"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_controllable_keyforms"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils$KeyFormGridUndo",
+        "memberName": "getBeforeKeyformGridCopy",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.keyform_grid_undo_before_grid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.keyform_grid_undo_before_grid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.keyform_grid_undo_before_grid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils$KeyFormGridUndo",
+        "memberName": "getAfterKeyformGridCopy",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.keyform_grid_undo_after_grid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.keyform_grid_undo_after_grid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.keyform_grid_undo_after_grid"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -102179,7 +102293,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -104341,7 +104458,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -106504,7 +106624,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -108668,7 +108791,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -110928,7 +111054,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -113193,7 +113322,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -115458,7 +115590,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -117863,7 +117998,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -120268,7 +120406,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -122767,7 +122908,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -125274,7 +125418,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -127781,7 +127928,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -130288,7 +130438,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     },
     {
@@ -132795,7 +132948,10 @@
         2703,
         2704,
         2705,
-        2706
+        2706,
+        2707,
+        2708,
+        2709
       ]
     }
   ],

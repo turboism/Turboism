@@ -705,6 +705,8 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.keyform-grid-undo.target",
             "cubism.editor-history.semantic.keyform-grid-undo.before",
             "cubism.editor-history.semantic.keyform-grid-undo.after",
+            "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+            "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
             "cubism.editor-model.art-mesh-source.class",
             "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.warp-source.class",
@@ -715,6 +717,9 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.glue-source.class",
             "cubism.editor-model.parameter-controllable-source.id",
             "cubism.editor-model.parameter-controllable-source.local-name",
+            "cubism.editor-model.parameter-controllable.keyforms",
+            "cubism.editor-model.parameter-controllable.keyform-grid",
+            "cubism.editor-model.keyform-grid.bindings",
             "cubism.editor-model.id.value");
 
     /** Required selector aliases for {@code ADD_REMOVE_AFFECTER_REQUIRED_ALIASES}. */
