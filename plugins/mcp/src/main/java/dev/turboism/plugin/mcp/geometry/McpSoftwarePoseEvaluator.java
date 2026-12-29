@@ -188,7 +188,7 @@ public final class McpSoftwarePoseEvaluator {
     public record EvaluatedScene(
             List<McpMeshRasterizer.RenderMesh> meshes,
             List<McpMeshRasterizer.RenderArtPath> artPaths,
-            List<McpMeshRasterizer.DeformerOverlayNode> deformers) {
+            List<McpRasterInspectTypes.DeformerOverlayNode> deformers) {
         /**
          * Creates an evaluated scene without deformer overlay nodes.
          *
@@ -896,7 +896,7 @@ public final class McpSoftwarePoseEvaluator {
             artPaths.sort(Comparator.comparingInt(McpMeshRasterizer.RenderArtPath::drawOrder)
                     .thenComparingInt(McpMeshRasterizer.RenderArtPath::stableOrder));
         }
-        final List<McpMeshRasterizer.DeformerOverlayNode> deformerOverlayNodes =
+        final List<McpRasterInspectTypes.DeformerOverlayNode> deformerOverlayNodes =
                 McpPoseHierarchyVisuals.buildDeformerOverlayNodes(snapshot, evaluatedDeformers);
         return new EvaluatedScene(
                 List.copyOf(meshes), artPaths.isEmpty() ? List.of() : List.copyOf(artPaths), deformerOverlayNodes);
@@ -1163,7 +1163,7 @@ public final class McpSoftwarePoseEvaluator {
             final int fullHeight,
             final McpRenderGeometry.Crop crop,
             final boolean includeHidden) {
-        final McpMeshRasterizer.ViewportRenderResult rendered = McpMeshRasterizer.rasterizeToViewportWithTransform(
+        final McpRasterInspectTypes.ViewportRenderResult rendered = McpMeshRasterizer.rasterizeToViewportWithTransform(
                 scene.meshes(),
                 scene.artPaths(),
                 fullWidth,

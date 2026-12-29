@@ -35,15 +35,25 @@ val assembleStandaloneBridge =
             layout.projectDirectory.file(
                 "src/main/java/dev/turboism/plugin/mcp/support/McpBridgeHelpCodec.java"
             )
+        val jsonSource =
+            layout.projectDirectory.file(
+                "src/main/java/dev/turboism/plugin/mcp/support/McpBridgeJson.java"
+            )
+        val discoverySource =
+            layout.projectDirectory.file(
+                "src/main/java/dev/turboism/plugin/mcp/support/McpBridgeDiscovery.java"
+            )
         val outputFile = generatedBridgeDir.map {
             it.file("META-INF/turboism/mcp/TurboismMcpBridge.java")
         }
         inputs.file(bridgeSource)
         inputs.file(helpSource)
         inputs.file(codecSource)
+        inputs.file(jsonSource)
+        inputs.file(discoverySource)
         outputs.file(outputFile)
         doLast {
-            val sources = listOf(bridgeSource, helpSource, codecSource)
+            val sources = listOf(bridgeSource, helpSource, codecSource, jsonSource, discoverySource)
             val imports = linkedSetOf<String>()
             val bodies = mutableListOf<List<String>>()
             for (source in sources) {
@@ -53,7 +63,7 @@ val assembleStandaloneBridge =
                         line.startsWith("package ") -> {}
                         line.startsWith("import dev.turboism.plugin.mcp.") -> {}
                         line.startsWith("import ") -> imports.add(line)
-                        line.startsWith("public final class McpBridgeHelp") ->
+                        line.startsWith("public final class McpBridge") ->
                             body.add(line.removePrefix("public "))
                         else -> body.add(line)
                     }

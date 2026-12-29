@@ -1,10 +1,10 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
-import static dev.turboism.plugin.mcp.support.McpDomainSupport.optionalBoolean;
+import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncCodec.*;
+import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.support.McpDomainSupport.unsupportedError;
 import static dev.turboism.plugin.mcp.support.McpExpectedState.matchesOptionalBindingWave1State;
-import static dev.turboism.plugin.mcp.support.McpExpectedState.optionalBindingWave1Schema;
 import static dev.turboism.plugin.mcp.support.McpExpectedState.parseOptionalBindingWave1State;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
@@ -21,7 +21,6 @@ import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
-import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
@@ -30,7 +29,6 @@ import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileReadResult;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,8 +97,8 @@ public final class McpMotionSyncDomain {
     /** Constant or field for op ow analyzed result. */
     public static final String OP_OW_ANALYZED_RESULT = "analyzed_result";
 
-    private static final List<String> OPERATIONS = List.of(OP_REPLACE, OP_BAKE);
-    private static final List<String> PRESET_OPERATIONS = List.of(
+    static final List<String> OPERATIONS = List.of(OP_REPLACE, OP_BAKE);
+    static final List<String> PRESET_OPERATIONS = List.of(
             OP_PRESETS_LIST,
             OP_PRESETS_GET,
             OP_PRESETS_CREATE,
@@ -110,20 +108,20 @@ public final class McpMotionSyncDomain {
             OP_PRESETS_EXPORT_JSON,
             OP_PRESETS_SAVE,
             OP_PRESETS_RESET);
-    private static final List<String> IO_OPERATIONS = List.of(OP_IO_EXPORT_JSON, OP_IO_IMPORT_JSON);
-    private static final List<String> OW_OPERATIONS =
+    static final List<String> IO_OPERATIONS = List.of(OP_IO_EXPORT_JSON, OP_IO_IMPORT_JSON);
+    static final List<String> OW_OPERATIONS =
             List.of(OP_OW_STATE, OP_OW_LOAD_AUDIO, OP_OW_CONTROL, OP_OW_ANALYZED_RESULT);
-    private static final List<String> OW_CONTROL_ACTIONS =
+    static final List<String> OW_CONTROL_ACTIONS =
             List.of("RESTART", "RESUME", "STOP", "CLOSE_CLIP", "RESET_POSITION", "CLEAR", "SYNC_STATE");
 
-    private static final int MAX_ID_LENGTH = 256;
-    private static final int MAX_SETTINGS = 64;
-    private static final int MAX_ITEMS = 128;
-    private static final int MAX_AUDIO_BYTES = 64 * 1024 * 1024;
-    private static final int MAX_JSON_BYTES = 8 * 1024 * 1024;
-    private static final int MAX_XML_BYTES = 8 * 1024 * 1024;
-    private static final Set<String> READ_KEYS = Set.of();
-    private static final Set<String> APPLY_KEYS = Set.of(
+    static final int MAX_ID_LENGTH = 256;
+    static final int MAX_SETTINGS = 64;
+    static final int MAX_ITEMS = 128;
+    static final int MAX_AUDIO_BYTES = 64 * 1024 * 1024;
+    static final int MAX_JSON_BYTES = 8 * 1024 * 1024;
+    static final int MAX_XML_BYTES = 8 * 1024 * 1024;
+    static final Set<String> READ_KEYS = Set.of();
+    static final Set<String> APPLY_KEYS = Set.of(
             "expectedState",
             "operation",
             "settings",
@@ -561,453 +559,6 @@ public final class McpMotionSyncDomain {
         }
     }
 
-    private static Map<String, Object> staleStateError() {
-        return unsupportedError(
-                "STALE_STATE",
-                "Document, model, or history state changed since expectedState was captured; "
-                        + "re-read motion_sync.read.");
-    }
-
-    private static BakeInputs parseBakeInputs(final Map<String, Object> args) {
-        final String settingId = requiredText(args, "settingId");
-        final String audioGrantId = requiredText(args, "audioGrantId");
-        final double framesPerSecond =
-                args.containsKey("framesPerSecond") ? McpToolArgParsers.requiredDouble(args, "framesPerSecond") : 30.0;
-        final int startFrame = args.containsKey("startFrame") ? McpToolArgParsers.requiredInt(args, "startFrame") : 0;
-        final MotionSyncSettings.BakeOptions options = parseBakeOptions(args.get("options"));
-        final Optional<MotionSyncSettings.BakeTarget> target = parseBakeTarget(args.get("target"));
-        return new BakeInputs(settingId, audioGrantId, framesPerSecond, startFrame, options, target);
-    }
-
-    private static Map<String, Object> projectReplaceOutput(
-            final MotionSyncSettings updated, final Map<String, Object> state, final boolean readbackUnavailable) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", OP_REPLACE);
-        output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-        output.put("settingCount", updated.settings().size());
-        output.put("settings", projectSettings(updated.settings()));
-        if (readbackUnavailable) {
-            output.put("readbackUnavailable", true);
-        } else {
-            output.put("state", state);
-        }
-        return envelope(Collections.unmodifiableMap(output));
-    }
-
-    private static Map<String, Object> projectBakeOutput(
-            final MotionSyncSettings.BakeResult result,
-            final Map<String, Object> state,
-            final boolean readbackUnavailable) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", OP_BAKE);
-        output.put("undoEnvelope", result.keyframesWritten() > 0 ? "STANDALONE_NATIVE_UNDO" : "READ_ONLY_ANALYSIS");
-        output.put("settingId", result.settingId());
-        output.put("framesPerSecond", result.framesPerSecond());
-        output.put("startFrame", result.startFrame());
-        output.put("frameCount", result.frameCount());
-        output.put("keyframesWritten", result.keyframesWritten());
-        output.put(
-                "bakedParameterIds",
-                result.parameterKeyframes().keySet().stream()
-                        .map(ParameterId::value)
-                        .toList());
-        final List<Map<String, Object>> curves =
-                new ArrayList<>(result.parameterKeyframes().size());
-        for (final Map.Entry<ParameterId, List<MotionSyncSettings.BakedKeyframe>> entry :
-                result.parameterKeyframes().entrySet()) {
-            final List<Map<String, Object>> keyframes =
-                    new ArrayList<>(entry.getValue().size());
-            for (final MotionSyncSettings.BakedKeyframe kf : entry.getValue()) {
-                keyframes.add(linked(entry("frame", kf.frame()), entry("value", kf.value())));
-            }
-            curves.add(linked(
-                    entry("parameterId", entry.getKey().value()),
-                    entry("keyframes", Collections.unmodifiableList(keyframes))));
-        }
-        output.put("parameterKeyframes", Collections.unmodifiableList(curves));
-        if (readbackUnavailable) {
-            output.put("readbackUnavailable", true);
-        } else {
-            output.put("state", state);
-        }
-        return envelope(Collections.unmodifiableMap(output));
-    }
-
-    private static List<Map<String, Object>> projectSettings(final List<MotionSyncSettings.Setting> settings) {
-        final List<Map<String, Object>> rows = new ArrayList<>(settings.size());
-        for (final MotionSyncSettings.Setting setting : settings) {
-            final Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", setting.id());
-            row.put("name", setting.name());
-            row.put("readyForAnalyze", setting.readyForAnalyze());
-            final MotionSyncSettings.PostProcessing pp = setting.postProcessing();
-            row.put(
-                    "postProcessing",
-                    linked(
-                            entry("blendPercentage", pp.blendPercentage()),
-                            entry("smoothAmount", pp.smoothAmount()),
-                            entry("sampleRate", pp.sampleRate())));
-            final MotionSyncSettings.Mapping mapping = setting.mapping();
-            final List<Map<String, Object>> cubismParams =
-                    new ArrayList<>(mapping.cubismParameters().size());
-            for (final MotionSyncSettings.CubismParameter p : mapping.cubismParameters()) {
-                cubismParams.add(linked(
-                        entry("parameterId", p.parameterId().value()),
-                        entry("name", p.name()),
-                        entry("min", p.min()),
-                        entry("max", p.max()),
-                        entry("damper", p.damper()),
-                        entry("smooth", p.smooth())));
-            }
-            final List<Map<String, Object>> audioParams =
-                    new ArrayList<>(mapping.audioParameters().size());
-            for (final MotionSyncSettings.AudioParameter a : mapping.audioParameters()) {
-                final Map<String, Object> audioMap = new LinkedHashMap<>();
-                audioMap.put("audioId", a.audioId());
-                audioMap.put("name", a.name());
-                a.min().ifPresent(v -> audioMap.put("min", v));
-                a.max().ifPresent(v -> audioMap.put("max", v));
-                audioMap.put("scale", a.scale());
-                audioMap.put("enabled", a.enabled());
-                audioParams.add(Collections.unmodifiableMap(audioMap));
-            }
-            final List<Map<String, Object>> mappingItems =
-                    new ArrayList<>(mapping.mappingItems().size());
-            for (final Map.Entry<String, MotionSyncSettings.MappingItem> entry :
-                    mapping.mappingItems().entrySet()) {
-                final MotionSyncSettings.MappingItem item = entry.getValue();
-                final List<Map<String, Object>> detailsList =
-                        new ArrayList<>(item.details().size());
-                for (final Map.Entry<ParameterId, MotionSyncSettings.MappingDetail> dEntry :
-                        item.details().entrySet()) {
-                    final Map<String, Object> detailObj = new LinkedHashMap<>();
-                    detailObj.put("parameterId", dEntry.getKey().value());
-                    if (dEntry.getValue() instanceof MotionSyncSettings.ShapeDetail shape) {
-                        detailObj.put("type", "SHAPE");
-                        detailObj.put("audioId", shape.audioId());
-                        detailObj.put("target", shape.target());
-                    } else if (dEntry.getValue() instanceof MotionSyncSettings.InfluencyDetail inf) {
-                        detailObj.put("type", "INFLUENCY");
-                        detailObj.put("audioId", inf.audioId());
-                        detailObj.put("influence", inf.influence());
-                        detailObj.put("scale", inf.scale());
-                        detailObj.put("reverse", inf.reverse());
-                    }
-                    detailsList.add(Collections.unmodifiableMap(detailObj));
-                }
-                mappingItems.add(linked(
-                        entry("audioId", item.audioId()),
-                        entry("type", item.type().name()),
-                        entry("details", Collections.unmodifiableList(detailsList))));
-            }
-            row.put(
-                    "mapping",
-                    linked(
-                            entry("syncType", mapping.syncType().name()),
-                            entry("useCase", mapping.useCase().name()),
-                            entry("cubismParameters", cubismParams),
-                            entry("audioParameters", audioParams),
-                            entry("mappingItems", Collections.unmodifiableList(mappingItems))));
-            rows.add(Collections.unmodifiableMap(row));
-        }
-        return Collections.unmodifiableList(rows);
-    }
-
-    private static List<MotionSyncSettings.Setting> parseSettings(final Object raw) {
-        if (!(raw instanceof List<?> list)) {
-            throw new IllegalArgumentException("settings must be an array");
-        }
-        if (list.size() > MAX_SETTINGS) {
-            throw new IllegalArgumentException("settings exceeds maximum size " + MAX_SETTINGS);
-        }
-        final List<MotionSyncSettings.Setting> result = new ArrayList<>(list.size());
-        for (final Object item : list) {
-            final Map<String, Object> map = asMap(item, "setting");
-            final String id = requiredText(map, "id");
-            final String name = McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, "");
-            final Map<String, Object> ppMap = asMap(map.get("postProcessing"), "postProcessing");
-            final MotionSyncSettings.PostProcessing pp = new MotionSyncSettings.PostProcessing(
-                    McpToolArgParsers.requiredFloat(ppMap, "blendPercentage"),
-                    McpToolArgParsers.requiredInt(ppMap, "smoothAmount"),
-                    McpToolArgParsers.requiredFloat(ppMap, "sampleRate"));
-            final Map<String, Object> mMap = asMap(map.get("mapping"), "mapping");
-            final MotionSyncSettings.SyncType syncType = MotionSyncSettings.SyncType.valueOf(
-                    McpToolArgParsers.optionalRawString(mMap, "syncType", MAX_ID_LENGTH, "CRI"));
-            final MotionSyncSettings.UseCaseType useCase = MotionSyncSettings.UseCaseType.valueOf(
-                    McpToolArgParsers.optionalRawString(mMap, "useCase", MAX_ID_LENGTH, "MOUTH"));
-            final List<MotionSyncSettings.CubismParameter> cubismParams =
-                    parseCubismParameters(mMap.get("cubismParameters"));
-            final List<MotionSyncSettings.AudioParameter> audioParams =
-                    parseAudioParameters(mMap.get("audioParameters"));
-            final Map<String, MotionSyncSettings.MappingItem> mappingItems =
-                    parseMappingItems(mMap.get("mappingItems"));
-            final MotionSyncSettings.Mapping mapping =
-                    new MotionSyncSettings.Mapping(syncType, useCase, cubismParams, audioParams, mappingItems);
-            result.add(new MotionSyncSettings.Setting(id, name, true, pp, mapping));
-        }
-        return result;
-    }
-
-    private static List<MotionSyncSettings.CubismParameter> parseCubismParameters(final Object raw) {
-        if (raw == null) {
-            return List.of();
-        }
-        if (!(raw instanceof List<?> list) || list.size() > MAX_ITEMS) {
-            throw new IllegalArgumentException("cubismParameters must be an array up to " + MAX_ITEMS + " entries");
-        }
-        final List<MotionSyncSettings.CubismParameter> result = new ArrayList<>(list.size());
-        for (final Object entry : list) {
-            final Map<String, Object> map = asMap(entry, "cubismParameter");
-            result.add(new MotionSyncSettings.CubismParameter(
-                    new ParameterId(requiredText(map, "parameterId")),
-                    McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, ""),
-                    McpToolArgParsers.requiredFloat(map, "min"),
-                    McpToolArgParsers.requiredFloat(map, "max"),
-                    McpToolArgParsers.requiredFloat(map, "damper"),
-                    McpToolArgParsers.requiredInt(map, "smooth")));
-        }
-        return result;
-    }
-
-    private static List<MotionSyncSettings.AudioParameter> parseAudioParameters(final Object raw) {
-        if (raw == null) {
-            return List.of();
-        }
-        if (!(raw instanceof List<?> list) || list.size() > MAX_ITEMS) {
-            throw new IllegalArgumentException("audioParameters must be an array up to " + MAX_ITEMS + " entries");
-        }
-        final List<MotionSyncSettings.AudioParameter> result = new ArrayList<>(list.size());
-        for (final Object entry : list) {
-            final Map<String, Object> map = asMap(entry, "audioParameter");
-            result.add(new MotionSyncSettings.AudioParameter(
-                    requiredText(map, "audioId"),
-                    McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, ""),
-                    McpToolArgParsers.optionalFloatValue(map, "min"),
-                    McpToolArgParsers.optionalFloatValue(map, "max"),
-                    McpToolArgParsers.requiredFloat(map, "scale"),
-                    optionalBoolean(map, "enabled", true)));
-        }
-        return result;
-    }
-
-    private static Map<String, MotionSyncSettings.MappingItem> parseMappingItems(final Object raw) {
-        if (raw == null) {
-            return Map.of();
-        }
-        if (!(raw instanceof List<?> list) || list.size() > MAX_ITEMS) {
-            throw new IllegalArgumentException("mappingItems must be an array up to " + MAX_ITEMS + " entries");
-        }
-        final Map<String, MotionSyncSettings.MappingItem> result = new LinkedHashMap<>(list.size());
-        for (final Object entry : list) {
-            final Map<String, Object> itemMap = asMap(entry, "mappingItem");
-            final String audioId = requiredText(itemMap, "audioId");
-            final MotionSyncSettings.MappingType type =
-                    MotionSyncSettings.MappingType.valueOf(requiredText(itemMap, "type"));
-            final Object detailsRawObj = itemMap.get("details");
-            if (!(detailsRawObj instanceof List<?> detailsList) || detailsList.size() > MAX_ITEMS) {
-                throw new IllegalArgumentException("details must be an array up to " + MAX_ITEMS + " entries");
-            }
-            final Map<ParameterId, MotionSyncSettings.MappingDetail> details = new LinkedHashMap<>(detailsList.size());
-            for (final Object detailEntry : detailsList) {
-                final Map<String, Object> dMap = asMap(detailEntry, "detail");
-                final ParameterId paramId = new ParameterId(requiredText(dMap, "parameterId"));
-                final String detailAudioId =
-                        McpToolArgParsers.optionalRawString(dMap, "audioId", MAX_ID_LENGTH, audioId);
-                final MotionSyncSettings.MappingDetail detail =
-                        switch (type) {
-                            case SHAPE ->
-                                new MotionSyncSettings.ShapeDetail(
-                                        detailAudioId, McpToolArgParsers.requiredFloat(dMap, "target"));
-                            case INFLUENCY ->
-                                new MotionSyncSettings.InfluencyDetail(
-                                        detailAudioId,
-                                        McpToolArgParsers.requiredFloat(dMap, "influence"),
-                                        McpToolArgParsers.requiredFloat(dMap, "scale"),
-                                        optionalBoolean(dMap, "reverse", false));
-                        };
-                details.put(paramId, detail);
-            }
-            result.put(audioId, new MotionSyncSettings.MappingItem(audioId, type, details));
-        }
-        return result;
-    }
-
-    private static MotionSyncSettings.BakeOptions parseBakeOptions(final Object raw) {
-        if (raw == null) {
-            return MotionSyncSettings.BakeOptions.defaults();
-        }
-        final Map<String, Object> map = asMap(raw, "options");
-        final boolean makingCurve = optionalBoolean(map, "makingCurve", true);
-        final boolean adjustTrackLength = optionalBoolean(map, "adjustTrackLength", false);
-        final float audioLevelLimit =
-                map.containsKey("audioLevelLimit") ? McpToolArgParsers.requiredFloat(map, "audioLevelLimit") : 0.0f;
-        final float audioLevelEffectRatio = map.containsKey("audioLevelEffectRatio")
-                ? McpToolArgParsers.requiredFloat(map, "audioLevelEffectRatio")
-                : 1.0f;
-        return new MotionSyncSettings.BakeOptions(
-                makingCurve, adjustTrackLength, audioLevelLimit, audioLevelEffectRatio);
-    }
-
-    private static Optional<MotionSyncSettings.BakeTarget> parseBakeTarget(final Object raw) {
-        if (raw == null) {
-            return Optional.empty();
-        }
-        final Map<String, Object> map = asMap(raw, "target");
-        return Optional.of(new MotionSyncSettings.BakeTarget(
-                requiredText(map, "animationName"), requiredText(map, "sceneGuid"), requiredText(map, "trackGuid")));
-    }
-
-    private static Map<String, Object> asMap(final Object raw, final String name) {
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException(name + " must be an object");
-        }
-        final Map<String, Object> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String key)) {
-                throw new IllegalArgumentException(name + " keys must be strings");
-            }
-            result.put(key, entry.getValue());
-        }
-        return result;
-    }
-
-    private static Map<String, Object> settingSchema() {
-        final Map<String, Object> postProcSchema = object(
-                linked(
-                        entry("blendPercentage", Map.of("type", "number")),
-                        entry("smoothAmount", nonNegativeInteger()),
-                        entry("sampleRate", Map.of("type", "number"))),
-                List.of("blendPercentage", "smoothAmount", "sampleRate"));
-        final Map<String, Object> cubismParamSchema = object(
-                linked(
-                        entry("parameterId", text(MAX_ID_LENGTH)),
-                        entry("name", text(MAX_ID_LENGTH)),
-                        entry("min", Map.of("type", "number")),
-                        entry("max", Map.of("type", "number")),
-                        entry("damper", Map.of("type", "number")),
-                        entry("smooth", nonNegativeInteger())),
-                List.of("parameterId", "name", "min", "max", "damper", "smooth"));
-        final Map<String, Object> audioParamSchema = object(
-                linked(
-                        entry("audioId", text(MAX_ID_LENGTH)),
-                        entry("name", text(MAX_ID_LENGTH)),
-                        entry("min", Map.of("type", "number")),
-                        entry("max", Map.of("type", "number")),
-                        entry("scale", Map.of("type", "number")),
-                        entry("enabled", Map.of("type", "boolean"))),
-                List.of("audioId", "name", "scale", "enabled"));
-        final Map<String, Object> detailSchema = object(
-                linked(
-                        entry("parameterId", text(MAX_ID_LENGTH)),
-                        entry("type", Map.of("type", "string", "enum", List.of("SHAPE", "INFLUENCY"))),
-                        entry("audioId", text(MAX_ID_LENGTH)),
-                        entry("target", Map.of("type", "number")),
-                        entry("influence", Map.of("type", "number")),
-                        entry("scale", Map.of("type", "number")),
-                        entry("reverse", Map.of("type", "boolean"))),
-                List.of("parameterId", "type", "audioId"));
-        final Map<String, Object> mappingItemSchema = object(
-                linked(
-                        entry("audioId", text(MAX_ID_LENGTH)),
-                        entry("type", Map.of("type", "string", "enum", List.of("SHAPE", "INFLUENCY"))),
-                        entry("details", Map.of("type", "array", "items", detailSchema))),
-                List.of("audioId", "type", "details"));
-        final Map<String, Object> mappingSchema = object(
-                linked(
-                        entry("syncType", Map.of("type", "string", "enum", List.of("CRI"))),
-                        entry("useCase", Map.of("type", "string", "enum", List.of("MOUTH", "COMMON"))),
-                        entry("cubismParameters", Map.of("type", "array", "items", cubismParamSchema)),
-                        entry("audioParameters", Map.of("type", "array", "items", audioParamSchema)),
-                        entry("mappingItems", Map.of("type", "array", "items", mappingItemSchema))),
-                List.of("syncType", "useCase", "cubismParameters", "audioParameters", "mappingItems"));
-        return object(
-                linked(
-                        entry("id", text(MAX_ID_LENGTH)),
-                        entry("name", text(MAX_ID_LENGTH)),
-                        entry("readyForAnalyze", Map.of("type", "boolean")),
-                        entry("postProcessing", postProcSchema),
-                        entry("mapping", mappingSchema)),
-                List.of("id", "name", "readyForAnalyze", "postProcessing", "mapping"));
-    }
-
-    private static Map<String, Object> readOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("state", optionalBindingWave1Schema()),
-                        entry("settingCount", nonNegativeInteger()),
-                        entry("settings", Map.of("type", "array", "items", settingSchema())),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
-    }
-
-    private static Map<String, Object> applyOutputSchema() {
-        final Map<String, Object> keyframeSchema = object(
-                linked(entry("frame", nonNegativeInteger()), entry("value", Map.of("type", "number"))),
-                List.of("frame", "value"));
-        final Map<String, Object> parameterCurveSchema = object(
-                linked(
-                        entry("parameterId", text(MAX_ID_LENGTH)),
-                        entry("keyframes", Map.of("type", "array", "items", keyframeSchema))),
-                List.of("parameterId", "keyframes"));
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", optionalBindingWave1Schema()),
-                        entry("settingCount", nonNegativeInteger()),
-                        entry("settings", Map.of("type", "array", "items", settingSchema())),
-                        entry("settingId", text(MAX_ID_LENGTH)),
-                        entry("framesPerSecond", Map.of("type", "number")),
-                        entry("startFrame", nonNegativeInteger()),
-                        entry("frameCount", nonNegativeInteger()),
-                        entry("keyframesWritten", nonNegativeInteger()),
-                        entry("bakedParameterIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
-                        entry("parameterKeyframes", Map.of("type", "array", "items", parameterCurveSchema)),
-                        entry("readbackUnavailable", Map.of("type", "boolean")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
-    }
-
-    private static Map<String, Object> readDefinition() {
-        return readToolDefinition(
-                READ,
-                "Read MotionSync Settings",
-                "Reads the active model's MotionSync settings (CMotionSyncSettingSourceSet) on Cubism "
-                        + "5.0.00–5.3.05 and returns a fresh state token for turboism.motion_sync.apply.",
-                object(Map.of(), List.of()),
-                readOutputSchema());
-    }
-
-    private static Map<String, Object> applyDefinition() {
-        final Map<String, Object> inputSchema = object(
-                linked(
-                        entry("expectedState", optionalBindingWave1Schema()),
-                        entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
-                        entry("settings", Map.of("type", "array", "items", Map.of("type", "object"))),
-                        entry("settingId", text(MAX_ID_LENGTH)),
-                        entry("audioGrantId", text(MAX_ID_LENGTH)),
-                        entry("framesPerSecond", Map.of("type", "number")),
-                        entry("startFrame", nonNegativeInteger()),
-                        entry("options", Map.of("type", "object")),
-                        entry("target", Map.of("type", "object"))),
-                List.of("expectedState", "operation"));
-        return writeToolDefinition(
-                APPLY,
-                "Replace or Bake MotionSync Settings",
-                "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis "
-                        + "and curve baking from an authorized WAV grant (operation='bake') on Cubism "
-                        + "5.0.00–5.3.05. All parameter IDs are validated against the active model before "
-                        + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
-                inputSchema,
-                applyOutputSchema());
-    }
-
     // -------------------------------------------------------------------------
     // Presets tool (turboism.motion_sync.presets)
     // -------------------------------------------------------------------------
@@ -1266,49 +817,6 @@ public final class McpMotionSyncDomain {
             return new IoImportSnapshot(false, imported, null, true);
         }
     }
-
-    private static Map<String, Object> projectIoExportOutput(
-            final String operation,
-            final MotionSyncService.MotionSyncJsonExportResult result,
-            final boolean writtenToGrant) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", operation);
-        output.put("available", result.available());
-        output.put("settingCount", result.settingCount());
-        if (writtenToGrant) {
-            output.put("undoEnvelope", "EXTERNAL_FILE_WRITE");
-            output.put("writtenToGrant", true);
-        } else {
-            output.put("json", result.json());
-        }
-        return envelope(Collections.unmodifiableMap(output));
-    }
-
-    private static Map<String, Object> projectIoImportOutput(
-            final String operation,
-            final MotionSyncService.MotionSyncJsonImportResult imported,
-            final Map<String, Object> state,
-            final boolean readbackUnavailable) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", operation);
-        output.put("available", imported.available());
-        output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-        output.put("importedSettingCount", imported.importedSettingCount());
-        output.put(
-                "settings",
-                imported.settings() == null
-                        ? List.of()
-                        : projectSettings(imported.settings().settings()));
-        if (readbackUnavailable) {
-            output.put("readbackUnavailable", true);
-        } else {
-            output.put("state", state);
-        }
-        return envelope(Collections.unmodifiableMap(output));
-    }
-
     // -------------------------------------------------------------------------
     // OWViewer Audio Preview tool (turboism.motion_sync.ow_preview)
     // -------------------------------------------------------------------------
@@ -1387,7 +895,7 @@ public final class McpMotionSyncDomain {
 
     private record ReadSnapshot(Map<String, Object> binding, MotionSyncSettings settings, RuntimeException failure) {}
 
-    private record BakeInputs(
+    record BakeInputs(
             String settingId,
             String audioGrantId,
             double framesPerSecond,
@@ -1443,201 +951,5 @@ public final class McpMotionSyncDomain {
         try (McpFileGrantDomain.Lease lease = grants.consume(session, grantId, UserFileMode.WRITE, extension)) {
             execution.stage(() -> userFiles.writeBytesAtomicBounded(lease.handle(), bytes, maxBytes));
         }
-    }
-
-    private static MotionSyncSettings.Mapping parseMapping(final Object raw) {
-        final Map<String, Object> mMap = asMap(raw, "mapping");
-        final MotionSyncSettings.SyncType syncType = MotionSyncSettings.SyncType.valueOf(
-                McpToolArgParsers.optionalRawString(mMap, "syncType", MAX_ID_LENGTH, "CRI"));
-        final MotionSyncSettings.UseCaseType useCase = MotionSyncSettings.UseCaseType.valueOf(
-                McpToolArgParsers.optionalRawString(mMap, "useCase", MAX_ID_LENGTH, "MOUTH"));
-        final List<MotionSyncSettings.CubismParameter> cubismParams =
-                parseCubismParameters(mMap.get("cubismParameters"));
-        final List<MotionSyncSettings.AudioParameter> audioParams = parseAudioParameters(mMap.get("audioParameters"));
-        final Map<String, MotionSyncSettings.MappingItem> mappingItems = parseMappingItems(mMap.get("mappingItems"));
-        return new MotionSyncSettings.Mapping(syncType, useCase, cubismParams, audioParams, mappingItems);
-    }
-
-    private static List<String> parseStringList(final Object raw, final String name) {
-        if (!(raw instanceof List<?> list) || list.size() > MAX_ITEMS) {
-            throw new IllegalArgumentException(name + " must be an array up to " + MAX_ITEMS + " entries");
-        }
-        final List<String> out = new ArrayList<>(list.size());
-        for (final Object item : list) {
-            if (!(item instanceof String text) || text.isBlank() || text.length() > MAX_ID_LENGTH) {
-                throw new IllegalArgumentException(name + " entries must be non-blank strings");
-            }
-            out.add(text);
-        }
-        return out;
-    }
-
-    private static List<Map<String, Object>> projectPresets(final List<MotionSyncService.PresetEntry> presets) {
-        final List<Map<String, Object>> rows = new ArrayList<>(presets.size());
-        for (final MotionSyncService.PresetEntry entry : presets) {
-            rows.add(projectPreset(entry));
-        }
-        return Collections.unmodifiableList(rows);
-    }
-
-    private static Map<String, Object> projectPreset(final MotionSyncService.PresetEntry entry) {
-        final Map<String, Object> map = new LinkedHashMap<>();
-        map.put("id", entry.id());
-        map.put("name", entry.name());
-        map.put("guid", entry.guid());
-        map.put("builtIn", entry.builtIn());
-        return Collections.unmodifiableMap(map);
-    }
-
-    private static Map<String, Object> projectOwState(
-            final String operation, final String undoEnvelope, final MotionSyncService.OwAudioPreviewState state) {
-        final Map<String, Object> output = new LinkedHashMap<>();
-        output.put("ok", true);
-        output.put("operation", operation);
-        if (undoEnvelope != null) {
-            output.put("undoEnvelope", undoEnvelope);
-        }
-        output.put("available", state.available());
-        output.put("viewerOpen", state.viewerOpen());
-        output.put("audioLoaded", state.audioLoaded());
-        output.put("audioFileName", state.audioFileName());
-        output.put("playing", state.playing());
-        output.put("repeat", state.repeat());
-        output.put("positionMicroSec", state.positionMicroSec());
-        output.put("selectedSettingId", state.selectedSettingId());
-        output.put("analyzedResultSupported", state.analyzedResultSupported());
-        output.put("capabilityNote", state.capabilityNote());
-        state.analyzedResult().ifPresent(res -> output.put("analyzedResult", projectAnalyzedResult(res)));
-        return Collections.unmodifiableMap(output);
-    }
-
-    private static Map<String, Object> projectAnalyzedResult(final MotionSyncService.OwAnalyzedResult result) {
-        final List<Map<String, Object>> samples =
-                new ArrayList<>(result.samples().size());
-        for (final MotionSyncService.OwAnalyzedFrameSample sample : result.samples()) {
-            samples.add(linked(
-                    entry("frameIndex", sample.frameIndex()), entry("parameterValues", sample.parameterValues())));
-        }
-        return linked(
-                entry("frameCount", result.frameCount()),
-                entry("empty", result.empty()),
-                entry("parameterIds", result.parameterIds()),
-                entry("samples", Collections.unmodifiableList(samples)));
-    }
-
-    private static Map<String, Object> presetsDefinition() {
-        final Map<String, Object> inputSchema = object(
-                linked(
-                        entry("operation", Map.of("type", "string", "enum", PRESET_OPERATIONS)),
-                        entry("idOrName", text(MAX_ID_LENGTH)),
-                        entry("id", text(MAX_ID_LENGTH)),
-                        entry("name", text(MAX_ID_LENGTH)),
-                        entry("mapping", Map.of("type", "object")),
-                        entry("presetId", text(MAX_ID_LENGTH)),
-                        entry("newName", text(MAX_ID_LENGTH)),
-                        entry("presetIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
-                        entry("settings", Map.of("type", "array", "items", Map.of("type", "object"))),
-                        entry("outputGrantId", text(MAX_ID_LENGTH))),
-                List.of("operation"));
-        final Map<String, Object> outputSchema = object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", PRESET_OPERATIONS)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("available", Map.of("type", "boolean")),
-                        entry("hasCustomizedPresets", Map.of("type", "boolean")),
-                        entry("presetCount", nonNegativeInteger()),
-                        entry("presets", Map.of("type", "array", "items", Map.of("type", "object"))),
-                        entry("found", Map.of("type", "boolean")),
-                        entry("preset", Map.of("type", "object")),
-                        entry("deletedIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
-                        entry("skippedDefaultIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
-                        entry("byteLength", nonNegativeInteger()),
-                        entry("settingCount", nonNegativeInteger()),
-                        entry("writtenToGrant", Map.of("type", "boolean")),
-                        entry("xml", Map.of("type", "string")),
-                        entry("json", Map.of("type", "string")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
-        return writeToolDefinition(
-                PRESETS,
-                "Manage MotionSync Presets",
-                "Lists, reads, creates, renames, deletes (preserving defaults without modal dialogs), "
-                        + "exports (XML/JSON), saves, and resets Cubism MotionSync presets via MotionSyncPresetManager.",
-                inputSchema,
-                outputSchema);
-    }
-
-    private static Map<String, Object> ioDefinition() {
-        final Map<String, Object> inputSchema = object(
-                linked(
-                        entry("expectedState", optionalBindingWave1Schema()),
-                        entry("operation", Map.of("type", "string", "enum", IO_OPERATIONS)),
-                        entry("outputGrantId", text(MAX_ID_LENGTH)),
-                        entry("inputGrantId", text(MAX_ID_LENGTH)),
-                        entry("json", Map.of("type", "string"))),
-                List.of("operation"));
-        final Map<String, Object> outputSchema = object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", IO_OPERATIONS)),
-                        entry("available", Map.of("type", "boolean")),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("settingCount", nonNegativeInteger()),
-                        entry("importedSettingCount", nonNegativeInteger()),
-                        entry("writtenToGrant", Map.of("type", "boolean")),
-                        entry("json", Map.of("type", "string")),
-                        entry("settings", Map.of("type", "array", "items", settingSchema())),
-                        entry("state", optionalBindingWave1Schema()),
-                        entry("readbackUnavailable", Map.of("type", "boolean")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
-        return writeToolDefinition(
-                IO,
-                "Standalone MotionSync JSON Import and Export",
-                "Exports the active model's standalone .motionsync3.json without triggering a full MOC3 export "
-                        + "(operation='export_json') or imports standalone .motionsync3.json inside a modeling Undo "
-                        + "transaction (operation='import_json'). File I/O uses authorized UserFileAccessService grants.",
-                inputSchema,
-                outputSchema);
-    }
-
-    private static Map<String, Object> owPreviewDefinition() {
-        final Map<String, Object> inputSchema = object(
-                linked(
-                        entry("operation", Map.of("type", "string", "enum", OW_OPERATIONS)),
-                        entry("audioGrantId", text(MAX_ID_LENGTH)),
-                        entry("action", Map.of("type", "string", "enum", OW_CONTROL_ACTIONS)),
-                        entry("repeat", Map.of("type", "boolean")),
-                        entry("selectedSettingId", text(MAX_ID_LENGTH))),
-                List.of("operation"));
-        final Map<String, Object> outputSchema = object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", OW_OPERATIONS)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("available", Map.of("type", "boolean")),
-                        entry("viewerOpen", Map.of("type", "boolean")),
-                        entry("audioLoaded", Map.of("type", "boolean")),
-                        entry("audioFileName", Map.of("type", "string")),
-                        entry("playing", Map.of("type", "boolean")),
-                        entry("repeat", Map.of("type", "boolean")),
-                        entry("positionMicroSec", nonNegativeInteger()),
-                        entry("selectedSettingId", Map.of("type", "string")),
-                        entry("analyzedResultSupported", Map.of("type", "boolean")),
-                        entry("capabilityNote", Map.of("type", "string")),
-                        entry("analyzedResult", Map.of("type", "object")),
-                        entry("error", Map.of("type", "string")),
-                        entry("message", Map.of("type", "string"))),
-                List.of("ok"));
-        return writeToolDefinition(
-                OW_PREVIEW,
-                "Original Workflow Viewer MotionSync Audio Preview",
-                "Inspects and controls event-driven OWViewer OWData_MotionSync audio playback and analysis "
-                        + "(state, load_audio via authorized WAV grant, control, and 5.2.00+ analyzed_result).",
-                inputSchema,
-                outputSchema);
     }
 }

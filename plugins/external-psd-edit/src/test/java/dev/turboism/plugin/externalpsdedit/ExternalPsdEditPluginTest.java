@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.externalpsdedit.service.ExternalPsdEditSessionManager;
+import dev.turboism.plugin.externalpsdedit.ui.ExternalPsdEditSettings;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentKind;

@@ -1,41 +1,23 @@
 package dev.turboism.plugin.mcp.transport;
 
-import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import dev.turboism.plugin.mcp.support.McpOperationEffect;
-import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpServerDefaults;
-import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.BindException;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalLong;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -43,10 +25,6 @@ import java.util.function.Supplier;
 /** Loopback-only Streamable HTTP transport for the embedded MCP server. */
 public final class McpHttpServer implements AutoCloseable {
 
-    private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
-    private static final Set<String> ACCEPTED_PROTOCOL_VERSIONS = McpProtocol.SUPPORTED_VERSIONS;
-    private static final List<String> PREFERRED_PROTOCOL_VERSIONS =
-            List.of(McpProtocol.VERSION, "2025-06-18", "2025-03-26");
     /** Cross-package constant or field for default port. */
     public static final int DEFAULT_PORT = 43123;
     /** Cross-package constant or field for min port. */
@@ -71,34 +49,6 @@ public final class McpHttpServer implements AutoCloseable {
 
     /** Maximum concurrent long-polling job-await requests offloaded from {@link #HTTP_THREADS}. */
     static final int MAX_AWAIT_REQUESTS = 16;
-
-    /** Short grace wait before returning 503 so normal concurrent bursts succeed. */
-    private static final long HOST_WORK_ACQUIRE_TIMEOUT_MILLIS = 1500L;
-
-    /** Methods whose transport thread waits on host execution unconditionally. */
-    private static final String METHOD_TOOLS_CALL = "tools/call";
-
-    private static final String READ_ONLY_HEADER = McpProtocolConstants.READ_ONLY_HEADER;
-    private static final int FORBIDDEN_STATUS = 403;
-
-    private static final String METHOD_RESOURCES_READ = "resources/read";
-    private static final Set<String> READ_AND_DISCOVERY_METHODS = Set.of(
-            METHOD_TOOLS_CALL,
-            METHOD_RESOURCES_READ,
-            "resources/list",
-            "resources/templates/list",
-            "resources/subscribe",
-            "resources/unsubscribe",
-            "tools/list",
-            "prompts/list",
-            "prompts/get");
-    private static final String METHOD_CANCELLED = "notifications/cancelled";
-    private static final String METHOD_GET = "GET";
-    private static final String METHOD_POST = "POST";
-    private static final String METHOD_DELETE = "DELETE";
-    private static final String ALLOW_HEADER = "Allow";
-    /** Methods this streamable-HTTP endpoint serves. */
-    private static final String ALLOWED_METHODS = METHOD_GET + ", " + METHOD_POST + ", " + METHOD_DELETE;
 
     /** Cross-package constant or field for default requests per minute. */
     public static final int DEFAULT_REQUESTS_PER_MINUTE = 2400;
@@ -125,8 +75,6 @@ public final class McpHttpServer implements AutoCloseable {
 
     private static final long ACTIVITY_TOUCH_INTERVAL_NANOS = 1_000_000_000L;
 
-    private static final String RETRY_AFTER_HEADER = "Retry-After";
-
     /** A client that connects before the warm-up finishes waits at most this long per request. */
     private static final long GRAPH_READY_TIMEOUT_SECONDS = 30L;
 
@@ -136,7 +84,7 @@ public final class McpHttpServer implements AutoCloseable {
     private final ExecutorService awaitExecutor;
     private final PluginLogger logger;
     /**
-     * Tool surface, installed by {@link #installGraph} on a warm-up thread after the server is
+     * Tool surface, installed by {@link #installSurface} on a warm-up thread after the server is
      * already bound and published. Building it (domains + combined catalog + protocol) is the
      * single largest cost of this plugin's enable, and nothing before the first MCP request needs
      * it, so it stays off the plugin lifecycle path.
@@ -236,12 +184,12 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     /** Installs the deferred tool surface and releases any handler waiting for it. */
-    private void installSurface(final Surface surface) {
+    void installSurface(final Surface surface) {
         Objects.requireNonNull(surface, "surface");
         if (closed.get()) {
             // The transport closed while the surface was warming: release what was built instead
             // of installing it onto a stopped server.
-            closeResources(surface.closeables());
+            McpHttpSupport.closeResources(surface.closeables());
             surface.eventBroker().close();
             graphReady.countDown();
             return;
@@ -257,7 +205,7 @@ public final class McpHttpServer implements AutoCloseable {
         graphReady.countDown();
     }
 
-    private void failGraph(final Throwable failure) {
+    void failGraph(final Throwable failure) {
         graphFailure = failure.getClass().getSimpleName() + ": " + failure.getMessage();
         graphReady.countDown();
     }
@@ -266,7 +214,7 @@ public final class McpHttpServer implements AutoCloseable {
      * Waits for the warm-up thread to publish the tool surface. A request that arrives before it
      * is ready is served once it is; a failed build answers 503 instead of hanging.
      */
-    private void awaitGraph() throws IOException {
+    void awaitGraph() throws IOException {
         try {
             if (!graphReady.await(GRAPH_READY_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
                 throw new IOException("MCP tool surface is still initializing");
@@ -428,14 +376,16 @@ public final class McpHttpServer implements AutoCloseable {
             checkedStage.enter("numeric loopback resolution");
             final InetAddress loopback = InetAddress.getByName("127.0.0.1");
             checkedStage.enter("HTTP server create/bind");
-            server = bindLoopback(loopback, checked.port(), checked.autoPortFallback(), checked.maxPortProbeCount());
+            server = McpHttpSupport.bindLoopback(
+                    loopback, checked.port(), checked.autoPortFallback(), checked.maxPortProbeCount());
 
             checkedStage.enter("executor/transport construction");
-            executor = Executors.newFixedThreadPool(HTTP_THREADS, new DaemonThreadFactory("turboism-mcp-http-"));
+            executor = Executors.newFixedThreadPool(
+                    HTTP_THREADS, new McpHttpSupport.DaemonThreadFactory("turboism-mcp-http-"));
             sseExecutor = Executors.newFixedThreadPool(
-                    McpEventBroker.MAX_TOTAL_STREAMS, new DaemonThreadFactory("turboism-mcp-sse-"));
-            awaitExecutor =
-                    Executors.newFixedThreadPool(MAX_AWAIT_REQUESTS, new DaemonThreadFactory("turboism-mcp-await-"));
+                    McpEventBroker.MAX_TOTAL_STREAMS, new McpHttpSupport.DaemonThreadFactory("turboism-mcp-sse-"));
+            awaitExecutor = Executors.newFixedThreadPool(
+                    MAX_AWAIT_REQUESTS, new McpHttpSupport.DaemonThreadFactory("turboism-mcp-await-"));
             server.setExecutor(executor);
             final int actualPort = server.getAddress().getPort();
             final int preferredPort = checked.port();
@@ -486,61 +436,17 @@ public final class McpHttpServer implements AutoCloseable {
                     portFallback ? " (port fallback: preferred " + preferredPort + " -> bound " + actualPort + ")" : "";
             logger.info("Turboism MCP server started on the local loopback interface" + fallbackNote
                     + " (tool surface warming); startup profile:" + checkedStage.profile());
-            startToolSurfaceWarmup(transport, checkedFactory);
+            McpHttpSupport.startToolSurfaceWarmup(transport, checkedFactory);
             return transport;
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {
             final String profile = checkedStage.profile();
             closeAfterStartupFailure(transport, server, executor, failure);
-            if (sseExecutor != null) {
-                try {
-                    sseExecutor.shutdownNow();
-                } catch (RuntimeException cleanup) {
-                    if (cleanup != failure) {
-                        failure.addSuppressed(cleanup);
-                    }
-                }
-            }
-            if (awaitExecutor != null) {
-                try {
-                    awaitExecutor.shutdownNow();
-                } catch (RuntimeException cleanup) {
-                    if (cleanup != failure) {
-                        failure.addSuppressed(cleanup);
-                    }
-                }
-            }
+            McpHttpSupport.shutdownExecutorAfterFailure(sseExecutor, failure);
+            McpHttpSupport.shutdownExecutorAfterFailure(awaitExecutor, failure);
             throw checkedStage.failure(failure, profile);
         }
-    }
-
-    /**
-     * Warms the deferred tool surface on a daemon thread.
-     *
-     * <p>Domains, the combined catalog and the protocol are the largest part of this plugin's
-     * startup (hundreds of milliseconds), and nothing before the first MCP request needs them.
-     * A client that connects earlier is served once the surface lands; a build failure surfaces
-     * as 503 with the recorded cause instead of blocking the editor's plugin load.</p>
-     */
-    private static void startToolSurfaceWarmup(final McpHttpServer transport, final Supplier<Surface> surfaceFactory) {
-        final Thread warmup = new Thread(
-                () -> {
-                    final long startedNanos = System.nanoTime();
-                    try {
-                        transport.installSurface(surfaceFactory.get());
-                        transport.logger.info("Turboism MCP tool surface ready after "
-                                + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
-                    } catch (ThreadDeath | VirtualMachineError fatal) {
-                        throw fatal;
-                    } catch (RuntimeException | Error failure) {
-                        transport.failGraph(failure);
-                        transport.logger.warn("Turboism MCP tool surface failed to initialize: " + failure);
-                    }
-                },
-                "turboism-mcp-tool-surface");
-        warmup.setDaemon(true);
-        warmup.start();
     }
 
     /**
@@ -559,39 +465,7 @@ public final class McpHttpServer implements AutoCloseable {
             final HttpServer server,
             final ExecutorService executor,
             final Throwable original) {
-        if (transport != null) {
-            try {
-                transport.close();
-            } catch (ThreadDeath | VirtualMachineError fatal) {
-                throw fatal;
-            } catch (Throwable cleanup) {
-                if (cleanup != original) {
-                    original.addSuppressed(cleanup);
-                }
-            }
-        }
-        if (server != null) {
-            try {
-                server.stop(0);
-            } catch (ThreadDeath | VirtualMachineError fatal) {
-                throw fatal;
-            } catch (Throwable cleanup) {
-                if (cleanup != original) {
-                    original.addSuppressed(cleanup);
-                }
-            }
-        }
-        if (executor != null) {
-            try {
-                executor.shutdownNow();
-            } catch (ThreadDeath | VirtualMachineError fatal) {
-                throw fatal;
-            } catch (Throwable cleanup) {
-                if (cleanup != original) {
-                    original.addSuppressed(cleanup);
-                }
-            }
-        }
+        McpHttpSupport.closeAfterStartupFailure(transport, server, executor, original);
     }
 
     /**
@@ -662,32 +536,10 @@ public final class McpHttpServer implements AutoCloseable {
     public void registerLifecycleCloseable(final AutoCloseable closeable) {
         Objects.requireNonNull(closeable, "closeable");
         if (closed.get()) {
-            closeResources(List.of(closeable));
+            McpHttpSupport.closeResources(List.of(closeable));
             return;
         }
         lifecycleCloseables.add(closeable);
-    }
-
-    private static HttpServer bindLoopback(
-            final InetAddress loopback,
-            final int preferredPort,
-            final boolean autoPortFallback,
-            final int maxPortProbeCount)
-            throws IOException {
-        if (preferredPort == 0 || !autoPortFallback) {
-            return HttpServer.create(new InetSocketAddress(loopback, preferredPort), 0);
-        }
-        final int maxPort = Math.min(MAX_PORT, preferredPort + maxPortProbeCount);
-        for (int candidate = preferredPort; candidate <= maxPort; candidate++) {
-            try {
-                return HttpServer.create(new InetSocketAddress(loopback, candidate), 0);
-            } catch (BindException occupied) {
-                if (candidate == maxPort) {
-                    throw occupied;
-                }
-            }
-        }
-        throw new BindException("No available loopback port found starting at " + preferredPort);
     }
 
     /**
@@ -826,361 +678,22 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     private void handle(final HttpExchange exchange) throws IOException {
-        boolean handedOff = false;
-        try {
-            final Headers responseHeaders = exchange.getResponseHeaders();
-            awaitGraph();
-            responseHeaders.set("Cache-Control", "no-store");
-            responseHeaders.set("X-Content-Type-Options", "nosniff");
-
-            // DNS-rebinding surface: the socket only binds 127.0.0.1, but a
-            // browser sandboxed to a hostile origin can still reach it. The Host
-            // header must therefore name the loopback listener itself.
-            if (!McpHttpRequestGuards.hostAllowed(exchange.getRequestHeaders().getFirst("Host"))) {
-                sendEmpty(exchange, 403);
-                return;
-            }
-            if (!McpHttpRequestGuards.originAllowed(exchange.getRequestHeaders().getFirst("Origin"))) {
-                sendEmpty(exchange, 403);
-                return;
-            }
-            final String method = exchange.getRequestMethod();
-            if (METHOD_GET.equalsIgnoreCase(method)) {
-                handedOff = handleSseGet(exchange);
-                return;
-            }
-            if (METHOD_DELETE.equalsIgnoreCase(method)) {
-                // Session close stays outside the window budget: a client that exhausted its
-                // budget must still be able to dispose its session state.
-                if (!authorized(exchange)) {
-                    unauthorized(exchange);
-                    return;
-                }
-                final String sessionId = exchange.getRequestHeaders().getFirst("MCP-Session-Id");
-                if (sessionId == null || !sessions.remove(sessionId)) {
-                    sendEmpty(exchange, 404);
-                } else {
-                    releaseSession(sessionId);
-                    history.record(McpConnectionHistory.Event.SESSION_CLOSED, "", "client requested session close");
-                    sendEmpty(exchange, 200);
-                }
-                return;
-            }
-            if (!METHOD_POST.equalsIgnoreCase(method)) {
-                responseHeaders.set(ALLOW_HEADER, ALLOWED_METHODS);
-                sendEmpty(exchange, 405);
-                return;
-            }
-            if (!McpHttpRequestGuards.acceptsMcp(exchange.getRequestHeaders().getFirst("Accept"))) {
-                sendEmpty(exchange, 406);
-                return;
-            }
-            if (!McpHttpRequestGuards.isJson(exchange.getRequestHeaders().getFirst("Content-Type"))) {
-                sendEmpty(exchange, 415);
-                return;
-            }
-            final String protocolVersion = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
-            final String requestedProtocolVersion = protocolVersion == null ? null : protocolVersion.strip();
-            if (requestedProtocolVersion != null
-                    && !requestedProtocolVersion.isEmpty()
-                    && !ACCEPTED_PROTOCOL_VERSIONS.contains(requestedProtocolVersion)) {
-                sendJson(
-                        exchange,
-                        400,
-                        McpProtocol.unsupportedProtocolVersion(requestedProtocolVersion, PREFERRED_PROTOCOL_VERSIONS));
-                return;
-            }
-
-            final byte[] body;
-            try {
-                body = readBounded(exchange);
-            } catch (BodyTooLarge failure) {
-                sendEmpty(exchange, 413);
-                return;
-            } catch (IllegalArgumentException failure) {
-                sendEmpty(exchange, 400);
-                return;
-            }
-            final boolean portable = exchange.getRequestHeaders().containsKey(McpProtocolConstants.PORTABLE_HEADER);
-            final boolean readOnly = exchange.getRequestHeaders().containsKey(READ_ONLY_HEADER);
-            final Object request;
-            try {
-                final var parsed = Json.parseObject(body);
-                request = protocol.resolveRequest(parsed, portable);
-            } catch (IllegalArgumentException failure) {
-                if (!rateLimiter.acquire(false)) {
-                    rejectRateLimited(exchange);
-                    return;
-                }
-                sendJson(exchange, 200, McpProtocol.parseError(failure.getMessage()));
-                return;
-            }
-            if (!rateLimiter.acquire(METHOD_CANCELLED.equals(requestMethod(request)))) {
-                rejectRateLimited(exchange);
-                return;
-            }
-            final boolean initializeRequest = isInitializeRequest(request);
-            final boolean initializedNotification = isInitializedNotification(request);
-            final String sessionId = exchange.getRequestHeaders().getFirst("MCP-Session-Id");
-            if (initializeRequest) {
-                final McpSessionToolPolicy toolPolicy;
-                try {
-                    toolPolicy = McpSessionToolPolicy.parse(
-                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SHAPE_HEADER),
-                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SCOPE_HEADER),
-                            exchange.getRequestHeaders().getFirst(McpProtocolConstants.STRICT_SCOPE_HEADER));
-                } catch (IllegalArgumentException invalidHeader) {
-                    sendJson(
-                            exchange,
-                            400,
-                            McpProtocol.invalidHeaderParams(requestId(request), invalidHeader.getMessage()));
-                    return;
-                }
-                touchActivity(true);
-                final McpProtocol.Outcome outcome = protocol.handle(request);
-                if (outcome.body() == null) {
-                    sendEmpty(exchange, outcome.status());
-                } else {
-                    McpProtocol.negotiatedVersion(outcome).ifPresent(version -> {
-                        final McpSessionRegistry.Session session = sessions.create(version, toolPolicy);
-                        responseHeaders.set("MCP-Session-Id", session.id());
-                        history.record(
-                                McpConnectionHistory.Event.SESSION_CREATED, clientName(request), "protocol " + version);
-                    });
-                    sendJson(exchange, outcome.status(), outcome.body());
-                }
-                return;
-            }
-            if (requestedProtocolVersion == null || requestedProtocolVersion.isEmpty()) {
-                sendEmpty(exchange, 400);
-                return;
-            }
-            final McpSessionRegistry.Session session =
-                    sessionId == null ? null : sessions.find(sessionId).orElse(null);
-            if (session == null) {
-                sendEmpty(exchange, 404);
-                return;
-            }
-            if (!session.protocolVersion().equals(requestedProtocolVersion)) {
-                sendEmpty(exchange, 400);
-                return;
-            }
-            if (initializedNotification) {
-                touchActivity(true);
-                sessions.initialize(session.id());
-                history.record(McpConnectionHistory.Event.SESSION_INITIALIZED, "", "client completed initialization");
-                sendEmpty(exchange, 202);
-                return;
-            }
-            if (!session.initialized() && !isPingRequest(request)) {
-                sendEmpty(exchange, 400);
-                return;
-            }
-            final boolean write = requiresWriteAccess(request);
-            if (write && readOnly) {
-                sendEmpty(exchange, FORBIDDEN_STATUS);
-                return;
-            }
-            if ((write || (requireAuthForRead && requiresReadAuth(request))) && !authorized(exchange)) {
-                unauthorized(exchange);
-                return;
-            }
-            history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
-            touchActivity(false);
-            if (awaitsJob(request) || awaitsInFlightIdempotent(request, session.id())) {
-                handedOff = handOffJobAwait(exchange, request, session.id(), portable, session.toolPolicy(), readOnly);
-                return;
-            }
-            final boolean hostWork = waitsOnHost(request);
-            if (hostWork && !this.hostWork.tryEnter(HOST_WORK_ACQUIRE_TIMEOUT_MILLIS)) {
-                // The host-work lane stayed saturated past the grace wait: fail explicitly
-                // rather than queueing indefinitely behind a stalled host write.
-                responseHeaders.set("Retry-After", "1");
-                sendEmpty(exchange, 503);
-                return;
-            }
-            final McpProtocol.Outcome outcome;
-            try {
-                outcome = protocol.handle(request, session.id(), portable, session.toolPolicy(), readOnly);
-            } finally {
-                if (hostWork) {
-                    this.hostWork.exit();
-                }
-            }
-            if (outcome.body() == null) {
-                sendEmpty(exchange, outcome.status());
-            } else {
-                sendJson(exchange, outcome.status(), outcome.body());
-            }
-        } catch (IOException failure) {
-            throw failure;
-        } catch (RuntimeException failure) {
-            logger.error("Unhandled Turboism MCP transport failure", failure);
-            if (exchange.getResponseCode() < 0) {
-                try {
-                    sendEmpty(exchange, 500);
-                } catch (IOException ignored) {
-                    // The client may already have disconnected.
-                }
-            }
-        } finally {
-            if (!handedOff) {
-                exchange.close();
-            }
-        }
+        McpHttpRequestHandler.handle(this, exchange);
     }
 
-    /**
-     * Opens a session-bound Server-Sent Events stream on {@code GET /mcp} and hands off the
-     * {@link HttpExchange} to {@link #sseExecutor} so the bounded {@link #HTTP_THREADS} pool is
-     * never occupied by long-lived streams.
-     */
-    private boolean handleSseGet(final HttpExchange exchange) throws IOException {
-        if (!acceptsEventStream(exchange.getRequestHeaders().getFirst("Accept"))) {
-            sendEmpty(exchange, 406);
-            return false;
-        }
-        if (!rateLimiter.acquire(false)) {
-            rejectRateLimited(exchange);
-            return false;
-        }
-        final String sessionId = exchange.getRequestHeaders().getFirst("MCP-Session-Id");
-        final McpSessionRegistry.Session session =
-                sessionId == null ? null : sessions.find(sessionId).orElse(null);
-        if (session == null) {
-            sendEmpty(exchange, 404);
-            return false;
-        }
-        final String protocolVersion = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
-        final String requestedProtocolVersion = protocolVersion == null ? null : protocolVersion.strip();
-        if (requestedProtocolVersion == null || requestedProtocolVersion.isEmpty()) {
-            sendEmpty(exchange, 400);
-            return false;
-        }
-        if (!ACCEPTED_PROTOCOL_VERSIONS.contains(requestedProtocolVersion)) {
-            sendJson(
-                    exchange,
-                    400,
-                    McpProtocol.unsupportedProtocolVersion(requestedProtocolVersion, PREFERRED_PROTOCOL_VERSIONS));
-            return false;
-        }
-        if (!session.protocolVersion().equals(requestedProtocolVersion) || !session.initialized()) {
-            sendEmpty(exchange, 400);
-            return false;
-        }
-        if (requireAuthForRead && !authorized(exchange)) {
-            unauthorized(exchange);
-            return false;
-        }
-        final OptionalLong lastEventId;
-        final String rawLastEventId = exchange.getRequestHeaders().getFirst("Last-Event-ID");
-        if (rawLastEventId == null || rawLastEventId.isBlank()) {
-            lastEventId = OptionalLong.empty();
-        } else {
-            try {
-                final long parsed = Long.parseLong(rawLastEventId.strip());
-                if (parsed < 0L) {
-                    sendEmpty(exchange, 400);
-                    return false;
-                }
-                lastEventId = OptionalLong.of(parsed);
-            } catch (NumberFormatException invalid) {
-                sendEmpty(exchange, 400);
-                return false;
-            }
-        }
-        final McpEventBroker broker = eventBroker;
-        if (broker == null) {
-            sendEmpty(exchange, 503);
-            return false;
-        }
-        final McpEventBroker.OpenResult open = broker.openStream(session.id(), lastEventId);
-        if (open instanceof McpEventBroker.OpenResult.Gap gap) {
-            final Map<String, Object> body = new LinkedHashMap<>();
-            body.put("error", "EVENT_GAP");
-            body.put("requestedLastEventId", gap.requestedLastEventId());
-            body.put("earliestAvailableEventId", gap.earliestAvailableEventId());
-            body.put("latestEventId", gap.latestEventId());
-            body.put(
-                    "message",
-                    "Requested Last-Event-ID has been evicted from the bounded session buffer; refresh resource snapshots.");
-            sendJson(exchange, 409, body);
-            return false;
-        }
-        if (open instanceof McpEventBroker.OpenResult.CapacityExceeded) {
-            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
-            sendEmpty(exchange, 503);
-            return false;
-        }
-        final McpEventBroker.StreamHandle handle = ((McpEventBroker.OpenResult.Opened) open).handle();
-        try {
-            final Headers responseHeaders = exchange.getResponseHeaders();
-            responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
-            responseHeaders.set("Cache-Control", "no-cache, no-store");
-            responseHeaders.set("X-Accel-Buffering", "no");
-            exchange.sendResponseHeaders(200, 0);
-            final OutputStream out = exchange.getResponseBody();
-            out.write(": connected\n\n".getBytes(StandardCharsets.UTF_8));
-            out.flush();
-            handle.setOnForceClose(exchange::close);
-            sseExecutor.execute(() -> runSseStream(exchange, handle));
-            return true;
-        } catch (RejectedExecutionException | IOException failure) {
-            handle.close();
-            if (failure instanceof IOException io) {
-                throw io;
-            }
-            return false;
-        }
+    boolean handleSseGet(final HttpExchange exchange) throws IOException {
+        return McpHttpSseHandler.handleSseGet(
+                exchange,
+                rateLimiter,
+                sessions,
+                requireAuthForRead,
+                this::authorized,
+                eventBroker,
+                sseExecutor,
+                closed);
     }
 
-    private void runSseStream(final HttpExchange exchange, final McpEventBroker.StreamHandle handle) {
-        try (exchange;
-                handle) {
-            final OutputStream out = exchange.getResponseBody();
-            for (McpEventBroker.SequencedEvent event : handle.replay()) {
-                writeSseEvent(out, event.id(), "message", event.data());
-            }
-            while (!closed.get() && !Thread.currentThread().isInterrupted()) {
-                final McpEventBroker.StreamFrame frame = handle.take();
-                if (frame.kind() == McpEventBroker.FrameKind.CLOSE) {
-                    break;
-                }
-                if (frame.kind() == McpEventBroker.FrameKind.GAP) {
-                    writeSseEvent(out, frame.id(), "gap", frame.data());
-                    break;
-                }
-                writeSseEvent(out, frame.id(), "message", frame.data());
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (IOException ignored) {
-            // Client disconnected or session closed; try-with-resources releases the stream handle.
-        }
-    }
-
-    private static void writeSseEvent(final OutputStream out, final long id, final String eventType, final String json)
-            throws IOException {
-        final StringBuilder frame = new StringBuilder(json.length() + 48);
-        frame.append("id: ").append(id).append('\n');
-        frame.append("event: ").append(eventType).append('\n');
-        frame.append("data: ").append(json).append("\n\n");
-        out.write(frame.toString().getBytes(StandardCharsets.UTF_8));
-        out.flush();
-    }
-
-    private static boolean acceptsEventStream(final String accept) {
-        if (accept == null) return false;
-        return accept.toLowerCase(Locale.ROOT).contains("text/event-stream");
-    }
-
-    /**
-     * Hands off a long-polling {@code DIRECT} + {@code READ} job-status query with a positive
-     * {@code awaitTimeoutMs} to {@link #awaitExecutor} so the bounded {@link #HTTP_THREADS} pool
-     * stays available for {@code ping}, {@code notifications/cancelled}, {@code DELETE /mcp}, and
-     * instant status queries.
-     */
-    private boolean handOffJobAwait(
+    boolean handOffJobAwait(
             final HttpExchange exchange,
             final Object request,
             final String sessionId,
@@ -1188,133 +701,25 @@ public final class McpHttpServer implements AutoCloseable {
             final McpSessionToolPolicy toolPolicy,
             final boolean readOnly)
             throws IOException {
-        if (closed.get() || !awaitLane.tryEnter()) {
-            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
-            sendEmpty(exchange, 503);
-            return false;
-        }
-        try {
-            awaitExecutor.execute(() -> runJobAwait(exchange, request, sessionId, portable, toolPolicy, readOnly));
-            return true;
-        } catch (RejectedExecutionException rejected) {
-            awaitLane.exit();
-            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
-            sendEmpty(exchange, 503);
-            return false;
-        }
-    }
-
-    private void runJobAwait(
-            final HttpExchange exchange,
-            final Object request,
-            final String sessionId,
-            final boolean portable,
-            final McpSessionToolPolicy toolPolicy,
-            final boolean readOnly) {
-        try (exchange) {
-            final McpProtocol.Outcome outcome = protocol.handle(request, sessionId, portable, toolPolicy, readOnly);
-            if (outcome.body() == null) {
-                sendEmpty(exchange, outcome.status());
-            } else {
-                sendJson(exchange, outcome.status(), outcome.body());
-            }
-        } catch (IOException ignored) {
-            // The client disconnected or the server is shutting down; try-with-resources closes exchange.
-        } catch (RuntimeException failure) {
-            logger.error("Unhandled Turboism MCP await transport failure", failure);
-            if (exchange.getResponseCode() < 0) {
-                try {
-                    sendEmpty(exchange, 500);
-                } catch (IOException ignored) {
-                    // The client may already have disconnected.
-                }
-            }
-        } finally {
-            awaitLane.exit();
-        }
-    }
-
-    /**
-     * Reports whether this request is a duplicate {@code tools/call} whose {@code (sessionId, id)}
-     * already has an idempotent write in flight, so waiting on the shared future can be offloaded
-     * to {@link #awaitExecutor} without consuming {@link #HOST_WORK_SLOTS} or {@link #HTTP_THREADS}.
-     */
-    private boolean awaitsInFlightIdempotent(final Object request, final String sessionId) {
-        if (!(request instanceof Map<?, ?> values)) return false;
-        if (!values.containsKey("id")) return false;
-        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
-        final Object id = values.get("id");
-        if (!(id instanceof String || id instanceof Number)) return false;
-        final McpProtocol current = protocol;
-        return current != null && current.requests().isInFlight(sessionId, id);
-    }
-
-    /**
-     * Reports whether this request is a {@code DIRECT} + {@code READ} tool call that declares
-     * {@link McpJobAwait#PARAM} and supplies a valid positive {@code awaitTimeoutMs}.
-     */
-    private boolean awaitsJob(final Object request) {
-        if (!(request instanceof Map<?, ?> values)) return false;
-        if (!values.containsKey("id")) return false;
-        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
-        final Object params = values.get("params");
-        if (!(params instanceof Map<?, ?> paramValues)) return false;
-        final Object name = paramValues.get("name");
-        if (!(name instanceof String toolName)) return false;
-        final Object arguments = paramValues.get("arguments");
-        if (!(arguments instanceof Map<?, ?> argValues)) return false;
-        if (!McpJobAwait.hasPositiveTimeout(argValues)) return false;
-        final McpToolDispatcher current = tools;
-        if (current == null) return false;
-        try {
-            final McpRegisteredTool registration = current.registration(toolName);
-            return registration.affinity() == McpExecutionAffinity.DIRECT
-                    && registration.effect() == McpOperationEffect.READ
-                    && registration.supportsJobAwait();
-        } catch (IllegalArgumentException unknownTool) {
-            return false;
-        }
-    }
-
-    /**
-     * Reports whether serving this request may block on host execution.
-     *
-     * <p>Every {@code tools/call} handler may submit work to the host thread through
-     * {@link McpExecutionBridge}; a started host write cannot be cancelled, so the serving
-     * thread waits for the definitive result. {@code resources/read} handlers submit their
-     * read through the same boundary. A {@link McpExecutionAffinity#DIRECT} tool never touches
-     * the host, so it keeps its own thread and stays answerable while every host-work slot is
-     * busy. Lifecycle, discovery, session, and authorization paths stay outside the lane too.</p>
-     */
-    private boolean waitsOnHost(final Object request) {
-        if (!(request instanceof Map<?, ?> values)) return false;
-        final Object method = values.get("method");
-        if (METHOD_RESOURCES_READ.equals(method)) return true;
-        if (!METHOD_TOOLS_CALL.equals(method)) return false;
-        final Object params = values.get("params");
-        if (!(params instanceof Map<?, ?> paramValues)) return false;
-        final Object name = paramValues.get("name");
-        if (!(name instanceof String toolName)) return false;
-        final McpToolDispatcher current = tools;
-        if (current == null) return false;
-        try {
-            final McpRegisteredTool registration = current.registration(toolName);
-            // Legacy batch writers register as DIRECT even though their handlers block on the UI
-            // bridge; keep EXTERNAL_SIDE_EFFECT tools inside the host-work lane so they cannot
-            // exhaust the shared HTTP pool.
-            return registration.affinity() != McpExecutionAffinity.DIRECT
-                    || registration.effect() == McpOperationEffect.EXTERNAL_SIDE_EFFECT;
-        } catch (IllegalArgumentException unknownTool) {
-            // An unknown tool is rejected by the protocol on its own thread; it cannot wait on a host.
-            return false;
-        }
+        return McpHttpSseHandler.handOffJobAwait(
+                exchange,
+                request,
+                sessionId,
+                portable,
+                toolPolicy,
+                readOnly,
+                closed,
+                awaitLane,
+                awaitExecutor,
+                protocol,
+                logger);
     }
 
     /**
      * Releases every session-scoped domain retention for a closed or expired session. A domain
      * that throws must not stop the remaining cleanups, and a cleanup failure is never fatal.
      */
-    private void releaseSession(final String sessionId) {
+    void releaseSession(final String sessionId) {
         for (Consumer<String> cleanup : sessionCleanups) {
             try {
                 cleanup.accept(sessionId);
@@ -1330,9 +735,34 @@ public final class McpHttpServer implements AutoCloseable {
      * Rejects a request that exceeded the window budget and advertises the exact remaining wait.
      * A client that cannot retry yet still learns when its next request will succeed.
      */
-    private void rejectRateLimited(final HttpExchange exchange) throws IOException {
-        exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, Long.toString(rateLimiter.retryAfterSeconds()));
-        sendEmpty(exchange, 429);
+    void rejectRateLimited(final HttpExchange exchange) throws IOException {
+        exchange.getResponseHeaders()
+                .set(McpHttpSupport.RETRY_AFTER_HEADER, Long.toString(rateLimiter.retryAfterSeconds()));
+        McpHttpSupport.sendEmpty(exchange, 429);
+    }
+
+    PluginLogger logger() {
+        return logger;
+    }
+
+    McpProtocol protocol() {
+        return protocol;
+    }
+
+    McpSessionRegistry sessions() {
+        return sessions;
+    }
+
+    McpConnectionHistory history() {
+        return history;
+    }
+
+    McpWindowRateLimiter rateLimiter() {
+        return rateLimiter;
+    }
+
+    McpHostWorkLane hostWork() {
+        return hostWork;
     }
 
     /** @return host-work admissions currently held; test and diagnostics support only */
@@ -1375,81 +805,41 @@ public final class McpHttpServer implements AutoCloseable {
         return protocol == null ? null : protocol.requests();
     }
 
-    private byte[] readBounded(final HttpExchange exchange) throws IOException {
-        final String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
-        if (contentLength != null) {
-            try {
-                final long length = Long.parseLong(contentLength);
-                if (length < 0 || length > MAX_BODY_BYTES) throw new BodyTooLarge();
-            } catch (NumberFormatException failure) {
-                throw new IllegalArgumentException("Invalid Content-Length", failure);
-            }
-        }
-        try (InputStream input = exchange.getRequestBody();
-                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            final byte[] buffer = new byte[8192];
-            int total = 0;
-            for (int read; (read = input.read(buffer)) >= 0; ) {
-                if (read == 0) continue;
-                total += read;
-                if (total > MAX_BODY_BYTES) throw new BodyTooLarge();
-                output.write(buffer, 0, read);
-            }
-            return output.toByteArray();
-        }
-    }
-
     private void writeConnectionFile() throws IOException {
         synchronized (metadataLock) {
             publishInstanceRecordLocked();
-            final LinkedHashMap<String, Object> content = new LinkedHashMap<>();
-            content.put("transport", "streamable-http");
-            content.put("instanceId", instanceId);
-            content.put("endpoint", endpoint.toString());
-            content.put("preferredPort", preferredPort);
-            content.put("portFallback", portFallback);
-            content.put("protocolVersion", McpProtocol.VERSION);
-            content.put("authentication", authenticationDescriptor());
-            content.put("stdio", McpStdioBridge.clientConfig(stateDir));
-            content.put("pid", pid);
-            if (processStartInstant != null && !processStartInstant.isBlank()) {
-                content.put("processStartInstant", processStartInstant);
-            }
-            content.put("startedAt", startedAt);
-            McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
+            McpHttpSupport.publishConnectionFile(
+                    stateDir,
+                    connectionFile,
+                    instanceId,
+                    endpoint,
+                    preferredPort,
+                    portFallback,
+                    requireAuthForRead,
+                    pid,
+                    processStartInstant,
+                    startedAt,
+                    logger::warn);
         }
     }
 
     private void publishInstanceRecordLocked() throws IOException {
-        final McpInstanceRegistry.InstanceRecord record = new McpInstanceRegistry.InstanceRecord(
+        McpHttpSupport.publishInstanceRecord(
+                stateDir,
                 instanceId,
                 pid,
                 processStartInstant,
-                endpoint.toString(),
+                endpoint,
                 preferredPort,
                 portFallback,
-                McpProtocol.VERSION,
-                authenticationDescriptor(),
-                McpStdioBridge.clientConfig(stateDir),
+                requireAuthForRead,
                 startedAt,
                 lastActiveAt,
-                activeDocument);
-        McpInstanceRegistry.publishInstance(stateDir, record, logger::warn);
+                activeDocument,
+                logger::warn);
     }
 
-    private Map<String, Object> authenticationDescriptor() {
-        return Map.of(
-                "scheme",
-                "bearer",
-                "scope",
-                requireAuthForRead
-                        ? "tools/call, resources/read, discovery methods, and DELETE"
-                        : "mutating tools/call methods and DELETE",
-                "tokenFile",
-                McpAccessToken.FILE_NAME);
-    }
-
-    private void touchActivity(final boolean force) {
+    void touchActivity(final boolean force) {
         if (closed.get()) {
             return;
         }
@@ -1474,89 +864,17 @@ public final class McpHttpServer implements AutoCloseable {
         }
     }
 
-    /** Post-initialization read and discovery methods protected when {@code requireAuthForRead} is enabled. */
-    private static boolean requiresReadAuth(final Object request) {
-        return READ_AND_DISCOVERY_METHODS.contains(requestMethod(request));
-    }
-
-    /** The tool registry defines the same write boundary for bearer checks and ACP project access. */
-    private boolean requiresWriteAccess(final Object request) {
-        if (!(request instanceof Map<?, ?> values)) return false;
-        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
-        final Object params = values.get("params");
-        if (!(params instanceof Map<?, ?> paramValues)) return false;
-        final Object name = paramValues.get("name");
-        if (!(name instanceof String toolName)) return false;
-        try {
-            return tools.registration(toolName).effect() != McpOperationEffect.READ;
-        } catch (IllegalArgumentException unknownTool) {
-            return false;
-        }
-    }
-
-    private boolean authorized(final HttpExchange exchange) {
+    boolean authorized(final HttpExchange exchange) {
         return accessToken.get().accepts(exchange.getRequestHeaders().getFirst("Authorization"));
     }
 
-    private static void unauthorized(final HttpExchange exchange) throws IOException {
-        exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer realm=\"turboism-mcp\"");
-        sendEmpty(exchange, 401);
-    }
-
+    /**
+     * Accepts only {@code 127.0.0.1}, {@code localhost}, and {@code [::1]} — each
+     * with an optional {@code :port} suffix — as the {@code Host} header of an
+     * incoming request. A missing or foreign value fails closed.
+     */
     static boolean hostAllowed(final String host) {
         return McpHttpRequestGuards.hostAllowed(host);
-    }
-
-    private static boolean isInitializeRequest(final Object request) {
-        return methodIs(request, "initialize");
-    }
-
-    private static boolean isInitializedNotification(final Object request) {
-        return methodIs(request, "notifications/initialized");
-    }
-
-    private static boolean isPingRequest(final Object request) {
-        return methodIs(request, "ping");
-    }
-
-    private static Object requestId(final Object request) {
-        if (request instanceof Map<?, ?> values) {
-            return values.get("id");
-        }
-        return null;
-    }
-
-    private static boolean methodIs(final Object request, final String method) {
-        if (!(request instanceof Map<?, ?> values)) return false;
-        return method.equals(values.get("method"));
-    }
-
-    private static String requestMethod(final Object request) {
-        if (!(request instanceof Map<?, ?> values)) return "unknown request";
-        final Object method = values.get("method");
-        return method instanceof String text && !text.isBlank() ? text : "unknown request";
-    }
-
-    private static String clientName(final Object request) {
-        if (!(request instanceof Map<?, ?> values)) return "unknown client";
-        final Object params = values.get("params");
-        if (!(params instanceof Map<?, ?> paramValues)) return "unknown client";
-        final Object clientInfo = paramValues.get("clientInfo");
-        if (!(clientInfo instanceof Map<?, ?> clientValues)) return "unknown client";
-        final Object name = clientValues.get("name");
-        return name instanceof String text && !text.isBlank() ? text : "unknown client";
-    }
-
-    private static void sendJson(final HttpExchange exchange, final int status, final Map<String, ?> body)
-            throws IOException {
-        final byte[] bytes = Json.bytes(body);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-        exchange.sendResponseHeaders(status, bytes.length);
-        exchange.getResponseBody().write(bytes);
-    }
-
-    private static void sendEmpty(final HttpExchange exchange, final int status) throws IOException {
-        exchange.sendResponseHeaders(status, -1);
     }
 
     @Override
@@ -1567,8 +885,8 @@ public final class McpHttpServer implements AutoCloseable {
         server.stop(0);
         // The tool surface may still be warming: every domain resource is released only when it
         // exists, and a warm-up that finishes after this point sees a closed server and exits.
-        closeResources(lifecycleCloseables);
-        closeResources(surfaceCloseables);
+        McpHttpSupport.closeResources(lifecycleCloseables);
+        McpHttpSupport.closeResources(surfaceCloseables);
         awaitExecutor.shutdownNow();
         sseExecutor.shutdownNow();
         executor.shutdownNow();
@@ -1578,21 +896,6 @@ public final class McpHttpServer implements AutoCloseable {
                     connectionFile, pid, processStartInstant, endpoint.toString(), logger::warn);
         }
         logger.info("Turboism MCP server stopped");
-    }
-
-    private static void closeResources(final List<AutoCloseable> resources) {
-        if (resources == null) {
-            return;
-        }
-        for (AutoCloseable resource : resources) {
-            if (resource != null) {
-                try {
-                    resource.close();
-                } catch (Exception ignored) {
-                    // Best-effort cleanup during transport shutdown.
-                }
-            }
-        }
     }
 
     /**
@@ -1645,29 +948,7 @@ public final class McpHttpServer implements AutoCloseable {
          * @return diagnostic startup failure
          */
         public McpStartupFailure failure(final Throwable original, final String profile) {
-            return new McpStartupFailure(current, frameChain(original), original, profile);
-        }
-
-        private static String frameChain(final Throwable original) {
-            // Bounded diagnostic frame chain: at most the first six frames in
-            // original order, one line, class.method[:line] only, no file paths.
-            final StackTraceElement[] trace = original.getStackTrace();
-            if (trace.length == 0) {
-                return "<empty stack>";
-            }
-            final StringBuilder chain = new StringBuilder();
-            final int limit = Math.min(trace.length, 6);
-            for (int index = 0; index < limit; index++) {
-                if (index > 0) {
-                    chain.append(", ");
-                }
-                final StackTraceElement frame = trace[index];
-                chain.append(frame.getClassName()).append('.').append(frame.getMethodName());
-                if (frame.getLineNumber() >= 0) {
-                    chain.append(':').append(frame.getLineNumber());
-                }
-            }
-            return chain.toString();
+            return new McpStartupFailure(current, McpHttpSupport.frameChain(original), original, profile);
         }
     }
 
@@ -1697,24 +978,6 @@ public final class McpHttpServer implements AutoCloseable {
          */
         public String stage() {
             return stage;
-        }
-    }
-
-    private static final class BodyTooLarge extends IOException {}
-
-    private static final class DaemonThreadFactory implements ThreadFactory {
-        private final String prefix;
-        private final AtomicInteger sequence = new AtomicInteger();
-
-        private DaemonThreadFactory(final String prefix) {
-            this.prefix = prefix;
-        }
-
-        @Override
-        public Thread newThread(final Runnable task) {
-            final Thread thread = new Thread(task, prefix + sequence.incrementAndGet());
-            thread.setDaemon(true);
-            return thread;
         }
     }
 }
