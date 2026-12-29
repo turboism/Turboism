@@ -76,6 +76,8 @@ interface: embedded
 
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
+| `turboism.ui.file-chooser.request` | `application` | 允许用户选择外部 PSD 文件。 |
+| `turboism.file.read` | `application` | 从所选文件中读取图层元数据。 |
 | `turboism.cubism.model.read` | `application` | 读取有序 PSD 图层关系，并解析到现有 Drawable 身份。 |
 | `turboism.cubism.model.write` | `application` | 通过条件模型批次原子提交确认后的剪贴蒙版分配。 |
 | `turboism.action.register` | `application` | 注册 PSD 剪贴蒙版导入操作。 |
