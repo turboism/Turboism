@@ -121,12 +121,15 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
         return Optional.of(version);
     }
 
+    static final WeavePlan<String> PLAN =
+            WeavePlan.parallelPrepare(VerifiedInspectorPropertyBypassInstaller::targets, WeavePlan.PostCheck.NONE);
+
     private WeaveSpec<String> spec() {
         return new WeaveSpec<String>(
                 ADMISSION,
                 "inspector bypass",
                 VerifiedInspectorPropertyBypassInstaller::resolve,
-                new WeavePlan<>(VerifiedInspectorPropertyBypassInstaller::targets, WeavePlan.PostCheck.NONE),
+                PLAN,
                 (version, launch) -> {
                     bridge = new InspectorPropertyBypassBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);
