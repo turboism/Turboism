@@ -266,9 +266,7 @@ def extract_documented_permissions(
     without_fenced = FENCED_CODE_RE.sub("", active)
     sections = PERMISSIONS_SECTION_RE.findall(without_fenced)
     if sections:
-        return {
-            token for section in sections for token in PERMISSION_TOKEN_RE.findall(section)
-        }
+        return {token for section in sections for token in PERMISSION_TOKEN_RE.findall(section)}
     vocabulary = known_permission_ids() | set(expected_permissions)
     return {token for token in PERMISSION_TOKEN_RE.findall(without_fenced) if token in vocabulary}
 

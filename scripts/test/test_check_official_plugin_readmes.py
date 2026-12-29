@@ -554,13 +554,17 @@ Project License.
             errors,
         )
 
-        changelog_readme = self._primary_readme().replace(
-            "The manifest declares no permissions.",
-            "| Permission | Scope | Why |\n|---|---|---|\n"
-            "| `turboism.event.subscribe` | `application` | Sub. |",
-        ).replace(
-            "- Initial release.",
-            "- Removed unused `turboism.file.read` permission.",
+        changelog_readme = (
+            self._primary_readme()
+            .replace(
+                "The manifest declares no permissions.",
+                "| Permission | Scope | Why |\n|---|---|---|\n"
+                "| `turboism.event.subscribe` | `application` | Sub. |",
+            )
+            .replace(
+                "- Initial release.",
+                "- Removed unused `turboism.file.read` permission.",
+            )
         )
         with ModuleFixture(README__md=changelog_readme) as module:
             errors = CHECK.validate_primary_readme(module, desc, expected_role)
