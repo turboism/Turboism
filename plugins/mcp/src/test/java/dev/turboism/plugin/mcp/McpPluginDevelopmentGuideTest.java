@@ -48,6 +48,7 @@ final class McpPluginDevelopmentGuideTest {
             "ParameterStructureLifecycleEvent.BeforeVeto",
             "ShapeCopyPasteLifecycleEvent.BeforeVeto",
             "AnimationParameterBookmarkLifecycleEvent.BeforeVeto",
+            "AnimationParameterGroupLifecycleEvent.BeforeVeto",
             "OwViewerLifecycleEvent.BeforeVeto",
             "MirrorRelationLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto");
@@ -151,6 +152,10 @@ final class McpPluginDevelopmentGuideTest {
                     guide.contains("`" + beforeVetoEvent + "`"),
                     "Guide must document BeforeVeto event " + beforeVetoEvent);
         }
+        assertTrue(
+                guide.contains(
+                        "`AnimationParameterGroupLifecycleEvent.BeforeVeto` and model-mutation `Before` events require `turboism.cubism.model.intercept`"),
+                "Guide must document that AnimationParameterGroupLifecycleEvent.BeforeVeto requires turboism.cubism.model.intercept");
 
         final int expectedMaxArtifactMiB = resolveCatalogVerifierMaxArtifactMiB();
         final long expectedMaxArtifactBytes = expectedMaxArtifactMiB * 1024L * 1024L;
@@ -236,10 +241,14 @@ final class McpPluginDevelopmentGuideTest {
                 guide.contains(
                         "Call `register_event_subscribers(ctx, helper)` manually only for standalone non-entrypoint helper objects"),
                 "Guide must scope manual register_event_subscribers(ctx, helper) to standalone non-entrypoint helper objects");
-        assertTrue(
+        assertFalse(
                 guide.contains(
                         "close the returned registration handle in `disable()` or enroll it in `ctx.disposable_scope()`"),
-                "Guide must document closing helper registrations in disable() or enrolling them in ctx.disposable_scope()");
+                "Guide must not describe register_event_subscribers(ctx, helper) as returning a single registration handle");
+        assertTrue(
+                guide.contains(
+                        "it returns a `list[Registration]`, so iterate over the returned list to close each registration handle in `disable()` or enroll each handle in `ctx.disposable_scope()`"),
+                "Guide must document that register_event_subscribers(ctx, helper) returns list[Registration] to iterate and close/enroll each handle");
         assertTrue(
                 guide.contains("`no_failure_interception=True`") && guide.contains("`@ExceptionAdvice`"),
                 "Guide must document @subscribe_event(..., no_failure_interception=True) skipping @ExceptionAdvice failure interception");
