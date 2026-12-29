@@ -169,13 +169,15 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
         this.context = context;
     }
 
+    static final WeavePlan<InputPathElisionTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedInputPathElisionInstaller::targets, VerifiedInputPathElisionInstaller::sitesProven);
+
     private WeaveSpec<InputPathElisionTarget> spec(final boolean production) {
         return new WeaveSpec<InputPathElisionTarget>(
                 production ? ADMISSION : VALIDATION_ADMISSION,
                 "input path elision",
                 VerifiedInputPathElisionInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedInputPathElisionInstaller::targets, VerifiedInputPathElisionInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     bridge = new InputPathElisionBridge(launch.hostLoader());
                     return BridgeLayer.of(() -> bridge.install(production), bridge);
@@ -220,8 +222,10 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
             throws Exception {
         final Class<?> entry = source.load(InputPathElisionTarget.OWNER);
         final Class<?> cursor = source.load(InputPathElisionTarget.CURSOR_OWNER);
+        final byte[] entryReference = source.referenceBytes(entry);
+        final byte[] cursorReference = source.referenceBytes(cursor);
         final InputPathElisionTransformer transformer =
-                new InputPathElisionTransformer(source.loader(), source.artifact(), source.referenceBytes(entry));
+                new InputPathElisionTransformer(source.loader(), source.artifact(), entryReference);
         final Map<Class<?>, byte[]> observed = VerifiedHookInstallerSupport.captureLoadedBytes(
                 source.instrumentation(),
                 List.of(entry, cursor),
@@ -229,15 +233,15 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
                 "input path elision dependency inspection absent",
                 null);
         verify(
-                source,
                 entry,
+                entryReference,
                 observed.get(entry),
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.COMPONENT_METHOD,
                 InputPathElisionTarget.COMPONENT_DESCRIPTOR);
         verify(
-                source,
                 cursor,
+                cursorReference,
                 observed.get(cursor),
                 InputPathElisionTarget.CURSOR_OWNER,
                 InputPathElisionTarget.CURSOR_ACCESSOR,
@@ -247,18 +251,19 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     }
 
     private static void verify(
-            final WeaveSource source,
             final Class<?> type,
+            final byte[] referenceBytes,
             final byte[] actual,
             final String owner,
             final String method,
-            final String descriptor)
-            throws Exception {
+            final String descriptor) {
         if (actual == null) {
             throw new IllegalStateException("input path elision dependency inspection absent: " + type.getName());
         }
-        final List<String> expected = ReviewedMethodShape.read(source.referenceBytes(type), owner, method, descriptor);
-        if (expected == null || !expected.equals(ReviewedMethodShape.read(actual, owner, method, descriptor))) {
+        final ReviewedMethodShape.ClassShapes referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+        final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+        final List<String> expected = referenceShapes.read(method, descriptor);
+        if (expected == null || !expected.equals(observedShapes.read(method, descriptor))) {
             throw new IllegalStateException("input path elision dependency body mismatch: " + owner + "." + method);
         }
     }

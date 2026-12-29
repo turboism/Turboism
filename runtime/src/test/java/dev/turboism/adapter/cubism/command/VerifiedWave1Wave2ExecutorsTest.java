@@ -1699,6 +1699,221 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     @Test
+    void editMultiKeyForArtPathGroupsSharedParameterTuplesToEvaluateOncePerUniqueTuple() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Create 3 ArtPaths (A = 3) sharing K = 2 parameter tuples: (ParamAngleX=30) and (ParamBlendA=1.0).
+        FakeArtPathSource ap1 = host.artPath;
+        FakeArtPathSource ap2 = host.addExtraArtPath("art-path-2");
+        FakeArtPathSource ap3 = host.addExtraArtPath("art-path-3");
+        FakeDeformerGuid def1 = new FakeDeformerGuid("orig-def-1");
+        FakeDeformerGuid def2 = new FakeDeformerGuid("orig-def-2");
+        FakeDeformerGuid def3 = new FakeDeformerGuid("orig-def-3");
+        ap1.drawableTargetDeformerGuid = def1;
+        ap2.drawableTargetDeformerGuid = def2;
+        ap3.drawableTargetDeformerGuid = def3;
+
+        host.model.parameterSet.setValue(host.paramAngleX.guid, -15.0f);
+        host.model.parameterSet.setValue(host.paramBlendA.guid, 0.25f);
+        host.selector.setItems(List.of(host.selectable, ap1, ap2, ap3));
+
+        var normalSel = List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(30.0f)));
+        var morphSel = List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamBlendA", List.of(1.0f)));
+
+        int viewUpdatesBefore = FakeViewUpdater.INSTANCE.updateModelCalls.get();
+        int meshSamplesBefore = host.meshVertexCollectionCalls;
+        int projectorCtorsBefore = FakeMeshProjector.constructorCalls.get();
+        int undoPosBefore = host.undoManager.pos;
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, morphSel, true, false))
+                        .status());
+
+        // K = 2 unique tuples across A = 3 ArtPaths (6 total keyforms):
+        // - ViewUpdater: 1 initial base evaluation + K (2) projection evaluations + 1 finally restore = K + 2.
+        // - Reference mesh vertex sampling: 1 baseVerts + K (2) deformedVerts = K + 1.
+        // - MeshProjector ctor: strictly K (2), not A * K (6).
+        assertEquals(
+                2 + 2,
+                FakeViewUpdater.INSTANCE.updateModelCalls.get() - viewUpdatesBefore,
+                "ViewUpdater must run once per unique tuple (plus initial and finally restore)");
+        assertEquals(
+                2 + 1,
+                host.meshVertexCollectionCalls - meshSamplesBefore,
+                "collectReferenceMeshVertices must run once for baseVerts + once per unique tuple");
+        assertEquals(
+                2,
+                FakeMeshProjector.constructorCalls.get() - projectorCtorsBefore,
+                "MeshProjector must be constructed strictly K=2 times for A=3 ArtPaths sharing K=2 tuples");
+        assertEquals(undoPosBefore + 1, host.undoManager.pos, "all ArtPaths must share a single Undo step");
+
+        // All 3 ArtPaths must have identical projected points and restored deformers.
+        for (FakeArtPathSource ap : List.of(ap1, ap2, ap3)) {
+            assertTrue(ap.detachedToRootCount >= 1);
+            FakeForm normalForm = ap.findNormalKeyform(host.paramAngleX.guid, 30.0f);
+            assertNotNull(normalForm);
+            assertEquals(45.0f, normalForm.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+            assertEquals(55.0f, normalForm.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+
+            FakeForm morphForm = ap.findMorphKeyform(host.paramBlendA.guid, 1.0f);
+            assertNotNull(morphForm);
+            assertEquals(3.75f, morphForm.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+            assertEquals(3.75f, morphForm.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+        }
+        assertEquals(def1, ap1.drawableTargetDeformerGuid);
+        assertEquals(def2, ap2.drawableTargetDeformerGuid);
+        assertEquals(def3, ap3.drawableTargetDeformerGuid);
+        assertEquals(-15.0f, host.model.parameterSet.getValue(host.paramAngleX.guid), 1e-4f);
+        assertEquals(0.25f, host.model.parameterSet.getValue(host.paramBlendA.guid), 1e-4f);
+
+        // Single Undo reverts all 3 ArtPaths.
+        host.undoManager.undo();
+        for (FakeArtPathSource ap : List.of(ap1, ap2, ap3)) {
+            assertEquals(1, ap.keyformGrid().keyformsOnGrid.size());
+            assertTrue(ap.morphTargetSet
+                    .getMorphTargetListForParameter(host.paramBlendA.guid)
+                    .isEmpty());
+        }
+        assertEquals(def1, ap1.drawableTargetDeformerGuid);
+        assertEquals(def2, ap2.drawableTargetDeformerGuid);
+        assertEquals(def3, ap3.drawableTargetDeformerGuid);
+    }
+
+    @Test
+    void editMultiKeyForArtPathHandlesMixedSharedUnsharedSignedZeroAndSelectionFiltering() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        FakeArtPathSource ap1 = host.artPath;
+        FakeArtPathSource ap2 = host.addExtraArtPath("art-path-mixed-2");
+        FakeArtPathSource ap3 = host.addExtraArtPath("art-path-mixed-3");
+
+        // Configure mixed shared & unshared keyforms with -0.0f vs +0.0f and reversed parameter key order:
+        // ap1: {ParamAngleX: -0.0f, ParamAngleY: 15.0f} (shared with ap2) AND {ParamAngleX: 30.0f} (unique)
+        FakeGrid grid1 = new FakeGrid(Set.of(host.paramAngleX.guid, host.paramAngleY.guid));
+        grid1.owner = ap1;
+        FakeForm ap1Shared = ap1.createDefaultArtPathKeyform();
+        FakeForm ap1Unique = ap1.createDefaultArtPathKeyform();
+        ap1.keyformsByGuid.put("ap1-shared", ap1Shared);
+        ap1.keyformsByGuid.put("ap1-unique", ap1Unique);
+        grid1.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "ap1-shared",
+                new FakeKeyformGridAccessKey(List.of(
+                        new FakeKeyOnParameter(host.paramAngleX.guid, -0.0f),
+                        new FakeKeyOnParameter(host.paramAngleY.guid, 15.0f)))));
+        grid1.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "ap1-unique",
+                new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(host.paramAngleX.guid, 30.0f)))));
+        ap1.customGrid = grid1;
+
+        // ap2: {ParamAngleY: 15.0f, ParamAngleX: +0.0f} (reversed order + +0.0f, must merge with ap1-shared)
+        //      AND morph {ParamBlendA: 1.0f} (shared with ap3)
+        FakeGrid grid2 = new FakeGrid(Set.of(host.paramAngleX.guid, host.paramAngleY.guid));
+        grid2.owner = ap2;
+        FakeForm ap2Shared = ap2.createDefaultArtPathKeyform();
+        FakeForm ap2Morph = ap2.createDefaultArtPathKeyform();
+        ap2.keyformsByGuid.put("ap2-shared", ap2Shared);
+        ap2.keyformsByGuid.put("ap2-morph", ap2Morph);
+        grid2.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "ap2-shared",
+                new FakeKeyformGridAccessKey(List.of(
+                        new FakeKeyOnParameter(host.paramAngleY.guid, 15.0f),
+                        new FakeKeyOnParameter(host.paramAngleX.guid, +0.0f)))));
+        ap2.customGrid = grid2;
+        ap2.morphTargetSet.add(host.paramBlendA.guid, new FakeMorphTarget(1.0f, "ap2-morph"));
+
+        // ap3: morph {ParamBlendA: 1.0f} (shared with ap2) AND {ParamAngleX: -30.0f} (unique)
+        FakeGrid grid3 = new FakeGrid(Set.of(host.paramAngleX.guid));
+        grid3.owner = ap3;
+        FakeForm ap3Unique = ap3.createDefaultArtPathKeyform();
+        FakeForm ap3Morph = ap3.createDefaultArtPathKeyform();
+        ap3.keyformsByGuid.put("ap3-unique", ap3Unique);
+        ap3.keyformsByGuid.put("ap3-morph", ap3Morph);
+        grid3.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "ap3-unique",
+                new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(host.paramAngleX.guid, -30.0f)))));
+        ap3.customGrid = grid3;
+        ap3.morphTargetSet.add(host.paramBlendA.guid, new FakeMorphTarget(1.0f, "ap3-morph"));
+
+        // Select different control points on ap1 (pt0 only) vs ap2 (pt1 only) vs ap3 (none -> all points).
+        ap1.selection.pointSelector.selectedPoints.clear();
+        ap1.selection.pointSelector.selectedPoints.add(ap1.sourcePoints.get(0));
+        ap2.selection.pointSelector.selectedPoints.clear();
+        ap2.selection.pointSelector.selectedPoints.add(ap2.sourcePoints.get(1));
+        ap3.selection.pointSelector.selectedPoints.clear();
+
+        // Saved baseline: ParamAngleX = -10, ParamAngleY = 5, ParamBlendA = 0.2 -> base (dx=-10, dy=0.2*5 + 5*2 = 11).
+        host.model.parameterSet.setValue(host.paramAngleX.guid, -10.0f);
+        host.model.parameterSet.setValue(host.paramAngleY.guid, 5.0f);
+        host.model.parameterSet.setValue(host.paramBlendA.guid, 0.2f);
+        host.selector.setItems(List.of(host.selectable, ap1, ap2, ap3));
+
+        var normalSel = List.of(
+                new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(-30.0f, 0.0f, 30.0f)),
+                new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleY", List.of(15.0f)));
+        var morphSel = List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamBlendA", List.of(1.0f)));
+
+        int viewUpdatesBefore = FakeViewUpdater.INSTANCE.updateModelCalls.get();
+        int meshSamplesBefore = host.meshVertexCollectionCalls;
+        int projectorCtorsBefore = FakeMeshProjector.constructorCalls.get();
+
+        // 6 total keyforms across 3 ArtPaths -> K = 4 unique canonical tuples:
+        // 1) (ParamAngleX=0, ParamAngleY=15) shared by ap1 & ap2
+        // 2) (ParamAngleX=30) unique to ap1
+        // 3) (ParamBlendA=1.0) shared by ap2 & ap3
+        // 4) (ParamAngleX=-30) unique to ap3
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, morphSel, false, true))
+                        .status());
+
+        assertEquals(4 + 2, FakeViewUpdater.INSTANCE.updateModelCalls.get() - viewUpdatesBefore);
+        assertEquals(4 + 1, host.meshVertexCollectionCalls - meshSamplesBefore);
+        assertEquals(4, FakeMeshProjector.constructorCalls.get() - projectorCtorsBefore);
+
+        // Tuple (ParamAngleX=0, ParamAngleY=15): target (0, 30) - base (-10, 11) => delta (+10, +19)
+        // ap1 has only pt0 selected: pt0 -> (10, 19), pt1 untouched -> (10, 0)
+        assertEquals(10.0f, ap1Shared.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(19.0f, ap1Shared.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(10.0f, ap1Shared.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(0.0f, ap1Shared.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // ap2 has only pt1 selected: pt0 untouched -> (0, 0), pt1 -> (20, 19)
+        assertEquals(0.0f, ap2Shared.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(0.0f, ap2Shared.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(20.0f, ap2Shared.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(19.0f, ap2Shared.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // Tuple (ParamAngleX=30): target (30, 0) - base (-10, 11) => delta (+40, -11)
+        assertEquals(40.0f, ap1Unique.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-11.0f, ap1Unique.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(10.0f, ap1Unique.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(0.0f, ap1Unique.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // Tuple (ParamBlendA=1.0): target (0, 5) - base (-10, 11) => delta (+10, -6)
+        assertEquals(0.0f, ap2Morph.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(0.0f, ap2Morph.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(20.0f, ap2Morph.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-6.0f, ap2Morph.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // ap3 has empty selection -> all control points projected
+        assertEquals(10.0f, ap3Morph.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-6.0f, ap3Morph.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(20.0f, ap3Morph.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-6.0f, ap3Morph.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // Tuple (ParamAngleX=-30): target (-30, 0) - base (-10, 11) => delta (-20, -11)
+        assertEquals(-20.0f, ap3Unique.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-11.0f, ap3Unique.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(-10.0f, ap3Unique.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(-11.0f, ap3Unique.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+    }
+
+    @Test
     void animationEffectCommandsExecuteVersionGateGuardActiveEditAndRollBack() {
         FakeAnimationHost host = new FakeAnimationHost();
         VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.00");
@@ -2049,6 +2264,15 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeArtMeshSource unselectedMesh =
                 new FakeArtMeshSource(this, "unsel-guid-2", "ArtMesh_1", unselectedForm);
         final FakeArtPathSource artPath = new FakeArtPathSource(this, "artpath-guid-1", artPathForm);
+        final List<FakeArtPathSource> extraArtPaths = new ArrayList<>();
+        int meshVertexCollectionCalls;
+
+        FakeArtPathSource addExtraArtPath(final String guid) {
+            FakeArtPathSource extra = new FakeArtPathSource(this, guid, new FakeForm());
+            extraArtPaths.add(extra);
+            return extra;
+        }
+
         final FakeRotationDeformerSource rotationDeformerSource = new FakeRotationDeformerSource("rot-deformer-1");
         final FakeRotationDeformer rotationDeformerInstance = new FakeRotationDeformer("rot-deformer-1");
         final FakeMeshEditorEditMode meshEditorEditMode =
@@ -3598,6 +3822,11 @@ class VerifiedWave1Wave2ExecutorsTest {
             if (host.artPath.guid.equals(guid)) {
                 return new FakeArtPathInstance(host.artPath);
             }
+            for (FakeArtPathSource extra : host.extraArtPaths) {
+                if (extra.guid.equals(guid)) {
+                    return new FakeArtPathInstance(extra);
+                }
+            }
             return null;
         }
     }
@@ -5068,8 +5297,10 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public List<FakeMeshPointRefEx> getAllPointRefEx() {
+            host.meshVertexCollectionCalls++;
             float dx = host.model.parameterSet.getValue(host.paramAngleX.guid);
-            float dy = host.model.parameterSet.getValue(host.paramBlendA.guid) * 5.0f;
+            float dy = host.model.parameterSet.getValue(host.paramBlendA.guid) * 5.0f
+                    + host.model.parameterSet.getValue(host.paramAngleY.guid) * 2.0f;
             return List.of(
                     new FakeMeshPointRefEx(0f + dx, 0f + dy),
                     new FakeMeshPointRefEx(10f + dx, 0f + dy),
@@ -5094,11 +5325,14 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeMeshProjector {
+        static final java.util.concurrent.atomic.AtomicInteger constructorCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
         private final float dx;
         private final float dy;
 
         public FakeMeshProjector(
                 final float[] baseVerts, final float[] targetVerts, final int[] indices, final int flag) {
+            constructorCalls.incrementAndGet();
             this.dx = targetVerts[0] - baseVerts[0];
             this.dy = targetVerts[1] - baseVerts[1];
         }
@@ -5124,6 +5358,8 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeViewUpdater {
         public static final FakeViewUpdater INSTANCE = new FakeViewUpdater();
+        final java.util.concurrent.atomic.AtomicInteger updateModelCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         public void updateModel(
                 final FakeModel model,
@@ -5131,6 +5367,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final Object a,
                 final Object b,
                 final Object c) {
+            updateModelCalls.incrementAndGet();
             // No-op in fake host; FakeArtMeshInstance computes positions directly from model.parameterSet.
         }
     }

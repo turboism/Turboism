@@ -334,6 +334,13 @@ class AngleToolsPlugin:
 - Worker processes run under `PythonWorkerSandbox` (OS-level confinement via `sandbox-exec` on macOS, `bwrap`/Landlock with `PR_SET_NO_NEW_PRIVS` on Linux, or workspace ACLs with a Windows Job Object on Windows, layered with PEP 578 audit hooks).
 - **Writable roots (`PluginPaths`)**: Only the plugin's four materialized `PluginPaths` directories are writable: `configDir`, `dataDir`, `cacheDir`, and `stateDir` (accessed via `ctx.paths()` or atomic helpers on `ctx.storage()`).
 - **Read-only protected roots**: The plugin installation directory, `vendorDir`, and the embedded `turboism` SDK are strictly read-only even when a plugin declares `turboism.file.write`. Never write state, caches, or temporary files next to `main.py` or inside `vendor/`.
+- **Static AST capability audit (`scripts/python_sdk_template/python-ast-rules.json`)**: Packaging preflight and Plugin Directory checks scan Python source files against the declarative rule set in `scripts/python_sdk_template/python-ast-rules.json` across five capability risk categories:
+  - `filesystemModules` (`filesystem_io` → `turboism.file.read`, `turboism.file.write`): e.g. `codecs`, `tarfile`, `zipfile`, `sqlite3`, `fileinput`, `gzip`, `bz2`, `lzma`, `shelve`, `dbm`.
+  - `processModules` (`process_execution`, high risk → `turboism.process.run`): e.g. `subprocess`, `multiprocessing`, `concurrent.futures`, `_winapi`, `pty`, `asyncio.subprocess`.
+  - `networkModules` (`network_io` → `turboism.network.fetch`): e.g. `socket`, `socketserver`, `urllib`, `asyncio.start_server`, `asyncio.open_connection`, `asyncio.create_connection`.
+  - `nativeUnsafeModules` (`native_or_unsafe`, high risk → `turboism.host.unsafe`): e.g. `ctypes`, `cffi`, `mmap`, `fcntl`, `winreg`, `msvcrt`.
+  - `dynamicModules` (`dynamic_loading_or_reflection` → `turboism.host.unsafe`): e.g. `importlib`, `runpy`, `pickle`, `timeit`, `cProfile`, `code`, `pdb` (plus dynamic builtins such as `eval`, `exec`, `compile`, `__import__`).
+  Follow the principle of least privilege: declare only the canonical permissions your plugin actually requires, and avoid unnecessary imports or calls that trigger high-risk audit categories.
 
 ## 4. Package and install a Python plugin
 
@@ -357,6 +364,7 @@ Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 - Python plugins are supported on the **Beta channel (`0.70.17+`) only**. Keep the compressed ZIP at or below `32 MiB` (`33554432` bytes; `128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`, `64 KiB` `cubism-versions.json`): local Python ZIP installs, the desktop catalog verifier (`PluginCatalogVerifier.MAX_ARTIFACT_BYTES = 32 MiB`), and Beta-channel Plugin Directory distribution all enforce the `32 MiB` (`33554432` bytes) cap. The `16 MiB` (`16777216` bytes) cap applies only to Stable-channel (`<= 0.70.16`) Java plugins. Plugin Directory raw chunked uploads accept up to `128 MiB` before normalization, but the final normalized Beta package must remain at or below `32 MiB`.
 - Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
 - The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
+- **Disallowed extensions and native binaries (`PythonPluginZipInstaller` / `PythonZipArchivePolicy`)**: Pure-Python source packaging is enforced. The installer rejects bytecode and archive extensions `.pyc`, `.pyo`, `.whl`, and `.egg` with error code `ARCHIVE_DISALLOWED_EXTENSION`, and rejects native binary extensions `.so`, `.pyd`, `.dll`, `.dylib`, and versioned shared objects `.so.<n>` with error code `ARCHIVE_NATIVE_BINARY_DISALLOWED`.
 - The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.
 - Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README_ja.md`, `README_ko.md`, `README.md`, `readme.md`, and `README.txt`.
 
@@ -481,6 +489,7 @@ Keep these Java contracts:
 - **Threads**: Keep blocking work off the Swing event dispatch thread. Use the SDK UI and task schedulers.
 - **Cubism versions**: Declare `supportedVersions` and `fullFeatureVersions` in `META-INF/turboism/cubism-versions.json`. Catch `CubismEditorApiUnavailableException` at feature boundaries.
 - **UI**: Support light and dark themes. Check icon states and keyboard access.
+- **Canvas overlays**: For event-driven modeling-canvas overlays, check `UiHostCapabilityService.canvasOverlayCapabilities()` (`CanvasOverlayCapabilityStatus`) before opening a surface. With `turboism.ui.overlay.contribute`, call `openCanvasOverlay(OverlayContribution)` to obtain a `CanvasOverlaySurface`, publish immutable `CanvasOverlayScene` geometry, and attach a `CanvasOverlayPointerListener` for `CanvasPointerEvent` and drag-cancellation callbacks. Hosts without a verified bridge fail closed with `UnsupportedOperationException`; close the surface handle on disable.
 
 ### 6.2 Build and install
 

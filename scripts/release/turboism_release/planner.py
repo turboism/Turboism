@@ -77,11 +77,11 @@ def classify_framework(
         }
         for roster in (PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY)
     ]
-    names = (
-        {a.get("name") for a in artifacts if isinstance(a, dict)}
-        if isinstance(artifacts, list)
-        else set()
-    )
+    if not isinstance(artifacts, list):
+        raise ReleaseError(
+            "tagged framework candidate must contain a complete canonical verified artifact set"
+        )
+    names = {a.get("name") for a in artifacts if isinstance(a, dict)}
     if names not in rosters or len(artifacts) != len(names):
         raise ReleaseError(
             "tagged framework candidate must contain a complete canonical verified artifact set"
@@ -325,7 +325,14 @@ def _classify_plugin(
     plugin_id = candidate.get("id")
     module = candidate.get("module")
     version = candidate.get("version")
-    if not all(isinstance(value, str) and value for value in (plugin_id, module, version)):
+    if not (
+        isinstance(plugin_id, str)
+        and plugin_id
+        and isinstance(module, str)
+        and module
+        and isinstance(version, str)
+        and version
+    ):
         raise ReleaseError("plugin candidate lacks id/module/version")
     if candidate.get("built") is not True:
         raise ReleaseError(f"plugin {plugin_id} is store-eligible but has not been built")

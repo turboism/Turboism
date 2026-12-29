@@ -8,11 +8,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Pure, event-driven lossless curve merger for Cubism 3 {@code .motion3.json} documents used when
@@ -45,31 +47,27 @@ final class MotionJsonOverlayMerger {
      * @return {@code true} when at least one non-empty curve or user-data entry is present
      */
     static boolean hasExistingContent(final String existingJson) {
-        if (existingJson == null || existingJson.isBlank()) {
-            return false;
+        final ObjectNode root = parseExistingRootIfValid(existingJson);
+        return root != null && hasExistingContent(root);
+    }
+
+    /**
+     * Parses {@code existingJson} at most once and merges it with {@code incomingJson} only when
+     * the existing target-track snapshot contains at least one non-empty curve or user-data entry.
+     *
+     * @param existingJson exported target-track JSON snapshot, may be {@code null}, blank, or malformed
+     * @param incomingJson incoming {@code .motion3.json} (original file or normalized {@code .mtn})
+     * @return merged {@code .motion3.json} document when existing content is present, otherwise empty
+     * @throws IllegalArgumentException when existing content is present and either document contains
+     *     invalid segments or {@code incomingJson} is malformed
+     */
+    static Optional<String> mergeIfExistingContent(final String existingJson, final String incomingJson) {
+        Objects.requireNonNull(incomingJson, "incomingJson");
+        final ObjectNode existingRoot = parseExistingRootIfValid(existingJson);
+        if (existingRoot == null || !hasExistingContent(existingRoot)) {
+            return Optional.empty();
         }
-        final JsonNode root;
-        try {
-            root = MAPPER.readTree(existingJson);
-        } catch (JsonProcessingException ignored) {
-            return false;
-        }
-        if (root == null || !root.isObject()) {
-            return false;
-        }
-        final JsonNode curves = root.get("Curves");
-        if (curves != null && curves.isArray()) {
-            for (JsonNode curve : curves) {
-                if (curve != null && curve.isObject()) {
-                    final JsonNode segments = curve.get("Segments");
-                    if (segments != null && segments.isArray() && segments.size() >= 2) {
-                        return true;
-                    }
-                }
-            }
-        }
-        final JsonNode userData = root.get("UserData");
-        return userData != null && userData.isArray() && !userData.isEmpty();
+        return Optional.of(merge(existingRoot, incomingJson));
     }
 
     /**
@@ -87,6 +85,39 @@ final class MotionJsonOverlayMerger {
         Objects.requireNonNull(incomingJson, "incomingJson");
 
         final ObjectNode existingRoot = parseObjectRoot(existingJson, "existing");
+        return merge(existingRoot, incomingJson);
+    }
+
+    private static ObjectNode parseExistingRootIfValid(final String existingJson) {
+        if (existingJson == null || existingJson.isBlank()) {
+            return null;
+        }
+        final JsonNode root;
+        try {
+            root = MAPPER.readTree(existingJson);
+        } catch (JsonProcessingException ignored) {
+            return null;
+        }
+        return root instanceof ObjectNode objectNode ? objectNode : null;
+    }
+
+    private static boolean hasExistingContent(final ObjectNode root) {
+        final JsonNode curves = root.get("Curves");
+        if (curves != null && curves.isArray()) {
+            for (JsonNode curve : curves) {
+                if (curve != null && curve.isObject()) {
+                    final JsonNode segments = curve.get("Segments");
+                    if (segments != null && segments.isArray() && segments.size() >= 2) {
+                        return true;
+                    }
+                }
+            }
+        }
+        final JsonNode userData = root.get("UserData");
+        return userData != null && userData.isArray() && !userData.isEmpty();
+    }
+
+    private static String merge(final ObjectNode existingRoot, final String incomingJson) {
         final ObjectNode incomingRoot = parseObjectRoot(incomingJson, "incoming");
 
         final Map<CurveKey, ParsedCurve> existingCurves = parseCurves(existingRoot, false);
@@ -323,8 +354,9 @@ final class MotionJsonOverlayMerger {
         final List<Keyframe> combined = new ArrayList<>(
                 existing.keyframes().size() + incoming.keyframes().size());
         combined.addAll(incoming.keyframes());
+        final double[] incomingTimes = sortedKeyframeTimestamps(incoming.keyframes());
         for (Keyframe existingKey : existing.keyframes()) {
-            if (!hasTimestampCollision(incoming.keyframes(), existingKey.time())) {
+            if (!hasTimestampCollision(incomingTimes, existingKey.time())) {
                 combined.add(existingKey);
             }
         }
@@ -335,13 +367,57 @@ final class MotionJsonOverlayMerger {
         return serializeCurve(existing.target(), existing.id(), fadeIn, fadeOut, combined);
     }
 
-    private static boolean hasTimestampCollision(final List<Keyframe> incomingKeys, final double time) {
-        for (Keyframe key : incomingKeys) {
-            if (Math.abs(key.time() - time) <= TIMESTAMP_EPSILON) {
-                return true;
+    private static double[] sortedKeyframeTimestamps(final List<Keyframe> keyframes) {
+        final int size = keyframes.size();
+        final double[] times = new double[size];
+        boolean sorted = true;
+        double prev = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < size; i++) {
+            final double time = keyframes.get(i).time();
+            times[i] = time;
+            if (i > 0 && Double.compare(time, prev) < 0) {
+                sorted = false;
             }
+            prev = time;
         }
-        return false;
+        if (!sorted) {
+            Arrays.sort(times);
+        }
+        return times;
+    }
+
+    private static double[] sortedUserDataTimestamps(final List<UserDataEntry> entries) {
+        final int size = entries.size();
+        final double[] times = new double[size];
+        boolean sorted = true;
+        double prev = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < size; i++) {
+            final double time = entries.get(i).time();
+            times[i] = time;
+            if (i > 0 && Double.compare(time, prev) < 0) {
+                sorted = false;
+            }
+            prev = time;
+        }
+        if (!sorted) {
+            Arrays.sort(times);
+        }
+        return times;
+    }
+
+    private static boolean hasTimestampCollision(final double[] sortedTimes, final double time) {
+        if (sortedTimes.length == 0) {
+            return false;
+        }
+        final int idx = Arrays.binarySearch(sortedTimes, time);
+        if (idx >= 0) {
+            return true;
+        }
+        final int insertionPoint = -(idx + 1);
+        if (insertionPoint > 0 && Math.abs(sortedTimes[insertionPoint - 1] - time) <= TIMESTAMP_EPSILON) {
+            return true;
+        }
+        return insertionPoint < sortedTimes.length && Math.abs(sortedTimes[insertionPoint] - time) <= TIMESTAMP_EPSILON;
     }
 
     private static MergedCurve serializeCurve(
@@ -434,15 +510,9 @@ final class MotionJsonOverlayMerger {
         }
         final List<UserDataEntry> merged = new ArrayList<>(existing.size() + incoming.size());
         merged.addAll(incoming);
+        final double[] incomingTimes = sortedUserDataTimestamps(incoming);
         for (UserDataEntry entry : existing) {
-            boolean collides = false;
-            for (UserDataEntry inc : incoming) {
-                if (Math.abs(inc.time() - entry.time()) <= TIMESTAMP_EPSILON) {
-                    collides = true;
-                    break;
-                }
-            }
-            if (!collides) {
+            if (!hasTimestampCollision(incomingTimes, entry.time())) {
                 merged.add(entry);
             }
         }
