@@ -45,6 +45,8 @@ final class ShellWindowHost implements AutoCloseable {
     private static final String BASIC_TABBED_PANE_UI = "javax.swing.plaf.basic.BasicTabbedPaneUI";
     private static final String SCROLL_PANE_UI_KEY = "ScrollPaneUI";
     private static final String BASIC_SCROLL_PANE_UI = "javax.swing.plaf.basic.BasicScrollPaneUI";
+    private static final String TEXT_AREA_UI_KEY = "TextAreaUI";
+    private static final String BASIC_TEXT_AREA_UI = "javax.swing.plaf.basic.BasicTextAreaUI";
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Object hookLock = new Object();
@@ -190,6 +192,7 @@ final class ShellWindowHost implements AutoCloseable {
         putFallbackUi(defaults, LABEL_UI_KEY, BASIC_LABEL_UI);
         putFallbackUi(defaults, TABBED_PANE_UI_KEY, BASIC_TABBED_PANE_UI);
         putFallbackUi(defaults, SCROLL_PANE_UI_KEY, BASIC_SCROLL_PANE_UI);
+        putFallbackUi(defaults, TEXT_AREA_UI_KEY, BASIC_TEXT_AREA_UI);
     }
 
     private static void putFallbackUi(final UIDefaults defaults, final String key, final String fallbackClass) {

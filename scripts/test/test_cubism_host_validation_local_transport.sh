@@ -30,9 +30,13 @@ done
 export PATH="$poison_bin:$PATH"
 export TURBOISM_POISON_MARKER="$tmp/network-used"
 
+# shellcheck source=../preview/host-validation-transport.sh
 source "$transport_helper"
+# shellcheck disable=SC2034 # Read by host_validation_transport_init in host-validation-transport.sh
 transport=local
+# shellcheck disable=SC2034 # Read by host_validation_transport_init in host-validation-transport.sh
 ssh_host=''
+# shellcheck disable=SC2034 # Read by host_validation_transport_init in host-validation-transport.sh
 ssh_key=''
 ssh_cmd=()
 scp_cmd=()

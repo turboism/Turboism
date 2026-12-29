@@ -510,6 +510,49 @@ final class McpHistoryCommandDomainTest {
         assertTrue(badBaseType.isError());
         assertEquals("INVALID_ARGUMENT", errorCode(badBaseType));
 
+        // change_all_mesh_draw_order: default AUTO mode and explicit MANUAL mode
+        final McpHistoryCommandDomain.ToolCallResult allDrawOrderAuto = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "change_all_mesh_draw_order"));
+        assertFalse(allDrawOrderAuto.isError());
+        final var allAutoReq =
+                (dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest) commands.lastParameterized;
+        assertTrue(allAutoReq.isAutoStep());
+        assertEquals(Optional.empty(), allAutoReq.stepValue());
+
+        final McpHistoryCommandDomain.ToolCallResult allDrawOrderManual = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "change_all_mesh_draw_order", "stepMode", "MANUAL", "stepValue", 5));
+        assertFalse(allDrawOrderManual.isError());
+        final var allManualReq =
+                (dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest) commands.lastParameterized;
+        assertFalse(allManualReq.isAutoStep());
+        assertEquals(Optional.of(5), allManualReq.stepValue());
+
+        final McpHistoryCommandDomain.ToolCallResult badAllDrawOrder = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "change_all_mesh_draw_order", "stepMode", "MANUAL"));
+        assertTrue(badAllDrawOrder.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(badAllDrawOrder));
+
+        // change_mesh_draw_order: explicit startValue/stepValue and legacy drawOrder alias
+        final McpHistoryCommandDomain.ToolCallResult selectedDrawOrder = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "change_mesh_draw_order", "startValue", 600, "stepValue", 10));
+        assertFalse(selectedDrawOrder.isError());
+        final var selectedDrawOrderReq =
+                (dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest) commands.lastParameterized;
+        assertEquals(600, selectedDrawOrderReq.startValue());
+        assertEquals(10, selectedDrawOrderReq.stepValue());
+
+        final McpHistoryCommandDomain.ToolCallResult selectedDrawOrderLegacy = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "change_mesh_draw_order", "drawOrder", 550));
+        assertFalse(selectedDrawOrderLegacy.isError());
+        final var selectedDrawOrderLegacyReq =
+                (dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest) commands.lastParameterized;
+        assertEquals(550, selectedDrawOrderLegacyReq.startValue());
+        assertEquals(0, selectedDrawOrderLegacyReq.stepValue());
+
         // inversion_of_movement: backward-compatible single parameterId
         final McpHistoryCommandDomain.ToolCallResult legacyInversion = domain.call(
                 McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,

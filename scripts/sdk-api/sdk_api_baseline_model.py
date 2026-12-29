@@ -10,12 +10,15 @@ from sdk_api_baseline_common import BaselineError, encode_list, encode_name
 
 
 class Reader:
+    """Bounds-checked big-endian binary reader for JVM class files."""
+
     def __init__(self, data: bytes, label: str):
         self.data = data
         self.label = label
         self.pos = 0
 
     def take(self, size: int) -> bytes:
+        """Consume and return *size* bytes or raise ``BaselineError`` on truncation."""
         if size < 0 or self.pos + size > len(self.data):
             raise BaselineError(f"truncated class structure at offset {self.pos}: {self.label}")
         result = self.data[self.pos : self.pos + size]
@@ -23,16 +26,21 @@ class Reader:
         return result
 
     def u1(self) -> int:
+        """Read an unsigned 8-bit integer."""
         return self.take(1)[0]
 
     def u2(self) -> int:
+        """Read an unsigned 16-bit big-endian integer."""
         return struct.unpack(">H", self.take(2))[0]
 
     def u4(self) -> int:
+        """Read an unsigned 32-bit big-endian integer."""
         return struct.unpack(">I", self.take(4))[0]
 
 
 class ConstantPool:
+    """Parsed JVM class-file constant pool with tag-checked lookups."""
+
     def __init__(self, reader: Reader):
         count = reader.u2()
         self.entries: list[Any] = [None] * count
@@ -70,6 +78,7 @@ class ConstantPool:
             return raw.replace(b"\xc0\x80", b"\x00").decode("utf-8", "surrogatepass")
 
     def entry(self, index: int, expected: int | tuple[int, ...] | None = None) -> Any:
+        """Return the constant-pool entry at *index*, optionally validating its tag."""
         if index <= 0 or index >= len(self.entries) or self.entries[index] is None:
             raise BaselineError(f"invalid constant-pool index {index}")
         value = self.entries[index]
@@ -82,34 +91,44 @@ class ConstantPool:
         return value
 
     def utf(self, index: int) -> str:
+        """Return the UTF-8 string value at constant-pool *index*."""
         return self.entry(index, 1)[1]
 
     def class_name(self, index: int) -> str:
+        """Return the internal binary class name referenced by CONSTANT_Class *index*."""
         return self.utf(self.entry(index, 7)[1])
 
 
 @dataclass(frozen=True)
 class Annotation:
+    """Decoded JVM annotation with sorted element-value pairs."""
+
     descriptor: str
     pairs: tuple[tuple[str, str], ...]
 
     def encode(self) -> str:
+        """Render this annotation in canonical baseline format."""
         pairs = [f"{encode_name(name)}={value}" for name, value in self.pairs]
         return f"annotation:{len(self.descriptor)}:{self.descriptor}:" + encode_list(pairs)
 
 
 @dataclass(frozen=True)
 class TypeAnnotation:
+    """Decoded JVM type-use annotation with target, path, and payload."""
+
     target: str
     path: str
     annotation: Annotation
 
     def encode(self) -> str:
+        """Render this type annotation in canonical baseline format."""
         return f"type-annotation:target={self.target}:path={self.path}:value={self.annotation.encode()}"
 
 
 @dataclass
 class Attributes:
+    """Aggregated class, field, method, or record-component JVM attributes."""
+
     signature: str | None = None
     constant_index: int | None = None
     exceptions: list[str] = field(default_factory=list)
@@ -130,6 +149,8 @@ class Attributes:
 
 @dataclass
 class FieldInfo:
+    """Decoded JVM class-file field declaration."""
+
     access: int
     name: str
     descriptor: str
@@ -139,6 +160,8 @@ class FieldInfo:
 
 @dataclass
 class MethodInfo:
+    """Decoded JVM class-file method declaration."""
+
     access: int
     name: str
     descriptor: str
@@ -147,6 +170,8 @@ class MethodInfo:
 
 @dataclass
 class RecordComponent:
+    """Decoded JVM Java record component declaration."""
+
     name: str
     descriptor: str
     attributes: Attributes
@@ -155,6 +180,8 @@ class RecordComponent:
 
 @dataclass
 class ClassInfo:
+    """Decoded JVM class-file header, members, and effective visibility."""
+
     name: str
     access: int
     super_name: str | None
@@ -170,5 +197,7 @@ class ClassInfo:
 
 @dataclass
 class ParsedClass:
+    """Pair of parsed ``ClassInfo`` and its owning ``ConstantPool``."""
+
     info: ClassInfo
     cp: ConstantPool

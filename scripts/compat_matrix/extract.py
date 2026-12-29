@@ -8,6 +8,7 @@ from pathlib import Path
 
 from preview.reviewed_host_artifacts import load_releases
 from turboism_dev import class_pins
+from turboism_dev.java_source import strip_java_noise as _strip_java
 from turboism_dev.json_io import read_json
 from turboism_dev.versions import cubism_version_key as version_key
 from turboism_dev.versions import reviewed_range_versions
@@ -318,20 +319,6 @@ def _parse_annotation_args(args: str, reviewed: list[str]) -> set[str]:
     if exclude_match:
         selected -= set(QUOTED_VERSIONS_RE.findall(exclude_match.group(1)))
     return selected
-
-
-def _strip_java(text: str) -> str:
-    """Blank comments and literals while preserving offsets."""
-
-    def repl(match: re.Match) -> str:
-        return "".join("\n" if c == "\n" else " " for c in match.group(0))
-
-    return re.sub(
-        r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|\'(?:\\.|[^\'\\])*\'",
-        repl,
-        text,
-        flags=re.DOTALL,
-    )
 
 
 def _skip_generics(stripped: str, pos: int) -> int:

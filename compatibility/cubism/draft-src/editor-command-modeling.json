@@ -812,6 +812,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-source.root-part": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.update-instances": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1016,7 +1022,25 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.part-source.children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.part-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.part-source.enable-draw-order-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-source.is-sketch": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

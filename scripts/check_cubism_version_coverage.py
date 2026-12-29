@@ -42,6 +42,7 @@ import re
 import struct
 import sys
 from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
@@ -579,7 +580,7 @@ def verify_jars_against_records(
     failures: list[str] = []
     bytecode = _load_bytecode_verifier()
     contracts_mod = _load_selector_contracts_verifier() if selector_contracts else None
-    jar_indices: dict[Path, object] = {}
+    jar_indices: dict[Path, Any] = {}
     verified_jars: dict[Path, tuple[str, int]] = {}
     records_checked = 0
     selectors_checked = 0
@@ -661,7 +662,7 @@ def verify_jars_against_records(
             if filename.endswith("-editor-command-extended.json"):
                 failures.extend(
                     _verify_id_converter_dispatch_semantics(
-                        filename, version, jar_index, document.get("selectors") or ()
+                        filename, version, jar_index, list(document.get("selectors") or ())
                     )
                 )
             if contracts_mod is not None and selector_contracts:
@@ -706,7 +707,7 @@ def _extract_id_converter_dispatch_targets(
     pos = 8
     (cp_count,) = struct.unpack_from(">H", data, pos)
     pos += 2
-    cp: list[object] = [None] * cp_count
+    cp: list[Any] = [None] * cp_count
     i = 1
     while i < cp_count:
         tag = data[pos]

@@ -119,7 +119,8 @@ final class SessionDrawables implements Drawables {
     }
 }
 
-final class SessionDrawable implements Drawable {
+final class SessionDrawable
+        implements Drawable, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     final DynamicCubismModelAccess host;
     final long generation;
     final long modelGeneration;
@@ -137,6 +138,11 @@ final class SessionDrawable implements Drawable {
         this.modelGeneration = modelGeneration;
         this.modelId = Objects.requireNonNull(modelId, "modelId");
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

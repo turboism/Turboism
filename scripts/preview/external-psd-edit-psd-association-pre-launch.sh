@@ -4,14 +4,9 @@
 # the golden prefix and real OS associations are never touched.
 set -euo pipefail
 
-task_dir=$1
-home_dir=$2
-evidence_dir=$3
+# Hook contract passes: task_dir home_dir evidence_dir prefix_dir fixture_path run_id host_version result_timeout
+: "$1" "$2" "$3" "$5" "$6" "$7" "$8"
 prefix_dir=$4
-fixture_path=$5
-run_id=$6
-host_version=$7
-result_timeout=$8
 
 system_reg="$prefix_dir/pfx/system.reg"
 [ -f "$system_reg" ] || { echo "task prefix system.reg missing: $system_reg" >&2; exit 1; }

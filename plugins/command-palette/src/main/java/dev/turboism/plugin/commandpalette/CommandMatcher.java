@@ -735,17 +735,30 @@ public final class CommandMatcher {
         return List.copyOf(matches);
     }
 
+    private static final List<String> ENTITY_PREFIX_COMPLETIONS =
+            List.of("mesh", "def", "part", "param", "artmesh", "deformer", "parameter");
+
     /**
-     * Returns the best completion text for the current input: the field (name preferred,
-     * then id) of {@code match} whose raw text starts with {@code query} ignoring case,
-     * or {@code null} when neither field prefix-matches. Preserves any {@code @}-entity prefix.
+     * Returns the best completion text for the current input: for an incomplete {@code @}
+     * entity prefix (such as {@code @}, {@code @m}, {@code @d}, {@code @p}, {@code @pa}, or
+     * {@code @para}), completes to the canonical {@code @<prefix> } filter even when
+     * {@code match} is {@code null}; otherwise returns the field (name preferred, then id) of
+     * {@code match} whose raw text starts with {@code query} ignoring case, or {@code null}
+     * when neither field prefix-matches. Preserves any {@code @}-entity prefix.
      *
      * @param query the query
-     * @param match the match
+     * @param match the match, may be {@code null}
      * @return the completion
      */
     public static String completion(final String query, final Match match) {
-        if (match == null || query == null || query.isEmpty()) {
+        if (query == null || query.isEmpty()) {
+            return null;
+        }
+        final String prefixCompletion = entityPrefixCompletion(query);
+        if (prefixCompletion != null) {
+            return prefixCompletion;
+        }
+        if (match == null) {
             return null;
         }
         final ParsedQuery parsed = parseQuery(query);
@@ -760,6 +773,33 @@ public final class CommandMatcher {
         final String secondary = match.entry().secondaryText();
         if (startsWithIgnoreCase(secondary, term)) {
             return prefix + secondary;
+        }
+        return null;
+    }
+
+    static String entityPrefixCompletion(final String query) {
+        if (query == null || query.isEmpty()) {
+            return null;
+        }
+        int start = 0;
+        while (start < query.length() && Character.isWhitespace(query.charAt(start))) {
+            start++;
+        }
+        if (start >= query.length() || query.charAt(start) != '@') {
+            return null;
+        }
+        final String afterAt = query.substring(start + 1);
+        for (int index = 0; index < afterAt.length(); index++) {
+            if (Character.isWhitespace(afterAt.charAt(index))) {
+                return null;
+            }
+        }
+        final String lower = afterAt.toLowerCase(Locale.ROOT);
+        final String leading = query.substring(0, start);
+        for (final String keyword : ENTITY_PREFIX_COMPLETIONS) {
+            if (keyword.startsWith(lower)) {
+                return leading + "@" + keyword + " ";
+            }
         }
         return null;
     }

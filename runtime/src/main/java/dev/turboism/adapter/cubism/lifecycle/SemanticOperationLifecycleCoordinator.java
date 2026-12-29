@@ -268,12 +268,17 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                         sequence.incrementAndGet(), semantic, eventOrigin, eventSubject, Optional.empty())
                 : null;
         final CompletionStage<T> stage;
+        boolean stageObtained = false;
         try {
             if (event != null) {
                 publishBeforeSafely(event);
             }
             stage = Objects.requireNonNull(action.get(), "stage");
+            stageObtained = true;
         } finally {
+            if (!stageObtained && event != null) {
+                publishAfterSafely(event, false);
+            }
             leaveThreadOperation(semantic);
             if (addedToInstance) {
                 operations.remove(semantic);
@@ -286,6 +291,9 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
         final CompletableFuture<T> wrapped = new CompletableFuture<>();
         upstream.whenComplete((result, failure) -> {
             if (failure != null) {
+                if (event != null) {
+                    publishAfterSafely(event, false);
+                }
                 wrapped.completeExceptionally(failure);
                 return;
             }

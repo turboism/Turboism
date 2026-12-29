@@ -479,6 +479,10 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 this::handleStorageBackend);
         registerAction(
                 RotationChainPosePanelView.ACTION_BOOKMARK_SAVE, "Save Chain Bookmark", this::handleSaveBookmark);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_BOOKMARK_LOAD, "Load Chain Bookmark", this::handleLoadBookmark);
+        registerInternalWidgetAction(
+                RotationChainPosePanelView.ACTION_BOOKMARK_DELETE, "Delete Chain Bookmark", this::handleDeleteBookmark);
     }
 
     private void registerAction(
@@ -594,16 +598,20 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         if (panelRegistration != null && unchanged) {
             return;
         }
+        final Registration previousRegistration = panelRegistration;
         try {
-            panelRegistration = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
+            final Registration nextRegistration = uiHost.contributeEmbeddedPanel(new EmbeddedPanelContribution(
                     PANEL_ID,
                     txt("panel.title", "Rotation Chain IK/FK"),
                     PANEL_PLACEMENT,
                     PANEL_PRIORITY,
                     view,
                     false));
+            panelRegistration = nextRegistration;
+            if (previousRegistration != null && previousRegistration != nextRegistration) {
+                closeQuietly(previousRegistration);
+            }
         } catch (final UnsupportedOperationException ex) {
-            panelRegistration = null;
             logger.debug("Embedded panel contribution unavailable: " + ex.getMessage());
         }
     }
@@ -675,6 +683,9 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
             return;
         }
         final String deformerId = sourceId.substring(RotationChainPosePanelView.SOURCE_PREFIX_FK_ANGLE.length());
+        if (isLockedChainNode(deformerId)) {
+            return;
+        }
         if (event.get().value() instanceof UiActionEvent.TextValue textValue) {
             parseFloat(textValue.value()).ifPresent(angle -> {
                 stagedFkAngles.put(deformerId, angle);
@@ -697,9 +708,21 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         } else {
             return;
         }
+        if (isLockedChainNode(deformerId)) {
+            return;
+        }
         final float current = stagedFkAngles.getOrDefault(deformerId, 0.0f);
         stagedFkAngles.put(deformerId, current + deltaDeg);
         rebuildPanel();
+    }
+
+    private boolean isLockedChainNode(final String deformerId) {
+        for (final ChainNodeSnapshot node : chainState.fkNodes()) {
+            if (node.deformerId().value().equals(deformerId)) {
+                return node.locked();
+            }
+        }
+        return false;
     }
 
     private void poseStagedFk(final ExecutionMode mode) {
@@ -743,6 +766,98 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 + " -> "
                 + chainState.fkNodes().get(chainState.fkNodes().size() - 1).name();
         updatePreferences(preferences.withBookmark(new ChainBookmark(name, ids)));
+        notifyStatus("INFO", fmt("status.bookmark_saved", "Saved chain bookmark: " + name + ".", name));
+    }
+
+    private void handleLoadBookmark(final ActionContext ctx) {
+        final Optional<String> bookmarkName =
+                extractBookmarkName(ctx, RotationChainPosePanelView.SOURCE_PREFIX_BOOKMARK_LOAD);
+        if (bookmarkName.isEmpty()) {
+            return;
+        }
+        final Optional<ChainBookmark> bookmarkOpt = preferences.findBookmark(bookmarkName.get());
+        if (bookmarkOpt.isEmpty()) {
+            return;
+        }
+        final ChainBookmark bookmark = bookmarkOpt.get();
+        final Optional<CubismModel> model = activeModel();
+        if (model.isEmpty()) {
+            notifyStatus("WARNING", txt("status.no_active_model", "No active Cubism model available."));
+            return;
+        }
+        final List<DeformerId> bookmarkIds =
+                bookmark.chainDeformerIds().stream().map(DeformerId::new).toList();
+        final RotationChainPoseService poseService = context.cubism().rotationChainPose();
+        final DiscoveredChainState discovered =
+                RotationChainDiscovery.discover(model.get(), poseService, bookmarkIds, preferences.writeTargetKind());
+        if (discovered.mode() != DiscoveredChainState.Mode.ACTIVE_CHAIN) {
+            notifyStatus(
+                    "WARNING",
+                    fmt(
+                            "status.bookmark_missing_deformers",
+                            "Cannot load bookmark \"" + bookmark.name()
+                                    + "\": one or more saved deformers are missing from the active model.",
+                            bookmark.name()));
+            return;
+        }
+        final java.util.Set<DeformerId> discoveredIds =
+                discovered.fkNodes().stream().map(ChainNodeSnapshot::deformerId).collect(Collectors.toSet());
+        this.chainState = discovered;
+        syncStagedAnglesFromChain();
+        dragController.updateScene(IkOverlaySceneBuilder.build(model.get(), discovered));
+        rebuildPanel();
+        if (!discoveredIds.containsAll(bookmarkIds)) {
+            notifyStatus(
+                    "WARNING",
+                    fmt(
+                            "status.bookmark_missing_deformers",
+                            "Bookmark \"" + bookmark.name()
+                                    + "\" partially restored: one or more saved deformers are missing from the active model.",
+                            bookmark.name()));
+        } else {
+            notifyStatus(
+                    "INFO",
+                    fmt(
+                            "status.bookmark_loaded",
+                            "Loaded chain bookmark \"" + bookmark.name() + "\" ("
+                                    + discovered.fkNodes().size() + " nodes).",
+                            bookmark.name(),
+                            discovered.fkNodes().size()));
+        }
+    }
+
+    private void handleDeleteBookmark(final ActionContext ctx) {
+        final Optional<String> bookmarkName =
+                extractBookmarkName(ctx, RotationChainPosePanelView.SOURCE_PREFIX_BOOKMARK_DELETE);
+        if (bookmarkName.isEmpty()) {
+            return;
+        }
+        final String name = bookmarkName.get();
+        if (preferences.findBookmark(name).isEmpty()) {
+            return;
+        }
+        updatePreferences(preferences.withoutBookmark(name));
+        notifyStatus("INFO", fmt("status.bookmark_deleted", "Deleted chain bookmark: " + name + ".", name));
+    }
+
+    private static Optional<String> extractBookmarkName(final ActionContext ctx, final String sourcePrefix) {
+        final Optional<UiActionEvent> event = ctx.uiEvent();
+        if (event.isEmpty()) {
+            return Optional.empty();
+        }
+        final String sourceId = event.get().sourceId();
+        if (sourceId != null && sourceId.startsWith(sourcePrefix)) {
+            final String extracted = sourceId.substring(sourcePrefix.length());
+            if (!extracted.isBlank()) {
+                return Optional.of(extracted);
+            }
+        }
+        if (event.get().value() instanceof UiActionEvent.TextValue textValue
+                && textValue.value() != null
+                && !textValue.value().isBlank()) {
+            return Optional.of(textValue.value());
+        }
+        return Optional.empty();
     }
 
     private void updatePreferences(final RotationChainPreferences updated) {
