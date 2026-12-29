@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -759,6 +760,7 @@ final class GlueLocalEpochGatingTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void warpDeformEditTransformerMatchesAllGlueAndCoreHooksAcrossAllReviewedJars() throws Exception {
         final String refRoot = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(

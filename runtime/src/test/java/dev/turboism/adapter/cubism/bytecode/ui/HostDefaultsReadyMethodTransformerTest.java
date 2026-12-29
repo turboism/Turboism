@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.net.URL;
@@ -60,6 +61,7 @@ final class HostDefaultsReadyMethodTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void confirmsStaticSetupSignatureAndWeavingAcrossAllReviewedCubismJars() throws Exception {
         final String refRootEnv =
                 System.getProperty("turboism.cubismRefRoot", System.getenv("TURBOISM_CUBISM_REF_ROOT"));

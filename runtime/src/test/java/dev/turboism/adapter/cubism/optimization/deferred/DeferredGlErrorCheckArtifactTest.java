@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
  * bytes for every reviewed generation, so a shape drift in any stable version
  * fails here instead of surfacing as {@code deferred=INACTIVE} on a real host.</p>
  */
+@ReviewedCubismArtifactTest
 class DeferredGlErrorCheckArtifactTest {
 
     @Test

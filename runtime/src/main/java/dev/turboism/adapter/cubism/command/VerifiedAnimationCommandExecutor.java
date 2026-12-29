@@ -67,16 +67,20 @@ final class VerifiedAnimationCommandExecutor implements VerifiedParameterizedCom
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object companion = animation.readStaticField(Aliases.ANIMATION_COMPANION);
-        final Object animationDoc = animation.invoke(Aliases.ANIMATION_CREATE, companion, createRequest.name());
+        final Object companion =
+                support.domainCallSites(animation).animationCompanion().readStatic();
+        final Object animationDoc =
+                support.domainCallSites(animation).animationCreate().invoke(companion, createRequest.name());
         if (animationDoc == null) {
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
         }
-        animation.invoke(Aliases.ANIMATION_SETUP, animationDoc);
-        animation.invokeStatic(Aliases.ANIMATION_VERIFY, animationDoc, false, null, 3, null);
-        final Object opener = animation.readStaticField(Aliases.ANIMATION_OPENER_INSTANCE);
-        final Object opened =
-                animation.invoke(Aliases.ANIMATION_OPEN_CONTENT, opener, app, animationDoc, null, false, null);
+        support.domainCallSites(animation).animationSetup().invoke(animationDoc);
+        support.domainCallSites(animation).animationVerify().invokeStatic(animationDoc, false, null, 3, null);
+        final Object opener =
+                support.domainCallSites(animation).animationOpenerInstance().readStatic();
+        final Object opened = support.domainCallSites(animation)
+                .animationOpenContent()
+                .invoke(opener, app, animationDoc, null, false, null);
         return opened != null
                 ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId())
                 : new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());

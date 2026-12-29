@@ -12,6 +12,7 @@ import dev.turboism.bootstrap.installer.VerifiedPhysicsViewerInstaller;
 import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Verifies the admission gates and the preference wiring of the physics-viewer installer. */
+@ReviewedCubismArtifactTest
 class VerifiedPhysicsViewerInstallerTest {
 
     private static final Path MISSING_ARTIFACT = Path.of("missing-cubism-host.jar");

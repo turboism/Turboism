@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
@@ -38,6 +39,8 @@ import org.objectweb.asm.Opcodes;
  *       exact composed shape and takes the seam over.</li>
  * </ol>
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib JOGL JAR on subprocess classpath for -Xverify:all shader linkage.")
 class ShaderUniformCompositionArtifactTest {
 
     private static final List<String> VERSIONS = List.of(

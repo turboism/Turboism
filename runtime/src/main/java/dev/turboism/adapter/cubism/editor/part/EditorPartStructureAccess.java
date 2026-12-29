@@ -73,24 +73,30 @@ public final class EditorPartStructureAccess {
             throw new IllegalArgumentException("Cubism part ID is already present: " + id.value());
         }
         final Object parent = parentId == null ? rootPart(source) : requireSource(source, model, parentId);
-        final Object hostId = resolver.construct("cubism.editor-model.part-id.create", id.value());
-        final Object hostGuid = resolver.construct("cubism.editor-model.part-guid.create");
-        final Object hostSource = resolver.construct("cubism.editor-model.part-source.create", source);
-        resolver.invoke("cubism.editor-model.part-source.set-local-name", hostSource, id.value());
-        resolver.invoke("cubism.editor-model.part-source.set-id", hostSource, hostId);
-        resolver.invoke("cubism.editor-model.part-source.set-guid", hostSource, hostGuid);
-        resolver.invoke("cubism.editor-model.part-source.set-default-order", hostSource, Integer.valueOf(500));
+        final Object hostId = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partIdCreate().construct(id.value()));
+        final Object hostGuid = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partGuidCreate().construct());
+        final Object hostSource = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceCreate().construct(source));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceSetLocalName().invoke(hostSource, id.value()));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceSetId().invoke(hostSource, hostId));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceSetGuid().invoke(hostSource, hostGuid));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceSetDefaultOrder().invoke(hostSource, Integer.valueOf(500)));
         final int index = childCount(parent);
         write(
                 identity,
                 source,
                 model,
                 "Turboism: Create Part",
-                () -> resolver.invoke(
-                        "cubism.editor-model.part-handler.add-part-child",
-                        parentHandler(parent),
-                        hostSource,
-                        Integer.valueOf(index)),
+                () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver,
+                        sites -> sites.partHandlerAddPartChild()
+                                .invoke(parentHandler(parent), hostSource, Integer.valueOf(index))),
                 () -> findSource(source, model, id) != null && children(parent).contains(hostSource));
         modelGuard.requireCurrent(identity, model);
         return id;
@@ -114,39 +120,44 @@ public final class EditorPartStructureAccess {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object current = requireSource(source, model, id);
-        final Object parent = resolver.invoke("cubism.editor-model.part-source.parent", current);
+        final Object parent = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceParent().invoke(current));
         if (parent == null) {
             throw new IllegalStateException("Editor part source has no parent.");
         }
-        final Object copied =
-                resolver.invokeStatic("cubism.editor-model.copy-helper.copy", current, null, Integer.valueOf(1), null);
-        if (!resolver.isInstance("cubism.editor-model.part-source.class", copied)) {
+        final Object copied = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.copyHelperCopy().invokeStatic(current, null, Integer.valueOf(1), null));
+        if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceClass().isInstance(copied))) {
             throw new IllegalStateException("Editor part copy is invalid.");
         }
-        final Object freshId = resolver.invokeStatic(
-                "cubism.editor-model.model-handler.create-free-id-default",
-                modelHandler(source),
-                resolver.invoke("cubism.editor-model.part-source.id", copied),
-                null,
-                Integer.valueOf(2),
-                null);
-        resolver.invoke("cubism.editor-model.part-source.set-id", copied, freshId);
-        resolver.invoke(
-                "cubism.editor-model.part-source.set-guid",
-                copied,
-                resolver.construct("cubism.editor-model.part-guid.create"));
+        final Object freshId = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver,
+                sites -> sites.modelHandlerCreateFreeIdDefault()
+                        .invokeStatic(
+                                modelHandler(source),
+                                sites.partSourceId().invoke(copied),
+                                null,
+                                Integer.valueOf(2),
+                                null));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceSetId().invoke(copied, freshId));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver,
+                sites -> sites.partSourceSetGuid()
+                        .invoke(copied, sites.partGuidCreate().construct()));
         final int index = childIndex(parent, current) + 1;
-        final PartId copiedId = new PartId(text(resolver.invoke("cubism.editor-model.id.value", freshId)));
+        final PartId copiedId = new PartId(text(EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.idValue().invoke(freshId))));
         write(
                 identity,
                 source,
                 model,
                 "Turboism: Duplicate Part",
-                () -> resolver.invoke(
-                        "cubism.editor-model.part-handler.add-part-child",
-                        parentHandler(parent),
-                        copied,
-                        Integer.valueOf(index)),
+                () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver,
+                        sites -> sites.partHandlerAddPartChild()
+                                .invoke(parentHandler(parent), copied, Integer.valueOf(index))),
                 () -> findSource(source, model, copiedId) != null
                         && children(parent).contains(copied));
         modelGuard.requireCurrent(identity, model);
@@ -173,18 +184,17 @@ public final class EditorPartStructureAccess {
         Objects.requireNonNull(id, "id");
         modelGuard.requireCurrent(identity, model);
         final Object current = requireSource(source, model, id);
-        final Object modelInstance = resolver.invoke("cubism.editor-model.model-source.current-instance", source);
+        final Object modelInstance = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelSourceCurrentInstance().invoke(source));
         write(
                 identity,
                 source,
                 model,
                 "Turboism: Delete Part",
-                () -> resolver.invoke(
-                        "cubism.editor-model.model-handler.remove-objects",
-                        modelHandler(source),
-                        List.of(current),
-                        modelInstance,
-                        Boolean.FALSE),
+                () -> EditorPartOpacityKeyframeSync.withPartCallSites(
+                        resolver,
+                        sites -> sites.modelHandlerRemoveObjects()
+                                .invoke(modelHandler(source), List.of(current), modelInstance, Boolean.FALSE)),
                 () -> findSource(source, model, id) == null);
         modelGuard.requireCurrent(identity, model);
     }
@@ -211,24 +221,30 @@ public final class EditorPartStructureAccess {
     }
 
     private Object modelHandler(final Object source) {
-        final Object handler = resolver.invoke("cubism.editor-model.model-source.handler", source);
-        if (!resolver.isInstance("cubism.editor-model.model-handler.class", handler)) {
+        final Object handler = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelSourceHandler().invoke(source));
+        if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelHandlerClass().isInstance(handler))) {
             throw new IllegalStateException("Editor model handler is unavailable.");
         }
         return handler;
     }
 
     private Object rootPart(final Object source) {
-        final Object root = resolver.invoke("cubism.editor-model.model-source.root-part", source);
-        if (!resolver.isInstance("cubism.editor-model.part-source.class", root)) {
+        final Object root = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelSourceRootPart().invoke(source));
+        if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceClass().isInstance(root))) {
             throw new IllegalStateException("Editor root part is unavailable.");
         }
         return root;
     }
 
     private Object parentHandler(final Object partSource) {
-        final Object handler = resolver.invoke("cubism.editor-model.part-source.handler", partSource);
-        if (!resolver.isInstance("cubism.editor-model.part-handler.class", handler)) {
+        final Object handler = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceHandler().invoke(partSource));
+        if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partHandlerClass().isInstance(handler))) {
             throw new IllegalStateException("Editor part handler is unavailable.");
         }
         return handler;
@@ -247,7 +263,8 @@ public final class EditorPartStructureAccess {
     }
 
     private List<?> children(final Object partSource) {
-        final Object raw = resolver.invoke("cubism.editor-model.part-source.children", partSource);
+        final Object raw = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceChildren().invoke(partSource));
         if (!(raw instanceof List<?> children)) {
             throw new IllegalStateException("Editor part children are unavailable.");
         }
@@ -255,12 +272,14 @@ public final class EditorPartStructureAccess {
     }
 
     private Object findSource(final Object source, final Object model, final PartId id) {
-        final Object rawSources = resolver.invoke("cubism.editor-model.model-source.parts", source);
+        final Object rawSources = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelSourceParts().invoke(source));
         if (!(rawSources instanceof List<?> partSources)) {
             throw new IllegalStateException("Editor part collection is unavailable.");
         }
         for (Object partSource : partSources) {
-            if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) {
+            if (!EditorPartOpacityKeyframeSync.withPartCallSites(
+                    resolver, sites -> sites.partSourceClass().isInstance(partSource))) {
                 throw new IllegalStateException("Editor part collection contains an invalid value.");
             }
             if (sourceId(partSource).equals(id)) return partSource;
@@ -277,8 +296,10 @@ public final class EditorPartStructureAccess {
     }
 
     private PartId sourceId(final Object partSource) {
-        final Object hostId = resolver.invoke("cubism.editor-model.part-source.id", partSource);
-        return new PartId(text(resolver.invoke("cubism.editor-model.id.value", hostId)));
+        final Object hostId = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.partSourceId().invoke(partSource));
+        return new PartId(text(EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.idValue().invoke(hostId))));
     }
 
     private void write(
@@ -290,7 +311,8 @@ public final class EditorPartStructureAccess {
             final BooleanSupplier verifyApplied) {
         requireHostThread(actionName);
         modelGuard.requireCurrent(identity, model);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerInstance().invokeStatic());
         activeDocumentFor(source, app);
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, actionName)
                 .subject(identity + ":part-structure:" + actionName)
@@ -300,15 +322,22 @@ public final class EditorPartStructureAccess {
                 .admit((edit, transactionLabel) -> {
                     final Object undo = undoSupplier.get();
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE), actionName);
+                            EditorPartOpacityKeyframeSync.withPartCallSites(
+                                    resolver, sites -> sites.undoAdd().invoke(edit, undo, Boolean.TRUE)),
+                            actionName);
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                EditorPartOpacityKeyframeSync.withPartCallSites(
+                                        resolver,
+                                        sites -> sites.modelSourceUpdateInstances()
+                                                .invoke(source));
                                 refresh(app);
                                 return null;
                             });
                     requireListenerAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener), actionName);
+                            EditorPartOpacityKeyframeSync.withPartCallSites(
+                                    resolver, sites -> sites.undoAddListener().invoke(undo, listener)),
+                            actionName);
                 })
                 .mutate(() -> {
                     modelGuard.requireCurrent(identity, model);
@@ -324,8 +353,10 @@ public final class EditorPartStructureAccess {
     }
 
     private Object activeDocumentFor(final Object source, final Object app) {
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        final Object activeSource = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+        final Object document = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerCurrentDocument().invoke(app));
+        final Object activeSource = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.modelingDocumentModelSource().invoke(document));
         if (activeSource != source) {
             throw new IllegalStateException(
                     "Cubism document reference is stale for the active Editor model generation.");
@@ -344,9 +375,12 @@ public final class EditorPartStructureAccess {
     }
 
     private void refresh(final Object app) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack = EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.appControllerCompletePack().invoke(app));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE));
+        EditorPartOpacityKeyframeSync.withPartCallSites(
+                resolver, sites -> sites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE));
     }
 
     private static String text(final Object value) {

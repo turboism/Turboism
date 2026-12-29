@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
  * Exact-artifact admission for the inspector visual-property bypass. Versions without a
  * configured official jar are skipped, not failed.
  */
+@ReviewedCubismArtifactTest
 class InspectorPropertyBypassArtifactTest {
 
     @Test

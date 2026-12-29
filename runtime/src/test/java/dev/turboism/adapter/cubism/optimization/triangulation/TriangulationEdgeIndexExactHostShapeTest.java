@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -43,6 +44,9 @@ import org.objectweb.asm.Opcodes;
  * requires, that the patcher accepts the real class bytes, and that the patched class keeps every
  * other runtime member. Admission is decided by live shape, so no test pins a byte preimage.</p>
  */
+@HostAppLibArtifactTest(
+        reason =
+                "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) with sibling kotlin-stdlib runtime JAR")
 final class TriangulationEdgeIndexExactHostShapeTest {
 
     private static final String ENTRY = "com/live2d/graphics3d/editableMesh/triangulation/TriangleList.class";

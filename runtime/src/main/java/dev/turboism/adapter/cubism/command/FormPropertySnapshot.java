@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest.Property;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,41 +89,52 @@ record FormPropertySnapshot(
      * @param form non-null host {@code ACForm} instance
      * @return immutable snapshot of all point and non-vertex properties
      */
-    static FormPropertySnapshot capture(final VerifiedMemberResolver extended, final Object form) {
+    static FormPropertySnapshot capture(final GeneratedCommandExtendedCallSites extended, final Object form) {
         Objects.requireNonNull(extended, "extended");
         Objects.requireNonNull(form, "form");
         final List<FormPoint> points = readFormPoints(extended, form);
-        final RotationProperties rotation = extended.isInstance(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_CLASS, form)
-                ? new RotationProperties(
-                        Float.floatToIntBits(
-                                (Float) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_X, form)),
-                        Float.floatToIntBits(
-                                (Float) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ORIGIN_Y, form)),
-                        Float.floatToIntBits(
-                                (Float) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_ANGLE, form)),
-                        Float.floatToIntBits(
-                                (Float) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_GET_SCALE, form)),
-                        (Boolean) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_X, form),
-                        (Boolean) extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_IS_REFLECT_Y, form))
-                : null;
-        final DrawableProperties drawable = extended.isInstance(Aliases.EXTENDED_DRAWABLE_FORM_CLASS, form)
+        final RotationProperties rotation =
+                extended.extendedRotationDeformerFormClass().isInstance(form)
+                        ? new RotationProperties(
+                                Float.floatToIntBits((Float) extended.extendedRotationDeformerFormGetOriginX()
+                                        .invoke(form)),
+                                Float.floatToIntBits((Float) extended.extendedRotationDeformerFormGetOriginY()
+                                        .invoke(form)),
+                                Float.floatToIntBits((Float) extended.extendedRotationDeformerFormGetAngle()
+                                        .invoke(form)),
+                                Float.floatToIntBits((Float) extended.extendedRotationDeformerFormGetScale()
+                                        .invoke(form)),
+                                (Boolean) extended.extendedRotationDeformerFormIsReflectX()
+                                        .invoke(form),
+                                (Boolean) extended.extendedRotationDeformerFormIsReflectY()
+                                        .invoke(form))
+                        : null;
+        final DrawableProperties drawable = extended.extendedDrawableFormClass().isInstance(form)
                 ? new DrawableProperties(
-                        (Integer) extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_DRAW_ORDER, form),
-                        Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_OPACITY, form)),
+                        (Integer) extended.extendedDrawableFormGetDrawOrder().invoke(form),
+                        Float.floatToIntBits((Float)
+                                extended.extendedDrawableFormGetOpacity().invoke(form)),
                         captureColor(
-                                extended, extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_MULTIPLY_COLOR, form)),
-                        captureColor(extended, extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_SCREEN_COLOR, form)))
+                                extended,
+                                extended.extendedDrawableFormGetMultiplyColor().invoke(form)),
+                        captureColor(
+                                extended,
+                                extended.extendedDrawableFormGetScreenColor().invoke(form)))
                 : null;
-        final DeformerProperties deformer = extended.isInstance(Aliases.EXTENDED_DEFORMER_FORM_CLASS, form)
+        final DeformerProperties deformer = extended.extendedDeformerFormClass().isInstance(form)
                 ? new DeformerProperties(
-                        Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_DEFORMER_FORM_GET_OPACITY, form)),
+                        Float.floatToIntBits((Float)
+                                extended.extendedDeformerFormGetOpacity().invoke(form)),
                         captureColor(
-                                extended, extended.invoke(Aliases.EXTENDED_DEFORMER_FORM_GET_MULTIPLY_COLOR, form)),
-                        captureColor(extended, extended.invoke(Aliases.EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR, form)))
+                                extended,
+                                extended.extendedDeformerFormGetMultiplyColor().invoke(form)),
+                        captureColor(
+                                extended,
+                                extended.extendedDeformerFormGetScreenColor().invoke(form)))
                 : null;
-        final GlueProperties glue = extended.isInstance(Aliases.EXTENDED_GLUE_FORM_CLASS, form)
-                ? new GlueProperties(
-                        Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_GLUE_FORM_GET_INTENSITY, form)))
+        final GlueProperties glue = extended.extendedGlueFormClass().isInstance(form)
+                ? new GlueProperties(Float.floatToIntBits(
+                        (Float) extended.extendedGlueFormGetIntensity().invoke(form)))
                 : null;
         return new FormPropertySnapshot(points, rotation, drawable, deformer, glue);
     }
@@ -234,90 +244,74 @@ record FormPropertySnapshot(
      * @param allowed non-empty set of properties permitted to change
      */
     void restoreExcludedProperties(
-            final VerifiedMemberResolver extended, final Object form, final Set<Property> allowed) {
+            final GeneratedCommandExtendedCallSites extended, final Object form, final Set<Property> allowed) {
         if (allowed == null || allowed.isEmpty()) {
             return;
         }
         if (!allowed.contains(Property.POSITION)) {
             if (rotation != null) {
-                extended.invoke(
-                        Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_X,
-                        form,
-                        Float.intBitsToFloat(rotation.originXBits));
-                extended.invoke(
-                        Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ORIGIN_Y,
-                        form,
-                        Float.intBitsToFloat(rotation.originYBits));
+                extended.extendedRotationDeformerFormSetOriginX()
+                        .invoke(form, Float.intBitsToFloat(rotation.originXBits));
+                extended.extendedRotationDeformerFormSetOriginY()
+                        .invoke(form, Float.intBitsToFloat(rotation.originYBits));
             } else if (!points.isEmpty()) {
                 restoreFormPoints(extended, form, points);
             }
         }
         if (rotation != null) {
             if (!allowed.contains(Property.ANGLE)) {
-                extended.invoke(
-                        Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_ANGLE,
-                        form,
-                        Float.intBitsToFloat(rotation.angleBits));
+                extended.extendedRotationDeformerFormSetAngle().invoke(form, Float.intBitsToFloat(rotation.angleBits));
             }
             if (!allowed.contains(Property.SCALE)) {
-                extended.invoke(
-                        Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_SCALE,
-                        form,
-                        Float.intBitsToFloat(rotation.scaleBits));
+                extended.extendedRotationDeformerFormSetScale().invoke(form, Float.intBitsToFloat(rotation.scaleBits));
             }
             if (!allowed.contains(Property.REFLECT_X)) {
-                extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_X, form, rotation.reflectX);
+                extended.extendedRotationDeformerFormSetReflectX().invoke(form, rotation.reflectX);
             }
             if (!allowed.contains(Property.REFLECT_Y)) {
-                extended.invoke(Aliases.EXTENDED_ROTATION_DEFORMER_FORM_SET_REFLECT_Y, form, rotation.reflectY);
+                extended.extendedRotationDeformerFormSetReflectY().invoke(form, rotation.reflectY);
             }
         }
         if (drawable != null) {
             if (!allowed.contains(Property.DRAW_ORDER)) {
-                extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_SET_DRAW_ORDER, form, drawable.drawOrder);
+                extended.extendedDrawableFormSetDrawOrder().invoke(form, drawable.drawOrder);
             }
             if (!allowed.contains(Property.OPACITY)) {
-                extended.invoke(
-                        Aliases.EXTENDED_DRAWABLE_FORM_SET_OPACITY, form, Float.intBitsToFloat(drawable.opacityBits));
+                extended.extendedDrawableFormSetOpacity().invoke(form, Float.intBitsToFloat(drawable.opacityBits));
             }
             if (!allowed.contains(Property.MULTIPLY_COLOR)) {
                 restoreColor(
                         extended,
-                        extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_MULTIPLY_COLOR, form),
+                        extended.extendedDrawableFormGetMultiplyColor().invoke(form),
                         drawable.multiplyColor);
             }
             if (!allowed.contains(Property.SCREEN_COLOR)) {
                 restoreColor(
-                        extended,
-                        extended.invoke(Aliases.EXTENDED_DRAWABLE_FORM_GET_SCREEN_COLOR, form),
-                        drawable.screenColor);
+                        extended, extended.extendedDrawableFormGetScreenColor().invoke(form), drawable.screenColor);
             }
         }
         if (deformer != null) {
             if (!allowed.contains(Property.OPACITY)) {
-                extended.invoke(
-                        Aliases.EXTENDED_DEFORMER_FORM_SET_OPACITY, form, Float.intBitsToFloat(deformer.opacityBits));
+                extended.extendedDeformerFormSetOpacity().invoke(form, Float.intBitsToFloat(deformer.opacityBits));
             }
             if (!allowed.contains(Property.MULTIPLY_COLOR)) {
                 restoreColor(
                         extended,
-                        extended.invoke(Aliases.EXTENDED_DEFORMER_FORM_GET_MULTIPLY_COLOR, form),
+                        extended.extendedDeformerFormGetMultiplyColor().invoke(form),
                         deformer.multiplyColor);
             }
             if (!allowed.contains(Property.SCREEN_COLOR)) {
                 restoreColor(
-                        extended,
-                        extended.invoke(Aliases.EXTENDED_DEFORMER_FORM_GET_SCREEN_COLOR, form),
-                        deformer.screenColor);
+                        extended, extended.extendedDeformerFormGetScreenColor().invoke(form), deformer.screenColor);
             }
         }
         if (glue != null && !allowed.contains(Property.GLUE_INTENSITY)) {
-            extended.invoke(Aliases.EXTENDED_GLUE_FORM_SET_INTENSITY, form, Float.intBitsToFloat(glue.intensityBits));
+            extended.extendedGlueFormSetIntensity().invoke(form, Float.intBitsToFloat(glue.intensityBits));
         }
     }
 
-    private static List<FormPoint> readFormPoints(final VerifiedMemberResolver extended, final Object form) {
-        final Object rawPoints = extended.invoke(Aliases.EXTENDED_FORM_GET_ALL_POINT_REF, form);
+    private static List<FormPoint> readFormPoints(final GeneratedCommandExtendedCallSites extended, final Object form) {
+        final Object rawPoints = extended.extendedFormGetAllPointRef().invoke(form);
         if (!(rawPoints instanceof List<?> pointRefs) || pointRefs.isEmpty()) {
             return List.of();
         }
@@ -326,20 +320,20 @@ record FormPropertySnapshot(
             if (pointRef == null) {
                 continue;
             }
-            final Object pos = extended.invoke(Aliases.EXTENDED_POINT_REF_GET_POS, pointRef);
+            final Object pos = extended.extendedPointRefGetPos().invoke(pointRef);
             if (pos == null) {
                 continue;
             }
-            final float x = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_X, pos);
-            final float y = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_Y, pos);
+            final float x = (Float) extended.extendedVector2GetX().invoke(pos);
+            final float y = (Float) extended.extendedVector2GetY().invoke(pos);
             snapshot.add(new FormPoint(Float.floatToIntBits(x), Float.floatToIntBits(y)));
         }
         return List.copyOf(snapshot);
     }
 
     private static void restoreFormPoints(
-            final VerifiedMemberResolver extended, final Object form, final List<FormPoint> expectedPoints) {
-        final Object rawPoints = extended.invoke(Aliases.EXTENDED_FORM_GET_ALL_POINT_REF, form);
+            final GeneratedCommandExtendedCallSites extended, final Object form, final List<FormPoint> expectedPoints) {
+        final Object rawPoints = extended.extendedFormGetAllPointRef().invoke(form);
         if (!(rawPoints instanceof List<?> pointRefs) || pointRefs.isEmpty()) {
             return;
         }
@@ -349,36 +343,34 @@ record FormPropertySnapshot(
                 continue;
             }
             final FormPoint expected = expectedPoints.get(index++);
-            final Object vec = extended.construct(
-                    Aliases.EXTENDED_VECTOR2_CTOR,
-                    Float.intBitsToFloat(expected.xBits),
-                    Float.intBitsToFloat(expected.yBits));
-            extended.invoke(Aliases.EXTENDED_POINT_REF_MOVE_TO_ON_LOCAL, pointRef, vec, 1.0f);
+            final Object vec = extended.extendedVector2Ctor()
+                    .construct(Float.intBitsToFloat(expected.xBits), Float.intBitsToFloat(expected.yBits));
+            extended.extendedPointRefMoveToOnLocal().invoke(pointRef, vec, 1.0f);
         }
     }
 
-    private static ColorSnapshot captureColor(final VerifiedMemberResolver extended, final Object color) {
+    private static ColorSnapshot captureColor(final GeneratedCommandExtendedCallSites extended, final Object color) {
         if (color == null) {
             return null;
         }
         return new ColorSnapshot(
-                Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_FLOAT_COLOR_GET_R, color)),
-                Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_FLOAT_COLOR_GET_G, color)),
-                Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_FLOAT_COLOR_GET_B, color)),
-                Float.floatToIntBits((Float) extended.invoke(Aliases.EXTENDED_FLOAT_COLOR_GET_A, color)));
+                Float.floatToIntBits((Float) extended.extendedFloatColorGetR().invoke(color)),
+                Float.floatToIntBits((Float) extended.extendedFloatColorGetG().invoke(color)),
+                Float.floatToIntBits((Float) extended.extendedFloatColorGetB().invoke(color)),
+                Float.floatToIntBits((Float) extended.extendedFloatColorGetA().invoke(color)));
     }
 
     private static void restoreColor(
-            final VerifiedMemberResolver extended, final Object color, final ColorSnapshot expected) {
+            final GeneratedCommandExtendedCallSites extended, final Object color, final ColorSnapshot expected) {
         if (color == null || expected == null) {
             return;
         }
-        extended.invoke(
-                Aliases.EXTENDED_FLOAT_COLOR_SET_RGBA,
-                color,
-                Float.intBitsToFloat(expected.rBits),
-                Float.intBitsToFloat(expected.gBits),
-                Float.intBitsToFloat(expected.bBits),
-                Float.intBitsToFloat(expected.aBits));
+        extended.extendedFloatColorSetRgba()
+                .invoke(
+                        color,
+                        Float.intBitsToFloat(expected.rBits),
+                        Float.intBitsToFloat(expected.gBits),
+                        Float.intBitsToFloat(expected.bBits),
+                        Float.intBitsToFloat(expected.aBits));
     }
 }

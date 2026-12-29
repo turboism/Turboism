@@ -1,0 +1,151 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedCommandDomainCallSites",
+  "description": "Prebound verified call-site handle table for animation, export, external-app, and modeling command executors.",
+  "strictAccessors": true,
+  "aliasIndexes": [ "staticField" ],
+  "entries": {
+    "animationCompanion": {
+      "alias": "cubism.editor-command.animation.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "animationCreate": {
+      "alias": "cubism.editor-command.animation.create",
+      "kind": "method",
+      "optional": true
+    },
+    "animationOpenContent": {
+      "alias": "cubism.editor-command.animation.open-content",
+      "kind": "method",
+      "optional": true
+    },
+    "animationOpenerInstance": {
+      "alias": "cubism.editor-command.animation.opener-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "animationSetup": {
+      "alias": "cubism.editor-command.animation.setup",
+      "kind": "method",
+      "optional": true
+    },
+    "animationVerify": {
+      "alias": "cubism.editor-command.animation.verify",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "exportColorCtor": {
+      "alias": "cubism.editor-command.export.color-ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "exportParameterSet": {
+      "alias": "cubism.editor-command.export.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "exportRenderImage": {
+      "alias": "cubism.editor-command.export.render-image",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "exportRenderPsd": {
+      "alias": "cubism.editor-command.export.render-psd",
+      "kind": "method",
+      "optional": true
+    },
+    "exportViewModel": {
+      "alias": "cubism.editor-command.export.view-model",
+      "kind": "method",
+      "optional": true
+    },
+    "exportWriteImage": {
+      "alias": "cubism.editor-command.export.write-image",
+      "kind": "method",
+      "optional": true
+    },
+    "exportWritePsd": {
+      "alias": "cubism.editor-command.export.write-psd",
+      "kind": "method",
+      "optional": true
+    },
+    "externalCompanion": {
+      "alias": "cubism.editor-command.external-app.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "externalConnected": {
+      "alias": "cubism.editor-command.external-app.connected",
+      "kind": "method",
+      "optional": true
+    },
+    "externalGetPort": {
+      "alias": "cubism.editor-command.external-app.get-port",
+      "kind": "method",
+      "optional": true
+    },
+    "externalGetRemote": {
+      "alias": "cubism.editor-command.external-app.get-remote",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "externalInstance": {
+      "alias": "cubism.editor-command.external-app.instance",
+      "kind": "method",
+      "optional": true
+    },
+    "externalManager": {
+      "alias": "cubism.editor-command.external-app.manager",
+      "kind": "staticField",
+      "optional": true
+    },
+    "externalSetPort": {
+      "alias": "cubism.editor-command.external-app.set-port",
+      "kind": "method",
+      "optional": true
+    },
+    "externalSetRemote": {
+      "alias": "cubism.editor-command.external-app.set-remote",
+      "kind": "method",
+      "optional": true
+    },
+    "externalStart": {
+      "alias": "cubism.editor-command.external-app.start",
+      "kind": "method",
+      "optional": true
+    },
+    "externalStop": {
+      "alias": "cubism.editor-command.external-app.stop",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingEditMode": {
+      "alias": "cubism.editor-command.modeling.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflect": {
+      "alias": "cubism.editor-command.modeling.reflect",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectAxisBoth": {
+      "alias": "cubism.editor-command.modeling.reflect-axis.both",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingReflectAxisHorizontal": {
+      "alias": "cubism.editor-command.modeling.reflect-axis.horizontal",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingReflectAxisVertical": {
+      "alias": "cubism.editor-command.modeling.reflect-axis.vertical",
+      "kind": "staticField",
+      "optional": true
+    }
+  }
+}

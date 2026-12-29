@@ -107,6 +107,9 @@ final class ReviewedHostArtifactsTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires legacy local /tmp/cubism-5.2-exact.jar and /tmp/cubism-5.3-exact.jar fixtures outside TURBOISM_CUBISM_REF_ROOT.")
     void localExactArtifactsMatchTheReviewedIdentitiesWhenPresent() throws IOException {
         assumeTrue(
                 Files.isRegularFile(LOCAL_CUBISM_52) && Files.isRegularFile(LOCAL_CUBISM_53),

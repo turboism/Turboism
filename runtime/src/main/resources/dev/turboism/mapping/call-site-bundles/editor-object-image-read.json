@@ -1,0 +1,50 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.object",
+  "className": "GeneratedEditorObjectImageReadCallSites",
+  "description": "Prebound verified call-site handle table for EditorObjectReadCore image resource reads.",
+  "strictAccessors": true,
+  "entries": {
+    "cachedImageParamCompanion": {
+      "alias": "cubism.editor-model.cached-image-param.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "cachedImageParamDefault": {
+      "alias": "cubism.editor-model.cached-image-param.default",
+      "kind": "method",
+      "optional": true
+    },
+    "cachedImageResource": {
+      "alias": "cubism.editor-model.cached-image.resource",
+      "kind": "method",
+      "optional": true
+    },
+    "imageResourceImage": {
+      "alias": "cubism.editor-model.image-resource.image",
+      "kind": "method",
+      "optional": true
+    },
+    "writableImageBuffered": {
+      "alias": "cubism.editor-model.writable-image.jbuffered",
+      "kind": "method",
+      "optional": true
+    },
+    "writableImageHeight": {
+      "alias": "cubism.editor-model.writable-image.height",
+      "kind": "method",
+      "optional": true
+    },
+    "writableImageIntBuffer": {
+      "alias": "cubism.editor-model.writable-image.int-buffer",
+      "kind": "method",
+      "optional": true
+    },
+    "writableImageWidth": {
+      "alias": "cubism.editor-model.writable-image.width",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

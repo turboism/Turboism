@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
@@ -29,6 +30,7 @@ import org.objectweb.asm.Opcodes;
  * exact {@code postGL} shape, the single rewritten readback call, and fail-closed behaviour on
  * drift. Does not initialize or launch the Editor.
  */
+@HostAppLibArtifactTest(reason = "Requires TURBOISM_UNIFORM_HOST_JAR with bundled Cubism app/lib JOGL JAR.")
 class AsyncReadbackArtifactTest {
 
     private static Path joglArtifact() {

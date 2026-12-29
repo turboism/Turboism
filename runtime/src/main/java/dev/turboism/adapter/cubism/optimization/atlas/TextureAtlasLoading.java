@@ -155,6 +155,7 @@ public final class TextureAtlasLoading {
         if (groups == null) {
             groups = computeGroups.invoke(helper, modelSource);
             session.cachedDrawableGroups = groups;
+            session.previews.preloadFilteredImages(modelSource);
             if (meshOps != null && groups instanceof Map<?, ?> map) {
                 TextureAtlasParallelMeshes.preload(map, meshOps);
             }

@@ -131,7 +131,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline",
     "scope": "directOnly",
-    "maxFiles": 42,
+    "maxFiles": 41,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationModelOpen",
@@ -280,7 +280,7 @@
         "cubism/command/VerifiedCommandBaseCallSites.java": 1852,
         "cubism/command/VerifiedCommandCallSites.java": 1795,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1087,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1092,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1090,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1171,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1390,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1873,
@@ -313,7 +313,7 @@
         "cubism/editor/parameter/EditorParameterCallSites.java": 1788,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
-        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1108,
+        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1188,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1591,
@@ -328,7 +328,6 @@
         "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1130,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
-        "cubism/editor/timeline/TimelineTrackCurveCallSites.java": 1393,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1748,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
@@ -618,7 +617,7 @@
         "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222,
-        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1797
+        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1720
       }
     },
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,

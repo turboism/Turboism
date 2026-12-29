@@ -4,15 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.transport.McpCapabilityScope;
 import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures;
+import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
+import dev.turboism.plugin.mcp.transport.McpToolShape;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.HeadlessException;
 import java.awt.event.WindowEvent;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -23,12 +28,17 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import org.junit.jupiter.api.Test;
 
 final class McpConnectionWindowTest {
@@ -407,6 +417,151 @@ final class McpConnectionWindowTest {
                 currentSnapshot.set(new McpConnectionWindow.McpConnectionSnapshot(null, null, List.of(), 43123, true));
                 refreshButton.doClick();
                 assertFalse(fallbackBanner.isVisible());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void snapshotToStringRedactsPlaintextAccessToken() {
+        final String secret = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        final var snapshot = new McpConnectionWindow.McpConnectionSnapshot(
+                URI.create("http://127.0.0.1:43123/mcp"),
+                STDIO_CONFIG,
+                List.of(),
+                43123,
+                false,
+                secret,
+                Path.of("/tmp/mcp-state"),
+                McpSessionToolPolicy.DEFAULT);
+        assertFalse(snapshot.toString().contains(secret));
+        assertTrue(snapshot.toString().contains(McpClientConfigGenerator.TOKEN_MASK));
+    }
+
+    @Test
+    void masksTokenByDefaultCopiesRealTokenSwitchesTabsAndLinksPolicyControls() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final String token1 = "1111111111111111111111111111111111111111111111111111111111111111";
+        final String token2 = "2222222222222222222222222222222222222222222222222222222222222222";
+        final Path stateDir = Path.of("/tmp/turboism state/mcp");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final List<String> copied = new ArrayList<>();
+            final var logger = new McpHttpServerTestFixtures.CapturingLogger();
+            final var tokenRef = new AtomicReference<>(token1);
+            final var failRotate = new AtomicBoolean(false);
+            final var confirmRotate = new AtomicBoolean(false);
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    logger,
+                    copied::add,
+                    Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+            try {
+                window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"),
+                        STDIO_CONFIG,
+                        List.of(),
+                        43123,
+                        false,
+                        tokenRef.get(),
+                        stateDir,
+                        new McpSessionToolPolicy(McpToolShape.FLAT, McpCapabilityScope.ALL, false)));
+                window.bindTokenRotator(() -> {
+                    if (failRotate.get()) {
+                        throw new IOException("symlink rejected");
+                    }
+                    tokenRef.set(token2);
+                    return token2;
+                });
+                window.setRegenerateConfirmer(confirmRotate::get);
+                window.showAndFront();
+
+                final var frame = findVisibleFrame();
+                final var tokenField = findByName(frame, JTextField.class, "turboism-mcp.access-token");
+                final var toggleBtn = findByName(frame, JButton.class, "turboism-mcp.toggle-token-visibility");
+                final var copyTokenBtn = findByName(frame, JButton.class, "turboism-mcp.copy-token");
+                final var regenerateBtn = findByName(frame, JButton.class, "turboism-mcp.regenerate-token");
+                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                final var clientConfig = findByName(frame, JTextArea.class, "turboism-mcp.client-config");
+                final var copyConfigBtn = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpToolShape> shapeCombo =
+                        findByName(frame, JComboBox.class, "turboism-mcp.policy-shape");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpCapabilityScope> scopeCombo =
+                        findByName(frame, JComboBox.class, "turboism-mcp.policy-scope");
+                final var strictCheck = findByName(frame, JCheckBox.class, "turboism-mcp.policy-strict");
+                final var feedback = findByName(frame, JLabel.class, "turboism-mcp.copy-feedback");
+
+                // Masked by default in both token field and Claude Code preview
+                assertEquals(McpClientConfigGenerator.TOKEN_MASK, tokenField.getText());
+                assertTrue(clientConfig.getText().contains(McpClientConfigGenerator.TOKEN_MASK));
+                assertFalse(clientConfig.getText().contains(token1));
+
+                // Copy config outputs real unmasked token even while display is masked
+                copyConfigBtn.doClick();
+                assertTrue(copied.get(copied.size() - 1).contains("Bearer " + token1));
+                assertFalse(copied.get(copied.size() - 1).contains(McpClientConfigGenerator.TOKEN_MASK));
+
+                // Copy token outputs real unmasked token
+                copyTokenBtn.doClick();
+                assertEquals(token1, copied.get(copied.size() - 1));
+
+                // Toggle reveal shows plaintext in token field and client config preview
+                toggleBtn.doClick();
+                assertEquals(token1, tokenField.getText());
+                assertTrue(clientConfig.getText().contains(token1));
+                toggleBtn.doClick();
+                assertEquals(McpClientConfigGenerator.TOKEN_MASK, tokenField.getText());
+                assertFalse(clientConfig.getText().contains(token1));
+
+                // Change policy controls and switch tabs
+                shapeCombo.setSelectedItem(McpToolShape.GROUPED);
+                scopeCombo.setSelectedItem(McpCapabilityScope.MODELING);
+                strictCheck.doClick();
+                assertTrue(clientConfig.getText().contains("X-Turboism-Tool-Shape: grouped"));
+                assertTrue(clientConfig.getText().contains("X-Turboism-Tool-Scope: modeling"));
+                assertTrue(clientConfig.getText().contains("X-Turboism-Strict-Scope: true"));
+
+                // Codex tab
+                clientTabs.setSelectedIndex(1);
+                assertTrue(clientConfig.getText().contains("[mcp_servers.turboism]"));
+                assertTrue(clientConfig.getText().contains("\"X-Turboism-Tool-Shape\" = \"grouped\""));
+
+                // HTTP JSON tab
+                clientTabs.setSelectedIndex(2);
+                assertTrue(clientConfig.getText().contains("\"type\": \"http\""));
+                assertTrue(clientConfig.getText().contains("\"X-Turboism-Tool-Scope\": \"modeling\""));
+
+                // Stdio tab
+                clientTabs.setSelectedIndex(3);
+                assertTrue(clientConfig.getText().contains("--tool-shape=grouped"));
+                assertTrue(clientConfig.getText().contains("--tool-scope=modeling"));
+                assertTrue(clientConfig.getText().contains("--strict-scope"));
+
+                // Cancel regenerate keeps token1
+                clientTabs.setSelectedIndex(0);
+                confirmRotate.set(false);
+                regenerateBtn.doClick();
+                copyTokenBtn.doClick();
+                assertEquals(token1, copied.get(copied.size() - 1));
+
+                // Confirm regenerate updates token and all snippets immediately
+                confirmRotate.set(true);
+                regenerateBtn.doClick();
+                assertEquals("status.token-regenerated", feedback.getText());
+                copyConfigBtn.doClick();
+                assertTrue(copied.get(copied.size() - 1).contains("Bearer " + token2));
+
+                // Rotation failure shows error feedback without leaking token into logs
+                failRotate.set(true);
+                regenerateBtn.doClick();
+                assertEquals("status.token-regenerate-failed", feedback.getText());
+
+                for (final String logLine : logger.messages()) {
+                    assertFalse(logLine.contains(token1), "token1 leaked to logger");
+                    assertFalse(logLine.contains(token2), "token2 leaked to logger");
+                }
             } finally {
                 window.dispose();
             }

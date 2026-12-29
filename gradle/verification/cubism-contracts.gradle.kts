@@ -83,6 +83,9 @@ val checkEditorModelAliases by
             fileTree("scripts/verification-sources/families") { include("*.json") },
             fileTree("build/generated/verification") { include("*.json") },
             fileTree("runtime/src/main/java") { include("**/*.java") },
+            fileTree("runtime/src/main/resources/dev/turboism/mapping/call-site-bundles") {
+                include("*.json")
+            },
             "build/generated/verification/cubism-5.2.03-editor-model.json",
             "build/generated/verification/cubism-5.3.02-editor-model.json",
             "build/generated/verification/cubism-5.3.03-editor-model.json",
@@ -202,6 +205,7 @@ val checkCallSiteBundlesSelfTest by
         workingDir(rootDir)
         inputs.files(
             "scripts/generate_call_site_bundles.py",
+            "scripts/call_site_bundle_render.py",
             "scripts/test/test_generate_call_site_bundles.py",
         )
         VerificationStamps.apply(this)
@@ -527,6 +531,52 @@ tasks.register("verifyReviewedCubismArtifacts") {
         "Runs all pure 21-JAR static bytecode verification suites across :bootstrap and :runtime."
     dependsOn(":bootstrap:reviewedCubismArtifactTest", ":runtime:reviewedCubismArtifactTest")
 }
+
+val checkReviewedArtifactTestWiring by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Audits JUnit 5 tag discovery, Cubism-JAR test classification, and HookContributor 21-JAR coverage offline."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/check_reviewed_artifact_test_wiring.py",
+            "compatibility/cubism/hook-contributor-21jar-baseline.json",
+            "runtime/build.gradle.kts",
+            "bootstrap/build.gradle.kts",
+            fileTree("runtime/src/test/java") { include("**/*.java") },
+            fileTree("bootstrap/src/test/java") { include("**/*.java") },
+            fileTree("bootstrap/src/main/java") { include("**/*.java") },
+            fileTree("runtime/src/main/java") { include("**/*.java") },
+        )
+        VerificationStamps.apply(this)
+        commandLine(
+            "python3",
+            "scripts/check_reviewed_artifact_test_wiring.py",
+            rootDir.absolutePath,
+        )
+    }
+
+val checkReviewedArtifactTestWiringSelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description = "Self-test for the offline 21-JAR reviewed Cubism artifact test wiring audit."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/check_reviewed_artifact_test_wiring.py",
+            "scripts/test/test_check_reviewed_artifact_test_wiring.py",
+            "compatibility/cubism/hook-contributor-21jar-baseline.json",
+            "runtime/build.gradle.kts",
+            "bootstrap/build.gradle.kts",
+        )
+        VerificationStamps.apply(this)
+        commandLine(
+            "python3",
+            "-m",
+            "unittest",
+            "-v",
+            "scripts.test.test_check_reviewed_artifact_test_wiring",
+        )
+    }
 
 // Ordinary CI checks sources/pins/ABI without requiring MinGW or pretending native tests passed.
 // Bootstrap receipt integration covers signed first-install initialization, cross-layer layout

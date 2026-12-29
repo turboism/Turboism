@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,6 +34,7 @@ import org.objectweb.asm.Opcodes;
  * 21-JAR real Cubism host static weaving and idempotent re-weave rejection tests for
  * {@link DocumentFormatCheckTransformer}.
  */
+@ReviewedCubismArtifactTest
 final class DocumentFormatCheckArtifactTest {
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/archive/NativeDocumentArchiveBridge";
