@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
+import dev.turboism.sdk.ui.workspace.WorkspaceId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -41,7 +42,19 @@ public final class CommandMatcher {
         /** A recently opened Cubism project opened via {@code RecentFileService}. */
         PROJECT,
         /** An active model entity selected via {@code ModelSelectionService}. */
-        MODEL_ENTITY
+        MODEL_ENTITY,
+        /** A Cubism workspace switch or default-layout action via {@code WorkspaceService}. */
+        WORKSPACE
+    }
+
+    /** Sub-category of a {@link Kind#WORKSPACE} palette row. */
+    public enum WorkspaceActionKind {
+        /** Switches to a named workspace layout. */
+        SWITCH,
+        /** Saves the current layout as the default for the active workspace. */
+        UPDATE_DEFAULT,
+        /** Restores the active workspace to its stored default layout. */
+        RESET_DEFAULT
     }
 
     /** Sub-category of a {@link Kind#MODEL_ENTITY} palette row. */
@@ -74,12 +87,10 @@ public final class CommandMatcher {
     /** Prefix used for {@link Kind#MODEL_ENTITY} entry identifiers to prevent collisions with other entry kinds. */
     public static final String ENTITY_ID_PREFIX = "entity:";
 
+    /** Prefix used for {@link Kind#WORKSPACE} entry identifiers to prevent collisions with other entry kinds. */
+    public static final String WORKSPACE_ID_PREFIX = "workspace:";
+
     private static final Set<EntityKind> ALL_ENTITY_KINDS = EnumSet.allOf(EntityKind.class);
-    private static final Set<EntityKind> MESH_ENTITY_KINDS = EnumSet.of(EntityKind.ART_MESH);
-    private static final Set<EntityKind> DEFORMER_ENTITY_KINDS =
-            EnumSet.of(EntityKind.WARP_DEFORMER, EntityKind.ROTATION_DEFORMER);
-    private static final Set<EntityKind> PART_ENTITY_KINDS = EnumSet.of(EntityKind.PART);
-    private static final Set<EntityKind> PARAMETER_ENTITY_KINDS = EnumSet.of(EntityKind.PARAMETER);
 
     /** Shared empty hit-index array to avoid per-match allocations. */
     private static final int[] NO_HITS = new int[0];
@@ -114,8 +125,8 @@ public final class CommandMatcher {
             int kept = 0;
             for (int index = 0; index < length; index++) {
                 final char character = text.charAt(index);
-                if (!isSeparator(character)) {
-                    normalized[kept] = normalizeChar(character);
+                if (!CommandQueryParser.isSeparator(character)) {
+                    normalized[kept] = CommandQueryParser.normalizeChar(character);
                     origin[kept] = index;
                     kept++;
                 }
@@ -166,9 +177,93 @@ public final class CommandMatcher {
         private final ModelObjectReference objectReference;
         private final ParameterId parameterId;
         private final String entityRawId;
+        private final WorkspaceActionKind workspaceActionKind;
+        private final WorkspaceId workspaceId;
+        private final boolean activeWorkspace;
         private final String secondaryText;
         private final NormalizedText indexedName;
         private final NormalizedText indexedSecondary;
+
+        /**
+         * Creates a new {@code Entry} instance.
+         *
+         * @param kind the kind
+         * @param id the id
+         * @param name the name
+         * @param command the command
+         * @param pluginId the plugin id
+         * @param shortcut the shortcut
+         * @param recentFileId the recent file id
+         * @param path the path
+         * @param entityKind the entity kind
+         * @param objectReference the object reference
+         * @param parameterId the parameter id
+         * @param entityRawId the entity raw id
+         * @param workspaceActionKind the workspace action kind when {@code kind == WORKSPACE}
+         * @param workspaceId the target workspace id when {@code workspaceActionKind == SWITCH}
+         * @param activeWorkspace whether this workspace row represents the currently active workspace
+         */
+        public Entry(
+                final Kind kind,
+                final String id,
+                final String name,
+                final EditorCommand command,
+                final String pluginId,
+                final String shortcut,
+                final RecentFileId recentFileId,
+                final String path,
+                final EntityKind entityKind,
+                final ModelObjectReference objectReference,
+                final ParameterId parameterId,
+                final String entityRawId,
+                final WorkspaceActionKind workspaceActionKind,
+                final WorkspaceId workspaceId,
+                final boolean activeWorkspace) {
+            this.kind = Objects.requireNonNull(kind, "kind");
+            this.id = Objects.requireNonNull(id, "id");
+            this.name = Objects.requireNonNull(name, "name");
+            switch (kind) {
+                case COMMAND -> Objects.requireNonNull(command, "command");
+                case ACTION -> Objects.requireNonNull(pluginId, "pluginId");
+                case PROJECT -> Objects.requireNonNull(recentFileId, "recentFileId");
+                case MODEL_ENTITY -> {
+                    Objects.requireNonNull(entityKind, "entityKind");
+                    if (entityKind == EntityKind.PARAMETER) {
+                        Objects.requireNonNull(parameterId, "parameterId");
+                    } else {
+                        Objects.requireNonNull(objectReference, "objectReference");
+                    }
+                }
+                case WORKSPACE -> {
+                    Objects.requireNonNull(workspaceActionKind, "workspaceActionKind");
+                    if (workspaceActionKind == WorkspaceActionKind.SWITCH) {
+                        Objects.requireNonNull(workspaceId, "workspaceId");
+                    }
+                }
+            }
+            this.command = command;
+            this.pluginId = pluginId;
+            this.shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
+            this.recentFileId = recentFileId;
+            this.path = path == null || path.isBlank() ? null : path.trim();
+            this.entityKind = entityKind;
+            this.objectReference = objectReference;
+            this.parameterId = parameterId;
+            this.entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
+            this.workspaceActionKind = workspaceActionKind;
+            this.workspaceId = workspaceId;
+            this.activeWorkspace =
+                    kind == Kind.WORKSPACE && workspaceActionKind == WorkspaceActionKind.SWITCH && activeWorkspace;
+            if (kind == Kind.PROJECT && this.path != null) {
+                this.secondaryText = this.path;
+            } else if (kind == Kind.MODEL_ENTITY && this.entityRawId != null) {
+                this.secondaryText = this.entityRawId;
+            } else {
+                this.secondaryText = this.id;
+            }
+            this.indexedName = NormalizedText.of(this.name);
+            this.indexedSecondary = NormalizedText.of(this.secondaryText);
+        }
 
         /**
          * Creates a new {@code Entry} instance.
@@ -199,40 +294,22 @@ public final class CommandMatcher {
                 final ModelObjectReference objectReference,
                 final ParameterId parameterId,
                 final String entityRawId) {
-            this.kind = Objects.requireNonNull(kind, "kind");
-            this.id = Objects.requireNonNull(id, "id");
-            this.name = Objects.requireNonNull(name, "name");
-            switch (kind) {
-                case COMMAND -> Objects.requireNonNull(command, "command");
-                case ACTION -> Objects.requireNonNull(pluginId, "pluginId");
-                case PROJECT -> Objects.requireNonNull(recentFileId, "recentFileId");
-                case MODEL_ENTITY -> {
-                    Objects.requireNonNull(entityKind, "entityKind");
-                    if (entityKind == EntityKind.PARAMETER) {
-                        Objects.requireNonNull(parameterId, "parameterId");
-                    } else {
-                        Objects.requireNonNull(objectReference, "objectReference");
-                    }
-                }
-            }
-            this.command = command;
-            this.pluginId = pluginId;
-            this.shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
-            this.recentFileId = recentFileId;
-            this.path = path == null || path.isBlank() ? null : path.trim();
-            this.entityKind = entityKind;
-            this.objectReference = objectReference;
-            this.parameterId = parameterId;
-            this.entityRawId = entityRawId == null || entityRawId.isBlank() ? null : entityRawId.trim();
-            if (kind == Kind.PROJECT && this.path != null) {
-                this.secondaryText = this.path;
-            } else if (kind == Kind.MODEL_ENTITY && this.entityRawId != null) {
-                this.secondaryText = this.entityRawId;
-            } else {
-                this.secondaryText = this.id;
-            }
-            this.indexedName = NormalizedText.of(this.name);
-            this.indexedSecondary = NormalizedText.of(this.secondaryText);
+            this(
+                    kind,
+                    id,
+                    name,
+                    command,
+                    pluginId,
+                    shortcut,
+                    recentFileId,
+                    path,
+                    entityKind,
+                    objectReference,
+                    parameterId,
+                    entityRawId,
+                    null,
+                    null,
+                    false);
         }
 
         /**
@@ -388,6 +465,34 @@ public final class CommandMatcher {
         }
 
         /**
+         * Returns the workspace sub-action kind when {@code kind == WORKSPACE}.
+         *
+         * @return the workspace action kind, or {@code null}
+         */
+        public WorkspaceActionKind workspaceActionKind() {
+            return workspaceActionKind;
+        }
+
+        /**
+         * Returns the target workspace identifier when {@code workspaceActionKind == SWITCH}.
+         *
+         * @return the workspace id, or {@code null}
+         */
+        public WorkspaceId workspaceId() {
+            return workspaceId;
+        }
+
+        /**
+         * Reports whether this row represents the currently active workspace.
+         *
+         * @return {@code true} when {@code kind == WORKSPACE}, {@code workspaceActionKind == SWITCH},
+         *     and this workspace is currently active
+         */
+        public boolean activeWorkspace() {
+            return activeWorkspace;
+        }
+
+        /**
          * Secondary text searched and rendered alongside {@link #name()}: file path for projects,
          * raw Cubism entity id for model entities, id otherwise.
          *
@@ -424,7 +529,10 @@ public final class CommandMatcher {
                     && entityKind == that.entityKind
                     && Objects.equals(objectReference, that.objectReference)
                     && Objects.equals(parameterId, that.parameterId)
-                    && Objects.equals(entityRawId, that.entityRawId);
+                    && Objects.equals(entityRawId, that.entityRawId)
+                    && workspaceActionKind == that.workspaceActionKind
+                    && Objects.equals(workspaceId, that.workspaceId)
+                    && activeWorkspace == that.activeWorkspace;
         }
 
         @Override
@@ -441,7 +549,10 @@ public final class CommandMatcher {
                     entityKind,
                     objectReference,
                     parameterId,
-                    entityRawId);
+                    entityRawId,
+                    workspaceActionKind,
+                    workspaceId,
+                    activeWorkspace);
         }
 
         @Override
@@ -458,6 +569,9 @@ public final class CommandMatcher {
                     + ", objectReference=" + objectReference
                     + ", parameterId=" + parameterId
                     + ", entityRawId=" + entityRawId
+                    + ", workspaceActionKind=" + workspaceActionKind
+                    + ", workspaceId=" + workspaceId
+                    + ", activeWorkspace=" + activeWorkspace
                     + "]";
         }
 
@@ -598,6 +712,89 @@ public final class CommandMatcher {
                     parameterId,
                     parameterId.value());
         }
+
+        /**
+         * A workspace-switch row targeting {@code workspaceId}.
+         *
+         * @param workspaceId host workspace identifier
+         * @param displayName localized or host-provided workspace label
+         * @param badge badge label (e.g. {@code Active} or {@code Workspace})
+         * @param active whether this workspace is currently active
+         * @return a new {@link Kind#WORKSPACE} switch entry
+         */
+        public static Entry workspaceSwitch(
+                final WorkspaceId workspaceId, final String displayName, final String badge, final boolean active) {
+            Objects.requireNonNull(workspaceId, "workspaceId");
+            final String name = displayName == null || displayName.isBlank() ? workspaceId.value() : displayName;
+            return new Entry(
+                    Kind.WORKSPACE,
+                    WORKSPACE_ID_PREFIX + "switch:" + workspaceId.value(),
+                    name,
+                    null,
+                    null,
+                    badge,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    WorkspaceActionKind.SWITCH,
+                    workspaceId,
+                    active);
+        }
+
+        /**
+         * A workspace action row that saves the current layout as the active workspace's default.
+         *
+         * @param displayName localized display name
+         * @param badge localized workspace badge
+         * @return a new {@link Kind#WORKSPACE} update-default entry
+         */
+        public static Entry workspaceUpdateDefault(final String displayName, final String badge) {
+            return new Entry(
+                    Kind.WORKSPACE,
+                    WORKSPACE_ID_PREFIX + "update-default",
+                    displayName,
+                    null,
+                    null,
+                    badge,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    WorkspaceActionKind.UPDATE_DEFAULT,
+                    null,
+                    false);
+        }
+
+        /**
+         * A workspace action row that resets the active workspace to its stored default layout.
+         *
+         * @param displayName localized display name
+         * @param badge localized workspace badge
+         * @return a new {@link Kind#WORKSPACE} reset-default entry
+         */
+        public static Entry workspaceResetDefault(final String displayName, final String badge) {
+            return new Entry(
+                    Kind.WORKSPACE,
+                    WORKSPACE_ID_PREFIX + "reset-default",
+                    displayName,
+                    null,
+                    null,
+                    badge,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    WorkspaceActionKind.RESET_DEFAULT,
+                    null,
+                    false);
+        }
     }
 
     /**
@@ -637,56 +834,7 @@ public final class CommandMatcher {
     }
 
     static ParsedQuery parseQuery(final String query) {
-        if (query == null || query.isEmpty()) {
-            return new ParsedQuery(false, ALL_ENTITY_KINDS, "", "");
-        }
-        int start = 0;
-        while (start < query.length() && Character.isWhitespace(query.charAt(start))) {
-            start++;
-        }
-        if (start >= query.length() || query.charAt(start) != '@') {
-            return new ParsedQuery(false, ALL_ENTITY_KINDS, "", query);
-        }
-        final String afterAt = query.substring(start + 1);
-        final String lower = afterAt.toLowerCase(Locale.ROOT);
-        final ParsedQuery keywordMatch = matchPrefixKeyword(query, start, lower);
-        if (keywordMatch != null) {
-            return keywordMatch;
-        }
-        int remStart = start + 1;
-        while (remStart < query.length() && Character.isWhitespace(query.charAt(remStart))) {
-            remStart++;
-        }
-        return new ParsedQuery(true, ALL_ENTITY_KINDS, query.substring(0, remStart), query.substring(remStart));
-    }
-
-    private record PrefixSpec(String keyword, Set<EntityKind> kinds) {}
-
-    private static final List<PrefixSpec> PREFIX_SPECS = List.of(
-            new PrefixSpec("artmesh", MESH_ENTITY_KINDS),
-            new PrefixSpec("mesh", MESH_ENTITY_KINDS),
-            new PrefixSpec("deformer", DEFORMER_ENTITY_KINDS),
-            new PrefixSpec("def", DEFORMER_ENTITY_KINDS),
-            new PrefixSpec("part", PART_ENTITY_KINDS),
-            new PrefixSpec("parameter", PARAMETER_ENTITY_KINDS),
-            new PrefixSpec("param", PARAMETER_ENTITY_KINDS));
-
-    private static ParsedQuery matchPrefixKeyword(final String query, final int atIndex, final String lowerAfterAt) {
-        for (final PrefixSpec spec : PREFIX_SPECS) {
-            final String keyword = spec.keyword();
-            if (!lowerAfterAt.startsWith(keyword)) {
-                continue;
-            }
-            final int afterKeyword = atIndex + 1 + keyword.length();
-            if (afterKeyword == query.length() || Character.isWhitespace(query.charAt(afterKeyword))) {
-                int remStart = afterKeyword;
-                while (remStart < query.length() && Character.isWhitespace(query.charAt(remStart))) {
-                    remStart++;
-                }
-                return new ParsedQuery(true, spec.kinds(), query.substring(0, remStart), query.substring(remStart));
-            }
-        }
-        return null;
+        return CommandQueryParser.parseQuery(query, ALL_ENTITY_KINDS);
     }
 
     /**
@@ -725,8 +873,8 @@ public final class CommandMatcher {
                 continue;
             }
             final int score = Math.min(
-                    fieldScore(nameHits, indexedName.originalLength()),
-                    fieldScore(idHits, indexedSecondary.originalLength()));
+                    CommandQueryParser.fieldScore(nameHits, indexedName.originalLength()),
+                    CommandQueryParser.fieldScore(idHits, indexedSecondary.originalLength()));
             matches.add(
                     new Match(entry, score, nameHits == null ? NO_HITS : nameHits, idHits == null ? NO_HITS : idHits));
         }
@@ -734,9 +882,6 @@ public final class CommandMatcher {
                 .thenComparing(match -> match.entry().name(), String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(matches);
     }
-
-    private static final List<String> ENTITY_PREFIX_COMPLETIONS =
-            List.of("mesh", "def", "part", "param", "artmesh", "deformer", "parameter");
 
     /**
      * Returns the best completion text for the current input: for an incomplete {@code @}
@@ -778,82 +923,15 @@ public final class CommandMatcher {
     }
 
     static String entityPrefixCompletion(final String query) {
-        if (query == null || query.isEmpty()) {
-            return null;
-        }
-        int start = 0;
-        while (start < query.length() && Character.isWhitespace(query.charAt(start))) {
-            start++;
-        }
-        if (start >= query.length() || query.charAt(start) != '@') {
-            return null;
-        }
-        final String afterAt = query.substring(start + 1);
-        for (int index = 0; index < afterAt.length(); index++) {
-            if (Character.isWhitespace(afterAt.charAt(index))) {
-                return null;
-            }
-        }
-        final String lower = afterAt.toLowerCase(Locale.ROOT);
-        final String leading = query.substring(0, start);
-        for (final String keyword : ENTITY_PREFIX_COMPLETIONS) {
-            if (keyword.startsWith(lower)) {
-                return leading + "@" + keyword + " ";
-            }
-        }
-        return null;
+        return CommandQueryParser.entityPrefixCompletion(query);
     }
 
     private static boolean startsWithIgnoreCase(final String text, final String prefix) {
         return text.regionMatches(true, 0, prefix, 0, prefix.length());
     }
 
-    /**
-     * Zero-allocation subsequence check over a precomputed {@link NormalizedText}, allocating the
-     * hit-index array only when all characters of {@code normalizedQuery} match.
-     */
     static int[] matchIndexed(final String normalizedQuery, final NormalizedText field) {
-        final int queryLength = normalizedQuery.length();
-        final char[] chars = field.chars();
-        final int candidateLength = chars.length;
-        if (queryLength == 0) {
-            return NO_HITS;
-        }
-        if (queryLength > candidateLength) {
-            return null;
-        }
-        int queryIndex = 0;
-        int firstMatchIndex = -1;
-        char target = normalizedQuery.charAt(0);
-        for (int candidateIndex = 0;
-                candidateIndex < candidateLength && (candidateLength - candidateIndex) >= (queryLength - queryIndex);
-                candidateIndex++) {
-            if (chars[candidateIndex] == target) {
-                if (queryIndex == 0) {
-                    firstMatchIndex = candidateIndex;
-                }
-                queryIndex++;
-                if (queryIndex == queryLength) {
-                    break;
-                }
-                target = normalizedQuery.charAt(queryIndex);
-            }
-        }
-        if (queryIndex < queryLength) {
-            return null;
-        }
-        final int[] result = new int[queryLength];
-        final int[] originMap = field.originMap();
-        result[0] = originMap[firstMatchIndex];
-        queryIndex = 1;
-        for (int candidateIndex = firstMatchIndex + 1;
-                candidateIndex < candidateLength && queryIndex < queryLength;
-                candidateIndex++) {
-            if (chars[candidateIndex] == normalizedQuery.charAt(queryIndex)) {
-                result[queryIndex++] = originMap[candidateIndex];
-            }
-        }
-        return result;
+        return CommandQueryParser.matchIndexed(normalizedQuery, field);
     }
 
     /**
@@ -865,48 +943,8 @@ public final class CommandMatcher {
         return matchIndexed(normalizedQuery, NormalizedText.of(text));
     }
 
-    /**
-     * Field ranking: contiguous substring hits score ahead of scattered subsequences;
-     * earlier first hit, tighter span and shorter fields win inside a tier.
-     */
-    private static int fieldScore(final int[] hits, final int textLength) {
-        if (hits == null || hits.length == 0) {
-            return Integer.MAX_VALUE;
-        }
-        final int span = hits[hits.length - 1] - hits[0] + 1;
-        final int scatter = span - hits.length;
-        return scatter * 8 + hits[0] * 4 + textLength;
-    }
-
     /** Normalizes {@code text} for comparison; never {@code null}. */
     static String normalize(final String text) {
-        if (text == null || text.isEmpty()) {
-            return "";
-        }
-        final StringBuilder normalized = new StringBuilder(text.length());
-        for (int index = 0; index < text.length(); index++) {
-            final char character = text.charAt(index);
-            if (isSeparator(character)) {
-                continue;
-            }
-            normalized.append(normalizeChar(character));
-        }
-        return normalized.toString();
-    }
-
-    private static boolean isSeparator(final char character) {
-        return character == '.'
-                || character == '_'
-                || character == '-'
-                || character == '/'
-                || character == '\\'
-                || character == '　'
-                || Character.isWhitespace(character);
-    }
-
-    private static char normalizeChar(final char character) {
-        // Full-width ASCII (Ａ-Ｚａ-ｚ０-９) folds onto ASCII before case folding.
-        final char ascii = character >= 'Ａ' && character <= 'ｚ' ? (char) (character - ('Ａ' - 'A')) : character;
-        return Character.toLowerCase(ascii);
+        return CommandQueryParser.normalize(text);
     }
 }

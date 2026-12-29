@@ -11,8 +11,6 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
@@ -31,7 +29,6 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
-import javax.swing.DefaultListSelectionModel;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -99,7 +96,7 @@ final class CommandPaletteDialog {
     private final PaletteEntryExecutor executor;
     private final java.util.function.Supplier<String> hintText;
     private final JDialog dialog;
-    private final HintField input;
+    private final PaletteComponents.HintField input;
     private final JButton clearInputButton;
     private final JPanel errorBanner;
     private final JLabel errorLabel;
@@ -119,6 +116,8 @@ final class CommandPaletteDialog {
     private final JMenuItem configureShortcutMenuItem;
     private final javax.swing.Timer layoutTimer;
     private List<CommandMatcher.Entry> entries = List.of();
+    private List<CommandMatcher.Entry> workspaceEntries = List.of();
+    private long workspaceRefreshGeneration;
     private boolean showing;
     private boolean disposed;
     private boolean closeOnFocusLossArmed;
@@ -197,7 +196,7 @@ final class CommandPaletteDialog {
                 : PaletteColors.blend(listFg, listBg, 0.04);
 
         // Search bar
-        input = new HintField();
+        input = new PaletteComponents.HintField(this.hintText);
         input.setOpaque(false);
         input.setForeground(listFg);
         input.setCaretColor(listFg);
@@ -466,7 +465,7 @@ final class CommandPaletteDialog {
             final ListModel<PaletteRow> model, final Predicate<String> isPinned) {
         final JList<PaletteRow> result = new JList<>(model);
         result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        result.setSelectionModel(new SelectableRowSelectionModel(model));
+        result.setSelectionModel(new PaletteComponents.SelectableRowSelectionModel(model));
         result.setCellRenderer(new PaletteSectionedRowRenderer(isPinned));
         result.setFocusable(false);
         result.setFixedCellHeight(ROW_HEIGHT);
@@ -480,7 +479,7 @@ final class CommandPaletteDialog {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         refreshLocalizedChrome();
         if (!showing) {
             hideErrorBanner();
@@ -495,6 +494,7 @@ final class CommandPaletteDialog {
         } else {
             dialog.toFront();
         }
+        refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
     }
@@ -516,11 +516,43 @@ final class CommandPaletteDialog {
         if (!showing || dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         final CommandMatcher.Entry current = selectedEntry();
         populateRows(current != null ? current.id() : null);
         updateGhost();
         list.repaint();
+    }
+
+    private void refreshWorkspacesAsync() {
+        final long generation = ++workspaceRefreshGeneration;
+        CommandCatalog.workspacesAsync(context).whenComplete((loaded, failure) -> {
+            final List<CommandMatcher.Entry> resolved =
+                    failure == null && loaded != null ? List.copyOf(loaded) : List.of();
+            final Runnable applyOnEdt = () -> applyWorkspaceEntries(generation, resolved);
+            if (SwingUtilities.isEventDispatchThread()) {
+                applyOnEdt.run();
+            } else {
+                SwingUtilities.invokeLater(applyOnEdt);
+            }
+        });
+    }
+
+    private void applyWorkspaceEntries(final long generation, final List<CommandMatcher.Entry> loaded) {
+        if (disposed || generation != workspaceRefreshGeneration) {
+            return;
+        }
+        if (workspaceEntries.equals(loaded)) {
+            return;
+        }
+        workspaceEntries = loaded;
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        if (showing) {
+            final CommandMatcher.Entry current = selectedEntry();
+            populateRows(current != null ? current.id() : null);
+            updateGhost();
+            relayout();
+            list.repaint();
+        }
     }
 
     /** Whether the palette window is currently on screen. */
@@ -563,7 +595,7 @@ final class CommandPaletteDialog {
         pendingExecution.complete(null);
     }
 
-    /** Clears the search input, restores focus to {@link HintField}, and shows categorized rows. */
+    /** Clears the search input, restores focus to the input field, and shows categorized rows. */
     void clearQuery() {
         if (input == null) {
             return;
@@ -897,26 +929,47 @@ final class CommandPaletteDialog {
 
     private void executeAfterHide(
             final CommandMatcher.Entry entry, final String savedQuery, final CompletableFuture<Void> completion) {
-        try {
-            if (disposed) {
-                return;
-            }
-            final String error = executor.execute(entry);
-            if (error == null) {
-                recentStore.record(entry.id());
-            } else {
-                reopenWithError(savedQuery, entry.id(), error);
-            }
-        } finally {
+        if (disposed) {
             completion.complete(null);
+            return;
         }
+        executor.executeAsync(entry).whenComplete((outcome, failure) -> {
+            final Runnable finishOnEdt = () -> {
+                try {
+                    if (disposed) {
+                        return;
+                    }
+                    if (outcome != null && outcome.updatedWorkspaceStatus() != null) {
+                        workspaceEntries = CommandCatalog.workspaceEntries(
+                                outcome.updatedWorkspaceStatus(), context.localization());
+                    }
+                    final String error = failure != null
+                            ? executor.formatUnexpectedFailure(entry)
+                            : (outcome != null ? outcome.errorMessage() : null);
+                    if (error == null) {
+                        if (outcome == null || outcome.recordRecent()) {
+                            recentStore.record(entry.id());
+                        }
+                    } else {
+                        reopenWithError(savedQuery, entry.id(), error);
+                    }
+                } finally {
+                    completion.complete(null);
+                }
+            };
+            if (SwingUtilities.isEventDispatchThread()) {
+                finishOnEdt.run();
+            } else {
+                SwingUtilities.invokeLater(finishOnEdt);
+            }
+        });
     }
 
     private void reopenWithError(final String savedQuery, final String preferredEntryId, final String errorMessage) {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         refreshLocalizedChrome();
         input.setText(savedQuery != null ? savedQuery : "");
         clearInputButton.setVisible(!input.getText().isEmpty());
@@ -928,6 +981,7 @@ final class CommandPaletteDialog {
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);
         dialog.toFront();
+        refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
     }
@@ -997,6 +1051,10 @@ final class CommandPaletteDialog {
                     : text("palette.source.project.model", "Recent Model");
         } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
             source = entitySourceLabel(entry.entityKind());
+        } else if (entry.kind() == CommandMatcher.Kind.WORKSPACE) {
+            source = entry.activeWorkspace()
+                    ? text("palette.source.workspace.active", "Active Workspace")
+                    : text("palette.source.workspace", "Workspace");
         } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
             source = text("palette.source.shell", "Core Shell");
         } else {
@@ -1110,79 +1168,6 @@ final class CommandPaletteDialog {
 
     String footerHintsText() {
         return footerHintsLabel != null ? footerHintsLabel.getText() : "";
-    }
-
-    /** Prevents mouse presses or programmatic selection intervals from landing on section headers. */
-    private static final class SelectableRowSelectionModel extends DefaultListSelectionModel {
-
-        private final ListModel<PaletteRow> model;
-
-        SelectableRowSelectionModel(final ListModel<PaletteRow> model) {
-            this.model = model;
-            setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        }
-
-        @Override
-        public void setSelectionInterval(final int index0, final int index1) {
-            if (index1 >= 0
-                    && index1 < model.getSize()
-                    && !model.getElementAt(index1).isSelectable()) {
-                return;
-            }
-            super.setSelectionInterval(index0, index1);
-        }
-
-        @Override
-        public void addSelectionInterval(final int index0, final int index1) {
-            if (index1 >= 0
-                    && index1 < model.getSize()
-                    && !model.getElementAt(index1).isSelectable()) {
-                return;
-            }
-            super.addSelectionInterval(index0, index1);
-        }
-    }
-
-    /**
-     * Input field painting two kinds of gray hint text after the user text: the
-     * localized placeholder while the field is empty, and the remaining completion
-     * suffix of the top match while a completion exists (accepted with {@code Tab}).
-     */
-    private final class HintField extends JTextField {
-
-        private String ghost;
-
-        void setGhost(final String value) {
-            ghost = value;
-            repaint();
-        }
-
-        String ghost() {
-            return ghost;
-        }
-
-        @Override
-        protected void paintComponent(final Graphics graphics) {
-            super.paintComponent(graphics);
-            final String text = getText();
-            final String hint;
-            if (text.isEmpty()) {
-                hint = hintText.get();
-            } else if (ghost != null) {
-                hint = ghost;
-            } else {
-                return;
-            }
-            final FontMetrics metrics = graphics.getFontMetrics(getFont());
-            final Insets insets = getInsets();
-            final int x = insets.left + metrics.stringWidth(text) + (text.isEmpty() ? 0 : 2);
-            final int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
-            final Color listBg = color("List.background", Color.WHITE);
-            final Color listFg = color("List.foreground", Color.BLACK);
-            graphics.setColor(PaletteColors.secondaryForeground(listBg, listFg, false));
-            graphics.setFont(getFont());
-            graphics.drawString(hint, x, y);
-        }
     }
 
     /**
@@ -1305,53 +1290,8 @@ final class CommandPaletteDialog {
             return shortcutBadge.getBackground();
         }
 
-        /**
-         * Wraps matched characters in a bold, contrast-verified font tag. Normal text carries
-         * no color tag so it keeps the label foreground.
-         */
         static String markup(final String text, final int[] hits, final String highlightHex) {
-            if (hits.length == 0) {
-                return "<html>" + escape(text) + "</html>";
-            }
-            final boolean[] marked = new boolean[text.length()];
-            for (final int hit : hits) {
-                if (hit >= 0 && hit < marked.length) {
-                    marked[hit] = true;
-                }
-            }
-            final StringBuilder html = new StringBuilder("<html>");
-            boolean open = false;
-            for (int index = 0; index < text.length(); index++) {
-                if (marked[index] && !open) {
-                    html.append("<b><font color='").append(highlightHex).append("'>");
-                    open = true;
-                } else if (!marked[index] && open) {
-                    html.append("</font></b>");
-                    open = false;
-                }
-                html.append(escape(text.charAt(index)));
-            }
-            if (open) {
-                html.append("</font></b>");
-            }
-            return html.append("</html>").toString();
-        }
-
-        private static String escape(final String text) {
-            final StringBuilder out = new StringBuilder(text.length() + 8);
-            for (int index = 0; index < text.length(); index++) {
-                out.append(escape(text.charAt(index)));
-            }
-            return out.toString();
-        }
-
-        private static String escape(final char character) {
-            return switch (character) {
-                case '&' -> "&amp;";
-                case '<' -> "&lt;";
-                case '>' -> "&gt;";
-                default -> String.valueOf(character);
-            };
+            return PaletteComponents.markup(text, hits, highlightHex);
         }
     }
 }

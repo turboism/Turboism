@@ -17,6 +17,10 @@ import dev.turboism.sdk.cubism.service.query.ModelHierarchy;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.ui.workspace.WorkspaceId;
+import dev.turboism.sdk.ui.workspace.WorkspaceInfo;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -25,6 +29,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Builds the palette's row set: every {@link EditorCommand} the host currently admits
@@ -79,13 +85,94 @@ final class CommandCatalog {
      * model entities from {@code entityIndex} — ordered by display name.
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
+        return entries(context, entityIndex, List.of());
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, cached
+     * model entities from {@code entityIndex}, and asynchronously loaded workspace entries —
+     * ordered by display name.
+     */
+    static List<CommandMatcher.Entry> entries(
+            final PluginContext context,
+            final ModelEntityIndex entityIndex,
+            final List<CommandMatcher.Entry> workspaceEntries) {
         Objects.requireNonNull(entityIndex, "entityIndex");
         final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
         final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
         entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
         entries.addAll(entityIndex.entries(context));
+        if (workspaceEntries != null && !workspaceEntries.isEmpty()) {
+            entries.addAll(workspaceEntries);
+        }
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(entries);
+    }
+
+    /**
+     * Queries {@link WorkspaceService#current()} asynchronously and maps the returned snapshot
+     * into workspace switch, save-default, and reset-default palette entries. Fails closed:
+     * absent services, {@link WorkspaceService#isAvailable()} returning {@code false}, denied
+     * permissions, or async failures yield an empty list without blocking or throwing.
+     */
+    static CompletionStage<List<CommandMatcher.Entry>> workspacesAsync(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final WorkspaceService service = workspaceService(context);
+        if (service == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        final CompletionStage<WorkspaceStatus> stage;
+        try {
+            stage = service.current();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        if (stage == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        final PluginLocalization localization = context.localization();
+        return stage.handle((status, failure) -> {
+            if (failure != null) {
+                return List.of();
+            }
+            return workspaceEntries(status, localization);
+        });
+    }
+
+    /**
+     * Maps one {@link WorkspaceStatus} snapshot into palette entries (all host-offered workspaces
+     * with an active badge on the currently applied workspace, plus save-default and reset-default
+     * actions). Returns an empty list when {@code status} is {@code null} or unavailable.
+     */
+    static List<CommandMatcher.Entry> workspaceEntries(
+            final WorkspaceStatus status, final PluginLocalization localization) {
+        if (status == null || status.availability() != WorkspaceStatus.Availability.AVAILABLE) {
+            return List.of();
+        }
+        final String workspaceBadge = localization.text("palette.badge.workspace", "Workspace");
+        final String activeBadge = localization.text("palette.badge.workspace.active", "Active");
+        final Optional<WorkspaceId> activeId = status.current().map(WorkspaceInfo::id);
+        final List<CommandMatcher.Entry> entries =
+                new ArrayList<>(status.available().size() + 2);
+        final Set<String> seenIds = new HashSet<>();
+        for (final WorkspaceInfo info : status.available()) {
+            if (info == null) {
+                continue;
+            }
+            final boolean active = activeId.isPresent() && activeId.get().equals(info.id());
+            final CommandMatcher.Entry entry = CommandMatcher.Entry.workspaceSwitch(
+                    info.id(), info.displayName(), active ? activeBadge : workspaceBadge, active);
+            if (seenIds.add(entry.id())) {
+                entries.add(entry);
+            }
+        }
+        entries.add(CommandMatcher.Entry.workspaceUpdateDefault(
+                localization.text("palette.workspace.update-default", "Save Default Workspace Layout"),
+                workspaceBadge));
+        entries.add(CommandMatcher.Entry.workspaceResetDefault(
+                localization.text("palette.workspace.reset-default", "Reset Default Workspace Layout"),
+                workspaceBadge));
         return List.copyOf(entries);
     }
 
@@ -510,6 +597,13 @@ final class CommandCatalog {
         return context.services()
                 .find(ModelHierarchyQueryService.class)
                 .filter(ModelHierarchyQueryService::isAvailable)
+                .orElse(null);
+    }
+
+    private static WorkspaceService workspaceService(final PluginContext context) {
+        return context.services()
+                .find(WorkspaceService.class)
+                .filter(WorkspaceService::isAvailable)
                 .orElse(null);
     }
 }

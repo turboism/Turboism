@@ -8,10 +8,17 @@ import dev.turboism.sdk.cubism.model.ModelSelectionResult;
 import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import java.text.MessageFormat;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Checks service availability and executes matched {@link CommandMatcher.Entry} items
@@ -20,6 +27,23 @@ import java.util.Objects;
  * {@code null} on success.
  */
 final class PaletteEntryExecutor {
+
+    /**
+     * Structured outcome of executing one palette entry.
+     *
+     * @param errorMessage localized error or status feedback to display in the banner, or {@code null} on success
+     * @param recordRecent whether the entry should be recorded in {@link RecentCommandStore}
+     * @param updatedWorkspaceStatus post-operation workspace snapshot when available, or {@code null}
+     */
+    record ExecutionOutcome(String errorMessage, boolean recordRecent, WorkspaceStatus updatedWorkspaceStatus) {
+        static ExecutionOutcome success() {
+            return new ExecutionOutcome(null, true, null);
+        }
+
+        static ExecutionOutcome failure(final String message) {
+            return new ExecutionOutcome(message, false, null);
+        }
+    }
 
     private final PluginContext context;
     private final PluginLogger logger;
@@ -80,6 +104,17 @@ final class PaletteEntryExecutor {
                 }
                 yield null;
             }
+            case WORKSPACE -> {
+                if (availableWorkspaceService() == null) {
+                    logger.warn("Command Palette cannot run workspace action " + entry.id()
+                            + ": workspace service unavailable");
+                    yield format(
+                            "palette.error.workspace-service-unavailable",
+                            "Could not run {0}: workspace service is unavailable.",
+                            entry.name());
+                }
+                yield null;
+            }
         };
     }
 
@@ -94,7 +129,37 @@ final class PaletteEntryExecutor {
             case ACTION -> invokeAction(entry);
             case PROJECT -> openProject(entry);
             case MODEL_ENTITY -> selectModelEntity(entry);
+            case WORKSPACE ->
+                throw new IllegalStateException("Workspace entries must be executed asynchronously via executeAsync");
         };
+    }
+
+    /**
+     * Executes {@code entry} asynchronously without blocking the caller thread. Synchronous entry
+     * kinds complete immediately; {@link CommandMatcher.Kind#WORKSPACE} entries chain onto
+     * {@link WorkspaceService}'s {@link CompletionStage}.
+     */
+    CompletionStage<ExecutionOutcome> executeAsync(final CommandMatcher.Entry entry) {
+        if (entry.kind() == CommandMatcher.Kind.WORKSPACE) {
+            return executeWorkspaceAsync(entry);
+        }
+        final String error = execute(entry);
+        return CompletableFuture.completedFuture(
+                error == null ? ExecutionOutcome.success() : ExecutionOutcome.failure(error));
+    }
+
+    /** Formats a generic localized failure message for an unexpected asynchronous execution error. */
+    String formatUnexpectedFailure(final CommandMatcher.Entry entry) {
+        if (entry.kind() == CommandMatcher.Kind.WORKSPACE) {
+            return format(
+                    "palette.error.workspace-failed",
+                    "Could not run {0}: the workspace operation failed.",
+                    entry.name());
+        }
+        return format(
+                "palette.error.command-failed",
+                "Command {0} failed. Partial changes may have occurred; check your document before retrying.",
+                entry.name());
     }
 
     private String executeCommand(final CommandMatcher.Entry entry) {
@@ -302,10 +367,141 @@ final class PaletteEntryExecutor {
                 .orElse(null);
     }
 
+    private CompletionStage<ExecutionOutcome> executeWorkspaceAsync(final CommandMatcher.Entry entry) {
+        final WorkspaceService service = availableWorkspaceService();
+        if (service == null) {
+            logger.warn(
+                    "Command Palette cannot run workspace action " + entry.id() + ": workspace service unavailable");
+            return CompletableFuture.completedFuture(ExecutionOutcome.failure(format(
+                    "palette.error.workspace-service-unavailable",
+                    "Could not run {0}: workspace service is unavailable.",
+                    entry.name())));
+        }
+        final CompletionStage<WorkspaceOperationResult> stage;
+        try {
+            stage = switch (entry.workspaceActionKind()) {
+                case SWITCH -> service.switchTo(entry.workspaceId());
+                case UPDATE_DEFAULT -> service.updateDefault();
+                case RESET_DEFAULT -> service.resetToDefault();
+            };
+        } catch (CubismPermissionException denied) {
+            logger.warn("Command Palette workspace action " + entry.id() + " denied: " + denied.getMessage());
+            return CompletableFuture.completedFuture(ExecutionOutcome.failure(format(
+                    "palette.error.workspace-permission-denied",
+                    "Could not run {0}: workspace permission was denied.",
+                    entry.name())));
+        } catch (RuntimeException failure) {
+            logger.warn("Command Palette workspace action " + entry.id() + " threw: " + failure.getMessage());
+            return CompletableFuture.completedFuture(ExecutionOutcome.failure(format(
+                    "palette.error.workspace-failed",
+                    "Could not run {0}: the workspace operation failed.",
+                    entry.name())));
+        }
+        if (stage == null) {
+            logger.warn("Command Palette workspace action " + entry.id() + " returned null stage");
+            return CompletableFuture.completedFuture(ExecutionOutcome.failure(format(
+                    "palette.error.workspace-failed",
+                    "Could not run {0}: the workspace operation failed.",
+                    entry.name())));
+        }
+        return stage.handle((result, throwable) -> mapWorkspaceOutcome(entry, result, throwable));
+    }
+
+    private ExecutionOutcome mapWorkspaceOutcome(
+            final CommandMatcher.Entry entry, final WorkspaceOperationResult result, final Throwable throwable) {
+        if (throwable != null) {
+            final Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
+                    ? throwable.getCause()
+                    : throwable;
+            if (cause instanceof CubismPermissionException) {
+                logger.warn("Command Palette workspace action " + entry.id() + " denied: " + cause.getMessage());
+                return ExecutionOutcome.failure(format(
+                        "palette.error.workspace-permission-denied",
+                        "Could not run {0}: workspace permission was denied.",
+                        entry.name()));
+            }
+            logger.warn("Command Palette workspace action " + entry.id() + " failed: " + cause.getMessage());
+            return ExecutionOutcome.failure(format(
+                    "palette.error.workspace-failed",
+                    "Could not run {0}: the workspace operation failed.",
+                    entry.name()));
+        }
+        if (result == null || result.outcome() == null) {
+            logger.warn("Command Palette workspace action " + entry.id() + " returned null result");
+            return ExecutionOutcome.failure(format(
+                    "palette.error.workspace-failed",
+                    "Could not run {0}: the workspace operation failed.",
+                    entry.name()));
+        }
+        final WorkspaceStatus updatedStatus = result.status();
+        return switch (result.outcome()) {
+            case CHANGED -> new ExecutionOutcome(null, true, updatedStatus);
+            case NO_CHANGE -> {
+                final String message =
+                        switch (entry.workspaceActionKind()) {
+                            case SWITCH ->
+                                format(
+                                        "palette.error.workspace-no-change-switch",
+                                        "{0} is already the active workspace.",
+                                        entry.name());
+                            case UPDATE_DEFAULT ->
+                                format(
+                                        "palette.error.workspace-no-change-update",
+                                        "Default workspace layout was not changed.");
+                            case RESET_DEFAULT ->
+                                format(
+                                        "palette.error.workspace-no-change-reset",
+                                        "Workspace layout is already at its default.");
+                        };
+                yield new ExecutionOutcome(message, false, updatedStatus);
+            }
+            case NOT_FOUND -> {
+                logger.warn("Command Palette workspace not found: " + entry.id());
+                yield new ExecutionOutcome(
+                        format(
+                                "palette.error.workspace-not-found",
+                                "Could not switch to {0}: the workspace no longer exists.",
+                                entry.name()),
+                        false,
+                        updatedStatus);
+            }
+            case UNAVAILABLE -> {
+                logger.warn("Command Palette workspace control unavailable: " + entry.id());
+                yield new ExecutionOutcome(
+                        format(
+                                "palette.error.workspace-unavailable",
+                                "Could not run {0}: workspace control is currently unavailable.",
+                                entry.name()),
+                        false,
+                        updatedStatus);
+            }
+            case FAILED -> {
+                logger.warn("Command Palette workspace action failed: " + entry.id()
+                        + result.diagnosticCode().map(code -> " (" + code + ")").orElse(""));
+                final String message = entry.workspaceActionKind() == CommandMatcher.WorkspaceActionKind.UPDATE_DEFAULT
+                        ? format(
+                                "palette.error.workspace-update-failed",
+                                "Could not save default layout: preset workspaces cannot overwrite their default layout.")
+                        : format(
+                                "palette.error.workspace-failed",
+                                "Could not run {0}: the workspace operation failed.",
+                                entry.name());
+                yield new ExecutionOutcome(message, false, updatedStatus);
+            }
+        };
+    }
+
     private ModelSelectionService availableModelSelectionService() {
         return context.services()
                 .find(ModelSelectionService.class)
                 .filter(ModelSelectionService::isAvailable)
+                .orElse(null);
+    }
+
+    private WorkspaceService availableWorkspaceService() {
+        return context.services()
+                .find(WorkspaceService.class)
+                .filter(WorkspaceService::isAvailable)
                 .orElse(null);
     }
 

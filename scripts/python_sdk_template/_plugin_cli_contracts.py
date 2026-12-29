@@ -252,6 +252,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.ui.canvas.hint",
         "turboism.ui.appearance.modify",
         "turboism.ui.appearance.observe",
+        "turboism.ui.workspace.modify",
         "turboism.config.plugin.read",
         "turboism.config.plugin.write",
         "turboism.cubism.project.read",
