@@ -5,6 +5,10 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Component;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,12 +19,17 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import javax.swing.AbstractAction;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JTable;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.RowSorter;
 import javax.swing.SortOrder;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
@@ -75,8 +84,87 @@ public final class PluginTableSupport {
             "WORKER_CRASHED",
             "DEPENDENCY_CRASHED");
     private static final String FAILURE_STATUS_PREFIX = "⚠ ";
+    private static final String DETAILS_ACTION_KEY = "turboism.plugins.details";
+    private static final int DOUBLE_CLICK_COUNT = 2;
 
     private PluginTableSupport() {}
+
+    /**
+     * Returns whether the given mouse event is a left-button double-click that opens plugin details.
+     *
+     * @param event mouse event to inspect
+     * @return {@code true} for a left-button double-click
+     */
+    public static boolean isDetailsDoubleClick(final MouseEvent event) {
+        return event != null && event.getClickCount() == DOUBLE_CLICK_COUNT && SwingUtilities.isLeftMouseButton(event);
+    }
+
+    /**
+     * Configures selection mode, column widths/renderers, tooltip, double-click, and Enter-key details triggers.
+     *
+     * @param table table to configure
+     * @param detailsHintTooltip tooltip shown on the table
+     * @param onSelectionChanged callback invoked when table selection changes
+     * @param onOpenDetails callback invoked on double-click or Enter
+     */
+    public static void configurePluginTableInteractions(
+            final JTable table,
+            final String detailsHintTooltip,
+            final Runnable onSelectionChanged,
+            final Runnable onOpenDetails) {
+        table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        table.getTableHeader().setReorderingAllowed(false);
+        configurePluginTableColumns(table);
+        table.getSelectionModel().addListSelectionListener(ignored -> onSelectionChanged.run());
+        table.setToolTipText(detailsHintTooltip);
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                if (isDetailsDoubleClick(event)) {
+                    final int row = table.rowAtPoint(event.getPoint());
+                    final int column = table.columnAtPoint(event.getPoint());
+                    final int modelColumn = column >= 0 ? table.convertColumnIndexToModel(column) : -1;
+                    if (row >= 0 && modelColumn != PluginTableModelBase.COLUMN_ENABLED) {
+                        table.setRowSelectionInterval(row, row);
+                        onOpenDetails.run();
+                    }
+                }
+            }
+        });
+        table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), DETAILS_ACTION_KEY);
+        table.getActionMap().put(DETAILS_ACTION_KEY, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                onOpenDetails.run();
+            }
+        });
+    }
+
+    /**
+     * Returns the currently selected plugins in model order for the given table and model.
+     *
+     * @param table installed-plugins table
+     * @param model backing table model
+     * @return immutable list of selected plugins
+     */
+    public static List<CorePluginManagement.PluginInfo> selectedPlugins(
+            final JTable table, final PluginTableModelBase model) {
+        if (table == null || model == null) {
+            return List.of();
+        }
+        final int[] viewRows = table.getSelectedRows();
+        if (viewRows.length == 0) {
+            return List.of();
+        }
+        final List<CorePluginManagement.PluginInfo> selected = new ArrayList<>(viewRows.length);
+        for (final int viewRow : viewRows) {
+            if (viewRow >= 0 && viewRow < table.getRowCount()) {
+                selected.add(model.plugin(table.convertRowIndexToModel(viewRow)));
+            }
+        }
+        return List.copyOf(selected);
+    }
 
     /**
      * Configures column widths and cell renderers on the installed-plugins table.

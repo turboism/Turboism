@@ -18,12 +18,8 @@ import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -37,7 +33,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -49,10 +44,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
-import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
-import javax.swing.SwingUtilities;
 import javax.swing.table.TableRowSorter;
 
 /** Owns the plugins, plugin details, plugin market, and plugin settings windows. */
@@ -145,6 +137,7 @@ final class PluginManagementWindows {
     private ActionFeedback pluginFeedback;
     private JLabel pluginCountLabel;
     private Optional<CorePluginManagement.StartupSummary> latestStartupSummary;
+    private PluginManagementToolbarFactory.Controls toolbarControls;
     private JTextField pluginFilterField;
     private JComboBox<String> pluginRuntimeFilter;
     private JComboBox<String> pluginStatusFilter;
@@ -435,7 +428,7 @@ final class PluginManagementWindows {
     }
 
     static boolean pluginDetailsDoubleClick(final MouseEvent event) {
-        return event != null && event.getClickCount() == DOUBLE_CLICK_COUNT && SwingUtilities.isLeftMouseButton(event);
+        return PluginTableSupport.isDetailsDoubleClick(event);
     }
 
     JDialog createPluginsDialog() {
@@ -471,37 +464,14 @@ final class PluginManagementWindows {
         dialog.add(northPanel, BorderLayout.NORTH);
 
         pluginTable = new JTable(pluginTableModel);
-        pluginTable.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        pluginTable.getTableHeader().setReorderingAllowed(false);
-        PluginTableSupport.configurePluginTableColumns(pluginTable);
+        PluginTableSupport.configurePluginTableInteractions(
+                pluginTable,
+                text(PLUGINS_DETAILS_HINT_KEY),
+                this::updateActionButtons,
+                this::showSelectedPluginDetails);
         pluginSorter = new TableRowSorter<>(pluginTableModel);
         configurePluginTableSorter(pluginSorter);
         pluginTable.setRowSorter(pluginSorter);
-        pluginTable.getSelectionModel().addListSelectionListener(ignored -> updateActionButtons());
-        pluginTable.setToolTipText(text(PLUGINS_DETAILS_HINT_KEY));
-        pluginTable.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(final MouseEvent event) {
-                if (pluginDetailsDoubleClick(event)) {
-                    final int row = pluginTable.rowAtPoint(event.getPoint());
-                    final int column = pluginTable.columnAtPoint(event.getPoint());
-                    final int modelColumn = column >= 0 ? pluginTable.convertColumnIndexToModel(column) : -1;
-                    if (row >= 0 && modelColumn != PluginTableModel.COLUMN_ENABLED) {
-                        pluginTable.setRowSelectionInterval(row, row);
-                        showSelectedPluginDetails();
-                    }
-                }
-            }
-        });
-        pluginTable
-                .getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), DETAILS_ACTION_KEY);
-        pluginTable.getActionMap().put(DETAILS_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                showSelectedPluginDetails();
-            }
-        });
         pluginFeedback = new ActionFeedback(i18n);
         pluginFeedback.showIdle(text(PLUGINS_RESTART_HINT_KEY));
 
@@ -521,6 +491,7 @@ final class PluginManagementWindows {
                         this::openSelectedPluginSettings,
                         this::showSelectedPluginDetails,
                         this::refreshPlugins));
+        toolbarControls = controls;
         pluginFilterField = controls.filterField();
         pluginRuntimeFilter = controls.runtimeFilter();
         pluginStatusFilter = controls.statusFilter();
@@ -753,59 +724,20 @@ final class PluginManagementWindows {
 
     private void updateActionButtons() {
         final boolean busy = busyOperationCount > 0;
-        final List<CorePluginManagement.PluginInfo> selected = selectedPlugins();
-        final CorePluginManagement.PluginInfo singleSelected = selected.size() == 1 ? selected.get(0) : null;
-        final List<CorePluginManagement.PluginInfo> mutableSelected =
-                selected.stream().filter(plugin -> !plugin.core()).toList();
-        final boolean hasMutableSelection = !mutableSelected.isEmpty();
-        final boolean anyCanEnable =
-                mutableSelected.stream().anyMatch(plugin -> !"ENABLED".equals(plugin.desiredState()));
-        final boolean anyCanDisable =
-                mutableSelected.stream().anyMatch(plugin -> !"DISABLED".equals(plugin.desiredState()));
-        if (checkUpdatesButton != null) checkUpdatesButton.setEnabled(!busy);
-        if (updateAllButton != null) updateAllButton.setEnabled(!busy);
-        if (installButton != null) installButton.setEnabled(!busy);
-        if (refreshButton != null) refreshButton.setEnabled(!busy);
-        if (settingsButton != null) {
-            settingsButton.setEnabled(!busy && singleSelected != null && hasPluginSettings(singleSelected.id()));
-        }
-        if (detailsButton != null) detailsButton.setEnabled(!busy && singleSelected != null);
-        if (enableButton != null) enableButton.setEnabled(!busy && anyCanEnable);
-        if (disableButton != null) disableButton.setEnabled(!busy && anyCanDisable);
-        if (restrictedModeButton != null) {
-            if (currentRestrictedModeStatus.active()) {
-                restrictedModeButton.setText(text(
-                        currentRestrictedModeStatus.persistedSafeMode()
-                                ? PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY
-                                : PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY));
-                restrictedModeButton.setToolTipText(text(PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY));
-            } else {
-                restrictedModeButton.setText(text(PLUGINS_RESTRICTED_MODE_ENABLE_KEY));
-                restrictedModeButton.setToolTipText(text(PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY));
-            }
-            restrictedModeButton.setEnabled(!busy);
-        }
-        if (disableAllButton != null) disableAllButton.setEnabled(!busy && hasEnabledThirdPartyPlugin());
-        if (uninstallButton != null) uninstallButton.setEnabled(!busy && hasMutableSelection);
+        PluginManagementToolbarFactory.updateActionButtons(
+                toolbarControls,
+                i18n,
+                busy,
+                selectedPlugins(),
+                this::hasPluginSettings,
+                currentRestrictedModeStatus,
+                hasEnabledThirdPartyPlugin());
         if (restrictedModeBanner != null) restrictedModeBanner.setBusy(busy);
         if (pendingChangesBanner != null) pendingChangesBanner.setBusy(busy);
     }
 
     private List<CorePluginManagement.PluginInfo> selectedPlugins() {
-        if (pluginTable == null || pluginTableModel == null) {
-            return List.of();
-        }
-        final int[] viewRows = pluginTable.getSelectedRows();
-        if (viewRows.length == 0) {
-            return List.of();
-        }
-        final List<CorePluginManagement.PluginInfo> selected = new ArrayList<>(viewRows.length);
-        for (final int viewRow : viewRows) {
-            if (viewRow >= 0 && viewRow < pluginTable.getRowCount()) {
-                selected.add(pluginTableModel.plugin(pluginTable.convertRowIndexToModel(viewRow)));
-            }
-        }
-        return List.copyOf(selected);
+        return PluginTableSupport.selectedPlugins(pluginTable, pluginTableModel);
     }
 
     private CorePluginManagement.PluginInfo selectedPlugin() {

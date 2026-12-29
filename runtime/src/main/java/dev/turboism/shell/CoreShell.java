@@ -19,6 +19,7 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
+import dev.turboism.shell.service.CoreShellSupport;
 import dev.turboism.shell.service.MainToolbarHomeEntryService;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -957,137 +958,11 @@ public final class CoreShell implements ShellHandle {
     }
 
     private void update(final ActionRegistry.ActionContext action, final String field) {
-        final dev.turboism.sdk.action.UiActionEvent.Value value = action.uiEvent()
-                .orElseThrow(() -> new IllegalArgumentException("settings action requires a UI event"))
-                .value();
-        settings = switch (field) {
-            case "safe-mode" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        settings.skipStartupSplash(),
-                        settings.skipStartupInformation(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "log-level" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        ((dev.turboism.sdk.action.UiActionEvent.SelectionValue) value).value(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        settings.skipStartupSplash(),
-                        settings.skipStartupInformation(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "skip-update" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value(),
-                        settings.skipStartupSplash(),
-                        settings.skipStartupInformation(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "skip-splash" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value(),
-                        settings.skipStartupInformation(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "skip-information" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        settings.skipStartupSplash(),
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "separate-export-save-directory" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        settings.skipStartupSplash(),
-                        settings.skipStartupInformation(),
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value(),
-                        settings.locale(),
-                        settings.useTextIcon());
-            case "use-text-icon" ->
-                new dev.turboism.sdk.runtime.RuntimeSettings(
-                        settings.safeMode(),
-                        settings.logLevel(),
-                        settings.maxLogStorageMiB(),
-                        settings.skipStartupUpdateCheck(),
-                        settings.skipStartupSplash(),
-                        settings.skipStartupInformation(),
-                        settings.separateExportSaveDirectory(),
-                        settings.locale(),
-                        ((dev.turboism.sdk.action.UiActionEvent.ToggleValue) value).value());
-            default -> throw new IllegalArgumentException("unknown settings field: " + field);
-        };
+        settings = CoreShellSupport.applySettingsFieldUpdate(settings, action, field);
     }
 
-    private static dev.turboism.sdk.i18n.PluginLocalization localization(final PluginContext context) {
-        final dev.turboism.sdk.i18n.PluginLocalization service = context.localization();
-        if (service.isAvailable()) {
-            return service;
-        }
-        return new dev.turboism.sdk.i18n.PluginLocalization() {
-            @Override
-            public java.util.Locale locale() {
-                return java.util.Locale.ENGLISH;
-            }
-
-            @Override
-            public String text(final String key) {
-                return switch (key) {
-                    case "common.turboism" -> "Turboism";
-                    case "main-toolbar.menu-root.label" -> "Turboism";
-                    case "main-toolbar.home.action" -> "Open Turboism";
-                    case "main-toolbar.settings-menu.label" -> "Settings";
-                    case "main-toolbar.plugins-menu.label" -> "Plugin Management";
-                    case "context-menu.panel-tab.float" -> "Float";
-                    case "main-toolbar.logs-menu.label" -> "Logs";
-                    case "main-toolbar.keybindings-menu.label" -> "Keybindings";
-                    case "main-toolbar.about-menu.label" -> "About";
-                    case SettingsWindows.NEW_USER_GUIDE_LABEL_KEY -> "New User Guide";
-                    case "settings.save" -> "Save";
-                    case "settings.use-text-icon" -> "Use text icon";
-                    case "plugins.operation-failed" -> "Plugin operation failed safely.";
-                    default -> key;
-                };
-            }
-
-            @Override
-            public String format(final String key, final Object... arguments) {
-                return switch (key) {
-                    case "plugins.enable" -> "Enable " + arguments[0];
-                    case "plugins.disable" -> "Disable " + arguments[0];
-                    case "plugins.uninstall" -> "Uninstall " + arguments[0];
-                    default -> text(key);
-                };
-            }
-
-            @Override
-            public boolean contains(final String key) {
-                return true;
-            }
-        };
+    private static PluginLocalization localization(final PluginContext context) {
+        return CoreShellSupport.localization(context);
     }
 
     private void registerAction(
