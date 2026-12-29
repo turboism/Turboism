@@ -104,6 +104,10 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             service.randomPoseConfig();
             service.simulateTransient(readOnlyTransientReq);
             service.simulateTransient(null);
+            service.simulateTransientAsync(readOnlyTransientReq)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            service.simulateTransientAsync(null).toCompletableFuture().get(5, TimeUnit.SECONDS);
             assertTrue(events.isEmpty(), "Read-only PhysicsSimulatorService methods must emit zero semantic events");
 
             // All 20 write methods must emit Before -> On -> After(confirmed=true).
@@ -243,6 +247,14 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     events,
                     afterLatch,
                     CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    "physics.simulate.transient",
+                    () -> service.simulateTransientAsync(liveTransientReq)
+                            .toCompletableFuture()
+                            .join());
+            assertConfirmedWrite(
+                    events,
+                    afterLatch,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.output-scale",
                     () -> service.adjustOutputScale(adjustReq));
             assertConfirmedWrite(
@@ -332,6 +344,13 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     afterLatch,
                     CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     () -> service.simulateTransient(liveTransientReq));
+            assertUnconfirmedWrite(
+                    events,
+                    afterLatch,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                    () -> service.simulateTransientAsync(liveTransientReq)
+                            .toCompletableFuture()
+                            .join());
             assertUnconfirmedWrite(
                     events, afterLatch, CubismOperation.SET_PARAMETER_VALUE, () -> service.executeRandomPose(0));
         } finally {
@@ -519,6 +538,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     () -> service.applyPreset(
                             new PhysicsSimulatorService.ApplyPresetRequest("Group1", "Hair", "InputA", null, false)),
                     () -> service.simulateTransient(liveTransientReq),
+                    () -> service.simulateTransientAsync(liveTransientReq),
                     () -> service.adjustOutputScale(new PhysicsSimulatorService.OutputAdjustmentRequest(
                             PhysicsSimulatorService.OutputAdjustmentAction.FIT,
                             List.of("Group1"),
@@ -570,6 +590,37 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertTrue(
                     timeline.stream().anyMatch(CubismOperationLifecycleEvent.On.class::isInstance),
                     "Expected CubismOperationLifecycleEvent.On");
+
+            // 3. Admitted async path for simulateTransientAsync: BeforeVeto precedes semantic Before, both Afters fire.
+            timeline.clear();
+            completionLatch.set(new CountDownLatch(2));
+            final PhysicsSimulatorService.TransientSimulationResult asyncResult = service.simulateTransientAsync(
+                            liveTransientReq)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(asyncResult.available());
+            assertTrue(completionLatch.get().await(5, TimeUnit.SECONDS), "Expected both async After events");
+            int asyncVetoIndex = -1;
+            int asyncSemanticBeforeIndex = -1;
+            for (int i = 0; i < timeline.size(); i++) {
+                final EventBus.TurboismEvent event = timeline.get(i);
+                if (asyncVetoIndex < 0 && event instanceof PhysicsSettingsLifecycleEvent.BeforeVeto) {
+                    asyncVetoIndex = i;
+                }
+                if (asyncSemanticBeforeIndex < 0 && event instanceof CubismOperationLifecycleEvent.Before) {
+                    asyncSemanticBeforeIndex = i;
+                }
+            }
+            assertTrue(asyncVetoIndex >= 0, "Expected async PhysicsSettingsLifecycleEvent.BeforeVeto");
+            assertTrue(
+                    asyncSemanticBeforeIndex > asyncVetoIndex,
+                    "Async BeforeVeto must precede CubismOperationLifecycleEvent.Before");
+            assertTrue(
+                    timeline.stream().anyMatch(PhysicsSettingsLifecycleEvent.On.class::isInstance),
+                    "Expected async PhysicsSettingsLifecycleEvent.On");
+            assertTrue(
+                    timeline.stream().anyMatch(CubismOperationLifecycleEvent.On.class::isInstance),
+                    "Expected async CubismOperationLifecycleEvent.On");
         } finally {
             scheduler.shutdown();
         }
@@ -807,6 +858,12 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
         }
 
         @Override
+        public java.util.concurrent.CompletionStage<TransientSimulationResult> simulateTransientAsync(
+                final TransientSimulationRequest request) {
+            return java.util.concurrent.CompletableFuture.completedFuture(simulateTransient(request));
+        }
+
+        @Override
         public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
             return new OutputAdjustmentResult(confirmOutcomes, request.action(), List.of());
         }
@@ -949,6 +1006,22 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
                     1,
                     60,
                     () -> super.simulateTransient(request));
+        }
+
+        @Override
+        public java.util.concurrent.CompletionStage<TransientSimulationResult> simulateTransientAsync(
+                final TransientSimulationRequest request) {
+            if (request == null || !request.applyToLiveOutputs()) {
+                return super.simulateTransientAsync(request);
+            }
+            return PhysicsWriteCoordinatorLifecycleTest.executeAsyncThroughCoordinator(
+                    physicsEvents,
+                    PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
+                    "model-guarded",
+                    1,
+                    60,
+                    () -> super.simulateTransientAsync(request),
+                    result -> result != null && result.available());
         }
 
         @Override

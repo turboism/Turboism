@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -65,6 +66,25 @@ public final class DeferredSemanticLifecycleScope {
          *     when confirmed
          */
         void run(BooleanSupplier admittedOutcome);
+    }
+
+    /**
+     * Callback invoked once an admitted asynchronous write enters {@link #enterAsyncIfPresent}.
+     */
+    @FunctionalInterface
+    public interface AsyncRunner {
+        /**
+         * Wraps an admitted asynchronous execution whose completed result is classified by
+         * {@code confirmedPredicate}.
+         *
+         * @param <T> result type produced by the returned stage
+         * @param admittedStage supplier initiating the admitted asynchronous write
+         * @param confirmedPredicate predicate deciding whether the completed result confirms the
+         *     operation
+         * @return wrapped completion stage completing with the admitted write's outcome
+         */
+        <T> CompletionStage<T> run(
+                Supplier<? extends CompletionStage<T>> admittedStage, Predicate<T> confirmedPredicate);
     }
 
     /**
@@ -173,9 +193,32 @@ public final class DeferredSemanticLifecycleScope {
         Objects.requireNonNull(runner, "runner");
         Objects.requireNonNull(action, "action");
         final DeferredScope previous = CURRENT.get();
-        CURRENT.set(new DeferredScope(runner));
+        CURRENT.set(new DeferredScope(runner, null));
         try {
             return action.get();
+        } finally {
+            installScope(previous);
+        }
+    }
+
+    /**
+     * Installs a deferred asynchronous semantic runner on the current thread for the duration of
+     * {@code action}.
+     *
+     * @param <T> result type produced by the returned stage
+     * @param runner semantic wrapper invoked only if {@code action} is admitted past {@code
+     *     BeforeVeto}
+     * @param action veto-guarded asynchronous service invocation
+     * @return the completion stage returned by {@code action}
+     */
+    public static <T> CompletionStage<T> withDeferredSemanticAsync(
+            final AsyncRunner runner, final Supplier<? extends CompletionStage<T>> action) {
+        Objects.requireNonNull(runner, "runner");
+        Objects.requireNonNull(action, "action");
+        final DeferredScope previous = CURRENT.get();
+        CURRENT.set(new DeferredScope(null, runner));
+        try {
+            return Objects.requireNonNull(action.get(), "stage");
         } finally {
             installScope(previous);
         }
@@ -194,7 +237,7 @@ public final class DeferredSemanticLifecycleScope {
         Objects.requireNonNull(admittedExecution, "admittedExecution");
         Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
         final DeferredScope scope = CURRENT.get();
-        if (scope == null || !scope.claim()) {
+        if (scope == null || scope.runner == null || !scope.claim()) {
             return admittedExecution.get();
         }
         final AtomicReference<T> result = new AtomicReference<>();
@@ -204,6 +247,30 @@ public final class DeferredSemanticLifecycleScope {
             return confirmedPredicate.test(value);
         });
         return result.get();
+    }
+
+    /**
+     * Claims the active deferred asynchronous semantic runner (if present and unclaimed) and
+     * executes {@code admittedExecution} inside it, using {@code confirmedPredicate} to report
+     * confirmation when the returned stage completes.
+     *
+     * @param <T> result type produced by the returned stage
+     * @param admittedExecution asynchronous write execution running after {@code BeforeVeto}
+     *     admission
+     * @param confirmedPredicate predicate deciding whether the completed result confirms the
+     *     operation
+     * @return the completion stage returned by {@code admittedExecution} (wrapped when a deferred
+     *     runner was claimed)
+     */
+    public static <T> CompletionStage<T> enterAsyncIfPresent(
+            final Supplier<? extends CompletionStage<T>> admittedExecution, final Predicate<T> confirmedPredicate) {
+        Objects.requireNonNull(admittedExecution, "admittedExecution");
+        Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
+        final DeferredScope scope = CURRENT.get();
+        if (scope == null || scope.asyncRunner == null || !scope.claim()) {
+            return Objects.requireNonNull(admittedExecution.get(), "stage");
+        }
+        return scope.runAsync(admittedExecution, confirmedPredicate);
     }
 
     /**
@@ -232,10 +299,12 @@ public final class DeferredSemanticLifecycleScope {
 
     private static final class DeferredScope {
         private final ConfirmedRunner runner;
+        private final AsyncRunner asyncRunner;
         private final AtomicBoolean claimed = new AtomicBoolean(false);
 
-        private DeferredScope(final ConfirmedRunner runner) {
+        private DeferredScope(final ConfirmedRunner runner, final AsyncRunner asyncRunner) {
             this.runner = runner;
+            this.asyncRunner = asyncRunner;
         }
 
         private boolean claim() {
@@ -244,6 +313,11 @@ public final class DeferredSemanticLifecycleScope {
 
         private void run(final BooleanSupplier admittedOutcome) {
             runner.run(admittedOutcome);
+        }
+
+        private <T> CompletionStage<T> runAsync(
+                final Supplier<? extends CompletionStage<T>> admittedStage, final Predicate<T> confirmedPredicate) {
+            return asyncRunner.run(admittedStage, confirmedPredicate);
         }
     }
 }

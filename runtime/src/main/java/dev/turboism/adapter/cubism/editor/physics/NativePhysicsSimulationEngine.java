@@ -200,7 +200,21 @@ final class NativePhysicsSimulationEngine {
     /** Asynchronously runs a cooperative, EDT-sliced 60Hz transient or release-response audit. */
     static CompletionStage<PhysicsSimulatorService.TransientSimulationResult> simulateTransientAsync(
             final PhysicsSimulatorService.TransientSimulationRequest request) {
-        return NativePhysicsTransientAuditor.runAsync(request);
+        Objects.requireNonNull(request, "request");
+        if (!request.applyToLiveOutputs()) {
+            return NativePhysicsTransientAuditor.runAsync(request);
+        }
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
+        final PhysicsSettingsWriteCoordinator.TargetSnapshot snapshot =
+                PhysicsSettingsWriteCoordinator.snapshotCurrentSpec(OPERATION_SIMULATE_TRANSIENT, authoring);
+        return PhysicsSettingsWriteCoordinator.executeAsync(
+                NativePhysicsSimulatorBridge.lifecycleEvents(),
+                PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
+                snapshot.modelIdentity(),
+                snapshot.groupCount(),
+                snapshot.settingFps(),
+                () -> NativePhysicsTransientAuditor.runAsync(request),
+                result -> result != null && result.available());
     }
 
     static CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> runTransientAuditAsync(

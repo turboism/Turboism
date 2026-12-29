@@ -867,6 +867,43 @@ final class CubismFacadeAdapters {
         return runSemanticWithOutcome(facade, operation, subjectId, invocation, confirmedPredicate);
     }
 
+    static <T> java.util.concurrent.CompletionStage<T> runVetoGuardedSemanticAsync(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation,
+            final java.util.function.Predicate<T> confirmedPredicate) {
+        if (delegate instanceof dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
+                    new dev.turboism.core.event.DeferredSemanticLifecycleScope.AsyncRunner() {
+                        @Override
+                        public <R> java.util.concurrent.CompletionStage<R> run(
+                                final java.util.function.Supplier<? extends java.util.concurrent.CompletionStage<R>>
+                                        admittedStage,
+                                final java.util.function.Predicate<R> admittedConfirmed) {
+                            return facade.editorObjectLifecycle
+                                    .semantic()
+                                    .runAsyncWithOutcome(
+                                            operation,
+                                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                            optionalSubjectId(subjectId),
+                                            admittedStage,
+                                            admittedConfirmed);
+                        }
+                    },
+                    invocation);
+        }
+        return facade.editorObjectLifecycle
+                .semantic()
+                .runAsyncWithOutcome(
+                        operation,
+                        dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        confirmedPredicate);
+    }
+
     private static java.util.Optional<String> optionalSubjectId(final String subjectId) {
         return subjectId == null || subjectId.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(subjectId);
     }
