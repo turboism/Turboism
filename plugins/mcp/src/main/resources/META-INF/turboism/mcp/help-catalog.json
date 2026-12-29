@@ -40522,6 +40522,11 @@
       "guideTitle": "Advanced Rigging Reference",
       "sectionId": "1-3-control-child-keyforms-and-containment",
       "sectionHeading": "1.3 Control child keyforms and containment"
+    }, {
+      "guideId": "advanced-rigging-reference",
+      "guideTitle": "Advanced Rigging Reference",
+      "sectionId": "4-1-plan-parameter-ranges-and-deformer-layers",
+      "sectionHeading": "4.1 Plan parameter ranges and deformer layers"
     } ]
   }, {
     "name": "turboism.deformer.delete_and_reflect",
@@ -47488,6 +47493,11 @@
       "guideTitle": "Advanced Rigging Reference",
       "sectionId": "1-3-control-child-keyforms-and-containment",
       "sectionHeading": "1.3 Control child keyforms and containment"
+    }, {
+      "guideId": "advanced-rigging-reference",
+      "guideTitle": "Advanced Rigging Reference",
+      "sectionId": "4-1-plan-parameter-ranges-and-deformer-layers",
+      "sectionHeading": "4.1 Plan parameter ranges and deformer layers"
     }, {
       "guideId": "advanced-rigging-reference",
       "guideTitle": "Advanced Rigging Reference",
@@ -91788,7 +91798,7 @@
       "parentHeading": "1. Deformer Planning and Editing Rules",
       "startLine": 28,
       "endLine": 34,
-      "content": "### 1.3 Control child keyforms and containment\n\n- Select `Consider child keyforms` when you add a parent deformer around children with existing motion.\n- This option protects child extremes and stops them from crossing the parent frame.\n- Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.\n- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: [\"warp\", \"containment\"]`, or `turboism.validation.warp` with `includeContainment: true`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.\n",
+      "content": "### 1.3 Control child keyforms and containment\n\n- Select `Consider child keyforms` when you add a parent deformer around children with existing motion.\n- This option protects child extremes and stops them from crossing the parent frame.\n- Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.\n- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: [\"warp\", \"containment\"]`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.\n",
       "relatedOperations": [ "turboism.deformer.smart_expand", "turboism.deformer.validate_containment", "turboism.validation.check" ]
     }, {
       "id": "1-4-choose-conversion-grids-and-smoothing",
@@ -91941,8 +91951,8 @@
       "parentHeading": "4. Chest Physics",
       "startLine": 165,
       "endLine": 173,
-      "content": "### 4.1 Plan parameter ranges and deformer layers\n\n- Keep the chest parameter range wider than the travel. Use `-10..10` or `-30..30` with output scale limits. This margin prevents range clipping.\n- Split left and right chest layers when the design needs independent motion. Add a separate cleavage shadow layer.\n- Use two coupled parameters for one chest group when both sides share a primary motion.\n- Put main motion on `Bust_Y1` and delayed wave motion on `Bust_Y2`. Combine them in one Warp Deformer with `Ctrl+4`.\n- Put the outer `Bust_Phys_X` deformer around the full travel. Keep every child deformer inside the parent frame.\n- Run `turboism.validation.warp` after each keyform update.\n",
-      "relatedOperations": [ ]
+      "content": "### 4.1 Plan parameter ranges and deformer layers\n\n- Keep the chest parameter range wider than the travel. Use `-10..10` or `-30..30` with output scale limits. This margin prevents range clipping.\n- Split left and right chest layers when the design needs independent motion. Add a separate cleavage shadow layer.\n- Use two coupled parameters for one chest group when both sides share a primary motion.\n- Put main motion on `Bust_Y1` and delayed wave motion on `Bust_Y2`. Combine them in one Warp Deformer with `Ctrl+4`.\n- Put the outer `Bust_Phys_X` deformer around the full travel. Keep every child deformer inside the parent frame.\n- Run `turboism.validation.check` (with `checks: [\"warp\"]`) or `turboism.deformer.validate_containment` after each keyform update.\n",
+      "relatedOperations": [ "turboism.deformer.validate_containment", "turboism.validation.check" ]
     }, {
       "id": "4-2-preserve-volume-with-squash-and-stretch",
       "heading": "4.2 Preserve volume with squash and stretch",
@@ -93259,7 +93269,7 @@
     "uri": "turboism://guides/plugin-development",
     "title": "Turboism Plugin Development Guide",
     "description": "Turboism plugin development workflow for Java plugins, Python plugins and Python scripts with Python SDK generation, manifests, lifecycle, packaging, installation, enablement, submission and official documentation links.",
-    "lineCount": 538,
+    "lineCount": 547,
     "relatedOperations": [ ],
     "sections": [ {
       "id": "overview",
@@ -93384,16 +93394,16 @@
       "level": 3,
       "parentHeading": "3. Write a Python plugin",
       "startLine": 331,
-      "endLine": 337,
-      "content": "### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries\n\n- Every full-lifecycle Python plugin runs in its own dedicated companion CPython worker bound to the plugin's disposable lifecycle scope. Declaring `python.vendorDir` isolates third-party dependencies per plugin without network access or runtime `pip` invocations, while keeping the embedded `turboism` SDK first on `sys.path`.\n- Worker processes run under `PythonWorkerSandbox` (OS-level confinement via `sandbox-exec` on macOS, `bwrap`/Landlock with `PR_SET_NO_NEW_PRIVS` on Linux, or workspace ACLs with a Windows Job Object on Windows, layered with PEP 578 audit hooks).\n- **Writable roots (`PluginPaths`)**: Only the plugin's four materialized `PluginPaths` directories are writable: `configDir`, `dataDir`, `cacheDir`, and `stateDir` (accessed via `ctx.paths()` or atomic helpers on `ctx.storage()`).\n- **Read-only protected roots**: The plugin installation directory, `vendorDir`, and the embedded `turboism` SDK are strictly read-only even when a plugin declares `turboism.file.write`. Never write state, caches, or temporary files next to `main.py` or inside `vendor/`.\n",
+      "endLine": 344,
+      "content": "### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries\n\n- Every full-lifecycle Python plugin runs in its own dedicated companion CPython worker bound to the plugin's disposable lifecycle scope. Declaring `python.vendorDir` isolates third-party dependencies per plugin without network access or runtime `pip` invocations, while keeping the embedded `turboism` SDK first on `sys.path`.\n- Worker processes run under `PythonWorkerSandbox` (OS-level confinement via `sandbox-exec` on macOS, `bwrap`/Landlock with `PR_SET_NO_NEW_PRIVS` on Linux, or workspace ACLs with a Windows Job Object on Windows, layered with PEP 578 audit hooks).\n- **Writable roots (`PluginPaths`)**: Only the plugin's four materialized `PluginPaths` directories are writable: `configDir`, `dataDir`, `cacheDir`, and `stateDir` (accessed via `ctx.paths()` or atomic helpers on `ctx.storage()`).\n- **Read-only protected roots**: The plugin installation directory, `vendorDir`, and the embedded `turboism` SDK are strictly read-only even when a plugin declares `turboism.file.write`. Never write state, caches, or temporary files next to `main.py` or inside `vendor/`.\n- **Static AST capability audit (`scripts/python_sdk_template/python-ast-rules.json`)**: Packaging preflight and Plugin Directory checks scan Python source files against the declarative rule set in `scripts/python_sdk_template/python-ast-rules.json` across five capability risk categories:\n  - `filesystemModules` (`filesystem_io` → `turboism.file.read`, `turboism.file.write`): e.g. `codecs`, `tarfile`, `zipfile`, `sqlite3`, `fileinput`, `gzip`, `bz2`, `lzma`, `shelve`, `dbm`.\n  - `processModules` (`process_execution`, high risk → `turboism.process.run`): e.g. `subprocess`, `multiprocessing`, `concurrent.futures`, `_winapi`, `pty`, `asyncio.subprocess`.\n  - `networkModules` (`network_io` → `turboism.network.fetch`): e.g. `socket`, `socketserver`, `urllib`, `asyncio.start_server`, `asyncio.open_connection`, `asyncio.create_connection`.\n  - `nativeUnsafeModules` (`native_or_unsafe`, high risk → `turboism.host.unsafe`): e.g. `ctypes`, `cffi`, `mmap`, `fcntl`, `winreg`, `msvcrt`.\n  - `dynamicModules` (`dynamic_loading_or_reflection` → `turboism.host.unsafe`): e.g. `importlib`, `runpy`, `pickle`, `timeit`, `cProfile`, `code`, `pdb` (plus dynamic builtins such as `eval`, `exec`, `compile`, `__import__`).\n  Follow the principle of least privilege: declare only the canonical permissions your plugin actually requires, and avoid unnecessary imports or calls that trigger high-risk audit categories.\n",
       "relatedOperations": [ ]
     }, {
       "id": "4-package-and-install-a-python-plugin",
       "heading": "4. Package and install a Python plugin",
       "level": 2,
       "parentHeading": "",
-      "startLine": 338,
-      "endLine": 339,
+      "startLine": 345,
+      "endLine": 346,
       "content": "## 4. Package and install a Python plugin\n",
       "relatedOperations": [ ]
     }, {
@@ -93401,17 +93411,17 @@
       "heading": "4.1 Build the ZIP package",
       "level": 3,
       "parentHeading": "4. Package and install a Python plugin",
-      "startLine": 340,
-      "endLine": 362,
-      "content": "### 4.1 Build the ZIP package\n\nInclude `plugin.json`, `cubism-versions.json` (required by Plugin Directory preflight whenever `requiresCubism` is `true`), the entry file, helper modules, and optional `README.md`.\n\n```bash\n# Recommended: validate and build a deterministic ZIP with the official turboism-plugin CLI (shipped with turboism-sdk)\nturboism-plugin validate ./my-python-plugin\nturboism-plugin package ./my-python-plugin\n\n# Linux or macOS (manual ZIP fallback)\nzip -r angle-tools.zip my-python-plugin\n\n# Windows PowerShell (manual ZIP fallback)\nCompress-Archive -Path .\\my-python-plugin -DestinationPath .\\angle-tools.zip\n```\n\n- Put `plugin.json` (and `cubism-versions.json`, when present) at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.\n- Python plugins are supported on the **Beta channel (`0.70.17+`) only**. Keep the compressed ZIP at or below `32 MiB` (`33554432` bytes; `128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`, `64 KiB` `cubism-versions.json`): local Python ZIP installs, the desktop catalog verifier (`PluginCatalogVerifier.MAX_ARTIFACT_BYTES = 32 MiB`), and Beta-channel Plugin Directory distribution all enforce the `32 MiB` (`33554432` bytes) cap. The `16 MiB` (`16777216` bytes) cap applies only to Stable-channel (`<= 0.70.16`) Java plugins. Plugin Directory raw chunked uploads accept up to `128 MiB` before normalization, but the final normalized Beta package must remain at or below `32 MiB`.\n- Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.\n- The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.\n- The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.\n- Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README_ja.md`, `README_ko.md`, `README.md`, `readme.md`, and `README.txt`.\n",
+      "startLine": 347,
+      "endLine": 370,
+      "content": "### 4.1 Build the ZIP package\n\nInclude `plugin.json`, `cubism-versions.json` (required by Plugin Directory preflight whenever `requiresCubism` is `true`), the entry file, helper modules, and optional `README.md`.\n\n```bash\n# Recommended: validate and build a deterministic ZIP with the official turboism-plugin CLI (shipped with turboism-sdk)\nturboism-plugin validate ./my-python-plugin\nturboism-plugin package ./my-python-plugin\n\n# Linux or macOS (manual ZIP fallback)\nzip -r angle-tools.zip my-python-plugin\n\n# Windows PowerShell (manual ZIP fallback)\nCompress-Archive -Path .\\my-python-plugin -DestinationPath .\\angle-tools.zip\n```\n\n- Put `plugin.json` (and `cubism-versions.json`, when present) at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.\n- Python plugins are supported on the **Beta channel (`0.70.17+`) only**. Keep the compressed ZIP at or below `32 MiB` (`33554432` bytes; `128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`, `64 KiB` `cubism-versions.json`): local Python ZIP installs, the desktop catalog verifier (`PluginCatalogVerifier.MAX_ARTIFACT_BYTES = 32 MiB`), and Beta-channel Plugin Directory distribution all enforce the `32 MiB` (`33554432` bytes) cap. The `16 MiB` (`16777216` bytes) cap applies only to Stable-channel (`<= 0.70.16`) Java plugins. Plugin Directory raw chunked uploads accept up to `128 MiB` before normalization, but the final normalized Beta package must remain at or below `32 MiB`.\n- Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.\n- The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.\n- **Disallowed extensions and native binaries (`PythonPluginZipInstaller` / `PythonZipArchivePolicy`)**: Pure-Python source packaging is enforced. The installer rejects bytecode and archive extensions `.pyc`, `.pyo`, `.whl`, and `.egg` with error code `ARCHIVE_DISALLOWED_EXTENSION`, and rejects native binary extensions `.so`, `.pyd`, `.dll`, `.dylib`, and versioned shared objects `.so.<n>` with error code `ARCHIVE_NATIVE_BINARY_DISALLOWED`.\n- The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.\n- Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README_ja.md`, `README_ko.md`, `README.md`, `readme.md`, and `README.txt`.\n",
       "relatedOperations": [ ]
     }, {
       "id": "4-2-install-enable-and-verify",
       "heading": "4.2 Install, enable, and verify",
       "level": 3,
       "parentHeading": "4. Package and install a Python plugin",
-      "startLine": 363,
-      "endLine": 376,
+      "startLine": 371,
+      "endLine": 384,
       "content": "### 4.2 Install, enable, and verify\n\n- In Cubism Editor, open **Turboism → Manage Plugins…**.\n- Choose **Install** and select a `.jar` or `.zip` file.\n- Confirm the local/unverified-source prompt. Managed installs stage a pending change unless the plugin declares `hotReload`.\n- Restart Cubism through the same Turboism home when the install is pending.\n- Open **Manage Plugins…** and check the runtime kind (`Python` or `Java`), version, effective state, and runtime logs.\n- Use the enable or disable action to change the desired state. The runtime stores disabled IDs in `config.json` under `disabledPlugins`. The change applies on the next launch unless hot reload applies it immediately.\n- You cannot disable the framework core component.\n- For a manual Python fallback, close Cubism and place the complete plugin folder under `<turboism.home>/plugins/<plugin-dir>/`. Remove the plugin ID from `disabledPlugins` when present. Start Cubism again.\n- The default Windows installer home is `%LOCALAPPDATA%\\Turboism`. A custom installation uses its selected Turboism home.\n- Do not place a symlink in `plugins/` and do not create nested plugin JAR folders.\n- Hot reload can apply install, enable, disable, and replacement without a restart. This requires `hotReload: true` and an active hot-reload coordinator. Verify cleanup and state after each hot reload.\n",
       "relatedOperations": [ ]
     }, {
@@ -93419,8 +93429,8 @@
       "heading": "4.3 Use ACP to write and enable a plugin",
       "level": 3,
       "parentHeading": "4. Package and install a Python plugin",
-      "startLine": 377,
-      "endLine": 387,
+      "startLine": 385,
+      "endLine": 395,
       "content": "### 4.3 Use ACP to write and enable a plugin\n\n- Open **Turboism → Agent** and use the **Create a plugin** quick command.\n- Describe the task. The ACP agent reads this guide and chooses the Java plugin, Python plugin, or Python script path. It writes files in a local project folder and runs the package or test commands.\n- For Python plugins, ask the agent to include `plugin.json`, the entry module, permissions, and a ZIP package.\n- For Python scripts, ask the agent to create `script.json` and the entry file in a script folder.\n- Ask the agent to prepare the install package and report the exact path. Install managed Java JAR and Python ZIP packages with **Manage Plugins… → Install**.\n- With user-approved file access, the agent can copy a complete Python plugin directory to `<turboism.home>/plugins/`. It can also copy a script directory to `<turboism.home>/scripts/`.\n- Restart Cubism after a non-hot-reload install. Confirm that the plugin shows the enabled state in **Manage Plugins…**.\n- The agent must ask for approval before it changes files outside the project. It must also ask before it enables a local plugin or uploads a package.\n",
       "relatedOperations": [ ]
     }, {
@@ -93428,8 +93438,8 @@
       "heading": "5. Python scripts",
       "level": 2,
       "parentHeading": "",
-      "startLine": 388,
-      "endLine": 389,
+      "startLine": 396,
+      "endLine": 397,
       "content": "## 5. Python scripts\n",
       "relatedOperations": [ ]
     }, {
@@ -93437,8 +93447,8 @@
       "heading": "5.1 Script directory and manifest",
       "level": 3,
       "parentHeading": "5. Python scripts",
-      "startLine": 390,
-      "endLine": 418,
+      "startLine": 398,
+      "endLine": 426,
       "content": "### 5.1 Script directory and manifest\n\nPlace each script in its own subdirectory under `<turboism.home>/scripts/`.\n\n```text\nscripts/\n  batch-angle-check/\n    script.json\n    main.py\n```\n\n`script.json` must be UTF-8 JSON with `schemaVersion: 2`.\n\n| Field | Required | Type and rules |\n| :--- | :--- | :--- |\n| `schemaVersion` | Yes | Integer `2`. |\n| `id` | Yes | Stable script ID, 1–128 characters. |\n| `name` | Yes | Display name, 1–256 characters. |\n| `version` | Yes | Version string, 1–128 characters. |\n| `language` | Yes | `\"py\"`. |\n| `entry` | Yes | Relative path to the entry `.py` file. |\n| `permissions` | No | List of canonical permission IDs. Scripts accept a narrower permission set than plugins. |\n| `sourceSha256` | No | Legacy field admitted for compatibility. The runtime does not require it. |\n\n- The manifest parser rejects unknown fields and duplicate script IDs.\n- Keep the manifest at or below `64 KiB` and the entry source at or below `384 KiB`.\n- The runtime admits at most `256` scripts and inspects at most `4096` directory entries.\n- Do not use absolute entry paths, symlinks, or entries outside the script directory.\n",
       "relatedOperations": [ ]
     }, {
@@ -93446,8 +93456,8 @@
       "heading": "5.2 Script example",
       "level": 3,
       "parentHeading": "5. Python scripts",
-      "startLine": 419,
-      "endLine": 464,
+      "startLine": 427,
+      "endLine": 472,
       "content": "### 5.2 Script example\n\n`script.json`:\n\n```json\n{\n  \"schemaVersion\": 2,\n  \"id\": \"demo.batch-angle-check\",\n  \"name\": \"Batch Angle Check\",\n  \"version\": \"1.0.0\",\n  \"language\": \"py\",\n  \"entry\": \"main.py\",\n  \"permissions\": [\n    \"turboism.cubism.model.read\",\n    \"turboism.cubism.model.write\",\n    \"turboism.cubism.parameter.read\"\n  ]\n}\n```\n\n`main.py`:\n\n```python\nfrom turboism import authoring_transaction\nfrom turboism.cubism.id import ParameterId\n\nctx = context\nargs = args\n\nangle = float(args.get(\"angle\", \"15\"))\nmodel = ctx.cubism().model().active()\nparameter = model.parameters().find_by_id(ParameterId(\"ParamAngleX\"))\nif parameter is not None:\n    with authoring_transaction(\"Set angle from script\"):\n        parameter.set_value(angle)\n    print(\"updated ParamAngleX\")\n```\n\n- Scripts receive `context` (also available as `ctx`), `args`, `authoring_transaction`, and event subscription helpers.\n- A host plugin lists scripts through `context.scripts().list()` and invokes one through `context.scripts().run(ScriptRunRequest)`.\n- Discovery never runs a script. The host must call `run`.\n- Check the returned handle status: `SUCCEEDED`, `CANCELLED`, `REJECTED`, `TIMED_OUT`, or `FAILED`.\n- The runtime bounds script stdout and stderr. Use one-shot scripts for bounded automation and Java plugins for high-frequency in-process hooks.\n- Scripts have no enable/disable state. Remove or replace the script directory to update them.\n- Package a script as a directory or ZIP in the source repository. There is no managed script installer; copy the directory under `<turboism.home>/scripts/`.\n",
       "relatedOperations": [ ]
     }, {
@@ -93455,8 +93465,8 @@
       "heading": "6. Java plugin workflow",
       "level": 2,
       "parentHeading": "",
-      "startLine": 465,
-      "endLine": 466,
+      "startLine": 473,
+      "endLine": 474,
       "content": "## 6. Java plugin workflow\n",
       "relatedOperations": [ ]
     }, {
@@ -93464,17 +93474,17 @@
       "heading": "6.1 Scaffold and implement",
       "level": 3,
       "parentHeading": "6. Java plugin workflow",
-      "startLine": 467,
-      "endLine": 484,
-      "content": "### 6.1 Scaffold and implement\n\n1. Start from the [standalone template](https://github.com/turboism/turboism-plugin-template) or create a module under `plugins/<name>`.\n2. Run `./scripts/setup.sh --channel stable` on Linux or macOS, or `.\\scripts\\setup.ps1 -Channel stable` on Windows.\n3. Enter the reverse-domain plugin ID, display name, package name, and author.\n4. Verify the downloaded SDK JAR version and `gradle.properties`.\n5. For an in-repository module, add `include(\"plugins:my-plugin\")` to `settings.gradle.kts`.\n\nKeep these Java contracts:\n\n- **Descriptor**: Provide `META-INF/turboism/plugin.json` with format `turboism.plugin.meta`, schema version, ID, entrypoint classes, API range, permissions, and metadata.\n- **Compile scope**: Use `compileOnly` for `dev.turboism:sdk` and put `turboism-event-processor` on `annotationProcessor`. Do not bundle either JAR.\n- **Lifecycle**: Implement `TurboismPlugin` or a subinterface. Register contributions during `enable` and close them during `disable`. Enroll `Registration` handles in `context.disposableScope()`.\n- **Services**: Use `PluginContext.services()` and handle missing services with `find`, `require`, and `unavailable()`.\n- **Threads**: Keep blocking work off the Swing event dispatch thread. Use the SDK UI and task schedulers.\n- **Cubism versions**: Declare `supportedVersions` and `fullFeatureVersions` in `META-INF/turboism/cubism-versions.json`. Catch `CubismEditorApiUnavailableException` at feature boundaries.\n- **UI**: Support light and dark themes. Check icon states and keyboard access.\n",
+      "startLine": 475,
+      "endLine": 493,
+      "content": "### 6.1 Scaffold and implement\n\n1. Start from the [standalone template](https://github.com/turboism/turboism-plugin-template) or create a module under `plugins/<name>`.\n2. Run `./scripts/setup.sh --channel stable` on Linux or macOS, or `.\\scripts\\setup.ps1 -Channel stable` on Windows.\n3. Enter the reverse-domain plugin ID, display name, package name, and author.\n4. Verify the downloaded SDK JAR version and `gradle.properties`.\n5. For an in-repository module, add `include(\"plugins:my-plugin\")` to `settings.gradle.kts`.\n\nKeep these Java contracts:\n\n- **Descriptor**: Provide `META-INF/turboism/plugin.json` with format `turboism.plugin.meta`, schema version, ID, entrypoint classes, API range, permissions, and metadata.\n- **Compile scope**: Use `compileOnly` for `dev.turboism:sdk` and put `turboism-event-processor` on `annotationProcessor`. Do not bundle either JAR.\n- **Lifecycle**: Implement `TurboismPlugin` or a subinterface. Register contributions during `enable` and close them during `disable`. Enroll `Registration` handles in `context.disposableScope()`.\n- **Services**: Use `PluginContext.services()` and handle missing services with `find`, `require`, and `unavailable()`.\n- **Threads**: Keep blocking work off the Swing event dispatch thread. Use the SDK UI and task schedulers.\n- **Cubism versions**: Declare `supportedVersions` and `fullFeatureVersions` in `META-INF/turboism/cubism-versions.json`. Catch `CubismEditorApiUnavailableException` at feature boundaries.\n- **UI**: Support light and dark themes. Check icon states and keyboard access.\n- **Canvas overlays**: For event-driven modeling-canvas overlays, check `UiHostCapabilityService.canvasOverlayCapabilities()` (`CanvasOverlayCapabilityStatus`) before opening a surface. With `turboism.ui.overlay.contribute`, call `openCanvasOverlay(OverlayContribution)` to obtain a `CanvasOverlaySurface`, publish immutable `CanvasOverlayScene` geometry, and attach a `CanvasOverlayPointerListener` for `CanvasPointerEvent` and drag-cancellation callbacks. Hosts without a verified bridge fail closed with `UnsupportedOperationException`; close the surface handle on disable.\n",
       "relatedOperations": [ ]
     }, {
       "id": "6-2-build-and-install",
       "heading": "6.2 Build and install",
       "level": 3,
       "parentHeading": "6. Java plugin workflow",
-      "startLine": 485,
-      "endLine": 492,
+      "startLine": 494,
+      "endLine": 501,
       "content": "### 6.2 Build and install\n\n- Build the JAR with `./gradlew build` or `.\\gradlew.bat build`.\n- Keep the SDK on the test runtime classpath. Test disable/re-enable cleanup, denied permissions, absent services, unsupported versions, and event threading.\n- For an in-repository module, run `./gradlew :plugins:my-plugin:test :plugins:my-plugin:jar validatePluginMeta --console=plain`.\n- Install the JAR through **Manage Plugins… → Install**. Restart Cubism unless the manifest declares `hotReload` and the runtime applies it immediately.\n- Copy a JAR directly into `<turboism.home>/plugins/` only for local debugging. Do not nest JARs in subfolders or use symlinks.\n",
       "relatedOperations": [ ]
     }, {
@@ -93482,8 +93492,8 @@
       "heading": "7. Submit or upload a plugin",
       "level": 2,
       "parentHeading": "",
-      "startLine": 493,
-      "endLine": 494,
+      "startLine": 502,
+      "endLine": 503,
       "content": "## 7. Submit or upload a plugin\n",
       "relatedOperations": [ ]
     }, {
@@ -93491,8 +93501,8 @@
       "heading": "7.1 Preflight before submission",
       "level": 3,
       "parentHeading": "7. Submit or upload a plugin",
-      "startLine": 495,
-      "endLine": 503,
+      "startLine": 504,
+      "endLine": 512,
       "content": "### 7.1 Preflight before submission\n\n- Confirm the plugin ID, version, descriptor, language, entrypoint, and permissions.\n- Confirm the `turboismApi` range and every supported Cubism Editor version.\n- Test the package with a clean build and a clean install.\n- Remove caches, secrets, local paths, and test artifacts.\n- Include a README, license, source repository URL, and support URL.\n- Record the tested Turboism version, Cubism Editor versions, steps, and results.\n",
       "relatedOperations": [ ]
     }, {
@@ -93500,8 +93510,8 @@
       "heading": "7.2 Upload with the Plugin Directory wizard",
       "level": 3,
       "parentHeading": "7. Submit or upload a plugin",
-      "startLine": 504,
-      "endLine": 514,
+      "startLine": 513,
+      "endLine": 523,
       "content": "### 7.2 Upload with the Plugin Directory wizard\n\n1. Open [the Plugin Directory submission page](https://turboism.dev/plugins/submit).\n2. Sign in with GitHub.\n3. Choose a submission mode:\n   - **Direct package upload**: Upload a supported `.jar` or `.zip` package, or drop an unpacked plugin folder. The wizard normalizes the package and continues to preflight.\n   - **GitHub Release import**: Select a source repository and a published release asset.\n4. Run preflight and review all findings. Resolve metadata, permission, compatibility, or bytecode findings before you submit.\n5. Submit the review pull request. The Plugin Directory team reviews the pull request and the artifact.\n6. Track the review status in the submission page or the pull request.\n",
       "relatedOperations": [ ]
     }, {
@@ -93509,8 +93519,8 @@
       "heading": "7.3 Submit a Python plugin or feedback candidate",
       "level": 3,
       "parentHeading": "7. Submit or upload a plugin",
-      "startLine": 515,
-      "endLine": 524,
+      "startLine": 524,
+      "endLine": 533,
       "content": "### 7.3 Submit a Python plugin or feedback candidate\n\n- A Python plugin package is a ZIP with `plugin.json` at the root or in one top-level folder.\n- Keep the ZIP, source repository, `README.md`, license, and test evidence together.\n- Follow the wizard instructions for the current accepted package types.\n- Submit Python plugins through [the Plugin Directory submission wizard](https://turboism.dev/plugins/submit) by uploading a Python ZIP package directly or importing a published GitHub Release asset.\n- The Plugin Directory uses curated review. Submission does not guarantee listing, endorsement, or security certification.\n- For first-party plugins in this repository, use [docs/RELEASING.md](https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md) and the Plugin Directory publication workflow.\n- Ask the user for confirmation before uploading a package to an external service.\n",
       "relatedOperations": [ ]
     }, {
@@ -93518,8 +93528,8 @@
       "heading": "8. Delivery checklist",
       "level": 2,
       "parentHeading": "",
-      "startLine": 525,
-      "endLine": 538,
+      "startLine": 534,
+      "endLine": 547,
       "content": "## 8. Delivery checklist\n\n- The chosen path matches the job: Java plugin, Python plugin, or Python script.\n- The manifest uses the correct schema and fields.\n- Every permission is necessary and declared with a reason.\n- Python code uses Python 3.10+ and the generated `turboism` SDK.\n- The Python plugin handles `init`, `enable`, `disable`, and `shutdown` cleanly.\n- The package passes build, startup, enable/disable, reload, and failure tests that apply.\n- The package contains no SDK classes, secrets, caches, symlinks, or local paths.\n- Install the plugin through **Manage Plugins…** or the documented manual fallback.\n- Verify the effective state after install and after restart.\n- Submission preflight passes before upload.\n- Real-host tests report the environment, versions, steps, and any pending checks.\n",
       "relatedOperations": [ ]
     } ]

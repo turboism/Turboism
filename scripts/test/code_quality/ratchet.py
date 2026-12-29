@@ -37,6 +37,21 @@ def _facade_module():
     return facade
 
 
+def _python_docstring_dir_for_finding(finding: str) -> str:
+    """Extract the top-level ``scripts/`` directory bucket for a python-runtime-docstrings finding."""
+    match = re.search(r":\s*(scripts/[^:\s]+):\d+\s*$", finding)
+    if not match:
+        return "<unknown>"
+    rel = match.group(1).removeprefix("scripts/")
+    parts = rel.split("/")
+    return "<root>" if len(parts) == 1 else parts[0]
+
+
+def _is_missing_module_docstring(finding: str) -> bool:
+    """Return True if a finding represents a missing Python module docstring."""
+    return finding.startswith("missing Python module docstring:")
+
+
 def main() -> int:
     _f = _facade_module()
     CHECKS = _f.CHECKS
@@ -124,6 +139,12 @@ def main() -> int:
         default=None,
         help="JSON object overriding per-plugin ceilings by rule for self-tests",
     )
+    parser.add_argument(
+        "--python-docstring-backlog-maximums",
+        type=str,
+        default=None,
+        help="JSON object overriding per-directory Python docstring ceilings for self-tests",
+    )
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -176,6 +197,17 @@ def main() -> int:
                         plugin_counts[pk] = plugin_counts.get(pk, 0) + 1
                 for pk in sorted(plugin_counts):
                     print(f"  plugins/{pk}: {plugin_counts[pk]}/{plugin_ceilings.get(pk, 0)}")
+            if rule == "python-runtime-docstrings":
+                _, py_ceilings = _f.RATCHET_PYTHON_DOCSTRING_MAP
+                mod_missing = sum(1 for f in failures if _is_missing_module_docstring(f))
+                print(f"  module-docstrings: {mod_missing}/0")
+                dir_counts: dict[str, int] = {d: 0 for d in py_ceilings}
+                for failure in failures:
+                    if not _is_missing_module_docstring(failure):
+                        d = _python_docstring_dir_for_finding(failure)
+                        dir_counts[d] = dir_counts.get(d, 0) + 1
+                for d in sorted(dir_counts):
+                    print(f"  scripts/{d}: {dir_counts[d]}/{py_ceilings.get(d, 0)}")
         return 0
 
     if args.ratchet and any(rule in RATCHET_CONSTANTS for rule in selected):
@@ -237,6 +269,19 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
+        python_docstring_overrides: dict[str, int] | None = None
+        if args.python_docstring_backlog_maximums:
+            try:
+                parsed = json.loads(args.python_docstring_backlog_maximums)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object")
+                python_docstring_overrides = {str(d): int(val) for d, val in parsed.items()}
+            except (ValueError, TypeError, json.JSONDecodeError) as error:
+                print(
+                    f"FAIL: invalid --python-docstring-backlog-maximums: {error}",
+                    file=sys.stderr,
+                )
+                return 2
         return _ratchet(
             results,
             selected,
@@ -244,6 +289,7 @@ def main() -> int:
             module_overrides,
             runtime_subdomain_overrides,
             plugin_overrides,
+            python_docstring_overrides,
             root=root,
         )
 
@@ -265,6 +311,7 @@ def _ratchet(
     module_overrides: dict[str, dict[str, int]] | None = None,
     runtime_subdomain_overrides: dict[str, dict[str, int]] | None = None,
     plugin_overrides: dict[str, dict[str, int]] | None = None,
+    python_docstring_overrides: dict[str, int] | None = None,
     *,
     root: Path | None = None,
 ) -> int:
@@ -291,6 +338,51 @@ def _ratchet(
 
     for rule in ratcheted:
         findings = results[rule]
+        if rule == "python-runtime-docstrings":
+            py_const_name, default_py_map = _f.RATCHET_PYTHON_DOCSTRING_MAP
+            py_ceilings = (
+                python_docstring_overrides
+                if python_docstring_overrides is not None
+                else default_py_map
+            )
+            mod_findings = [f for f in findings if _is_missing_module_docstring(f)]
+            if mod_findings:
+                exceeded = True
+                print(
+                    f"FAIL: {len(mod_findings)} missing Python module docstring(s) "
+                    "(strictly held at 0)"
+                )
+                for failure in mod_findings[:20]:
+                    print(f"  {failure}")
+            dir_grouped: dict[str, list[str]] = {d: [] for d in py_ceilings}
+            for failure in findings:
+                if _is_missing_module_docstring(failure):
+                    continue
+                d = _python_docstring_dir_for_finding(failure)
+                dir_grouped.setdefault(d, []).append(failure)
+            for d in sorted(dir_grouped):
+                dir_findings = dir_grouped[d]
+                dir_ceiling = py_ceilings.get(d, 0)
+                if len(dir_findings) > dir_ceiling:
+                    exceeded = True
+                    added = len(dir_findings) - dir_ceiling
+                    print(
+                        f"FAIL: {added} new {rule} finding(s) in scripts/{d}: "
+                        f"{len(dir_findings)} findings exceeds the recorded backlog of "
+                        f"{dir_ceiling}"
+                    )
+                    for failure in dir_findings[:20]:
+                        print(f"  {failure}")
+                elif len(dir_findings) < dir_ceiling:
+                    lowered = True
+                    print(
+                        f"FAIL: {rule} backlog in scripts/{d} is down to {len(dir_findings)}; "
+                        f"lower {py_const_name}[{d!r}] to {len(dir_findings)} "
+                        "so the ratchet keeps holding"
+                    )
+            summary_parts.append(f"{rule}={sum(py_ceilings.values())}")
+            continue
+
         scalar = scalar_overrides.get(rule)
         use_per_module = rule in RATCHET_MODULE_MAPS and scalar is None
         if not use_per_module:
@@ -510,6 +602,39 @@ def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[s
                         checker_text, sub_const_name, updated_subs
                     )
                     checker_changed = True
+
+    if "python-runtime-docstrings" in selected and checker_text is not None:
+        py_findings = results["python-runtime-docstrings"]
+        mod_missing = [f for f in py_findings if _is_missing_module_docstring(f)]
+        if mod_missing:
+            regressions.append(f"{len(mod_missing)} missing Python module docstring(s) exceed 0")
+        py_const_name, _ = _f.RATCHET_PYTHON_DOCSTRING_MAP
+        recorded_dirs = _parse_runtime_subdomain_dict(checker_text, py_const_name)
+        if recorded_dirs is not None:
+            measured_dirs: dict[str, int] = {d: 0 for d in recorded_dirs}
+            for failure in py_findings:
+                if _is_missing_module_docstring(failure):
+                    continue
+                d = _python_docstring_dir_for_finding(failure)
+                measured_dirs[d] = measured_dirs.get(d, 0) + 1
+            updated_dirs = dict(recorded_dirs)
+            dirs_changed = False
+            for d in sorted(measured_dirs):
+                actual = measured_dirs[d]
+                ceiling = recorded_dirs.get(d, 0)
+                if actual > ceiling:
+                    regressions.append(
+                        f"refusing to raise {py_const_name}[{d!r}] from {ceiling} to {actual}"
+                    )
+                elif actual < ceiling:
+                    updated_dirs[d] = actual
+                    dirs_changed = True
+                    updates.append(f"{py_const_name}[{d!r}]: {ceiling} -> {actual}")
+            if dirs_changed:
+                checker_text = _replace_runtime_subdomain_dict(
+                    checker_text, py_const_name, updated_dirs
+                )
+                checker_changed = True
 
     if regressions:
         for regression in regressions:

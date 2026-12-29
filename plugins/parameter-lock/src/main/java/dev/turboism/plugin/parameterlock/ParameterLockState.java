@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Thread-safe in-memory state tracking locked parameters per model GUID.
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class ParameterLockState {
 
     private final Map<String, ModelLockEntry> models = new ConcurrentHashMap<>();
+    private final AtomicInteger totalLockCount = new AtomicInteger(0);
     private volatile String activeModelGuid;
 
     public void setActiveModel(final String modelGuid) {
@@ -33,6 +35,18 @@ final class ParameterLockState {
         }
         final ModelLockEntry entry = models.get(modelGuid.strip());
         return entry != null && entry.isLoaded();
+    }
+
+    public boolean hasAnyLocks() {
+        return totalLockCount.get() > 0;
+    }
+
+    public boolean hasLocks(final String scopeKey) {
+        if (scopeKey == null) {
+            return false;
+        }
+        final ModelLockEntry entry = models.get(scopeKey.strip());
+        return entry != null && entry.hasLocks();
     }
 
     public boolean isLocked(final String modelGuid, final String parameterId) {
@@ -57,21 +71,24 @@ final class ParameterLockState {
      */
     public void mergeLoadedLocks(final String modelGuid, final Collection<String> loadedIds) {
         Objects.requireNonNull(modelGuid, "modelGuid");
-        final ModelLockEntry entry = models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry());
+        final ModelLockEntry entry =
+                models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry(totalLockCount));
         entry.mergeLoaded(loadedIds);
     }
 
     public void setLocked(final String modelGuid, final String parameterId, final boolean locked) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         Objects.requireNonNull(parameterId, "parameterId");
-        final ModelLockEntry entry = models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry());
+        final ModelLockEntry entry =
+                models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry(totalLockCount));
         entry.setLocked(parameterId.strip(), locked);
     }
 
     public boolean toggleLock(final String modelGuid, final String parameterId) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         Objects.requireNonNull(parameterId, "parameterId");
-        final ModelLockEntry entry = models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry());
+        final ModelLockEntry entry =
+                models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry(totalLockCount));
         return entry.toggle(parameterId.strip());
     }
 
@@ -80,7 +97,8 @@ final class ParameterLockState {
         if (parameterIds == null || parameterIds.isEmpty()) {
             return;
         }
-        final ModelLockEntry entry = models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry());
+        final ModelLockEntry entry =
+                models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry(totalLockCount));
         entry.lockAll(parameterIds);
     }
 
@@ -89,23 +107,35 @@ final class ParameterLockState {
         if (parameterIds == null || parameterIds.isEmpty()) {
             return;
         }
-        final ModelLockEntry entry = models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry());
+        final ModelLockEntry entry =
+                models.computeIfAbsent(modelGuid.strip(), ignored -> new ModelLockEntry(totalLockCount));
         entry.unlockAll(parameterIds);
     }
 
     public void clearAll() {
         models.clear();
+        totalLockCount.set(0);
         activeModelGuid = null;
     }
 
     private static final class ModelLockEntry {
+        private final AtomicInteger totalLockCount;
         private final Set<String> locks = ConcurrentHashMap.newKeySet();
         private final Set<String> userAdded = ConcurrentHashMap.newKeySet();
         private final Set<String> userRemoved = ConcurrentHashMap.newKeySet();
+        private volatile int lockCount = 0;
         private volatile boolean loaded = false;
+
+        ModelLockEntry(final AtomicInteger totalLockCount) {
+            this.totalLockCount = totalLockCount;
+        }
 
         boolean isLoaded() {
             return loaded;
+        }
+
+        boolean hasLocks() {
+            return lockCount > 0;
         }
 
         boolean isLocked(final String parameterId) {
@@ -117,24 +147,42 @@ final class ParameterLockState {
         }
 
         synchronized void mergeLoaded(final Collection<String> loadedIds) {
+            int added = 0;
             if (loadedIds != null) {
                 for (final String id : loadedIds) {
-                    if (id != null && !id.isBlank() && !userRemoved.contains(id.strip())) {
-                        locks.add(id.strip());
+                    if (id != null && !id.isBlank()) {
+                        final String stripped = id.strip();
+                        if (!userRemoved.contains(stripped) && locks.add(stripped)) {
+                            added++;
+                        }
                     }
                 }
             }
-            locks.addAll(userAdded);
+            for (final String id : userAdded) {
+                if (locks.add(id)) {
+                    added++;
+                }
+            }
+            if (added > 0) {
+                lockCount += added;
+                totalLockCount.addAndGet(added);
+            }
             loaded = true;
         }
 
         synchronized void setLocked(final String parameterId, final boolean locked) {
             if (locked) {
-                locks.add(parameterId);
+                if (locks.add(parameterId)) {
+                    lockCount++;
+                    totalLockCount.incrementAndGet();
+                }
                 userAdded.add(parameterId);
                 userRemoved.remove(parameterId);
             } else {
-                locks.remove(parameterId);
+                if (locks.remove(parameterId)) {
+                    lockCount--;
+                    totalLockCount.decrementAndGet();
+                }
                 userRemoved.add(parameterId);
                 userAdded.remove(parameterId);
             }
