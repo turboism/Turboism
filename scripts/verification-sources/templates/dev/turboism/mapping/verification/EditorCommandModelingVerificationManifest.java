@@ -413,7 +413,13 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.view-updater.instance",
             "cubism.editor-command.modeling.view-updater.update-model",
             "cubism.editor-command.modeling.model-update-context.ctor",
-            "cubism.editor-command.modeling.drawable-source.target-deformer-guid");
+            "cubism.editor-command.modeling.drawable-source.target-deformer-guid",
+            "cubism.editor-command.modeling.model-source.all-objects",
+            "cubism.editor-command.modeling.view-context.form-animation.class",
+            "cubism.editor-command.modeling.morph-target-set.contains-parameter",
+            "cubism.editor-command.modeling.morph-target-utils.change-parameter",
+            "cubism.editor-command.modeling.extended-interp.add-undo",
+            "cubism.editor-command.modeling.extended-interp.sync-objects");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",

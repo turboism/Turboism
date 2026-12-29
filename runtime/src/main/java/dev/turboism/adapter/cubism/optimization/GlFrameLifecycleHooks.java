@@ -30,6 +30,7 @@ public final class GlFrameLifecycleHooks {
     }
 
     private static volatile ShaderUniformListener shaderUniformListener;
+    private static volatile Runnable renderFrameEndListener;
 
     private GlFrameLifecycleHooks() {}
 
@@ -40,6 +41,28 @@ public final class GlFrameLifecycleHooks {
      */
     public static void registerShaderUniformListener(final ShaderUniformListener listener) {
         shaderUniformListener = listener;
+    }
+
+    /**
+     * Registers an event-driven listener notified after each completed GL render frame scope.
+     *
+     * @param listener frame-completion listener, or {@code null} to clear
+     */
+    public static void registerRenderFrameEndListener(final Runnable listener) {
+        renderFrameEndListener = listener;
+    }
+
+    /** Notifies the registered render-frame completion listener that a GL frame scope finished. */
+    public static void notifyRenderFrameCompleted() {
+        final Runnable listener = renderFrameEndListener;
+        if (listener == null) {
+            return;
+        }
+        try {
+            listener.run();
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
     }
 
     /**
