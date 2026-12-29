@@ -4,10 +4,10 @@
   "default": [ "@cubism.doc.model.deformer.warp.WarpDeformer_Draw", "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawNormal", "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawBone" ],
   "values": {
     "default": {
-      "warpOwner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
-      "normalOwner": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal",
-      "boneOwner": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone",
-      "colorOwner": "com/live2d/type/CColor",
+      "warpOwner": "@cubism.doc.model.deformer.warp.WarpDeformer_Draw",
+      "normalOwner": "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawNormal",
+      "boneOwner": "@cubism.doc.model.deformer.rotation.RotationDeformer_DrawBone",
+      "colorOwner": "@type.CColor",
       "colorType": "Lcom/live2d/type/CColor;",
       "rgbaDesc": "(FFFF)V",
       "premultiplyMethod": "toPremultiplied$default",

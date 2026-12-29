@@ -75,42 +75,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     static final String STATUS_NOTIFICATION_ID = "webdav-backup.sync-error";
     static final String RESTORED_SUBDIR = "restored";
 
-    /**
-     * Immutable target-rebuild retry delays, in attempt order.
-     *
-     * @param delays positive retry delays
-     * @deprecated Target initialization is now event-driven via the config binding completion
-     *     callback and {@link PluginConfigChangedEvent}; retry policies are no longer used.
-     */
-    @Deprecated
-    public record RetryPolicy(List<Duration> delays) {
-        /**
-         * Creates a new {@code RetryPolicy} instance.
-         *
-         * @param delays the delays
-         */
-        public RetryPolicy {
-            delays = List.copyOf(delays);
-            if (delays.isEmpty() || delays.stream().anyMatch(delay -> delay.isNegative() || delay.isZero())) {
-                throw new IllegalArgumentException("retry delays must be positive and nonempty");
-            }
-        }
-    }
-
     /** Creates the plugin. */
     public BackupPlugin() {}
-
-    /**
-     * Creates the plugin; the supplied retry policy is validated for non-null and ignored because
-     * target initialization is now event-driven.
-     *
-     * @param retryPolicy deprecated retry policy (ignored)
-     * @deprecated Use {@link #BackupPlugin()} instead.
-     */
-    @Deprecated
-    public BackupPlugin(final RetryPolicy retryPolicy) {
-        Objects.requireNonNull(retryPolicy, "retryPolicy");
-    }
 
     private final WebDavSettingsBinding binding = new WebDavSettingsBinding();
     private final WebDavSyncHistory syncHistory = new WebDavSyncHistory();

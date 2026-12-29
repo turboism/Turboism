@@ -298,6 +298,172 @@ class PrimaryReadmeTest(unittest.TestCase):
         self.assertTrue(all(heading.isascii() for heading in CHECK.PRIMARY_HEADINGS))
         self.assertNotIn("README.md", CHECK.LOCALIZED_READMES)
 
+    def _primary_readme(
+        self,
+        *,
+        kind: str = "feature",
+        status: str = "development",
+        delivery: str = "development-only",
+        badge: str = "> **Official Turboism plugin** · **Status: Development**",
+        install: str = (
+            "This is a **development-only** source-repository plugin. It is not currently "
+            "distributed in standard Turboism release packages or the official Plugin Marketplace. "
+            "Enable **Demo Plugin** in **Turboism -> Plugin Management**."
+        ),
+        limitations: str = (
+            "This is a **development-only** source module and is not currently distributed in "
+            "standard Turboism release packages or the official Plugin Marketplace."
+        ),
+    ) -> str:
+        return f"""---
+turboismReadmeSchema: 1
+pluginId: dev.turboism.plugin.demo
+version: 0.68.2
+kind: {kind}
+status: {status}
+delivery: {delivery}
+category: editing
+tags: alpha, beta
+turboismApi: "0.68"
+requiresCubism: true
+interface: panel
+---
+
+# Demo Plugin
+
+{badge}
+
+| Detail | Value |
+|---|---|
+| Version | `0.68.2` |
+
+## What it does
+
+Demonstrates primary README validation.
+
+## Requirements and compatibility
+
+Requires Turboism 0.68.
+
+## Install and enable
+
+{install}
+
+## How to use
+
+Open the panel.
+
+## Capabilities
+
+No capabilities are declared in the plugin manifest.
+
+## Permissions
+
+The manifest declares no permissions.
+
+## Privacy and data
+
+No telemetry is collected.
+
+## Status and limitations
+
+{limitations}
+
+## Troubleshooting
+
+Check logs.
+
+## Changelog
+
+### 0.68.2
+
+- Initial release.
+
+## Support and license
+
+Project License.
+"""
+
+    def test_development_only_primary_readme_accepts_development_copy_and_disclaimers(self):
+        expected_role = ("feature", "development", "development-only")
+        with ModuleFixture(README__md=self._primary_readme()) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+        self.assertEqual(errors, [])
+
+    def test_development_only_primary_readme_rejects_preview_and_builtin_badges(self):
+        expected_role = ("feature", "development", "development-only")
+        for bad_badge in (
+            "> **Official Turboism plugin** · **Status: Preview**",
+            "> **Official Turboism plugin** · **Status: Built-in**",
+        ):
+            with self.subTest(bad_badge=bad_badge):
+                with ModuleFixture(README__md=self._primary_readme(badge=bad_badge)) as module:
+                    errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+                self.assertTrue(
+                    any("header status badge" in error for error in errors),
+                    errors,
+                )
+
+    def test_development_only_primary_readme_rejects_bundled_or_marketplace_claims(self):
+        expected_role = ("feature", "development", "development-only")
+        bad_install = (
+            "Demo Plugin ships bundled in standard Turboism release packages and is also "
+            "available from the official Plugin Marketplace. Enable it in Plugin Management "
+            "(or select it in the installer)."
+        )
+        with ModuleFixture(README__md=self._primary_readme(install=bad_install)) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+        self.assertTrue(any("## Install and enable" in error for error in errors), errors)
+
+        bad_limitations = (
+            "This plugin ships in preview as both a bundled release plugin and an official "
+            "Plugin Marketplace entry."
+        )
+        with ModuleFixture(README__md=self._primary_readme(limitations=bad_limitations)) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+        self.assertTrue(any("## Status and limitations" in error for error in errors), errors)
+
+    def test_store_candidate_and_bundled_badges_must_match_front_matter_status(self):
+        store_role = ("feature", "preview", "store-candidate")
+        ok_store = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+        )
+        with ModuleFixture(README__md=ok_store) as module:
+            self.assertEqual(CHECK.validate_primary_readme(module, DESCRIPTOR, store_role), [])
+
+        bad_store = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Development**",
+        )
+        with ModuleFixture(README__md=bad_store) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, store_role)
+        self.assertTrue(any("conflicts with front matter" in error for error in errors), errors)
+
+        bundled_role = ("core", "built-in", "bundled")
+        ok_bundled = self._primary_readme(
+            kind="core",
+            status="built-in",
+            delivery="bundled",
+            badge="> **Official Turboism plugin** · **Status: Built-in**",
+        )
+        with ModuleFixture(README__md=ok_bundled) as module:
+            self.assertEqual(CHECK.validate_primary_readme(module, DESCRIPTOR, bundled_role), [])
+
+        bad_bundled = self._primary_readme(
+            kind="core",
+            status="built-in",
+            delivery="bundled",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+        )
+        with ModuleFixture(README__md=bad_bundled) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, bundled_role)
+        self.assertTrue(any("conflicts with front matter" in error for error in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

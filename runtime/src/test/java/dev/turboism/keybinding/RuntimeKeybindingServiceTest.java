@@ -12,6 +12,7 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -458,6 +459,35 @@ class RuntimeKeybindingServiceTest {
         service.close();
     }
 
+    @Test
+    void internalWidgetActionsAreExcludedFromKeybindingTableAndShortcutSlots() {
+        service();
+        registry.register("example.global", ActionRegistry.Action.of("example.global", "Global", "F7", context -> {}));
+        registry.register(
+                "example.widget",
+                ActionRegistry.Action.internalWidget("example.widget", "Panel Slider", context -> {}));
+        registry.register(
+                "example.widget.shortcut",
+                ActionRegistry.Action.of(
+                        "example.widget.shortcut",
+                        "Panel Shortcut Widget",
+                        "F8",
+                        ActionScope.INTERNAL_WIDGET,
+                        context -> {}));
+
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        assertEquals(
+                "F7", row(service, "plugin:" + PLUGIN_ID + "/example.global").effectiveStroke());
+        assertFalse(service.snapshot().stream()
+                .anyMatch(candidate -> candidate.id().equals("plugin:" + PLUGIN_ID + "/example.widget")));
+        assertFalse(service.snapshot().stream()
+                .anyMatch(candidate -> candidate.id().equals("plugin:" + PLUGIN_ID + "/example.widget.shortcut")));
+        assertFalse(service.snapshot().stream().anyMatch(candidate -> "F8".equals(candidate.effectiveStroke())));
+        service.close();
+    }
+
     private static void assertValidationError(
             final RuntimeKeybindingService service,
             final String payload,
@@ -468,5 +498,50 @@ class RuntimeKeybindingServiceTest {
         final KeybindingService.ProfileValidationException importEx = assertThrows(
                 KeybindingService.ProfileValidationException.class, () -> service.importProfileJson(payload));
         assertEquals(expected, importEx.errorCode());
+    }
+
+    @Test
+    void listenNotifiesOnMutationsIsolatesListenerFailuresAndStopsAfterClose() {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+        final java.util.concurrent.atomic.AtomicInteger healthyCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final dev.turboism.sdk.plugin.Registration throwingReg = service.listen(() -> {
+            throw new IllegalStateException("boom");
+        });
+        final dev.turboism.sdk.plugin.Registration healthyReg = service.listen(healthyCalls::incrementAndGet);
+
+        final String pluginRow = "plugin:" + PLUGIN_ID + "/example.run";
+        service.bind(pluginRow, "Ctrl+Shift+Y");
+        assertEquals(1, healthyCalls.get());
+
+        service.disable(pluginRow);
+        assertEquals(2, healthyCalls.get());
+
+        service.reset(pluginRow);
+        assertEquals(3, healthyCalls.get());
+
+        service.setNativeStroke("native:save", "Ctrl+Alt+S");
+        assertEquals(4, healthyCalls.get());
+
+        final String customRow = service.addNativeCommand("Custom Sync", "Ctrl+Shift+U");
+        assertEquals(5, healthyCalls.get());
+
+        service.removeRow(customRow);
+        assertEquals(6, healthyCalls.get());
+
+        service.resetAll();
+        assertEquals(7, healthyCalls.get());
+
+        final String exported = service.exportProfileJson();
+        service.importProfileJson(exported);
+        assertEquals(8, healthyCalls.get());
+
+        healthyReg.close();
+        throwingReg.close();
+        service.bind(pluginRow, "Ctrl+Shift+J");
+        assertEquals(8, healthyCalls.get(), "closed listener must stop receiving notifications");
+        service.close();
     }
 }

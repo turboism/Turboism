@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -977,7 +977,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     private MethodHandle meshRendererSetSortingLayerHandle() throws ReflectiveOperationException {
         MethodHandle handle = meshRendererSetSortingLayer;
         if (handle == null) {
-            handle = HostHandleBinder.forLoader("edit-overlay", hostLoader)
+            handle = HostTableHandleBinder.forLoader("edit-overlay", hostLoader)
                     .virtual(
                             "meshRendererSetSortingLayer",
                             MethodType.methodType(void.class, Object.class, Object.class));
@@ -989,7 +989,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     private MethodHandle meshRendererSetOrderInLayerHandle() throws ReflectiveOperationException {
         MethodHandle handle = meshRendererSetOrderInLayer;
         if (handle == null) {
-            handle = HostHandleBinder.forLoader("edit-overlay", hostLoader)
+            handle = HostTableHandleBinder.forLoader("edit-overlay", hostLoader)
                     .virtual("meshRendererSetOrderInLayer", MethodType.methodType(void.class, Object.class, int.class));
             meshRendererSetOrderInLayer = handle;
         }
@@ -1145,7 +1145,7 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     private static DrawHandles resolveDrawHandles(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
         final Class<?> warpPointRefClass = binder.loadClass("warpPointRef");
         final Class<?> gmesh2Class = binder.loadClass("gmesh2");
 
@@ -1288,7 +1288,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                 drawWeightMapField);
     }
 
-    private static MethodHandle resolveMaterialSetColor(final HostHandleBinder binder)
+    private static MethodHandle resolveMaterialSetColor(final HostTableHandleBinder binder)
             throws ReflectiveOperationException {
         final MethodHandle threeArg = binder.optionalVirtual(
                 "materialSetColor3",

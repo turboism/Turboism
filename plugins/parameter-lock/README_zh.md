@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.parameter-lock` |
 | 类别 | `workflow` |
 | 标签 | parameter, lock, palette, safety |
@@ -66,7 +66,7 @@ interface: embedded
 
 ## 安装与启用
 
-此预览插件通过 **Plugin Market**（插件市场）发布，不随 Turboism 安装包随包提供。可通过插件市场直接获取，或执行 `./gradlew :plugins:parameter-lock:jar` 构建插件 JAR 并在**插件管理**中启用；也可在同一窗口停用。
+此预览插件随 Turboism 安装包提供，并通过 **Plugin Market**（插件市场）发布。可从插件市场安装，或在**插件管理**中启用随包副本；仅本地开发时需要执行 `./gradlew :plugins:parameter-lock:jar` 构建 JAR。停用插件会释放写入拦截并保留已保存的锁定配置。
 
 ## 使用方法
 
@@ -132,6 +132,10 @@ interface: embedded
 | 重新打开模型后锁定未恢复 | 确保模型已保存，且 `.cmo3` 文件的原生 GUID 未被手动修改。 |
 
 ## 更新日志
+
+### 0.68.8
+
+- 随标准安装包一同发布，并继续通过插件市场提供。
 
 ### 0.68.7
 

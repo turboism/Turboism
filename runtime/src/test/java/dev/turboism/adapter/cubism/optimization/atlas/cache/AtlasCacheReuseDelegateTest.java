@@ -1470,4 +1470,273 @@ final class AtlasCacheReuseDelegateTest {
         assertEquals(
                 0, AtlasCacheReuseDelegate.recordCount(), "DOCUMENT_EPOCH must discard stale prepared async record");
     }
+
+    @Test
+    void defaultRetainedBudgetNeverExceeds256MiBOrOneSixteenthOfHeap() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                System.getProperty(AtlasCacheReuseDelegate.RETAINED_IMAGE_BYTES_PROPERTY) == null,
+                "an explicit budget override is authoritative");
+        final long sixteenth = Runtime.getRuntime().maxMemory() / 16L;
+        final long budget = AtlasCacheReuseDelegate.retainedBudget();
+        assertTrue(budget <= 256L * 1024L * 1024L, "default budget must be capped at 256 MiB");
+        assertTrue(budget <= sixteenth, "default budget must stay at or below 1/16 of maximum heap");
+    }
+
+    @Test
+    void memoryPressureSoftReferenceClearingAndLruBudgetEvictionPreserveDigestsWithoutNpe() {
+        final long singlePageBytes = 64L * 64L * 4L;
+        AtlasCacheReuseDelegate.setMaxRetainedBytesForTest(singlePageBytes * 2L);
+
+        final CModelImage img1 = imageOf(tile(0xFF112233));
+        final CModelImage img2 = imageOf(tile(0xFF445566));
+        final CModelImage img3 = imageOf(tile(0xFF778899));
+
+        final CTextureAtlas page1 = new CTextureAtlas(source, 64, 64);
+        page1.addEntry(img1.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        page1.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page1, true);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+
+        final CTextureAtlas page2 = new CTextureAtlas(source, 64, 64);
+        page2.addEntry(img2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        page2.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page2, true);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        final BufferedImage page2Pixels =
+                copyOf(page2.getCachedAtlasImage().getImage().getJBufferedImage());
+
+        // Touch page1 via a fresh copy so page1 becomes MRU and page2 becomes LRU.
+        final CTextureAtlas page1Copy = new CTextureAtlas(source, 64, 64);
+        page1Copy.addEntry(img1.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page1Copy, true));
+
+        // Recording page3 exceeds the 2-page byte budget and must evict LRU page2's retained image, not page1's.
+        final CTextureAtlas page3 = new CTextureAtlas(source, 64, 64);
+        page3.addEntry(img3.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+        page3.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page3, true);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        final BufferedImage page3Pixels =
+                copyOf(page3.getCachedAtlasImage().getImage().getJBufferedImage());
+
+        assertEquals(3, AtlasCacheReuseDelegate.outputCount(), "all 3 lightweight digests must remain in OUTPUTS");
+        assertEquals(2, AtlasCacheReuseDelegate.retainedImageCount(), "byte budget must retain at most 2 images");
+        assertEquals(singlePageBytes * 2L, AtlasCacheReuseDelegate.retainedBytes());
+
+        // LRU-evicted page2 can no longer supply a fresh cache=null copy, but its digest still serves reuse:content.
+        final CTextureAtlas page2NoCache = new CTextureAtlas(source, 64, 64);
+        page2NoCache.addEntry(img2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        assertFalse(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page2NoCache, true),
+                "LRU-evicted page2 must not retain a writable image");
+
+        final CTextureAtlas page2WithPixels = new CTextureAtlas(source, 64, 64);
+        page2WithPixels.addEntry(img2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        page2WithPixels.setCachedAtlasImage(new CImageResource(new CWritableImage(page2Pixels)));
+        assertTrue(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page2WithPixels, true),
+                "LRU-evicted page2 must keep its lightweight digest for content-verified reuse");
+
+        // Simulate GC clearing all SoftReference<Object> retained images under heap pressure.
+        AtlasCacheReuseDelegate.clearSoftImageRefsForTest();
+        assertEquals(0, AtlasCacheReuseDelegate.retainedImageCount(), "all soft image references must be cleared");
+        assertEquals(0L, AtlasCacheReuseDelegate.retainedBytes(), "tracked bytes must reclaim to zero after GC clear");
+        assertEquals(3, AtlasCacheReuseDelegate.outputCount(), "lightweight digests must survive SoftReference GC");
+
+        // Accessing cleared outputs must never throw NPE and must still verify content via digest.
+        final CTextureAtlas page3NoCache = new CTextureAtlas(source, 64, 64);
+        page3NoCache.addEntry(img3.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+        assertFalse(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page3NoCache, true),
+                "cleared SoftReference must cleanly fall back without NPE");
+
+        final CTextureAtlas page3WithPixels = new CTextureAtlas(source, 64, 64);
+        page3WithPixels.addEntry(img3.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+        page3WithPixels.setCachedAtlasImage(new CImageResource(new CWritableImage(page3Pixels)));
+        assertTrue(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page3WithPixels, true),
+                "content-verified reuse must still succeed via digest after SoftReference reclamation");
+    }
+
+    @Test
+    void repeatedEditsToSamePageRetainOnlyLatestWritableImageAndReleaseHistoricalCopies() {
+        final long singlePageBytes = 64L * 64L * 4L;
+        final CModelImage editable = imageOf(tile(0xFF226688));
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(editable.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+
+        BufferedImage firstBuildPixels = null;
+        for (int i = 0; i < 5; i++) {
+            editable.setModelImageLocalToCanvasTransform(new CAffine(AffineTransform.getTranslateInstance(i * 4, i)));
+            page.setupCacheImage$cubism(true, null);
+            if (i == 0) {
+                firstBuildPixels = copyOf(page.getCachedAtlasImage().getImage().getJBufferedImage());
+            }
+            AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, true);
+            AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+            assertEquals(
+                    1,
+                    AtlasCacheReuseDelegate.retainedImageCount(),
+                    "only the latest build of the same page may retain a CWritableImage (iteration " + i + ")");
+            assertEquals(singlePageBytes, AtlasCacheReuseDelegate.retainedBytes());
+        }
+
+        assertEquals(5, AtlasCacheReuseDelegate.outputCount(), "all 5 lightweight digests remain available");
+        assertEquals(1, AtlasCacheReuseDelegate.retainedImageCount(), "at most 1 retained image for the edited page");
+
+        // Latest signature (i == 4) still supplies a copy to a cache=null instance.
+        final CTextureAtlas latestCopy = new CTextureAtlas(source, 64, 64);
+        latestCopy.addEntry(editable.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        assertTrue(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, latestCopy, true),
+                "latest signature for the page must still supply its retained image");
+
+        // Historical signature (i == 0) has its CWritableImage released, but its digest still verifies content.
+        editable.setModelImageLocalToCanvasTransform(new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        final CTextureAtlas oldNoCache = new CTextureAtlas(source, 64, 64);
+        oldNoCache.addEntry(editable.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        assertFalse(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, oldNoCache, true),
+                "historical signature's CWritableImage must have been released immediately");
+
+        final CTextureAtlas oldWithPixels = new CTextureAtlas(source, 64, 64);
+        oldWithPixels.addEntry(editable.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        oldWithPixels.setCachedAtlasImage(new CImageResource(new CWritableImage(firstBuildPixels)));
+        assertTrue(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, oldWithPixels, true),
+                "historical signature must still keep its lightweight digest for reuse:content");
+    }
+
+    @Test
+    void singlePageTryReuseHitsSharedDocumentSourceDigestCacheAndInvalidatesOnEdgeFillAndClose() {
+        // 1. Async record populates DOCUMENT_SOURCE_DIGESTS; subsequent unknown-instance tryReuse hits with 0 scans.
+        final CountingBufferedImage src = new CountingBufferedImage(16, 16, 0xFF3377AA, 0);
+        final CModelImage modelImg = imageOf(src);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+
+        page.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, true);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertTrue(AtlasCacheReuseDelegate.sourceDigestCacheSize() >= 1);
+
+        src.resetCounts();
+        final CTextureAtlas noCacheCopy = new CTextureAtlas(source, 64, 64);
+        noCacheCopy.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, noCacheCopy, true));
+        assertEquals(
+                0,
+                src.callerThreadScans(),
+                "single-page tryReuse (cache==null) must reuse shared source digest without scanning EDT pixels");
+        assertEquals(0, src.delegateScans());
+
+        final CTextureAtlas contentCopy = new CTextureAtlas(source, 64, 64);
+        contentCopy.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+        contentCopy.setCachedAtlasImage(new CImageResource(
+                new CWritableImage(copyOf(page.getCachedAtlasImage().getImage().getJBufferedImage()))));
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, contentCopy, true));
+        assertEquals(
+                0,
+                src.callerThreadScans(),
+                "single-page tryReuse (unknown with cache) must reuse shared source digest without scanning source");
+        assertEquals(0, src.delegateScans());
+
+        // 2. prepareReuseOffEdt also populates DOCUMENT_SOURCE_DIGESTS for subsequent single-page tryReuse.
+        final CountingBufferedImage src2 = new CountingBufferedImage(16, 16, 0xFF994422, 0);
+        final CModelImage modelImg2 = imageOf(src2);
+        final CTextureAtlas page2 = new CTextureAtlas(source, 64, 64);
+        page2.addEntry(modelImg2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+
+        final AtlasCacheReuseDelegate.PreparedPageReuse prep = AtlasCacheReuseDelegate.prepareReuseOffEdt(
+                CTextureAtlas.class, page2, true, AtlasCacheReuseDelegate.newBatchDigestCache());
+        assertNotNull(prep);
+        assertEquals(1, src2.delegateScans(), "prepareReuseOffEdt hashes src2 once off-EDT");
+
+        src2.resetCounts();
+        final CTextureAtlas page2Copy = new CTextureAtlas(source, 64, 64);
+        page2Copy.addEntry(modelImg2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page2Copy, true));
+        assertEquals(
+                0, src2.callerThreadScans(), "single-page tryReuse must reuse digest populated by prepareReuseOffEdt");
+
+        // 3. privatePath edge-fill invalidates modified source in DOCUMENT_SOURCE_DIGESTS and re-hashes post-fill.
+        src2.resetCounts();
+        src2.setRGB(0, 0, 0x00994422);
+        page2.setupCacheImage$cubism(true, null);
+        final java.util.Set<BufferedImage> modified =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        modified.add(src2);
+        prep.recordEdgeFillMutations(modified);
+        AtlasCacheReuseDelegate.beginPreparedCommit(prep, AtlasCacheReuseDelegate.newBatchDigestCache());
+        try {
+            assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page2, true));
+            AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page2, true);
+        } finally {
+            AtlasCacheReuseDelegate.endPreparedCommit();
+        }
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(1, src2.delegateScans(), "edge-fill-modified source must be re-hashed post-bake");
+
+        // Copy now hits the newly recorded post-edge-fill digest with 0 EDT scans.
+        src2.resetCounts();
+        final CTextureAtlas page2PostCopy = new CTextureAtlas(source, 64, 64);
+        page2PostCopy.addEntry(modelImg2.getGuid(), new CAffine(AffineTransform.getTranslateInstance(8, 8)));
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page2PostCopy, true));
+        assertEquals(0, src2.callerThreadScans());
+
+        // 4. releaseRetainedOutputs clears the document-scoped source digest cache.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        assertEquals(0, AtlasCacheReuseDelegate.sourceDigestCacheSize());
+    }
+
+    @Test
+    void singlePageTryReuseEdtPixelThresholdFallsBackAndRecordsAsynchronously() {
+        // Populate OUTPUTS so unknown-instance branches enter signature evaluation.
+        buildAndRecord();
+        // Set a tight EDT scan threshold (256 pixels = 16x16).
+        AtlasCacheReuseDelegate.setMaxEdtScanPixelsForTest(256L);
+
+        // 1. Cold uncached source image (32x32 = 1024 pixels > 256) fast-falls back with 0 EDT scans.
+        final CountingBufferedImage coldSrc = new CountingBufferedImage(32, 32, 0xFF4488CC, 0);
+        final CModelImage coldModelImg = imageOf(coldSrc);
+        final CTextureAtlas coldPage = new CTextureAtlas(source, 64, 64);
+        coldPage.addEntry(coldModelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, coldPage, false));
+        assertEquals(
+                0, coldSrc.callerThreadScans(), "cold source exceeding EDT pixel threshold must not be scanned on EDT");
+        assertEquals(0, coldSrc.delegateScans());
+        assertTrue(
+                AtlasCacheReuseDelegate.hasPendingSinglePage(),
+                "fast-fallback must retain pending snapshot for async recording");
+
+        // Native rebuild + rebuilt() hashes off-EDT and populates DOCUMENT_SOURCE_DIGESTS.
+        coldPage.setupCacheImage$cubism(false, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, coldPage, false);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(0, coldSrc.callerThreadScans(), "async record must not scan source on EDT");
+        assertEquals(1, coldSrc.delegateScans(), "async record must hash source once on background thread");
+
+        // Now a fresh cache=null copy hits the cached digest with 0 EDT scans even though 1024 > 256.
+        coldSrc.resetCounts();
+        final CTextureAtlas warmCopy = new CTextureAtlas(source, 64, 64);
+        warmCopy.addEntry(coldModelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, warmCopy, false));
+        assertEquals(0, coldSrc.callerThreadScans());
+        assertEquals(0, coldSrc.delegateScans());
+
+        // 2. Installed atlas cache (64x64 = 4096 pixels > 256) skips synchronous pixelDigest(installed) on EDT.
+        final CountingBufferedImage installedLarge = new CountingBufferedImage(64, 64, 0xFF112233, 0);
+        final CTextureAtlas copyWithLargeCache = new CTextureAtlas(source, 64, 64);
+        copyWithLargeCache.addEntry(coldModelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+        copyWithLargeCache.setCachedAtlasImage(new CImageResource(new CWritableImage(installedLarge)));
+
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, copyWithLargeCache, false));
+        assertEquals(
+                0,
+                installedLarge.callerThreadScans(),
+                "installed atlas exceeding EDT pixel threshold must not be scanned synchronously on EDT");
+        assertEquals(0, installedLarge.delegateScans());
+        assertTrue(AtlasCacheReuseDelegate.hasPendingSinglePage());
+    }
 }

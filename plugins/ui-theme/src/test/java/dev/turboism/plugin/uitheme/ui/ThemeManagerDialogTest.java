@@ -4,9 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.uitheme.service.ThemeManagerView;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeItem;
+import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeKind;
 import dev.turboism.plugin.uitheme.service.ThemeSelectionConfig;
-import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.ThemeItem;
-import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.ThemeKind;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -410,8 +411,8 @@ class ThemeManagerDialogTest {
         }
     }
 
-    private static ThemeManagerDialog.Actions noopActions() {
-        return new ThemeManagerDialog.Actions() {
+    private static ThemeManagerView.Actions noopActions() {
+        return new ThemeManagerView.Actions() {
             @Override
             public void onApply(final String themeId) {}
 

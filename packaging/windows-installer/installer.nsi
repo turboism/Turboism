@@ -1283,7 +1283,7 @@ Function CubismDiscoveryImport
   EnableWindow $CubismSelectAllCheckbox 0
   ${NSD_SetText} $CubismDiscoveryStatus "$(CubismImportChecking)"
   ClearErrors
-  ExecShell "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerImportRequest "$CubismImportRequest" -InstallerLanguage $LANGUAGE $0' SW_HIDE
+  ExecShell "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstalledHome "$INSTDIR" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerImportRequest "$CubismImportRequest" -InstallerLanguage $LANGUAGE $0' SW_HIDE
   ${If} ${Errors}
     StrCpy $CubismDiscoveryError "ProcessStartFailed"
     Call CubismDiscoveryRestoreImport
@@ -1337,7 +1337,7 @@ Function CubismDiscoveryCreate
     ClearErrors
     ; ShellExecute keeps discovery asynchronous; SW_HIDE prevents its console
     ; process from taking focus away from the installer wizard.
-    ExecShell "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerLanguage $LANGUAGE' SW_HIDE
+    ExecShell "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstalledHome "$INSTDIR" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerLanguage $LANGUAGE' SW_HIDE
     ${If} ${Errors}
       Call CubismDiscoveryFail
     ${Else}
@@ -1490,7 +1490,7 @@ FunctionEnd
 Section "-SilentDiscovery" SecSilentDiscovery
   IfSilent 0 SilentDiscoveryDone
   Call CubismDiscoveryPrepareFiles
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerLanguage $LANGUAGE'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstalledHome "$INSTDIR" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerLanguage $LANGUAGE'
   Pop $0
   ${If} $0 != 0
     SetErrorLevel 2

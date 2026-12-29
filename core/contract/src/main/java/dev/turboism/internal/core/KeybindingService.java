@@ -140,6 +140,19 @@ public interface KeybindingService {
      */
     Registration suspendInterception();
 
+    /**
+     * Registers a listener notified whenever keybinding rows or effective shortcuts change
+     * (binding mutations, resets, profile imports, action registry updates, or newly discovered
+     * native menu shortcuts). Listeners are invoked outside internal locks.
+     *
+     * @param listener callback to invoke when keybindings change
+     * @return a registration that unregisters the listener when closed
+     */
+    default Registration listen(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        return () -> {};
+    }
+
     /** Structured error classification for keybinding profile validation failures. */
     enum ProfileValidationError {
         /** The profile payload was null or blank. */
@@ -325,6 +338,8 @@ public interface KeybindingService {
      * @param conflict whether {@code effectiveStroke} is shadowed by another row's binding
      * @param removable whether {@link #removeRow(String)} accepts this row
      * @param conflictWinner display label of the higher-priority row shadowing this row, empty when not conflicted
+     * @param editorCommandId stable SDK {@code EditorCommand#id()} when this native row maps to a known host command,
+     *     empty otherwise
      */
     record Row(
             String id,
@@ -339,7 +354,8 @@ public interface KeybindingService {
             boolean disabled,
             boolean conflict,
             boolean removable,
-            String conflictWinner) {
+            String conflictWinner,
+            String editorCommandId) {
         /**
          * Creates a new {@code Row} instance.
          *
@@ -356,6 +372,7 @@ public interface KeybindingService {
          * @param conflict the conflict
          * @param removable the removable
          * @param conflictWinner the conflict winner
+         * @param editorCommandId the mapped {@code EditorCommand#id()}, empty when unmapped
          */
         public Row {
             Objects.requireNonNull(id, "id");
@@ -368,10 +385,59 @@ public interface KeybindingService {
             nativeStroke = nativeStroke == null ? "" : nativeStroke;
             effectiveStroke = effectiveStroke == null ? "" : effectiveStroke;
             conflictWinner = conflictWinner == null ? "" : conflictWinner;
+            editorCommandId = editorCommandId == null ? "" : editorCommandId;
         }
 
         /**
-         * Creates a row with an empty {@link #conflictWinner()} label.
+         * Creates a row with an empty {@link #editorCommandId()}.
+         *
+         * @param id stable row identity accepted by every mutating call
+         * @param scope {@link Scope#NATIVE} or {@link Scope#PLUGIN}
+         * @param owner display owner: the plugin display name for plugin rows, empty for native rows
+         * @param label display label of the command or action
+         * @param pluginId owning plugin id for plugin rows, empty otherwise
+         * @param actionId action id for plugin rows, empty otherwise
+         * @param declaredStroke the plugin-declared default shortcut for plugin rows, empty when none
+         * @param nativeStroke the host keystroke a native row translates into, empty for plugin rows
+         * @param effectiveStroke the keystroke currently triggering the row, empty when unbound
+         * @param disabled whether the user explicitly disabled this row
+         * @param conflict whether {@code effectiveStroke} is shadowed by another row's binding
+         * @param removable whether {@link #removeRow(String)} accepts this row
+         * @param conflictWinner display label of the higher-priority row shadowing this row, empty when not conflicted
+         */
+        public Row(
+                final String id,
+                final Scope scope,
+                final String owner,
+                final String label,
+                final String pluginId,
+                final String actionId,
+                final String declaredStroke,
+                final String nativeStroke,
+                final String effectiveStroke,
+                final boolean disabled,
+                final boolean conflict,
+                final boolean removable,
+                final String conflictWinner) {
+            this(
+                    id,
+                    scope,
+                    owner,
+                    label,
+                    pluginId,
+                    actionId,
+                    declaredStroke,
+                    nativeStroke,
+                    effectiveStroke,
+                    disabled,
+                    conflict,
+                    removable,
+                    conflictWinner,
+                    "");
+        }
+
+        /**
+         * Creates a row with an empty {@link #conflictWinner()} label and empty {@link #editorCommandId()}.
          *
          * @param id stable row identity accepted by every mutating call
          * @param scope {@link Scope#NATIVE} or {@link Scope#PLUGIN}
@@ -412,6 +478,7 @@ public interface KeybindingService {
                     disabled,
                     conflict,
                     removable,
+                    "",
                     "");
         }
 
