@@ -10,6 +10,13 @@ from .hashing import (
     sha256_json,
     sha256_text,
 )
+from .java_source import (
+    strip_inline_comment,
+    strip_java_comments,
+    strip_java_comments_and_strings,
+    strip_java_noise,
+    strip_kotlin_comments,
+)
 from .json_io import atomic_write_json, dump_json, read_json, write_json
 from .paths import REPO_ROOT, SCRIPTS_DIR, repo_root, scripts_dir
 from .versions import (
@@ -44,6 +51,11 @@ __all__ = [
     "sha256_file_and_size",
     "sha256_json",
     "sha256_text",
+    "strip_inline_comment",
+    "strip_java_comments",
+    "strip_java_comments_and_strings",
+    "strip_java_noise",
+    "strip_kotlin_comments",
     "version_tag",
     "write_json",
 ]

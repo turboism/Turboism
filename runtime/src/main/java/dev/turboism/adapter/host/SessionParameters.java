@@ -253,7 +253,8 @@ final class SessionParameterGroups implements ParameterGroups {
     }
 }
 
-final class SessionParameterGroup implements ParameterGroup {
+final class SessionParameterGroup
+        implements ParameterGroup, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     final long generation;
     final long modelGeneration;
@@ -271,6 +272,11 @@ final class SessionParameterGroup implements ParameterGroup {
         this.modelGeneration = modelGeneration;
         this.modelId = Objects.requireNonNull(modelId, "modelId");
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

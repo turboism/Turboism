@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import java.io.File;
@@ -329,47 +330,49 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
             final File previousFile = rawPreviousFile instanceof File file ? file : null;
             AnimationResourceLifecycleEvents.vetoOrThrow(
                     lifecycleEvents, operation, entryGuid, Optional.empty(), targetName, RELINK_UNDO_LABEL);
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuid, Optional.empty(), targetName);
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        sceneDocument,
-                        resourceManager,
-                        RELINK_UNDO_LABEL,
-                        () -> {
-                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
-                            if (previousFile != null) {
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.before(operation, entryGuid, Optional.empty(), targetName);
+                }
+                boolean succeeded = false;
+                try {
+                    core.writeWithLambdaUndo(
+                            sceneDocument,
+                            resourceManager,
+                            RELINK_UNDO_LABEL,
+                            () -> {
+                                core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
+                                if (previousFile != null) {
+                                    reloadResource(resourceRef);
+                                }
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                refreshSceneViewIfSupported(sceneDocument);
+                                core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            },
+                            () -> {
+                                core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
                                 reloadResource(resourceRef);
-                            }
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                        },
-                        () -> {
-                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
-                            reloadResource(resourceRef);
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                        },
-                        () -> {
-                            core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
-                            reloadResource(resourceRef);
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                        },
-                        () -> Objects.equals(newFile, core.handles().invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuid, Optional.empty(), targetName);
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                refreshSceneViewIfSupported(sceneDocument);
+                                core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            },
+                            () -> {
+                                core.handles().invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
+                                reloadResource(resourceRef);
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                refreshSceneViewIfSupported(sceneDocument);
+                            },
+                            () -> Objects.equals(newFile, core.handles().invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, entryGuid, Optional.empty(), targetName);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, entryGuid, Optional.empty(), targetName, succeeded);
+                    }
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuid, Optional.empty(), targetName, succeeded);
-                }
-            }
+            });
             return null;
         });
     }
@@ -408,87 +411,94 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                     Optional.empty(),
                     targetName,
                     REPLACE_MODEL_UNDO_LABEL);
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, Optional.empty(), Optional.empty(), targetName);
-            }
-            boolean succeeded = false;
-            try {
-                final Object existing =
-                        core.handles().invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
-                final boolean createdNew;
-                final Object targetRef;
-                if (existing != null && core.handles().isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
-                    targetRef = existing;
-                    createdNew = false;
-                } else {
-                    targetRef = core.handles().construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
-                    if (targetRef == null) {
-                        throw new IllegalStateException(
-                                "Failed to construct linked model resource for: " + newFile.getName());
-                    }
-                    createdNew = true;
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.before(operation, Optional.empty(), Optional.empty(), targetName);
                 }
-                final AtomicReference<Object> createdEntryRef = new AtomicReference<>();
+                boolean succeeded = false;
+                try {
+                    final Object existing =
+                            core.handles().invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
+                    final boolean createdNew;
+                    final Object targetRef;
+                    if (existing != null && core.handles().isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
+                        targetRef = existing;
+                        createdNew = false;
+                    } else {
+                        targetRef = core.handles().construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
+                        if (targetRef == null) {
+                            throw new IllegalStateException(
+                                    "Failed to construct linked model resource for: " + newFile.getName());
+                        }
+                        createdNew = true;
+                    }
+                    final AtomicReference<Object> createdEntryRef = new AtomicReference<>();
 
-                core.writeWithLambdaUndo(
-                        sceneDocument,
-                        resourceManager,
-                        REPLACE_MODEL_UNDO_LABEL,
-                        () -> {
-                            if (previousRef != null
-                                    && core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
-                                core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
-                            }
-                            final Object createdEntry = createdEntryRef.get();
-                            if (createdNew
-                                    && createdEntry != null
-                                    && groupChildren(rootGroup).contains(createdEntry)) {
-                                core.handles().invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
-                            }
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                        },
-                        () -> {
-                            if (createdNew) {
+                    core.writeWithLambdaUndo(
+                            sceneDocument,
+                            resourceManager,
+                            REPLACE_MODEL_UNDO_LABEL,
+                            () -> {
+                                if (previousRef != null
+                                        && core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
+                                    core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
+                                }
                                 final Object createdEntry = createdEntryRef.get();
-                                if (createdEntry != null
-                                        && !groupChildren(rootGroup).contains(createdEntry)) {
-                                    core.handles()
-                                            .invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
-                                } else if (createdEntry == null) {
-                                    core.handles().invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
-                                    createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                if (createdNew
+                                        && createdEntry != null
+                                        && groupChildren(rootGroup).contains(createdEntry)) {
+                                    core.handles().invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
                                 }
                                 core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            }
-                            core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
-                            reloadResource(targetRef);
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                            core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                        },
-                        () -> {
-                            if (createdNew) {
-                                core.handles().invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
-                                createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                refreshSceneViewIfSupported(sceneDocument);
+                                core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            },
+                            () -> {
+                                if (createdNew) {
+                                    final Object createdEntry = createdEntryRef.get();
+                                    if (createdEntry != null
+                                            && !groupChildren(rootGroup).contains(createdEntry)) {
+                                        core.handles()
+                                                .invoke(
+                                                        RESOURCE_GROUP_ADD_ENTRY,
+                                                        rootGroup,
+                                                        createdEntry,
+                                                        APPEND_INDEX);
+                                    } else if (createdEntry == null) {
+                                        core.handles()
+                                                .invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                        createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                    }
+                                    core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                }
+                                core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                                reloadResource(targetRef);
                                 core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            }
-                            core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
-                            reloadResource(targetRef);
-                            core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                            refreshSceneViewIfSupported(sceneDocument);
-                        },
-                        () -> core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, Optional.empty(), Optional.empty(), targetName);
+                                refreshSceneViewIfSupported(sceneDocument);
+                                core.handles().invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                            },
+                            () -> {
+                                if (createdNew) {
+                                    core.handles().invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                    createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                    core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                }
+                                core.handles().invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                                reloadResource(targetRef);
+                                core.handles().invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                                refreshSceneViewIfSupported(sceneDocument);
+                            },
+                            () -> core.handles().invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, Optional.empty(), Optional.empty(), targetName);
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, Optional.empty(), Optional.empty(), targetName, succeeded);
+                    }
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, Optional.empty(), Optional.empty(), targetName, succeeded);
-                }
-            }
+            });
             return null;
         });
     }

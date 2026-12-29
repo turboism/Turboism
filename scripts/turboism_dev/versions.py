@@ -108,6 +108,7 @@ def framework_version(repo_root: Path | str | None = None) -> str:
 
 
 def reviewed_range_versions(text: str, admitted: set[str]) -> set[str]:
+    """Expand ``ReviewedVersions.{since,line,between}`` calls in *text* against *admitted* versions."""
     versions = sorted(admitted, key=parse_cubism_version)
     selected: set[str] = set()
     for method, body in re.findall(r"\bReviewedVersions\.(since|line|between)\(([^)]*)\)", text):

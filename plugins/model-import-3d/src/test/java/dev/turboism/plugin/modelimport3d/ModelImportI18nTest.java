@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeModelImport;
+import dev.turboism.plugin.modelimport3d.model.ModelObjectNames;
+import dev.turboism.plugin.modelimport3d.model.ModelPreset;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +42,7 @@ class ModelImportI18nTest {
         final Properties zhHans = load("messages_zh_Hans.properties");
         final Properties english = load("messages_en.properties");
 
-        final SurfaceImport.Request zhRequest = localizedRequest("甜甜圈", zhHans);
+        final SurfaceImportRequest zhRequest = localizedRequest("甜甜圈", zhHans);
         final var zhPrepared = NativeModelImport.preparePreset(ModelPreset.TORUS, zhRequest, () -> false);
         assertEquals("甜甜圈 曲面变形", zhPrepared.materials().scene().meshes().get(0).appearanceGroup());
         assertEquals("", zhPrepared.materials().scene().meshes().get(0).name());
@@ -48,7 +54,7 @@ class ModelImportI18nTest {
         assertEquals("甜甜圈 曲面变形", zhRequest.appearanceGroupName("mesh_0 [0]", true));
         assertEquals("关节 3", zhRequest.bodyPartName("Joint [node 3]"));
 
-        final SurfaceImport.Request enRequest = localizedRequest("Cube", english);
+        final SurfaceImportRequest enRequest = localizedRequest("Cube", english);
         final var enPrepared = NativeModelImport.preparePreset(ModelPreset.CUBE, enRequest, () -> false);
         assertEquals("Cube Warp", enPrepared.materials().scene().meshes().get(0).appearanceGroup());
         assertEquals("Cube Partition 0", enRequest.partitionName(0));
@@ -57,8 +63,8 @@ class ModelImportI18nTest {
         assertEquals("Joint 4", enRequest.bodyPartName("Joint [node 4]"));
     }
 
-    private static SurfaceImport.Request localizedRequest(final String name, final Properties bundle) {
-        return new SurfaceImport.Request(
+    private static SurfaceImportRequest localizedRequest(final String name, final Properties bundle) {
+        return new SurfaceImportRequest(
                 name,
                 new dev.turboism.sdk.cubism.id.ParameterId("ParamYaw"),
                 new dev.turboism.sdk.cubism.id.ParameterId("ParamPitch"),

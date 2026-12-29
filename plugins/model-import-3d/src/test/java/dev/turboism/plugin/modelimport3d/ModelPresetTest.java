@@ -2,6 +2,11 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeModelImport;
+import dev.turboism.plugin.modelimport3d.model.ModelPreset;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
 import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.Optional;
@@ -113,7 +118,7 @@ class ModelPresetTest {
         var scene = GlbViewerLoader.load(bytes, () -> false);
         assertEquals(1, scene.meshes().size());
         assertEquals(1, scene.textures().size());
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 preset.fallbackLabel(),
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

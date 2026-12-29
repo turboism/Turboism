@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
+import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -245,6 +246,21 @@ final class ProjectedTrack implements AnimationTrack {
     @Override
     public Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
         return ProjectedTrackParameterControllers.paramCtrlGroupsEffect(this);
+    }
+
+    @Override
+    public List<AnimationParameterGroup> parameterGroups() {
+        return ProjectedTrackParameterGroupSupport.parameterGroups(this);
+    }
+
+    @Override
+    public Optional<AnimationAttribute> visualFrameStepAttribute() {
+        return ProjectedTrackParameterGroupSupport.visualFrameStepAttribute(this);
+    }
+
+    @Override
+    public void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
+        ProjectedTrackParameterGroupSupport.setVisualFrameStepAttribute(this, attribute);
     }
 
     @Override

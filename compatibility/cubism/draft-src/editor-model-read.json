@@ -16158,6 +16158,108 @@
         "versions": "5.0.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.effect-parameter.parameter-group-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.shy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.set-shy-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.freeze-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.set-freeze-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.expanded": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.set-expanded": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.attr-frame-step": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.get-or-create-frame-step-attr": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.set-frame-step-attr": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mv-parameter-group.delete-frame-step-attr": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-visual-default.attr-frame-step": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-visual-default.set-attr-frame-step": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.undo-add-or-remove-step-frame.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
     ]
   },
   "envelopes": [

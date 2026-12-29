@@ -77,7 +77,7 @@ final class PermissionCheckedParameterGroup implements ParameterGroup {
     @Override
     public void rename(final String name) {
         facade.requireModelWrite("parameterGroup.rename");
-        facade.runSemanticConfirmed(
-                CubismOperation.RENAME_PARAMETER_GROUP, delegate.id().value(), () -> delegate.rename(name));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.RENAME_PARAMETER_GROUP, delegate.id().value(), () -> delegate.rename(name));
     }
 }

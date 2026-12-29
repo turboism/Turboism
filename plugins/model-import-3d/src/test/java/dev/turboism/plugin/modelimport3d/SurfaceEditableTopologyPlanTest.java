@@ -2,6 +2,7 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.planner.SurfaceEditableTopologyPlan;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshSourceTriangulation;
 import dev.turboism.sdk.cubism.model.Point2;

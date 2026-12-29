@@ -179,7 +179,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
                         recentStore,
                         pinnedStore,
                         entityIndex,
-                        () -> localization.text("palette.hint", "Search commands, Enter to run"));
+                        () -> localization.text("palette.hint", "Search commands, or type @ for model entities"));
                 palette.set(dialog);
             }
             dialog.toggle();

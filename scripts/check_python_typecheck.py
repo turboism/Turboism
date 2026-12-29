@@ -33,6 +33,11 @@ TYPECHECK_TARGETS: tuple[str, ...] = (
     "scripts/generate_python_sdk.py",
     "scripts/python_sdk_gen",
     "scripts/python_sdk_template",
+    "scripts/turboism_dev",
+    "scripts/sdk-api",
+    "scripts/reviewed_releases",
+    "scripts/check_reviewed_releases.py",
+    "scripts/check_cubism_version_coverage.py",
 )
 
 

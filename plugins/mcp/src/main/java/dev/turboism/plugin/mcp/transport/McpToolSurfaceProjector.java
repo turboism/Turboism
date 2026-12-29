@@ -3,6 +3,8 @@ package dev.turboism.plugin.mcp.transport;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
+import dev.turboism.plugin.mcp.support.McpHelpCatalog;
+import dev.turboism.plugin.mcp.support.McpHelpSnapshotCodec;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
@@ -29,6 +31,8 @@ final class McpToolSurfaceProjector {
 
     static final String CATALOG_LIST_OPERATIONS = "turboism.catalog.list_operations";
     static final String CATALOG_GET_OPERATION = "turboism.catalog.get_operation";
+    static final String CATALOG_SEARCH = "turboism.catalog.search";
+    static final String CATALOG_GET_GUIDE_SECTION = "turboism.catalog.get_guide_section";
     static final String CATALOG_CALL = "turboism.catalog.call";
     static final String FAMILY_PREFIX = "turboism.family.";
 
@@ -57,8 +61,8 @@ final class McpToolSurfaceProjector {
 
     private static final Set<String> GROUPED_CORE_WRITE_TOOLS = Set.of("turboism.transaction.execute");
 
-    private static final Set<String> META_TOOL_NAMES =
-            Set.of(CATALOG_LIST_OPERATIONS, CATALOG_GET_OPERATION, CATALOG_CALL);
+    private static final Set<String> META_TOOL_NAMES = Set.of(
+            CATALOG_LIST_OPERATIONS, CATALOG_GET_OPERATION, CATALOG_SEARCH, CATALOG_GET_GUIDE_SECTION, CATALOG_CALL);
 
     private final McpToolDispatcher tools;
     private final List<ToolEntry> entries;
@@ -67,6 +71,7 @@ final class McpToolSurfaceProjector {
     private final Map<String, Map<String, String>> familyOpsByToolName;
     private final Map<String, String> portableNames;
     private final List<Map<String, Object>> metaDefinitions;
+    private final McpHelpCatalog helpCatalog;
     private final ConcurrentHashMap<ProjectionKey, List<Map<String, Object>>> projectionCache =
             new ConcurrentHashMap<>();
 
@@ -93,8 +98,12 @@ final class McpToolSurfaceProjector {
                     .add(entry);
         }
 
-        final List<Map<String, Object>> builtMeta =
-                List.of(listOperationsDefinition(), getOperationDefinition(), catalogCallDefinition());
+        final List<Map<String, Object>> builtMeta = List.of(
+                listOperationsDefinition(),
+                getOperationDefinition(),
+                McpHelpMetaTools.searchDefinition(),
+                McpHelpMetaTools.getGuideSectionDefinition(),
+                catalogCallDefinition());
         for (final Map<String, Object> metaDef : builtMeta) {
             final String name = (String) metaDef.get(TOOL_NAME);
             final String alias = toPortable(name);
@@ -131,10 +140,18 @@ final class McpToolSurfaceProjector {
         this.familyOpsByToolName = Collections.unmodifiableMap(builtFamilyOps);
         this.portableNames = Map.copyOf(aliases);
         this.metaDefinitions = builtMeta;
+        this.helpCatalog = McpHelpMetaTools.buildHelpCatalog(buildOperationSpecs(this.entries));
+    }
+
+    McpHelpCatalog helpCatalog() {
+        return helpCatalog;
     }
 
     static boolean isMetaDiscoveryTool(final String name) {
-        return CATALOG_LIST_OPERATIONS.equals(name) || CATALOG_GET_OPERATION.equals(name);
+        return CATALOG_LIST_OPERATIONS.equals(name)
+                || CATALOG_GET_OPERATION.equals(name)
+                || CATALOG_SEARCH.equals(name)
+                || CATALOG_GET_GUIDE_SECTION.equals(name);
     }
 
     static boolean isCatalogCallTool(final String name) {
@@ -346,7 +363,52 @@ final class McpToolSurfaceProjector {
         if (def.containsKey("annotations")) {
             output.put("annotations", def.get("annotations"));
         }
+        output.put(
+                "relatedGuides",
+                helpCatalog.relatedGuidesFor(entry.name()).stream()
+                        .map(McpHelpSnapshotCodec::encodeGuideRef)
+                        .toList());
         return toolEnvelope(output, false);
+    }
+
+    /** Executes {@code turboism.catalog.search}. */
+    Map<String, Object> searchCatalog(
+            final Map<String, Object> arguments, final McpSessionToolPolicy policy, final boolean readOnly) {
+        return McpHelpMetaTools.executeSearch(helpCatalog, arguments, policy, readOnly);
+    }
+
+    /** Executes {@code turboism.catalog.get_guide_section}. */
+    Map<String, Object> getGuideSection(
+            final Map<String, Object> arguments, final McpSessionToolPolicy policy, final boolean readOnly) {
+        return McpHelpMetaTools.executeGetGuideSection(helpCatalog, arguments, policy, readOnly);
+    }
+
+    private static List<McpHelpCatalog.OperationSpec> buildOperationSpecs(final List<ToolEntry> entries) {
+        final ArrayList<McpHelpCatalog.OperationSpec> specs = new ArrayList<>(entries.size());
+        for (final ToolEntry entry : entries) {
+            final Map<String, Object> def = entry.definition();
+            final List<String> scopes = entry.registration().capabilityScopes().stream()
+                    .map(McpCapabilityScope::wireName)
+                    .toList();
+            final Map<String, Object> inputSchema =
+                    def.get("inputSchema") instanceof Map<?, ?> map ? copyStringMap(map) : Map.of();
+            final Map<String, Object> outputSchema =
+                    def.get("outputSchema") instanceof Map<?, ?> map ? copyStringMap(map) : null;
+            specs.add(new McpHelpCatalog.OperationSpec(
+                    entry.name(),
+                    entry.portableName(),
+                    entry.domain(),
+                    shortOperationName(entry.domain(), entry.name()),
+                    FAMILY_PREFIX + entry.domain(),
+                    stringOrEmpty(def.get("title")),
+                    stringOrEmpty(def.get("description")),
+                    entry.registration().effect().name(),
+                    entry.registration().effect() == McpOperationEffect.READ,
+                    scopes,
+                    inputSchema,
+                    outputSchema));
+        }
+        return List.copyOf(specs);
     }
 
     private List<Map<String, Object>> computeProjection(final ProjectionKey key) {
