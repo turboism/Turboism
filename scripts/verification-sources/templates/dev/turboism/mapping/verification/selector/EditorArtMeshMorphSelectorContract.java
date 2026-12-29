@@ -5,8 +5,11 @@ import java.util.Set;
 
 /** Exact 5.3.02 member snapshots and absolute, non-basic ArtMesh morph authoring. */
 public final class EditorArtMeshMorphSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.morph-authoring";
+    /** Selector alias set {@code NEW_ALIASES}. */
     public static final Set<String> NEW_ALIASES = Set.of(
             "cubism.editor-model.morph-authoring-utils.instance",
             "cubism.editor-model.morph-authoring-utils.create-key",
@@ -30,6 +33,7 @@ public final class EditorArtMeshMorphSelectorContract {
             "cubism.editor-model.extended-interpolation.class",
             "cubism.editor-model.form.name",
             "cubism.editor-model.form.notes");
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = required();
     /** Only the draw-order setter needs the stored-order write member; reads/positions keep REQUIRED_ALIASES. */
     public static final Set<String> DRAW_ORDER_REQUIRED_ALIASES = drawOrderRequired();
