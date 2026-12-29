@@ -7952,31 +7952,48 @@
         "additionalProperties": false,
         "properties": {
           "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+            "description": "Legacy alias for startValue in [0, 1000] (provide either startValue or drawOrder).",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
           "kind": {
             "const": "change_mesh_draw_order"
-          }
-        },
-        "required": [ "drawOrder", "kind" ],
-        "type": "object"
-      }, {
-        "additionalProperties": false,
-        "properties": {
-          "drawOrder": {
-            "description": "Draw order in [0, 1000].",
+          },
+          "startValue": {
+            "description": "Starting draw order in [0, 1000].",
             "maximum": 1000,
             "minimum": 0,
             "type": "integer"
           },
-          "kind": {
-            "const": "change_all_mesh_draw_order"
+          "stepValue": {
+            "description": "Optional per-mesh decrement in [0, 100] (defaults to 0).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "drawOrder", "kind" ],
+        "required": [ "kind" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "change_all_mesh_draw_order"
+          },
+          "stepMode": {
+            "description": "Step mode (AUTO uses Cubism's piecewise table; MANUAL uses stepValue). Defaults to AUTO.",
+            "enum": [ "AUTO", "MANUAL" ],
+            "type": "string"
+          },
+          "stepValue": {
+            "description": "Manual step decrement in [0, 100] (required when stepMode is MANUAL, omitted for AUTO).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
