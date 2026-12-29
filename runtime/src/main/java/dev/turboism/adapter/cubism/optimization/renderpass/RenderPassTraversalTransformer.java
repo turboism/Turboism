@@ -70,6 +70,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String LIST_REMOVE_DESCRIPTOR = "(I)Ljava/lang/Object;";
     private static final String LIST_IS_EMPTY_METHOD = "isEmpty";
     private static final String LIST_IS_EMPTY_DESCRIPTOR = "()Z";
+    private static final String ATOMIC_BOOLEAN_OWNER = "java/util/concurrent/atomic/AtomicBoolean";
+    private static final String ATOMIC_BOOLEAN_GET_METHOD = "get";
+    private static final String ATOMIC_BOOLEAN_GET_DESCRIPTOR = "()Z";
 
     private static final String COLLECTIONS_KT_OWNER = "kotlin/collections/CollectionsKt";
     private static final String LIST_OF_METHOD = "listOf";
@@ -1851,6 +1854,8 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
 
         private void emitSortPrepReplacement() {
+            final Label sortActiveFallback = new Label();
+            final Label consultSortBegin = new Label();
             final Label sortBeginFallback = new Label();
             final Label runSortPrep = new Label();
             final Label skipBeginPop = new Label();
@@ -1859,6 +1864,8 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             final Label loopCond = new Label();
             final Label loopNormalExit = new Label();
             final Label finishSortPrepCheck = new Label();
+            final Label sortFinishActiveFallback = new Label();
+            final Label consultSortFinish = new Label();
             final Label sortFinishFallback = new Label();
             final Label rethrow = new Label();
             final Label done = new Label();
@@ -1878,7 +1885,27 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ILOAD, loopLimitLocal);
             super.visitJumpInsn(Opcodes.IFLE, done);
 
-            // Always consult sort-prep reuse guard so degraded/raced passes invalidate lastSortValid.
+            // Lock-free volatile fast-path: skip sort-prep begin/finish MethodHandles and sortLock
+            // completely when sort-key reuse is disabled (the default).
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv,
+                    classVersion,
+                    RenderPassTraversalBridge.SORT_KEY_REUSE_ACTIVE_PROPERTY,
+                    ATOMIC_BOOLEAN_OWNER,
+                    sortActiveFallback);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    ATOMIC_BOOLEAN_OWNER,
+                    ATOMIC_BOOLEAN_GET_METHOD,
+                    ATOMIC_BOOLEAN_GET_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.IFEQ, runSortPrep);
+            super.visitJumpInsn(Opcodes.GOTO, consultSortBegin);
+
+            super.visitLabel(sortActiveFallback);
+            super.visitInsn(Opcodes.POP);
+
+            super.visitLabel(consultSortBegin);
             SlotBridgeEmitter.emitMethodHandleConsult(
                     mv, classVersion, RenderPassTraversalBridge.SORT_PREP_BEGIN_PROPERTY, sortBeginFallback);
             super.visitVarInsn(Opcodes.LLOAD, snapshotVersionLocal);
@@ -1954,6 +1981,25 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     Opcodes.INVOKEINTERFACE, RUNNABLE_OWNER, RUNNABLE_RUN_METHOD, RUNNABLE_RUN_DESCRIPTOR, true);
 
             super.visitLabel(finishSortPrepCheck);
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv,
+                    classVersion,
+                    RenderPassTraversalBridge.SORT_KEY_REUSE_ACTIVE_PROPERTY,
+                    ATOMIC_BOOLEAN_OWNER,
+                    sortFinishActiveFallback);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    ATOMIC_BOOLEAN_OWNER,
+                    ATOMIC_BOOLEAN_GET_METHOD,
+                    ATOMIC_BOOLEAN_GET_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.IFEQ, done);
+            super.visitJumpInsn(Opcodes.GOTO, consultSortFinish);
+
+            super.visitLabel(sortFinishActiveFallback);
+            super.visitInsn(Opcodes.POP);
+
+            super.visitLabel(consultSortFinish);
             SlotBridgeEmitter.emitMethodHandleConsult(
                     mv, classVersion, RenderPassTraversalBridge.SORT_PREP_FINISH_PROPERTY, sortFinishFallback);
             super.visitMethodInsn(

@@ -51,13 +51,25 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
     private static final String INCREMENT_AND_GET_DESCRIPTOR = "()J";
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
-    private static final String EVICT_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;)V";
+    private static final String VOID_OBJECT_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;)V";
+    private static final String OBJECT_OBJECT_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String PARENT_CHANGE_INVOKE_DESCRIPTOR =
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String DISPOSE_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;ZLjava/lang/Object;)V";
     private static final String OBJECTS_OWNER = "java/util/Objects";
     private static final String OBJECTS_EQUALS_METHOD = "equals";
     private static final String OBJECTS_EQUALS_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
+    private static final String LIST_OWNER = "java/util/List";
+    private static final String LIST_SIZE_METHOD = "size";
+    private static final String LIST_SIZE_DESCRIPTOR = "()I";
+    private static final String LIST_GET_METHOD = "get";
+    private static final String LIST_GET_DESCRIPTOR = "(I)Ljava/lang/Object;";
 
     private static final String ENTITY_PARAM_DESC = "Lcom/live2d/graphics3d/entity/GEntity;";
+    private static final String ENTITY_GETTER_DESC = "()" + ENTITY_PARAM_DESC;
     private static final String RENDERER_PARAM_DESC = "Lcom/live2d/graphics3d/component/AGRenderer;";
+    private static final String RENDERER_GETTER_DESC = "()" + RENDERER_PARAM_DESC;
+    private static final String LIST_GETTER_DESC = "()Ljava/util/List;";
     private static final String BOOL_SETTER_DESC = "(Z)V";
     private static final String BOOL_GETTER_DESC = "()Z";
     private static final String INT_SETTER_DESC = "(I)V";
@@ -69,6 +81,12 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
     private static final String SET_IGNORE_GROUP_METHOD = "setIgnoreGroupRenderer";
     private static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
     private static final String SET_RENDERER_METHOD = "setRenderer";
+    private static final String GET_RENDERER_METHOD = "getRenderer";
+    private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
+    private static final String GET_OWNER_ENTITY_METHOD = "getOwnerEntity";
+    private static final String GET_ENTITY_METHOD = "getEntity";
+    private static final String GET_SIZE_METHOD = "getSize";
+    private static final String GET_LIST_METHOD = "getList";
     private static final String INTERNAL_SET_RENDERER_CHANGED_METHOD = "internal_setRendererChanged";
     private static final String DISPOSE_METHOD = "dispose";
 
@@ -128,6 +146,7 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 throw new IllegalArgumentException("missing reference bytes for invalidation owner: " + owner);
             }
             final Set<MethodKey> declared = scanDeclaredMethods(reference);
+            verifyRequiredHelpers(owner, declared);
             for (final HookSpec spec : entry.getValue().values()) {
                 final MethodKey setterKey = new MethodKey(spec.methodName(), spec.methodDescriptor());
                 if (!declared.contains(setterKey)) {
@@ -146,6 +165,28 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         }
         this.expectedMatches = hooksByOwner.size();
         this.expectedSites = totalSites;
+    }
+
+    private static void verifyRequiredHelpers(final String owner, final Set<MethodKey> declared) {
+        if (RenderPassTraversalTarget.ENTITY_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_RENDERER_METHOD, RENDERER_GETTER_DESC);
+            requireDeclared(owner, declared, GET_ENABLED_METHOD, BOOL_GETTER_DESC);
+            requireDeclared(owner, declared, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESC);
+        } else if (RenderPassTraversalTarget.ENTITIES_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_OWNER_ENTITY_METHOD, ENTITY_GETTER_DESC);
+            requireDeclared(owner, declared, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESC);
+            requireDeclared(owner, declared, GET_SIZE_METHOD, INT_GETTER_DESC);
+            requireDeclared(owner, declared, GET_LIST_METHOD, LIST_GETTER_DESC);
+        } else if (RenderPassTraversalTarget.COMPONENT_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_ENTITY_METHOD, ENTITY_GETTER_DESC);
+        }
+    }
+
+    private static void requireDeclared(
+            final String owner, final Set<MethodKey> declared, final String method, final String descriptor) {
+        if (!declared.contains(new MethodKey(method, descriptor))) {
+            throw new IllegalArgumentException("invalidation helper absent: " + owner + "." + method + descriptor);
+        }
     }
 
     /**
@@ -240,7 +281,7 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         try {
             final Map<MethodKey, Integer> maxLocalsByMethod = new HashMap<>();
             for (final HookSpec spec : ownerHooks.values()) {
-                if (spec.getterName() != null) {
+                if (spec.guardTarget() != GuardTarget.NONE) {
                     maxLocalsByMethod.put(
                             new MethodKey(spec.methodName(), spec.methodDescriptor()),
                             DynamicLocalAllocator.scanMaxLocals(bytes, spec.methodName(), spec.methodDescriptor()));
@@ -281,8 +322,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                                 return downstream;
                             }
                             applied[0]++;
-                            final int changedLocal = maxLocalsByMethod.getOrDefault(key, -1);
-                            return new InvalidationMethodVisitor(downstream, classVersion, name, spec, changedLocal);
+                            final int baseLocal = maxLocalsByMethod.getOrDefault(key, -1);
+                            return new InvalidationMethodVisitor(downstream, classVersion, spec, baseLocal);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -312,50 +353,53 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         SET_ENABLED_METHOD,
                         BOOL_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         GET_ENABLED_METHOD,
                         BOOL_GETTER_DESC,
-                        GuardTarget.ENTITY_ENABLED));
+                        GuardTarget.ENTITY_ENABLED,
+                        InvalidationMode.ENTITY_THIS));
         if (target.hasIgnoreGroupRenderer()) {
             addHook(
                     entityHooks,
                     new HookSpec(
                             SET_IGNORE_GROUP_METHOD,
                             BOOL_SETTER_DESC,
-                            RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                            null,
                             GET_IGNORE_GROUP_METHOD,
                             BOOL_GETTER_DESC,
-                            GuardTarget.ENTITY_IGNORE_GROUP));
+                            GuardTarget.ENTITY_IGNORE_GROUP,
+                            InvalidationMode.ENTITY_THIS));
         }
         addHook(
                 entityHooks,
                 new HookSpec(
                         SET_RENDERER_METHOD,
                         "(" + RENDERER_PARAM_DESC + ")V",
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_RENDERER_METHOD,
+                        RENDERER_GETTER_DESC,
+                        GuardTarget.ENTITY_RENDERER,
+                        InvalidationMode.ENTITY_THIS));
         addHook(
                 entityHooks,
                 new HookSpec(
                         INTERNAL_SET_RENDERER_CHANGED_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         null,
                         null,
                         GuardTarget.NONE,
-                        false));
+                        InvalidationMode.ENTITY_RENDERER_CHANGED));
         addHook(
                 entityHooks,
                 new HookSpec(
                         DISPOSE_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE,
-                        true));
+                        GET_ENABLED_METHOD,
+                        BOOL_GETTER_DESC,
+                        GuardTarget.ENTITY_DISPOSE,
+                        InvalidationMode.ENTITY_DISPOSE));
         map.put(RenderPassTraversalTarget.ENTITY_OWNER, Map.copyOf(entityHooks));
 
         final Map<MethodKey, HookSpec> entitiesHooks = new LinkedHashMap<>();
@@ -364,46 +408,51 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         ENTITIES_ADD_METHOD,
                         ENTITIES_ADD_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_LIST_METHOD,
+                        LIST_GETTER_DESC,
+                        GuardTarget.ENTITIES_ADD,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_METHOD,
                         ENTITIES_REMOVE_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_ALL_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE_ALL,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_AT_METHOD,
                         INT_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE_AT,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_SET_PARENT_METHOD,
                         ENTITIES_SET_PARENT_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_PARENT_ENTITY_METHOD,
+                        ENTITY_GETTER_DESC,
+                        GuardTarget.ENTITIES_SET_PARENT,
+                        InvalidationMode.ENTITIES_SET_PARENT));
         map.put(RenderPassTraversalTarget.ENTITIES_OWNER, Map.copyOf(entitiesHooks));
 
         final Map<MethodKey, HookSpec> componentHooks = new LinkedHashMap<>();
@@ -412,10 +461,11 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         SET_ENABLED_METHOD,
                         BOOL_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         GET_ENABLED_METHOD,
                         BOOL_GETTER_DESC,
-                        GuardTarget.COMPONENT_ENABLED));
+                        GuardTarget.COMPONENT_ENABLED,
+                        InvalidationMode.COMPONENT_OWNER));
         map.put(RenderPassTraversalTarget.COMPONENT_OWNER, Map.copyOf(componentHooks));
 
         final Map<MethodKey, HookSpec> rendererHooks = new LinkedHashMap<>();
@@ -427,7 +477,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_SORTING_LAYER_METHOD,
                         OptimizationRenderHostNames.GET_SORTING_LAYER_DESCRIPTOR,
-                        GuardTarget.RENDERER_SORTING_LAYER));
+                        GuardTarget.RENDERER_SORTING_LAYER,
+                        InvalidationMode.EPOCH_BUMP));
         addHook(
                 rendererHooks,
                 new HookSpec(
@@ -436,7 +487,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_ORDER_IN_LAYER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.RENDERER_ORDER_IN_LAYER));
+                        GuardTarget.RENDERER_ORDER_IN_LAYER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.RENDERER_OWNER, Map.copyOf(rendererHooks));
 
         final Map<MethodKey, HookSpec> drawableHooks = new LinkedHashMap<>();
@@ -448,7 +500,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.DRAWABLE_RELATIVE_DRAW_ORDER));
+                        GuardTarget.DRAWABLE_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.DRAWABLE_OWNER, Map.copyOf(drawableHooks));
 
         final Map<MethodKey, HookSpec> onionFormHooks = new LinkedHashMap<>();
@@ -460,7 +513,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.ONION_SKIN_FORM_RELATIVE_DRAW_ORDER));
+                        GuardTarget.ONION_SKIN_FORM_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER, Map.copyOf(onionFormHooks));
 
         final Map<MethodKey, HookSpec> onionModelHooks = new LinkedHashMap<>();
@@ -472,7 +526,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER));
+                        GuardTarget.ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER, Map.copyOf(onionModelHooks));
 
         if (target.hasPartRelativeDrawOrder()) {
@@ -485,7 +540,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                             RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                             GET_RELATIVE_DRAW_ORDER_METHOD,
                             INT_GETTER_DESC,
-                            GuardTarget.PART_RELATIVE_DRAW_ORDER));
+                            GuardTarget.PART_RELATIVE_DRAW_ORDER,
+                            InvalidationMode.EPOCH_BUMP));
             map.put(RenderPassTraversalTarget.PART_OWNER, Map.copyOf(partHooks));
         }
 
@@ -499,7 +555,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                             RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                             GET_RELATIVE_DRAW_ORDER_METHOD,
                             INT_GETTER_DESC,
-                            GuardTarget.ALIAS_RELATIVE_DRAW_ORDER));
+                            GuardTarget.ALIAS_RELATIVE_DRAW_ORDER,
+                            InvalidationMode.EPOCH_BUMP));
             map.put(RenderPassTraversalTarget.ALIAS_OWNER, Map.copyOf(aliasHooks));
         }
 
@@ -536,6 +593,13 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         NONE,
         ENTITY_ENABLED,
         ENTITY_IGNORE_GROUP,
+        ENTITY_RENDERER,
+        ENTITY_DISPOSE,
+        ENTITIES_ADD,
+        ENTITIES_REMOVE,
+        ENTITIES_REMOVE_ALL,
+        ENTITIES_REMOVE_AT,
+        ENTITIES_SET_PARENT,
         COMPONENT_ENABLED,
         RENDERER_SORTING_LAYER,
         RENDERER_ORDER_IN_LAYER,
@@ -544,6 +608,16 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER,
         PART_RELATIVE_DRAW_ORDER,
         ALIAS_RELATIVE_DRAW_ORDER
+    }
+
+    private enum InvalidationMode {
+        EPOCH_BUMP,
+        ENTITY_THIS,
+        ENTITY_RENDERER_CHANGED,
+        ENTITY_DISPOSE,
+        ENTITIES_OWNER,
+        ENTITIES_SET_PARENT,
+        COMPONENT_OWNER
     }
 
     private record MethodKey(String name, String descriptor) {}
@@ -555,42 +629,116 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
             String getterName,
             String getterDescriptor,
             GuardTarget guardTarget,
-            boolean evictThis) {
-        HookSpec(
-                final String methodName,
-                final String methodDescriptor,
-                final String epochProperty,
-                final String getterName,
-                final String getterDescriptor,
-                final GuardTarget guardTarget) {
-            this(methodName, methodDescriptor, epochProperty, getterName, getterDescriptor, guardTarget, false);
-        }
-    }
+            InvalidationMode invalidationMode) {}
 
     private static final class InvalidationMethodVisitor extends MethodVisitor {
 
         private final int classVersion;
         private final HookSpec spec;
-        private final int changedLocal;
+        private final int baseLocal;
+        private Label rendererTryStart;
 
         InvalidationMethodVisitor(
-                final MethodVisitor downstream,
-                final int classVersion,
-                final String owner,
-                final HookSpec spec,
-                final int changedLocal) {
+                final MethodVisitor downstream, final int classVersion, final HookSpec spec, final int baseLocal) {
             super(Opcodes.ASM9, downstream);
             this.classVersion = classVersion;
             this.spec = spec;
-            this.changedLocal = changedLocal;
+            this.baseLocal = baseLocal;
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
-            if (spec.guardTarget() == GuardTarget.NONE) {
-                return;
+            switch (spec.guardTarget()) {
+                case NONE -> {
+                    return;
+                }
+                case ENTITY_RENDERER -> {
+                    emitEntityRendererPrologue();
+                    return;
+                }
+                case ENTITY_DISPOSE -> {
+                    // baseLocal = wasEnabled (int), baseLocal + 1 = oldParent (GEntity)
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ENTITY_OWNER,
+                            GET_ENABLED_METHOD,
+                            BOOL_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ENTITY_OWNER,
+                            GET_PARENT_ENTITY_METHOD,
+                            ENTITY_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ASTORE, baseLocal + 1);
+                    return;
+                }
+                case ENTITIES_REMOVE, ENTITIES_REMOVE_AT -> {
+                    // baseLocal = beforeSize (int)
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ENTITIES_OWNER,
+                            GET_SIZE_METHOD,
+                            INT_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+                    return;
+                }
+                case ENTITIES_REMOVE_ALL -> {
+                    // baseLocal = changed (1 if size > 0, else 0)
+                    final Label empty = new Label();
+                    final Label store = new Label();
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ENTITIES_OWNER,
+                            GET_SIZE_METHOD,
+                            INT_GETTER_DESC,
+                            false);
+                    super.visitJumpInsn(Opcodes.IFLE, empty);
+                    super.visitInsn(Opcodes.ICONST_1);
+                    super.visitJumpInsn(Opcodes.GOTO, store);
+                    super.visitLabel(empty);
+                    super.visitInsn(Opcodes.ICONST_0);
+                    super.visitLabel(store);
+                    super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+                    return;
+                }
+                case ENTITIES_ADD -> {
+                    emitEntitiesAddPrologue();
+                    return;
+                }
+                case ENTITIES_SET_PARENT -> {
+                    // baseLocal = changed (int), baseLocal + 1 = oldParent (GEntity)
+                    final Label unchanged = new Label();
+                    final Label store = new Label();
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKEVIRTUAL,
+                            RenderPassTraversalTarget.ENTITIES_OWNER,
+                            GET_PARENT_ENTITY_METHOD,
+                            ENTITY_GETTER_DESC,
+                            false);
+                    super.visitVarInsn(Opcodes.ASTORE, baseLocal + 1);
+                    super.visitVarInsn(Opcodes.ALOAD, baseLocal + 1);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitJumpInsn(Opcodes.IF_ACMPEQ, unchanged);
+                    super.visitInsn(Opcodes.ICONST_1);
+                    super.visitJumpInsn(Opcodes.GOTO, store);
+                    super.visitLabel(unchanged);
+                    super.visitInsn(Opcodes.ICONST_0);
+                    super.visitLabel(store);
+                    super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+                    return;
+                }
+                default -> {}
             }
+
             final Label unchanged = new Label();
             final Label store = new Label();
             super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -701,30 +849,192 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                     super.visitVarInsn(Opcodes.ILOAD, 1);
                     super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
                 }
-                case NONE -> {}
+                default -> {}
             }
             super.visitInsn(Opcodes.ICONST_1);
             super.visitJumpInsn(Opcodes.GOTO, store);
             super.visitLabel(unchanged);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitLabel(store);
-            super.visitVarInsn(Opcodes.ISTORE, changedLocal);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+        }
+
+        private void emitEntityRendererPrologue() {
+            // baseLocal = changed (int), baseLocal + 1 = guardActive (int), baseLocal + 2 = guardPrev (Object)
+            final Label unchanged = new Label();
+            final Label guardFallback = new Label();
+            final Label noGuard = new Label();
+            rendererTryStart = new Label();
+
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    RenderPassTraversalTarget.ENTITY_OWNER,
+                    GET_RENDERER_METHOD,
+                    RENDERER_GETTER_DESC,
+                    false);
+            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitJumpInsn(Opcodes.IF_ACMPEQ, unchanged);
+
+            // Renderer changed: changed = 1, guardActive = 0, guardPrev = null
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 1);
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, baseLocal + 2);
+            super.visitJumpInsn(Opcodes.GOTO, rendererTryStart);
+
+            super.visitLabel(unchanged);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitJumpInsn(Opcodes.IFNULL, noGuard);
+
+            // oldRenderer == newRenderer && newRenderer != null: suppress nested internal_setRendererChanged()
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv,
+                    classVersion,
+                    RenderPassTraversalBridge.RENDERER_GUARD_BEGIN_PROPERTY,
+                    METHOD_HANDLE_OWNER,
+                    guardFallback);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    OBJECT_OBJECT_INVOKE_DESCRIPTOR,
+                    false);
+            super.visitVarInsn(Opcodes.ASTORE, baseLocal + 2);
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 1);
+            super.visitJumpInsn(Opcodes.GOTO, rendererTryStart);
+
+            super.visitLabel(guardFallback);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(noGuard);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 1);
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, baseLocal + 2);
+
+            super.visitLabel(rendererTryStart);
+        }
+
+        private void emitEntitiesAddPrologue() {
+            // baseLocal = changed (int), baseLocal + 1 = list, baseLocal + 2 = size, baseLocal + 3 = targetIdx
+            // No-op when child != null && child.getParentEntity() == this.getOwnerEntity()
+            // && size > 0 && targetIdx >= 0 && list.get(targetIdx) == child.
+            final Label changed = new Label();
+            final Label useEnd = new Label();
+            final Label checkSlot = new Label();
+            final Label done = new Label();
+
+            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitJumpInsn(Opcodes.IFNULL, changed);
+            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    RenderPassTraversalTarget.ENTITY_OWNER,
+                    GET_PARENT_ENTITY_METHOD,
+                    ENTITY_GETTER_DESC,
+                    false);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    RenderPassTraversalTarget.ENTITIES_OWNER,
+                    GET_OWNER_ENTITY_METHOD,
+                    ENTITY_GETTER_DESC,
+                    false);
+            super.visitJumpInsn(Opcodes.IF_ACMPNE, changed);
+
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    RenderPassTraversalTarget.ENTITIES_OWNER,
+                    GET_LIST_METHOD,
+                    LIST_GETTER_DESC,
+                    false);
+            super.visitVarInsn(Opcodes.ASTORE, baseLocal + 1);
+            super.visitVarInsn(Opcodes.ALOAD, baseLocal + 1);
+            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_SIZE_METHOD, LIST_SIZE_DESCRIPTOR, true);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 2);
+            super.visitVarInsn(Opcodes.ILOAD, baseLocal + 2);
+            super.visitJumpInsn(Opcodes.IFLE, changed);
+
+            super.visitVarInsn(Opcodes.ILOAD, 2);
+            super.visitInsn(Opcodes.ICONST_M1);
+            super.visitJumpInsn(Opcodes.IF_ICMPEQ, useEnd);
+            super.visitVarInsn(Opcodes.ILOAD, 2);
+            super.visitVarInsn(Opcodes.ILOAD, baseLocal + 2);
+            super.visitJumpInsn(Opcodes.IF_ICMPGE, useEnd);
+            super.visitVarInsn(Opcodes.ILOAD, 2);
+            super.visitJumpInsn(Opcodes.IFLT, changed);
+            super.visitVarInsn(Opcodes.ILOAD, 2);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 3);
+            super.visitJumpInsn(Opcodes.GOTO, checkSlot);
+
+            super.visitLabel(useEnd);
+            super.visitVarInsn(Opcodes.ILOAD, baseLocal + 2);
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitInsn(Opcodes.ISUB);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal + 3);
+
+            super.visitLabel(checkSlot);
+            super.visitVarInsn(Opcodes.ALOAD, baseLocal + 1);
+            super.visitVarInsn(Opcodes.ILOAD, baseLocal + 3);
+            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET_METHOD, LIST_GET_DESCRIPTOR, true);
+            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitJumpInsn(Opcodes.IF_ACMPNE, changed);
+
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+
+            super.visitLabel(changed);
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitVarInsn(Opcodes.ISTORE, baseLocal);
+
+            super.visitLabel(done);
         }
 
         @Override
         public void visitInsn(final int opcode) {
             if (opcode == Opcodes.RETURN) {
-                if (spec.evictThis()) {
-                    emitEvictThis();
+                if (spec.guardTarget() == GuardTarget.ENTITY_RENDERER) {
+                    final Label afterGuardEnd = new Label();
+                    super.visitVarInsn(Opcodes.ILOAD, baseLocal + 1);
+                    super.visitJumpInsn(Opcodes.IFEQ, afterGuardEnd);
+                    super.visitInsn(Opcodes.ICONST_0);
+                    super.visitVarInsn(Opcodes.ISTORE, baseLocal + 1);
+                    emitEndRendererGuard();
+                    super.visitLabel(afterGuardEnd);
                 }
-                if (spec.guardTarget() != GuardTarget.NONE) {
-                    final Label skipBump = new Label();
-                    super.visitVarInsn(Opcodes.ILOAD, changedLocal);
-                    super.visitJumpInsn(Opcodes.IFEQ, skipBump);
-                    emitEpochBump();
-                    super.visitLabel(skipBump);
-                } else {
-                    emitEpochBump();
+
+                switch (spec.guardTarget()) {
+                    case NONE -> emitInvalidation();
+                    case ENTITY_DISPOSE -> emitInvalidateDispose();
+                    case ENTITIES_REMOVE, ENTITIES_REMOVE_AT -> {
+                        final Label skip = new Label();
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        super.visitMethodInsn(
+                                Opcodes.INVOKEVIRTUAL,
+                                RenderPassTraversalTarget.ENTITIES_OWNER,
+                                GET_SIZE_METHOD,
+                                INT_GETTER_DESC,
+                                false);
+                        super.visitVarInsn(Opcodes.ILOAD, baseLocal);
+                        super.visitJumpInsn(Opcodes.IF_ICMPEQ, skip);
+                        emitInvalidation();
+                        super.visitLabel(skip);
+                    }
+                    default -> {
+                        final Label skip = new Label();
+                        super.visitVarInsn(Opcodes.ILOAD, baseLocal);
+                        super.visitJumpInsn(Opcodes.IFEQ, skip);
+                        emitInvalidation();
+                        super.visitLabel(skip);
+                    }
                 }
             }
             super.visitInsn(opcode);
@@ -738,17 +1048,135 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
+            if (spec.guardTarget() == GuardTarget.ENTITY_RENDERER && rendererTryStart != null) {
+                final Label tryEnd = new Label();
+                final Label tryCatch = new Label();
+                final Label rethrow = new Label();
+                super.visitLabel(tryEnd);
+                super.visitLabel(tryCatch);
+                super.visitVarInsn(Opcodes.ASTORE, baseLocal + 3);
+                super.visitVarInsn(Opcodes.ILOAD, baseLocal + 1);
+                super.visitJumpInsn(Opcodes.IFEQ, rethrow);
+                super.visitInsn(Opcodes.ICONST_0);
+                super.visitVarInsn(Opcodes.ISTORE, baseLocal + 1);
+                emitEndRendererGuard();
+                super.visitLabel(rethrow);
+                super.visitVarInsn(Opcodes.ALOAD, baseLocal + 3);
+                super.visitInsn(Opcodes.ATHROW);
+                super.visitTryCatchBlock(rendererTryStart, tryEnd, tryCatch, null);
+            }
             super.visitMaxs(0, 0);
         }
 
-        private void emitEvictThis() {
+        private void emitEndRendererGuard() {
             final Label skip = new Label();
             final Label done = new Label();
             SlotBridgeEmitter.emitTypedConsult(
-                    mv, classVersion, RenderPassTraversalBridge.TRAVERSAL_EVICT_PROPERTY, METHOD_HANDLE_OWNER, skip);
+                    mv, classVersion, RenderPassTraversalBridge.RENDERER_GUARD_END_PROPERTY, METHOD_HANDLE_OWNER, skip);
+            super.visitVarInsn(Opcodes.ALOAD, baseLocal + 2);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    VOID_OBJECT_INVOKE_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(skip);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
+        }
+
+        private void emitInvalidateDispose() {
+            final Label skip = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv, classVersion, RenderPassTraversalBridge.INVALIDATE_DISPOSE_PROPERTY, METHOD_HANDLE_OWNER, skip);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitVarInsn(Opcodes.ILOAD, baseLocal);
+            super.visitVarInsn(Opcodes.ALOAD, baseLocal + 1);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, DISPOSE_INVOKE_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(skip);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
+        }
+
+        private void emitInvalidation() {
+            switch (spec.invalidationMode()) {
+                case EPOCH_BUMP -> emitEpochBump();
+                case ENTITY_THIS -> emitSingleObjectHandle(RenderPassTraversalBridge.INVALIDATE_ENTITY_PROPERTY, 0);
+                case ENTITY_RENDERER_CHANGED ->
+                    emitSingleObjectHandle(RenderPassTraversalBridge.INVALIDATE_RENDERER_CHANGED_PROPERTY, 0);
+                case ENTITIES_OWNER ->
+                    emitOwnerEntityInvalidation(RenderPassTraversalTarget.ENTITIES_OWNER, GET_OWNER_ENTITY_METHOD);
+                case COMPONENT_OWNER ->
+                    emitOwnerEntityInvalidation(RenderPassTraversalTarget.COMPONENT_OWNER, GET_ENTITY_METHOD);
+                case ENTITIES_SET_PARENT -> emitParentChangeInvalidation();
+                case ENTITY_DISPOSE -> emitInvalidateDispose();
+            }
+        }
+
+        private void emitSingleObjectHandle(final String property, final int localIndex) {
+            final Label skip = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, property, METHOD_HANDLE_OWNER, skip);
+            super.visitVarInsn(Opcodes.ALOAD, localIndex);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    VOID_OBJECT_INVOKE_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(skip);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
+        }
+
+        private void emitOwnerEntityInvalidation(final String owner, final String getterMethod) {
+            final Label skip = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv, classVersion, RenderPassTraversalBridge.INVALIDATE_ENTITY_PROPERTY, METHOD_HANDLE_OWNER, skip);
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, getterMethod, ENTITY_GETTER_DESC, false);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    VOID_OBJECT_INVOKE_DESCRIPTOR,
+                    false);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(skip);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
+        }
+
+        private void emitParentChangeInvalidation() {
+            final Label skip = new Label();
+            final Label done = new Label();
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv,
+                    classVersion,
+                    RenderPassTraversalBridge.INVALIDATE_PARENT_CHANGE_PROPERTY,
+                    METHOD_HANDLE_OWNER,
+                    skip);
+            super.visitVarInsn(Opcodes.ALOAD, baseLocal + 1);
+            super.visitVarInsn(Opcodes.ALOAD, 1);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, EVICT_INVOKE_DESCRIPTOR, false);
+                    Opcodes.INVOKEVIRTUAL,
+                    RenderPassTraversalTarget.ENTITIES_OWNER,
+                    GET_OWNER_ENTITY_METHOD,
+                    ENTITY_GETTER_DESC,
+                    false);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    METHOD_HANDLE_OWNER,
+                    INVOKE_EXACT_METHOD,
+                    PARENT_CHANGE_INVOKE_DESCRIPTOR,
+                    false);
             super.visitJumpInsn(Opcodes.GOTO, done);
             super.visitLabel(skip);
             super.visitInsn(Opcodes.POP);
