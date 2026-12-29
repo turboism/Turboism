@@ -103,7 +103,9 @@ record UiCapabilityBundle(
             final PluginLocalization localization,
             final SdkBoundaryProxy boundaryProxy,
             final RecentPreviewCacheRegistry recentPreviewCacheRegistry,
-            final SharedScreenshotCaptureEngine sharedScreenshotEngine) {
+            final SharedScreenshotCaptureEngine sharedScreenshotEngine,
+            final dev.turboism.internal.core.KeybindingService keybindingService,
+            final java.util.function.BiPredicate<String, String> keybindingsOpener) {
         final MainToolbarRegistry mainToolbar = dependencies.mainToolbar();
         final PaletteToolbarRegistry paletteToolbar = dependencies.paletteToolbar();
         final PaletteFilterRegistry paletteFilter = dependencies.paletteFilter();
@@ -265,7 +267,9 @@ record UiCapabilityBundle(
                                 dependencies.permissions(),
                                 dependencies.cubismAuditSink(),
                                 dependencies.clock()),
-                        dependencies.logger());
+                        dependencies.logger(),
+                        keybindingService,
+                        keybindingsOpener);
 
         final PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry = hostAccess == null
                 ? PartsTreeCustomObjectRegistry.unavailable()
