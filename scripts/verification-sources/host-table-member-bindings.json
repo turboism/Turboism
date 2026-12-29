@@ -2793,6 +2793,14 @@
         "descriptor": "(Ljava/util/List;)V"
       } ]
     },
+    "cubism.doc.modeling.editor.Editor_Texture.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/lang/String;IILcom/live2d/cubism/doc/modeling/editor/Editor_Texture$TextureAtlasAutoInsertType;)Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;"
+      } ]
+    },
     "cubism.doc.modeling.ui.atlasEditor.f.c": {
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
@@ -14008,6 +14016,26 @@
         "memberKind": "method",
         "descriptor": "()V"
       },
+      "editorTexture.autoInsertVisible": {
+        "owner": "com/live2d/cubism/doc/modeling/editor/Editor_Texture$TextureAtlasAutoInsertType",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/editor/Editor_Texture$TextureAtlasAutoInsertType;"
+      },
+      "editorTexture.companionField": {
+        "owner": "com/live2d/cubism/doc/modeling/editor/Editor_Texture",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/editor/Editor_Texture$a;"
+      },
+      "editorTexture.createAtlas": {
+        "owner": "@cubism.doc.modeling.editor.Editor_Texture.a",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/lang/String;IILcom/live2d/cubism/doc/modeling/editor/Editor_Texture$TextureAtlasAutoInsertType;)Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;"
+      },
+      "editorTexture.layoutSetting.getAutoLayout": {
+        "owner": "com/live2d/cubism/doc/modeling/editor/Editor_Texture$LayoutSetting",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/a/e;"
+      },
       "endUndoGroup.commit": {
         "owner": "@graphics3d.component.a.c.b",
         "memberKind": "field",
@@ -16297,6 +16325,11 @@
         "memberKind": "method",
         "descriptor": "()I"
       },
+      "textureAtlas.getLockCachedAtlasImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "()Z"
+      },
       "textureAtlas.getModelImages": {
         "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
         "memberKind": "method",
@@ -16327,8 +16360,28 @@
         "memberKind": "method",
         "descriptor": "(Z)V"
       },
+      "textureAtlas.setLockCachedAtlasImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "textureAtlas.setupCacheImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "(ZLcom/live2d/util/a/a;)V"
+      },
+      "textureAtlas.updateTexture": {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberKind": "method",
+        "descriptor": "(ZZLcom/live2d/util/a/a;)V"
+      },
       "textureAtlasNativeInvocation.supportedSince": {
         "kind": "literal"
+      },
+      "textureManager.changeModelTextureInputToAtlas": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "textureManager.changeModelTextureInputToModelImage": {
         "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
@@ -16344,6 +16397,16 @@
         "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
         "memberKind": "method",
         "descriptor": "()Ljava/util/List;"
+      },
+      "textureManager.reinitModelTextureInput": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "textureManager.removeAllTextureAtlas": {
+        "owner": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "toMirrorSpace": {
         "owner": "@graphics3d.a.d",

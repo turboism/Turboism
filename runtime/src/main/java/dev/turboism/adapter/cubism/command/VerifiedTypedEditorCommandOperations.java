@@ -443,6 +443,42 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_TEXTURE_ATLAS_SET_WIDTH = "cubism.editor-command.extended.texture-atlas.set-width";
         static final String EXTENDED_TEXTURE_ATLAS_GET_HEIGHT =
                 "cubism.editor-command.extended.texture-atlas.get-height";
+        static final String EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE =
+                "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image";
+        static final String EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE =
+                "cubism.editor-command.extended.texture-atlas.set-lock-cached-atlas-image";
+        static final String EXTENDED_TEXTURE_ATLAS_SET_DIRTY_CACHED_ATLAS_IMAGE =
+                "cubism.editor-command.extended.texture-atlas.set-dirty-cached-atlas-image";
+        static final String EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE =
+                "cubism.editor-command.extended.texture-atlas.update-texture";
+        static final String EXTENDED_TEXTURE_ATLAS_SETUP_CACHE_IMAGE =
+                "cubism.editor-command.extended.texture-atlas.setup-cache-image";
+        static final String EXTENDED_EDITOR_TEXTURE_COMPANION =
+                "cubism.editor-command.extended.editor-texture.companion";
+        static final String EXTENDED_EDITOR_TEXTURE_CREATE_ATLAS =
+                "cubism.editor-command.extended.editor-texture.create-atlas";
+        static final String EXTENDED_EDITOR_TEXTURE_AUTO_INSERT_VISIBLE =
+                "cubism.editor-command.extended.editor-texture.auto-insert-visible";
+        static final String EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_CTOR =
+                "cubism.editor-command.extended.editor-texture.layout-setting.ctor";
+        static final String EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_GET_AUTO_LAYOUT =
+                "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout";
+        static final String EXTENDED_TEXTURE_ATLAS_UNDO_CREATE =
+                "cubism.editor-command.extended.texture-atlas.undo-create";
+        static final String EXTENDED_SIMPLE_UNDOABLE_FORCE_REDO =
+                "cubism.editor-command.extended.simple-undoable.force-redo";
+        static final String EXTENDED_UNDOABLE_ADD_LISTENER = "cubism.editor-command.extended.undoable.add-listener";
+        static final String EXTENDED_UNDO_LISTENER_CLASS = "cubism.editor-command.extended.undo-listener.class";
+        static final String EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS =
+                "cubism.editor-command.extended.texture-manager.change-input-to-atlas";
+        static final String EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE =
+                "cubism.editor-command.extended.texture-manager.change-input-to-model-image";
+        static final String EXTENDED_TEXTURE_MANAGER_REINIT_INPUT =
+                "cubism.editor-command.extended.texture-manager.reinit-input";
+        static final String EXTENDED_TEXTURE_MANAGER_REMOVE_ALL_TEXTURE_ATLAS =
+                "cubism.editor-command.extended.texture-manager.remove-all-texture-atlas";
+        static final String EXTENDED_COMPLETE_PACK_REPAINT_CANVAS =
+                "cubism.editor-command.extended.complete-pack.repaint-canvas";
         static final String EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER =
                 "cubism.editor-command.extended.model-source.get-texture-manager";
         static final String EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES =

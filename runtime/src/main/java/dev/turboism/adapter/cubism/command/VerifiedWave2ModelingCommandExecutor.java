@@ -93,6 +93,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_CONTROLLABLE_GET_ID);
     private static final Set<String> TEXTURE_ATLAS_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
             Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES,
             Aliases.EXTENDED_TEXTURE_ATLAS_CLASS,
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME,
@@ -100,7 +101,30 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH,
             Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH,
             Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT,
-            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT);
+            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT,
+            Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE,
+            Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE,
+            Aliases.EXTENDED_TEXTURE_ATLAS_SET_DIRTY_CACHED_ATLAS_IMAGE,
+            Aliases.EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE,
+            Aliases.EXTENDED_TEXTURE_ATLAS_SETUP_CACHE_IMAGE,
+            Aliases.EXTENDED_UNDOABLE_ADD_LISTENER,
+            Aliases.EXTENDED_UNDO_LISTENER_CLASS,
+            Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK,
+            Aliases.EXTENDED_COMPLETE_PACK_REPAINT_CANVAS);
+    private static final Set<String> TEXTURE_ATLAS_CREATE_ALIASES = union(
+            TEXTURE_ATLAS_ALIASES,
+            Set.of(
+                    Aliases.EXTENDED_EDITOR_TEXTURE_COMPANION,
+                    Aliases.EXTENDED_EDITOR_TEXTURE_CREATE_ATLAS,
+                    Aliases.EXTENDED_EDITOR_TEXTURE_AUTO_INSERT_VISIBLE,
+                    Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_CTOR,
+                    Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_GET_AUTO_LAYOUT,
+                    Aliases.EXTENDED_TEXTURE_ATLAS_UNDO_CREATE,
+                    Aliases.EXTENDED_SIMPLE_UNDOABLE_FORCE_REDO,
+                    Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS,
+                    Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE,
+                    Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT,
+                    Aliases.EXTENDED_TEXTURE_MANAGER_REMOVE_ALL_TEXTURE_ATLAS));
 
     private static final YureDeformConfig.Spec DEFAULT_YURE_DEFORM_CONFIG =
             new YureDeformConfig.Spec(100.0f, 100.0f, 1.0f, 0.0);
@@ -688,9 +712,103 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object rawAtlases = extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, textureManager);
-        if (!(rawAtlases instanceof List<?> atlases) || atlases.isEmpty()) {
+        if (!(rawAtlases instanceof List<?> atlases)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        if (atlases.isEmpty()) {
+            return createFirstTextureAtlas(extended, context, textureManager, request);
+        }
+        return updateExistingTextureAtlas(extended, context, atlases, request);
+    }
+
+    private EditorCommandResult createFirstTextureAtlas(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object textureManager,
+            final EditorTextureAtlasRequest request) {
+        if (request.targetAtlasName() != null
+                || (request.targetAtlasIndex() != null && request.targetAtlasIndex() != 0)) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        if (!extended.authorizesFeature(
+                EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                TEXTURE_ATLAS_CREATE_ALIASES)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        VerifiedCommandSupport.requireResolvable(extended, TEXTURE_ATLAS_CREATE_ALIASES.toArray(String[]::new));
+        final List<Object> beforeAtlases = List.of();
+        final int undoPosBefore = support.undoPosition(context.editMode());
+        final Object groupUndo = support.beginCanvasEdit(context, "Texture Atlas");
+        boolean undoAdmitted = false;
+        try {
+            final Object editorTextureCompanion = extended.readStaticField(Aliases.EXTENDED_EDITOR_TEXTURE_COMPANION);
+            final Object insertType = extended.readStaticField(Aliases.EXTENDED_EDITOR_TEXTURE_AUTO_INSERT_VISIBLE);
+            final Object layoutSetting = extended.construct(Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_CTOR);
+            final Object autoLayout =
+                    extended.invoke(Aliases.EXTENDED_EDITOR_TEXTURE_LAYOUT_SETTING_GET_AUTO_LAYOUT, layoutSetting);
+            if (editorTextureCompanion == null || insertType == null || autoLayout == null) {
+                throw new IllegalStateException("Native texture atlas creation entrypoints returned null");
+            }
+            final Object createdAtlas = extended.invoke(
+                    Aliases.EXTENDED_EDITOR_TEXTURE_CREATE_ATLAS,
+                    editorTextureCompanion,
+                    context.modelSource(),
+                    request.atlasName(),
+                    request.width(),
+                    request.height(),
+                    insertType);
+            if (createdAtlas == null || !extended.isInstance(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, createdAtlas)) {
+                throw new IllegalStateException("Native texture atlas creation did not return a CTextureAtlas");
+            }
+            rebuildAtlasCache(extended, createdAtlas);
+            final Object rawAfter =
+                    extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, textureManager);
+            if (!(rawAfter instanceof List<?> afterList) || afterList.isEmpty()) {
+                throw new IllegalStateException("Texture atlas manager remained empty after creation");
+            }
+            final List<Object> afterAtlases = new ArrayList<>(afterList);
+            final Object atlasUndo = extended.construct(
+                    Aliases.EXTENDED_TEXTURE_ATLAS_UNDO_CREATE,
+                    "Texture Atlas",
+                    context.modelSource(),
+                    beforeAtlases,
+                    afterAtlases);
+            extended.invoke(Aliases.EXTENDED_SIMPLE_UNDOABLE_FORCE_REDO, atlasUndo);
+            support.admitUndoable(groupUndo, "Texture Atlas", atlasUndo);
+            undoAdmitted = true;
+            registerCreateUndoRedoListener(extended, context, textureManager, atlasUndo);
+            extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS, textureManager);
+            extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT, textureManager);
+            verifyAtlasReadback(extended, createdAtlas, request.atlasName(), request.width(), request.height());
+            refreshModelAndCanvas(extended, context);
+            support.endCanvasEditAndMarkDirty(context);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
+            final boolean admitted = undoAdmitted;
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
+                if (!admitted) {
+                    extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_REMOVE_ALL_TEXTURE_ATLAS, textureManager);
+                    extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE, textureManager);
+                    extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT, textureManager);
+                    refreshModelAndCanvas(extended, context);
+                }
+                final Object afterRollback =
+                        extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, textureManager);
+                if (!(afterRollback instanceof List<?> remaining) || !remaining.isEmpty()) {
+                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                            "texture atlas creation rollback unverified: remaining=" + afterRollback, null);
+                }
+            });
+        }
+    }
+
+    private EditorCommandResult updateExistingTextureAtlas(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final List<?> atlases,
+            final EditorTextureAtlasRequest request) {
         final Object atlas = resolveTargetAtlas(extended, atlases, request);
         if (atlas == null || !extended.isInstance(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, atlas)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -698,21 +816,31 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         final String oldName = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
         final int oldWidth = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
         final int oldHeight = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
+        final boolean wasLocked =
+                Boolean.TRUE.equals(extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE, atlas));
+        final boolean sizeChanged = oldWidth != request.width() || oldHeight != request.height();
         final int undoPosBefore = support.undoPosition(context.editMode());
         final Object groupUndo = support.beginCanvasEdit(context, "Texture Atlas");
         try {
-            support.admitSimpleUndo(groupUndo, "Texture Atlas", atlas);
+            final Object simpleUndo = support.admitSimpleUndoAndReturn(groupUndo, "Texture Atlas", atlas);
+            registerUpdateUndoRedoListener(extended, context, atlas, simpleUndo);
+            if (sizeChanged && wasLocked) {
+                extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE, atlas, Boolean.FALSE);
+            }
             extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_NAME, atlas, request.atlasName());
             extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH, atlas, request.width());
             extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, atlas, request.height());
-            final String actualName = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
-            final int actualWidth = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
-            final int actualHeight = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
-            if (!request.atlasName().equals(actualName)
-                    || actualWidth != request.width()
-                    || actualHeight != request.height()) {
-                throw new IllegalStateException("Texture atlas readback mismatch");
+            rebuildAtlasCache(extended, atlas);
+            if (sizeChanged && wasLocked) {
+                extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE, atlas, Boolean.TRUE);
             }
+            verifyAtlasReadback(extended, atlas, request.atlasName(), request.width(), request.height());
+            final boolean actualLocked = Boolean.TRUE.equals(
+                    extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE, atlas));
+            if (actualLocked != wasLocked) {
+                throw new IllegalStateException("Texture atlas lockCachedAtlasImage readback mismatch");
+            }
+            refreshModelAndCanvas(extended, context);
             support.endCanvasEditAndMarkDirty(context);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
@@ -721,14 +849,101 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                 final String nameAfter = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
                 final int widthAfter = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
                 final int heightAfter = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
-                if (!Objects.equals(oldName, nameAfter) || widthAfter != oldWidth || heightAfter != oldHeight) {
+                final boolean lockedAfter = Boolean.TRUE.equals(
+                        extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE, atlas));
+                if (!Objects.equals(oldName, nameAfter)
+                        || widthAfter != oldWidth
+                        || heightAfter != oldHeight
+                        || lockedAfter != wasLocked) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
                             "texture atlas rollback unverified: name=" + nameAfter + " size=" + widthAfter + "x"
-                                    + heightAfter + " expected name=" + oldName + " size=" + oldWidth + "x"
-                                    + oldHeight,
+                                    + heightAfter + " locked=" + lockedAfter + " expected name=" + oldName + " size="
+                                    + oldWidth + "x" + oldHeight + " locked=" + wasLocked,
                             null);
                 }
             });
+        }
+    }
+
+    private static void rebuildAtlasCache(final VerifiedMemberResolver extended, final Object atlas) {
+        extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_DIRTY_CACHED_ATLAS_IMAGE, atlas, Boolean.TRUE);
+        extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SETUP_CACHE_IMAGE, atlas, Boolean.TRUE, null);
+        extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_UPDATE_TEXTURE, atlas, Boolean.FALSE, Boolean.TRUE, null);
+    }
+
+    private static void rebuildAtlasCachePreservingLock(final VerifiedMemberResolver extended, final Object atlas) {
+        final boolean locked =
+                Boolean.TRUE.equals(extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_LOCK_CACHED_ATLAS_IMAGE, atlas));
+        if (locked) {
+            extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE, atlas, Boolean.FALSE);
+        }
+        try {
+            rebuildAtlasCache(extended, atlas);
+        } finally {
+            if (locked) {
+                extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_SET_LOCK_CACHED_ATLAS_IMAGE, atlas, Boolean.TRUE);
+            }
+        }
+    }
+
+    private static void refreshModelAndCanvas(
+            final VerifiedMemberResolver extended, final VerifiedCommandSupport.ModelingContext context) {
+        extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+        final Object completePack =
+                extended.invoke(Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK, context.viewContext());
+        if (completePack != null) {
+            extended.invoke(Aliases.EXTENDED_COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+        }
+    }
+
+    private static void registerCreateUndoRedoListener(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object textureManager,
+            final Object undoable) {
+        final Object listener = extended.createFunctionalProxy(Aliases.EXTENDED_UNDO_LISTENER_CLASS, ignored -> {
+            final Object raw = extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, textureManager);
+            if (raw instanceof List<?> current && !current.isEmpty()) {
+                for (final Object atlas : current) {
+                    if (atlas != null && extended.isInstance(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, atlas)) {
+                        rebuildAtlasCachePreservingLock(extended, atlas);
+                    }
+                }
+                extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_ATLAS, textureManager);
+            } else {
+                extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_CHANGE_INPUT_TO_MODEL_IMAGE, textureManager);
+            }
+            extended.invoke(Aliases.EXTENDED_TEXTURE_MANAGER_REINIT_INPUT, textureManager);
+            refreshModelAndCanvas(extended, context);
+            return null;
+        });
+        extended.invoke(Aliases.EXTENDED_UNDOABLE_ADD_LISTENER, undoable, listener);
+    }
+
+    private static void registerUpdateUndoRedoListener(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final Object atlas,
+            final Object undoable) {
+        final Object listener = extended.createFunctionalProxy(Aliases.EXTENDED_UNDO_LISTENER_CLASS, ignored -> {
+            rebuildAtlasCachePreservingLock(extended, atlas);
+            refreshModelAndCanvas(extended, context);
+            return null;
+        });
+        extended.invoke(Aliases.EXTENDED_UNDOABLE_ADD_LISTENER, undoable, listener);
+    }
+
+    private static void verifyAtlasReadback(
+            final VerifiedMemberResolver extended,
+            final Object atlas,
+            final String expectedName,
+            final int expectedWidth,
+            final int expectedHeight) {
+        final String actualName = (String) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME, atlas);
+        final int actualWidth = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, atlas);
+        final int actualHeight = (Integer) extended.invoke(Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, atlas);
+        if (!expectedName.equals(actualName) || actualWidth != expectedWidth || actualHeight != expectedHeight) {
+            throw new IllegalStateException("Texture atlas readback mismatch");
         }
     }
 
