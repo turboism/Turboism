@@ -529,7 +529,7 @@ def build_matrix(root: Path) -> dict:
                         **extra,
                     )
                 )
-        coverage_groups: dict[tuple[str, str], dict] = {}
+        coverage_groups: dict[str, dict] = {}
         for entry in plugin["coverage"]:
             versions = set(entry.get("supportedVersions", [])) & reviewed_set
             if not versions or versions == reviewed_set:
