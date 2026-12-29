@@ -447,39 +447,30 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): quotas.pythonSourceExtensions must be a non-empty list of strings"
         )
 
-    categories = capabilities["categories"]
-    if not isinstance(categories, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.categories must be an object"
-        )
-    missing_cat_keys = [k for k in _REQUIRED_AST_CATEGORY_KEYS if k not in categories]
-    if missing_cat_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.categories keys {', '.join(missing_cat_keys)}"
-        )
-    for key in _REQUIRED_AST_CATEGORY_KEYS:
-        if not isinstance(categories[key], str) or not categories[key]:
+    def _validate_non_empty_str_map(obj: Any, section: str, required_keys: tuple[str, ...]) -> None:
+        if not isinstance(obj, dict):
             raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.categories.{key} must be a non-empty string"
+                f"Malformed Python AST rules ({source_label}): {section} must be an object"
             )
+        missing = [k for k in required_keys if k not in obj]
+        if missing:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): "
+                f"missing {section} keys {', '.join(missing)}"
+            )
+        for key in required_keys:
+            if not isinstance(obj[key], str) or not obj[key]:
+                raise ValueError(
+                    f"Malformed Python AST rules ({source_label}): "
+                    f"{section}.{key} must be a non-empty string"
+                )
 
-    risk_levels = capabilities["riskLevels"]
-    if not isinstance(risk_levels, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.riskLevels must be an object"
-        )
-    missing_risk_keys = [k for k in _REQUIRED_AST_RISK_LEVEL_KEYS if k not in risk_levels]
-    if missing_risk_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.riskLevels keys {', '.join(missing_risk_keys)}"
-        )
-    for key in _REQUIRED_AST_RISK_LEVEL_KEYS:
-        if not isinstance(risk_levels[key], str) or not risk_levels[key]:
-            raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.riskLevels.{key} must be a non-empty string"
-            )
+    _validate_non_empty_str_map(
+        capabilities["categories"], "capabilities.categories", _REQUIRED_AST_CATEGORY_KEYS
+    )
+    _validate_non_empty_str_map(
+        capabilities["riskLevels"], "capabilities.riskLevels", _REQUIRED_AST_RISK_LEVEL_KEYS
+    )
 
     if not _is_str_list(capabilities["highRiskCategories"]):
         raise ValueError(
@@ -494,22 +485,9 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): capabilities.undeclaredHighRiskCountThreshold must be a positive integer"
         )
 
-    permissions = capabilities["permissions"]
-    if not isinstance(permissions, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.permissions must be an object"
-        )
-    missing_perm_keys = [k for k in _REQUIRED_AST_PERMISSION_KEYS if k not in permissions]
-    if missing_perm_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.permissions keys {', '.join(missing_perm_keys)}"
-        )
-    for key in _REQUIRED_AST_PERMISSION_KEYS:
-        if not isinstance(permissions[key], str) or not permissions[key]:
-            raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.permissions.{key} must be a non-empty string"
-            )
+    _validate_non_empty_str_map(
+        capabilities["permissions"], "capabilities.permissions", _REQUIRED_AST_PERMISSION_KEYS
+    )
 
     rec_perms = capabilities["recommendedPermissionsByCategory"]
     if not isinstance(rec_perms, dict):
