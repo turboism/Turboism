@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -49,14 +50,14 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
     @Override
     public ChainValidationResult validateChain(final List<DeformerId> chainDeformerIds) {
         Objects.requireNonNull(chainDeformerIds, "chainDeformerIds");
-        final Map<DeformerId, Deformer> byId = indexDeformers();
+        final Map<DeformerId, Deformer> byId = resolveDeformersOnDemand(chainDeformerIds, Optional.empty());
         return validateChainInternal(chainDeformerIds, byId);
     }
 
     @Override
     public PoseSolveResult solveFk(final FkPoseRequest request) {
         Objects.requireNonNull(request, "request");
-        final Map<DeformerId, Deformer> byId = indexDeformers();
+        final Map<DeformerId, Deformer> byId = resolveDeformersOnDemand(request.chainDeformerIds(), Optional.empty());
         final ChainValidationResult validation = validateChainInternal(request.chainDeformerIds(), byId);
         if (!validation.valid()) {
             return validationFailure(validation, "Rotation chain validation failed before FK solve");
@@ -104,7 +105,8 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
     @Override
     public PoseSolveResult solveIk(final IkPoseRequest request) {
         Objects.requireNonNull(request, "request");
-        final Map<DeformerId, Deformer> byId = indexDeformers();
+        final Map<DeformerId, Deformer> byId =
+                resolveDeformersOnDemand(request.chainDeformerIds(), request.effectorDeformerId());
         final ChainValidationResult validation = validateChainInternal(request.chainDeformerIds(), byId);
         if (!validation.valid()) {
             return validationFailure(validation, "Rotation chain validation failed before IK solve");
@@ -145,8 +147,85 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
 
     // ---- Validation ---------------------------------------------------------
 
-    private Map<DeformerId, Deformer> indexDeformers() {
-        final List<Deformer> all = model.deformers().all();
+    private Map<DeformerId, Deformer> resolveDeformersOnDemand(
+            final List<DeformerId> chainDeformerIds, final Optional<DeformerId> effectorDeformerId) {
+        final Map<DeformerId, Deformer> byId = new LinkedHashMap<>();
+        final Set<DeformerId> missing = new HashSet<>();
+        final Deformers deformers = model.deformers();
+        final List<DeformerId> seeds = new ArrayList<>(chainDeformerIds.size() + 1);
+        for (final DeformerId id : chainDeformerIds) {
+            if (id != null) {
+                seeds.add(id);
+            }
+        }
+        effectorDeformerId.ifPresent(seeds::add);
+
+        Map<DeformerId, Deformer> fallbackAll = null;
+        for (final DeformerId seedId : seeds) {
+            Deformer current = byId.get(seedId);
+            if (current == null && !missing.contains(seedId)) {
+                final LookupOutcome outcome = lookupDeformer(deformers, seedId, fallbackAll);
+                fallbackAll = outcome.fallbackAll();
+                if (outcome.deformer() != null) {
+                    current = outcome.deformer();
+                    byId.put(seedId, current);
+                } else {
+                    missing.add(seedId);
+                }
+            }
+            if (current == null) {
+                continue;
+            }
+            final Set<DeformerId> walked = new HashSet<>();
+            walked.add(current.id());
+            int steps = 0;
+            while (current != null && steps < MAX_ANCESTOR_WALK) {
+                final Optional<DeformerId> parentOpt = readParentDeformerId(current);
+                if (parentOpt.isEmpty()) {
+                    break;
+                }
+                final DeformerId parentId = parentOpt.get();
+                if (!walked.add(parentId)) {
+                    break;
+                }
+                Deformer parent = byId.get(parentId);
+                if (parent == null) {
+                    if (missing.contains(parentId)) {
+                        break;
+                    }
+                    final LookupOutcome outcome = lookupDeformer(deformers, parentId, fallbackAll);
+                    fallbackAll = outcome.fallbackAll();
+                    if (outcome.deformer() == null) {
+                        missing.add(parentId);
+                        break;
+                    }
+                    parent = outcome.deformer();
+                    byId.put(parentId, parent);
+                }
+                current = parent;
+                steps++;
+            }
+        }
+        return byId;
+    }
+
+    private LookupOutcome lookupDeformer(
+            final Deformers deformers, final DeformerId id, final Map<DeformerId, Deformer> existingFallback) {
+        if (existingFallback != null) {
+            return new LookupOutcome(existingFallback.get(id), existingFallback);
+        }
+        try {
+            return new LookupOutcome(deformers.find(id), null);
+        } catch (NoSuchElementException absent) {
+            return new LookupOutcome(null, null);
+        } catch (UnsupportedOperationException findUnsupported) {
+            final Map<DeformerId, Deformer> allById = indexAllDeformers(deformers);
+            return new LookupOutcome(allById.get(id), allById);
+        }
+    }
+
+    private static Map<DeformerId, Deformer> indexAllDeformers(final Deformers deformers) {
+        final List<Deformer> all = deformers.all();
         final Map<DeformerId, Deformer> byId = new LinkedHashMap<>(all.size());
         for (final Deformer deformer : all) {
             byId.put(deformer.id(), deformer);
@@ -362,6 +441,8 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
             final ChainValidationResult validation) {
         final List<SolvedNodePose> solvedNodes = new ArrayList<>(chain.size());
         final boolean isOrdinaryKeyform = request.writeTargetKind() == WriteTargetKind.ORDINARY_KEYFORM;
+        final boolean isDryRun = request.executionMode() == ExecutionMode.DRY_RUN;
+        final boolean useAnalyticalFrames = isOrdinaryKeyform || isDryRun;
         final Map<DeformerId, RotationDeformerForm> simulatedForms = new HashMap<>();
 
         // Pre-load stored authoring snapshots if writing to ordinary keyforms.
@@ -377,17 +458,21 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
             }
         }
 
-        // Parent-first traversal: solve and apply each node before evaluating child world frames.
-        for (final RotationDeformer node : chain) {
+        // Parent-first traversal: solve and apply (when not dry-run) each node before evaluating child world frames.
+        Frame2D runningFrame = null;
+        for (int i = 0; i < chain.size(); i++) {
+            final RotationDeformer node = chain.get(i);
             final RotationDeformerForm currentForm =
                     isOrdinaryKeyform ? keyformBindings.get(node.id()).form() : readLocalForm(node);
             final float baseAngle = node.baseAngle();
-            final Frame2D parentFrame = computeParentWorldFrame(
-                    node,
-                    currentForm.originX(),
-                    currentForm.originY(),
-                    byId,
-                    isOrdinaryKeyform ? simulatedForms : null);
+            final Frame2D parentFrame = useAnalyticalFrames && i > 0
+                    ? runningFrame
+                    : computeParentWorldFrame(
+                            node,
+                            currentForm.originX(),
+                            currentForm.originY(),
+                            byId,
+                            isOrdinaryKeyform && i > 0 ? simulatedForms : null);
 
             final FkNodeTarget target = targetsById.get(node.id());
             final float solvedAngle;
@@ -412,19 +497,24 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
 
             if (isOrdinaryKeyform) {
                 simulatedForms.put(node.id(), solvedForm);
-                final KeyformBinding binding = keyformBindings.get(node.id());
-                node.setOrdinaryKeyformForms(
-                        binding.snapshot(),
-                        List.of(new RotationKeyformForm(
-                                binding.cell().coordinates(), binding.cell().formGuid(), solvedForm)));
-            } else {
-                node.replaceForm(solvedForm);
-                model.update();
+            }
+            if (!isDryRun) {
+                if (isOrdinaryKeyform) {
+                    final KeyformBinding binding = keyformBindings.get(node.id());
+                    node.setOrdinaryKeyformForms(
+                            binding.snapshot(),
+                            List.of(new RotationKeyformForm(
+                                    binding.cell().coordinates(), binding.cell().formGuid(), solvedForm)));
+                } else {
+                    node.replaceForm(solvedForm);
+                    model.update();
+                }
             }
 
-            final Frame2D nodeWorld = isOrdinaryKeyform
+            final Frame2D nodeWorld = useAnalyticalFrames
                     ? composeChildFrame(parentFrame, baseAngle, solvedForm)
                     : computeNodeWorldFrame(node, byId, null);
+            runningFrame = nodeWorld;
 
             solvedNodes.add(new SolvedNodePose(
                     node.id(),
@@ -478,6 +568,8 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
             final Map<DeformerId, Deformer> byId,
             final ChainValidationResult validation) {
         final boolean isOrdinaryKeyform = request.writeTargetKind() == WriteTargetKind.ORDINARY_KEYFORM;
+        final boolean isDryRun = request.executionMode() == ExecutionMode.DRY_RUN;
+        final boolean useAnalyticalFrames = isOrdinaryKeyform || isDryRun;
         final Map<DeformerId, KeyformBinding> keyformBindings = new LinkedHashMap<>();
         final Map<DeformerId, RotationDeformerForm> simulatedForms = new HashMap<>();
 
@@ -515,23 +607,25 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
                         rootParentFrame.chirality(),
                         request);
 
-        // Apply solved forms in parent-first order.
-        for (int i = 0; i < chain.size(); i++) {
-            final RotationDeformer node = chain.get(i);
-            final RotationDeformerForm solvedForm = solution.solvedForms().get(i);
-            if (isOrdinaryKeyform) {
-                simulatedForms.put(node.id(), solvedForm);
-                final KeyformBinding binding = keyformBindings.get(node.id());
-                node.setOrdinaryKeyformForms(
-                        binding.snapshot(),
-                        List.of(new RotationKeyformForm(
-                                binding.cell().coordinates(), binding.cell().formGuid(), solvedForm)));
-            } else {
-                node.replaceForm(solvedForm);
+        // Apply solved forms in parent-first order (skipped in DRY_RUN).
+        if (!isDryRun) {
+            for (int i = 0; i < chain.size(); i++) {
+                final RotationDeformer node = chain.get(i);
+                final RotationDeformerForm solvedForm = solution.solvedForms().get(i);
+                if (isOrdinaryKeyform) {
+                    simulatedForms.put(node.id(), solvedForm);
+                    final KeyformBinding binding = keyformBindings.get(node.id());
+                    node.setOrdinaryKeyformForms(
+                            binding.snapshot(),
+                            List.of(new RotationKeyformForm(
+                                    binding.cell().coordinates(), binding.cell().formGuid(), solvedForm)));
+                } else {
+                    node.replaceForm(solvedForm);
+                }
             }
-        }
-        if (!isOrdinaryKeyform) {
-            model.update();
+            if (!isOrdinaryKeyform) {
+                model.update();
+            }
         }
 
         // Compute post-solve world pivots, angles, and effector canvas residual.
@@ -541,7 +635,7 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
             final RotationDeformer node = chain.get(i);
             final RotationDeformerForm prevForm = initialForms.get(i);
             final RotationDeformerForm solvedForm = solution.solvedForms().get(i);
-            final Frame2D nodeWorld = isOrdinaryKeyform
+            final Frame2D nodeWorld = useAnalyticalFrames
                     ? composeChildFrame(runningFrame, node.baseAngle(), solvedForm)
                     : computeNodeWorldFrame(node, byId, null);
             runningFrame = nodeWorld;
@@ -557,7 +651,7 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
         }
 
         final RotationDeformer lastBone = chain.get(chain.size() - 1);
-        final Point2 solvedEffectorCanvas = isOrdinaryKeyform
+        final Point2 solvedEffectorCanvas = useAnalyticalFrames
                 ? runningFrame.transformPoint(effectorLocalOffset.x(), effectorLocalOffset.y())
                 : transformLocalToCanvasOrAnalytical(lastBone, effectorLocalOffset, byId, null);
         final double residualPx = Math.hypot(
@@ -968,53 +1062,11 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
             final String label,
             final ChainValidationResult validation,
             final java.util.function.Supplier<PoseSolveResult> work) {
-        if (mode == ExecutionMode.JOIN_TRANSACTION) {
+        if (mode == ExecutionMode.JOIN_TRANSACTION || mode == ExecutionMode.DRY_RUN) {
             return work.get();
         }
         final AuthoringTransactionOptions options = AuthoringTransactionOptions.of(label);
-        final AuthoringTransactionResult<PoseSolveResult> txResult = mode == ExecutionMode.DRY_RUN
-                ? transactions.executeDryRun(options, work::get)
-                : transactions.execute(options, work::get);
-
-        if (mode == ExecutionMode.DRY_RUN) {
-            if (txResult.outcome() == AuthoringTransactionOutcome.NO_CHANGE
-                    && txResult.value().isPresent()) {
-                return txResult.value().get();
-            }
-            if (txResult.outcome() == AuthoringTransactionOutcome.UNAVAILABLE) {
-                return new PoseSolveResult(
-                        Status.UNAVAILABLE,
-                        false,
-                        validation,
-                        List.of(),
-                        Optional.empty(),
-                        0.0,
-                        false,
-                        false,
-                        false,
-                        false,
-                        Optional.empty(),
-                        "AuthoringTransactionService dry-run is unavailable: "
-                                + txResult.diagnosticId().orElse("unavailable"));
-            }
-            return new PoseSolveResult(
-                    Status.TRANSACTION_FAILED,
-                    false,
-                    validation,
-                    List.of(),
-                    Optional.empty(),
-                    0.0,
-                    false,
-                    false,
-                    false,
-                    false,
-                    Optional.empty(),
-                    "Dry-run transaction failed with outcome "
-                            + txResult.outcome()
-                            + txResult.diagnosticId()
-                                    .map(code -> " (" + code + ")")
-                                    .orElse(""));
-        }
+        final AuthoringTransactionResult<PoseSolveResult> txResult = transactions.execute(options, work::get);
 
         if (txResult.successful() && txResult.value().isPresent()) {
             return txResult.value().get();
@@ -1188,6 +1240,8 @@ final class RotationChainPoseSolver implements RotationChainPoseService {
     }
 
     // ---- Internal Value Types -----------------------------------------------
+
+    private record LookupOutcome(Deformer deformer, Map<DeformerId, Deformer> fallbackAll) {}
 
     private record KeyformBinding(
             RotationAuthoringSnapshot snapshot, RotationAuthoringSnapshot.Cell cell, RotationDeformerForm form) {}

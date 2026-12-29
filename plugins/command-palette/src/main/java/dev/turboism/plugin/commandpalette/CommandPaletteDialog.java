@@ -49,6 +49,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
+import javax.swing.ListModel;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
@@ -110,7 +111,7 @@ final class CommandPaletteDialog {
     private final JButton dismissErrorButton;
     private final CardLayout centerLayout;
     private final JPanel centerPanel;
-    private final DefaultListModel<PaletteRow> model;
+    private final PaletteListModel model;
     private final JList<PaletteRow> list;
     private final JScrollPane listScroll;
     private final JPanel emptyStatePanel;
@@ -270,7 +271,7 @@ final class CommandPaletteDialog {
         topPanel.add(errorBanner);
 
         // Result list
-        model = new DefaultListModel<>();
+        model = new PaletteListModel();
         list = createSectionedResultList(model, pinnedStore::isPinned);
         list.setBackground(listBg);
         listScroll = new JScrollPane(list);
@@ -460,13 +461,13 @@ final class CommandPaletteDialog {
     }
 
     /** Creates the sectioned result list with non-selectable headers and fixed cell metrics. */
-    static JList<PaletteRow> createSectionedResultList(final DefaultListModel<PaletteRow> model) {
+    static JList<PaletteRow> createSectionedResultList(final ListModel<PaletteRow> model) {
         return createSectionedResultList(model, id -> false);
     }
 
     /** Creates the sectioned result list with non-selectable headers, pin state, and fixed cell metrics. */
     static JList<PaletteRow> createSectionedResultList(
-            final DefaultListModel<PaletteRow> model, final Predicate<String> isPinned) {
+            final ListModel<PaletteRow> model, final Predicate<String> isPinned) {
         final JList<PaletteRow> result = new JList<>(model);
         result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         result.setSelectionModel(new SelectableRowSelectionModel(model));
@@ -700,8 +701,7 @@ final class CommandPaletteDialog {
                 text("palette.section.pinned", "Pinned"),
                 text("palette.section.recent", "Recent"),
                 text("palette.section.all", "All Commands"));
-        model.clear();
-        model.addAll(rows);
+        model.replaceAll(rows);
 
         int selection = -1;
         if (preferredEntryId != null) {
@@ -1041,7 +1041,7 @@ final class CommandPaletteDialog {
         return list;
     }
 
-    DefaultListModel<PaletteRow> listModel() {
+    ListModel<PaletteRow> listModel() {
         return model;
     }
 
@@ -1080,9 +1080,9 @@ final class CommandPaletteDialog {
     /** Prevents mouse presses or programmatic selection intervals from landing on section headers. */
     private static final class SelectableRowSelectionModel extends DefaultListSelectionModel {
 
-        private final DefaultListModel<PaletteRow> model;
+        private final ListModel<PaletteRow> model;
 
-        SelectableRowSelectionModel(final DefaultListModel<PaletteRow> model) {
+        SelectableRowSelectionModel(final ListModel<PaletteRow> model) {
             this.model = model;
             setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         }

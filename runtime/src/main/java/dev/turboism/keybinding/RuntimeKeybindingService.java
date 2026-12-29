@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.action.RuntimeActionRegistry;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.runtime.json.RuntimeJson;
-import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
@@ -166,7 +165,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     public void load() {
         final KeybindingStore.Snapshot snapshot = store.load();
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         final List<KeybindingTable.NativeRow> catalog = scanNativeCatalog();
         synchronized (lock) {
             mergeNativeRows(catalog);
@@ -260,7 +259,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     @Override
     public List<Row> snapshot() {
         rescanNative();
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         synchronized (lock) {
             applyScan(scan);
             return table.describe();
@@ -977,16 +976,12 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         if (closed.get()) {
             return;
         }
-        final PluginScan scan = scanPluginRows();
+        final KeybindingPluginActionScanner.PluginScan scan = scanPluginRows();
         synchronized (lock) {
             applyScan(scan);
         }
         notifyListeners();
     }
-
-    /** Plugin rows plus the runtime registries seen during enumeration. */
-    private record PluginScan(
-            Map<String, KeybindingTable.PluginRow> rows, java.util.Set<RuntimeActionRegistry> registries) {}
 
     /**
      * Enumerates registered plugin actions without holding {@link #lock}: router and registry
@@ -996,39 +991,16 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      * so a registration racing the enumeration is redelivered through
      * {@link #registriesChanged()} instead of slipping through unobserved.
      */
-    private PluginScan scanPluginRows() {
-        final Map<String, KeybindingTable.PluginRow> rows = new TreeMap<>();
-        final java.util.Set<RuntimeActionRegistry> live = new java.util.HashSet<>();
-        actionRouter.snapshot().forEach((pluginId, registries) -> {
-            if (registries.isEmpty()) {
-                return;
-            }
-            final ActionRegistry registry = registries.get(registries.size() - 1);
-            if (!(registry instanceof RuntimeActionRegistry runtime)) {
-                return;
-            }
-            live.add(runtime);
+    private KeybindingPluginActionScanner.PluginScan scanPluginRows() {
+        return KeybindingPluginActionScanner.scan(actionRouter, pluginNames, diagnostic, runtime -> {
             synchronized (lock) {
                 actionListeners.computeIfAbsent(runtime, target -> target.listen(this::registriesChanged));
             }
-            runtime.snapshot().forEach((actionId, action) -> {
-                final String key = KeybindingTable.pluginRowKey(pluginId, actionId);
-                rows.put(
-                        key,
-                        new KeybindingTable.PluginRow(
-                                key,
-                                pluginId,
-                                actionId,
-                                pluginNames.apply(pluginId),
-                                action.label(),
-                                declaredStroke(action)));
-            });
         });
-        return new PluginScan(rows, live);
     }
 
     /** Applies an enumeration under {@link #lock}: drops stale listeners, replaces the rows. */
-    private void applyScan(final PluginScan scan) {
+    private void applyScan(final KeybindingPluginActionScanner.PluginScan scan) {
         final java.util.Iterator<Map.Entry<RuntimeActionRegistry, Registration>> entries =
                 actionListeners.entrySet().iterator();
         while (entries.hasNext()) {
@@ -1039,15 +1011,6 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             }
         }
         table.setPluginRows(scan.rows());
-    }
-
-    private String declaredStroke(final ActionRegistry.Action action) {
-        try {
-            return action.defaultShortcut().map(KeyStrokeCodec::display).orElse("");
-        } catch (RuntimeException invalid) {
-            diagnostic.accept("keybindings: invalid declared default shortcut on action " + action.id());
-            return "";
-        }
     }
 
     /**

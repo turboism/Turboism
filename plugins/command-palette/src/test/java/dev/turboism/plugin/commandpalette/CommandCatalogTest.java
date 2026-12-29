@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -76,6 +77,38 @@ class CommandCatalogTest {
         assertEquals(1, entries.size());
         assertEquals("other.go", entries.get(0).id());
         assertEquals("dev.turboism.plugin.other", entries.get(0).pluginId());
+    }
+
+    @Test
+    void actionsExcludeInternalWidgetScopedDescriptors() {
+        final StubContext context = new StubContext(
+                Set.of(),
+                List.of(
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.rotation-chain-ik-fk",
+                                "ik.bend.auto",
+                                "Toggle Auto Bend",
+                                Optional.empty(),
+                                ActionScope.INTERNAL_WIDGET),
+                        new ActionDescriptor(
+                                "dev.turboism.plugin.rotation-chain-ik-fk",
+                                "fk.apply",
+                                "Apply FK Chain",
+                                Optional.empty(),
+                                ActionScope.GLOBAL_COMMAND),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.settings.open",
+                                "Settings",
+                                Optional.of("Ctrl+Alt+S"),
+                                ActionScope.GLOBAL_COMMAND)));
+
+        final List<CommandMatcher.Entry> entries = CommandCatalog.actions(context);
+
+        assertEquals(2, entries.size());
+        assertTrue(entries.stream().noneMatch(entry -> entry.id().equals("ik.bend.auto")));
+        assertTrue(entries.stream().anyMatch(entry -> entry.id().equals("fk.apply")));
+        assertTrue(entries.stream().anyMatch(entry -> entry.id().equals("turboism.core.settings.open")));
     }
 
     @Test

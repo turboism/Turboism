@@ -272,5 +272,16 @@ public final class NativeEditorCommandIds {
         return Optional.ofNullable(BY_NATIVE_ID.get(nativeId.trim()));
     }
 
+    /**
+     * Resolves a host native command identifier to its canonical {@link EditorCommand#id()}, or
+     * {@code ""} if unrecognized.
+     *
+     * @param nativeId raw native command id, may be {@code null} or blank
+     * @return canonical editor command id, or empty string if unrecognized
+     */
+    public static String commandIdForNativeId(final String nativeId) {
+        return commandForNativeId(nativeId).map(EditorCommand::id).orElse("");
+    }
+
     private NativeEditorCommandIds() {}
 }

@@ -6,6 +6,7 @@ import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -97,7 +98,8 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
             }
             runtimeRegistry.snapshot().forEach((actionId, action) -> {
                 final String label = labelOf(action, actionId);
-                descriptors.add(new ActionDescriptor(pluginId, actionId, label, action.defaultShortcut()));
+                descriptors.add(
+                        new ActionDescriptor(pluginId, actionId, label, action.defaultShortcut(), scopeOf(action)));
             });
         });
         return List.copyOf(descriptors);
@@ -106,6 +108,17 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
     @Override
     public void invoke(final String pluginId, final String actionId) {
         permissionGate.require(PermissionIds.TURBOISM_ACTION_INVOKE, "action-catalog.invoke");
+        final ActionRegistry.Action target = findAction(pluginId, actionId);
+        if (target != null && scopeOf(target) == ActionScope.INTERNAL_WIDGET) {
+            logger.warn("action-catalog: refused direct invocation of internal widget action "
+                    + pluginId
+                    + "/"
+                    + actionId
+                    + " by "
+                    + callerPluginId);
+            throw new IllegalArgumentException(
+                    "Action '" + pluginId + "/" + actionId + "' is an internal panel widget callback");
+        }
         logger.info("action-catalog: " + callerPluginId + " invoked " + pluginId + "/" + actionId);
         actionRouter.invoke(pluginId, actionId);
     }
@@ -161,6 +174,37 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
             return false;
         }
         return keybindingsOpener.test(keybindingRowId, fallbackQuery);
+    }
+
+    private ActionRegistry.Action findAction(final String pluginId, final String actionId) {
+        if (pluginId == null || pluginId.isBlank() || actionId == null || actionId.isBlank()) {
+            return null;
+        }
+        final List<ActionRegistry> registries = actionRouter.snapshot().get(pluginId);
+        if (registries == null || registries.isEmpty()) {
+            return null;
+        }
+        final ActionRegistry registry = registries.get(registries.size() - 1);
+        if (!(registry instanceof RuntimeActionRegistry runtimeRegistry)) {
+            return null;
+        }
+        return runtimeRegistry.snapshot().get(actionId);
+    }
+
+    /**
+     * Resolves {@code action}'s invocation scope, defaulting defensively to
+     * {@link ActionScope#GLOBAL_COMMAND} if the action returns {@code null} or throws.
+     *
+     * @param action the registered action
+     * @return the effective action scope
+     */
+    public static ActionScope scopeOf(final ActionRegistry.Action action) {
+        try {
+            final ActionScope scope = action.scope();
+            return scope == null ? ActionScope.GLOBAL_COMMAND : scope;
+        } catch (RuntimeException failure) {
+            return ActionScope.GLOBAL_COMMAND;
+        }
     }
 
     private static String labelOf(final ActionRegistry.Action action, final String actionId) {

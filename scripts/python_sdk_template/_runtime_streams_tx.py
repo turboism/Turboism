@@ -11,7 +11,7 @@ import sys
 import threading
 import weakref
 from collections.abc import Callable, Generator, Iterator
-from typing import TYPE_CHECKING, Any, Generic
+from typing import TYPE_CHECKING, Any, Generic, Protocol
 
 from ._runtime_handles import (
     SdkObject,
@@ -31,6 +31,14 @@ from ._runtime_wire import _T
 
 if TYPE_CHECKING:
     from ._runtime_transport import BridgeConnection
+
+
+class SdkWritableStream(Protocol):
+    """Minimal writable byte-stream protocol bridged to host ``java.io.OutputStream`` parameters."""
+
+    def write(self, data: bytes, /) -> Any:
+        """Write a chunk of raw bytes to the underlying sink."""
+        ...
 
 
 class SdkInputStream:

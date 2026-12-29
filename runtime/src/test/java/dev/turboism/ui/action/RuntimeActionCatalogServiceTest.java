@@ -11,6 +11,8 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.action.ActionDescriptor;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
+import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -260,6 +262,39 @@ class RuntimeActionCatalogServiceTest {
         assertTrue(listeners.isEmpty());
         assertEquals(false, denied.openKeybindings("native:menu/file-save", "Save"));
         assertEquals(false, openerCalled.get());
+    }
+
+    @Test
+    void enumeratesActionScopeAndRefusesDirectInvocationOfInternalWidgetActions() throws InterruptedException {
+        // Given
+        router = new RuntimeEditorUiActionRouter();
+        final CountDownLatch widgetInvoked = new CountDownLatch(1);
+        final RuntimeActionRegistry ownerRegistry = registry(OWNER);
+        ownerRegistry.register("owner.global", ActionRegistry.Action.of("owner.global", "Global", ignored -> {}));
+        ownerRegistry.register("owner.widget", ActionRegistry.Action.internalWidget("owner.widget", "Widget", ctx -> {
+            if (ctx.uiEvent().isPresent()) {
+                widgetInvoked.countDown();
+            }
+        }));
+        final RuntimeActionCatalogService catalog = catalog(CALLER, List.of(invokeGrant()));
+
+        // When
+        final List<ActionDescriptor> descriptors = catalog.actions();
+
+        // Then — scope metadata is propagated to ActionDescriptor
+        assertEquals(2, descriptors.size());
+        assertEquals(ActionScope.GLOBAL_COMMAND, descriptors.get(0).scope());
+        assertEquals(ActionScope.INTERNAL_WIDGET, descriptors.get(1).scope());
+
+        // Direct contextless catalog invocation of INTERNAL_WIDGET is refused and logged
+        assertThrows(IllegalArgumentException.class, () -> catalog.invoke(OWNER, "owner.widget"));
+        assertEquals(1, widgetInvoked.getCount());
+        assertTrue(
+                logLines.stream().anyMatch(line -> line.contains("refused") && line.contains(OWNER + "/owner.widget")));
+
+        // Panel-originated UiActionEvent routing through RuntimeEditorUiActionRouter still works
+        router.invoke(OWNER, "owner.widget", java.util.Optional.of(UiActionEvent.toggle("slider.1", true)));
+        assertTrue(widgetInvoked.await(2, TimeUnit.SECONDS));
     }
 
     private static dev.turboism.internal.core.KeybindingService stubKeybindingService(

@@ -101,7 +101,7 @@ Menu: **Turboism → Plugins → 3D Models → Import 3D Model…**. Choose "Kee
 
 The optional face-color mode is separate from retaining source materials. For the textured cube, use source materials so colors, axis labels and arrows come from the GLB itself. The default zero-angle pose looks square because it faces the red front surface.
 
-The workspace sample and ready-to-open native CMO3 are documented in [the textured cube artifacts](../../artifacts/cube-textured/README.md).
+The workspace sample and ready-to-open native CMO3 are recorded in the local test artifact directory `artifacts/cube-textured/README.md` (not tracked in this repository).
 
 ## Capabilities
 
@@ -130,7 +130,7 @@ Planes must contain one primitive and two consistently wound, strictly coplanar 
 
 The frozen textured-cube build has real menu/file-selection, Undo/Redo, save/fresh-process reopen, atlas repack and official export evidence. Standalone official Core and Viewer also evaluated/displayed the exported cube without Turboism. Small source-filter sampling deviations are retained under the user's acceptance; exact save/reopen comparisons remain strict. These findings apply to recorded inputs/builds, not arbitrary GLBs. Packed-atlas save and fresh-process reopen also preserve all 12,150 native forms and nine identical pose rasters. Current full repository checks are still being completed. Plane and two-sheet native validation remain incomplete.
 
-Plugin metadata names and descriptions have five language catalogs; the import dialogs currently use Chinese. Later packaging changes do not retroactively change frozen host evidence. See [acceptance status](../../specs/040-model-import-3d/acceptance-status.md) for exact scopes and remaining work.
+Plugin metadata names and descriptions have five language catalogs; the import dialogs currently use Chinese. Later packaging changes do not retroactively change frozen host evidence. Exact scopes and remaining work are tracked in the offline acceptance record `specs/040-model-import-3d/acceptance-status.md` (not committed to this repository).
 
 ## Troubleshooting
 
@@ -188,7 +188,7 @@ The menu import fits one camera and pivot around a fixed 400px bounding-sphere r
 
 ### Apple project and runtime export
 
-The [rotatable apple project](../../artifacts/apple-native/rotatable-r1-20261002/README.md) opens directly in the Editor, and the [runtime model](../../artifacts/apple-native/runtime-r1-20261002/README.md) opens in the official Viewer without Turboism at run time. The menu, single-step undo and redo, failure rollback, native save, fresh-process reopen, official atlas and MOC export, and 11 complete poses of the standalone official Core are verified. The official Viewer really displayed the model and responded to mouse input on the two rotation parameters; an exact Viewer angle and per-pixel comparison is not yet accepted.
+The rotatable apple project (local test artifact `artifacts/apple-native/rotatable-r1-20261002/README.md`, not tracked in this repository) opens directly in the Editor, and the runtime model (local test artifact `artifacts/apple-native/runtime-r1-20261002/README.md`, not tracked in this repository) opens in the official Viewer without Turboism at run time. The menu, single-step undo and redo, failure rollback, native save, fresh-process reopen, official atlas and MOC export, and 11 complete poses of the standalone official Core are verified. The official Viewer really displayed the model and responded to mouse input on the two rotation parameters; an exact Viewer angle and per-pixel comparison is not yet accepted.
 
 The apple source file carried no material. The red skin and brown stem come from a texture made for the source 3D model; they are neither a restored original material nor a color change inside Cubism. The original face count is 150,784 with no reduction. The CMO3 is about 96.9 MiB and the MOC about 127.5 MiB, while the official SDK MOC budget is 128 MiB. Importing and saving a larger project is slower.
 

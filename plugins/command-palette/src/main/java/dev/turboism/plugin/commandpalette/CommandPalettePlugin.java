@@ -205,21 +205,40 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     }
 
     private void subscribeEntityInvalidation() {
-        context.disposableScope().register(context.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, event -> {
-            if (event.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
-                entityIndex.clear();
-            } else {
+        context.disposableScope()
+                .register(context.eventBus().subscribe(ProjectDocumentLifecycleEvent.After.class, event -> {
+                    if (!event.succeeded()) {
+                        return;
+                    }
+                    if (event.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+                        entityIndex.clear();
+                    } else if (event.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+                        entityIndex.invalidate();
+                    }
+                }));
+        context.disposableScope()
+                .register(context.eventBus().subscribe(ModelObjectLifecycleEvent.After.class, event -> {
+                    if (event.succeeded()) {
+                        entityIndex.invalidate();
+                    }
+                }));
+        context.disposableScope()
+                .register(context.eventBus().subscribe(ParameterStructureLifecycleEvent.After.class, event -> {
+                    if (event.succeeded()) {
+                        entityIndex.invalidate();
+                    }
+                }));
+        context.disposableScope().register(context.eventBus().subscribe(HistoryLifecycleEvent.After.class, event -> {
+            if (!event.succeeded()) {
+                return;
+            }
+            final HistoryLifecycleEvent.Kind kind = event.kind();
+            if (kind == HistoryLifecycleEvent.Kind.UNDO
+                    || kind == HistoryLifecycleEvent.Kind.REDO
+                    || kind == HistoryLifecycleEvent.Kind.MOVE_TO) {
                 entityIndex.invalidate();
             }
         }));
-        context.disposableScope()
-                .register(context.eventBus()
-                        .subscribe(ModelObjectLifecycleEvent.class, event -> entityIndex.invalidate()));
-        context.disposableScope()
-                .register(context.eventBus()
-                        .subscribe(ParameterStructureLifecycleEvent.class, event -> entityIndex.invalidate()));
-        context.disposableScope()
-                .register(context.eventBus().subscribe(HistoryLifecycleEvent.class, event -> entityIndex.invalidate()));
     }
 
     private ActionRegistry.Action openAction() {

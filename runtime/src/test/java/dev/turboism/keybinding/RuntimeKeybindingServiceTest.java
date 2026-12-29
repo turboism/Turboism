@@ -12,6 +12,7 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -455,6 +456,35 @@ class RuntimeKeybindingServiceTest {
                 service,
                 "{\"version\":1,\"customs\":[{\"id\":\"save\",\"label\":\"Dup\",\"nativeStroke\":\"F5\",\"order\":0}]}",
                 KeybindingService.ProfileValidationError.BUILTIN_ROW_ID_CONFLICT);
+        service.close();
+    }
+
+    @Test
+    void internalWidgetActionsAreExcludedFromKeybindingTableAndShortcutSlots() {
+        service();
+        registry.register("example.global", ActionRegistry.Action.of("example.global", "Global", "F7", context -> {}));
+        registry.register(
+                "example.widget",
+                ActionRegistry.Action.internalWidget("example.widget", "Panel Slider", context -> {}));
+        registry.register(
+                "example.widget.shortcut",
+                ActionRegistry.Action.of(
+                        "example.widget.shortcut",
+                        "Panel Shortcut Widget",
+                        "F8",
+                        ActionScope.INTERNAL_WIDGET,
+                        context -> {}));
+
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        assertEquals(
+                "F7", row(service, "plugin:" + PLUGIN_ID + "/example.global").effectiveStroke());
+        assertFalse(service.snapshot().stream()
+                .anyMatch(candidate -> candidate.id().equals("plugin:" + PLUGIN_ID + "/example.widget")));
+        assertFalse(service.snapshot().stream()
+                .anyMatch(candidate -> candidate.id().equals("plugin:" + PLUGIN_ID + "/example.widget.shortcut")));
+        assertFalse(service.snapshot().stream().anyMatch(candidate -> "F8".equals(candidate.effectiveStroke())));
         service.close();
     }
 
