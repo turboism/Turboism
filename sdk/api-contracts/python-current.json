@@ -127574,6 +127574,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "default_value": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Any | None"
+              }
+            ],
             "of": [
               {
                 "is_async": false,
@@ -127590,6 +127598,31 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "writer"
+                  }
+                ],
+                "return_annotation": "SettingsBinding"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Callable[[], Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reader"
+                  },
+                  {
+                    "annotation": "Callable[[Any], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "writer"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "default_value"
                   }
                 ],
                 "return_annotation": "SettingsBinding"
