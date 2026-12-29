@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -231,6 +232,30 @@ final class ParameterPaletteCoalescingTest {
 
         assertEquals(1, rebuildCalls.get());
         assertEquals(0, selectionCalls.get());
+    }
+
+    @Test
+    void endDocumentLoadDoesNotEvictDirectTexturePrepackedCache() {
+        ModelOpenFlowBridge.beginFactoryOpen();
+        try {
+            final BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+            final long expectedBytes = 16L * 16L * 4L;
+            DirectTextureUploadBridge.offerPrepackedRgba(
+                    img, 16, 16, false, ModelOpenFlowBridge.loadSessionGeneration());
+            assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+
+            assertEquals(
+                    expectedBytes,
+                    DirectTextureUploadBridge.prepackedCacheBytes(),
+                    "ParameterPaletteCoalesceBridge.endDocumentLoad must not evict prepacked RGBA cache");
+            assertNotNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, 16, 16, false));
+        } finally {
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
     }
 
     @Test

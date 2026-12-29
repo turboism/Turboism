@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Transparency;
@@ -220,7 +221,7 @@ public final class DirectTextureUploadParityTest {
         assertEquals(1, env.unpackSkipPixels);
 
         // Non-GL3 fallback holds at most one SoftReference>64 MiB buffer, reuses it across pages, and clears on
-        // ModelOpenFlowBridge.endDocumentLoad().
+        // ModelOpenFlowBridge.onFirstFrameRenderCompleted().
         final FakeJoglEnv nonGl3 = FakeJoglEnv.create(false);
         final long allocBefore = DirectTextureUploadBridge.oversizedDirectAllocationCount();
         final long reuseBefore = DirectTextureUploadBridge.fallbackBufferReuseCount();
@@ -234,7 +235,7 @@ public final class DirectTextureUploadParityTest {
         assertEquals(allocBefore + 1L, DirectTextureUploadBridge.oversizedDirectAllocationCount());
         assertEquals(reuseBefore + 1L, DirectTextureUploadBridge.fallbackBufferReuseCount());
 
-        ModelOpenFlowBridge.endDocumentLoad();
+        ModelOpenFlowBridge.onFirstFrameRenderCompleted();
         assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
     }
 
@@ -403,11 +404,16 @@ public final class DirectTextureUploadParityTest {
         assertTrue(gl3Env.mipmapGenerated);
         assertEquals(alignOut[0], gl3Env.boundTexture);
 
-        // endDocumentLoad() immediately clears unconsumed PREPACK_CACHE entries, and subsequent
-        // cache-miss upload still produces byte-identical RGBA pixels.
-        DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
+        // Normal endDocumentLoad() retains PREPACK_CACHE for first-frame upload, whereas
+        // onFirstFrameRenderCompleted() clears unconsumed entries and subsequent cache-miss upload
+        // still produces byte-identical RGBA pixels.
+        ModelOpenFlowBridge.beginFactoryOpen();
+        DirectTextureUploadBridge.offerPrepackedRgba(
+                img, alignedW, alignedH, false, ModelOpenFlowBridge.loadSessionGeneration());
         assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
         ModelOpenFlowBridge.endDocumentLoad();
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        ModelOpenFlowBridge.onFirstFrameRenderCompleted();
         assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
         assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false));
 
@@ -731,7 +737,8 @@ public final class DirectTextureUploadParityTest {
     }
 
     @Test
-    void documentLoadEndReleasesPrepackedCachePoolAndFallback() throws Exception {
+    void normalDocumentLoadRetainsPrepackedCacheUntilFirstFrameAndPaletteBridgeDoesNotEvict() throws Exception {
+        ModelOpenFlowBridge.abortDocumentLoad();
         DirectTextureUploadBridge.releaseRetainedState();
         ParameterPaletteCoalesceBridge.resetForTest(null);
         try {
@@ -739,10 +746,13 @@ public final class DirectTextureUploadParityTest {
             final BufferedImage cachedImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
             final int requiredBytes = 32 * 32 * 4;
 
-            // Seed DIRECT_BUFFER_POOL, PREPACK_CACHE, and transientFallbackBuffer.
-            DirectTextureUploadBridge.offerPrepackedRgba(pooledImg, 32, 32, false);
+            // Open a load session and seed PREPACK_CACHE, DIRECT_BUFFER_POOL, and transientFallbackBuffer.
+            ModelOpenFlowBridge.beginFactoryOpen();
+            final long session1 = ModelOpenFlowBridge.loadSessionGeneration();
+            ModelOpenFlowBridge.markFactorySetupCompleted(new Object());
+            DirectTextureUploadBridge.offerPrepackedRgba(pooledImg, 32, 32, false, session1);
             DirectTextureUploadBridge.clearPrepackedCache();
-            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false);
+            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false, session1);
             final FakeJoglEnv gl3Env = FakeJoglEnv.create(true);
             gl3Env.resetRecording(4, 0, 0, 0);
             assertEquals(
@@ -759,40 +769,50 @@ public final class DirectTextureUploadParityTest {
             assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
             assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
 
-            // ModelOpenFlowBridge.endDocumentLoad() releases PREPACK_CACHE, DIRECT_BUFFER_POOL, and fallback.
+            // Normal ModelOpenFlowBridge.endDocumentLoad() and ParameterPaletteCoalesceBridge.endDocumentLoad()
+            // must preserve PREPACK_CACHE for the upcoming first JOGL render frame.
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
             ModelOpenFlowBridge.endDocumentLoad();
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            assertTrue(ModelOpenFlowBridge.isAwaitingFirstFrame());
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            // First-frame GL upload consumes prepacked RGBA without synchronous GL-thread packRgbaPremultiplied.
+            final long hitsBefore = DirectTextureUploadBridge.prepackedCacheHitCount();
+            final long syncPacksBefore = DirectTextureUploadBridge.syncGlThreadPackCount();
+            gl3Env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, cachedImg, false, false)
+                            & 1L);
+            assertEquals(hitsBefore + 1L, DirectTextureUploadBridge.prepackedCacheHitCount());
+            assertEquals(
+                    syncPacksBefore,
+                    DirectTextureUploadBridge.syncGlThreadPackCount(),
+                    "First-frame upload must consume prepacked RGBA without GL-thread synchronous packing");
+            assertEquals(1, gl3Env.texImage2dUploads.size());
+            assertArrayEquals(referencePremulRgba(cachedImg, 32, 32, false), gl3Env.texImage2dUploads.get(0));
+
+            // Frame-end event releases remaining session state, pool, and fallback buffer.
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
             assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
             assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
             assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
-            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
 
-            // Re-seed all three and verify nested ParameterPaletteCoalesceBridge loads retain state
-            // until the outermost endDocumentLoad() completes.
-            ParameterPaletteCoalesceBridge.beginDocumentLoad();
-            ParameterPaletteCoalesceBridge.beginDocumentLoad();
-            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false);
-            assertEquals(
-                    1L,
-                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, pooledImg, false, false)
-                            & 1L);
-            assertEquals(
-                    1L,
-                    DirectTextureUploadBridge.tryUploadFlagged(nonGl3.shader, nonGl3.gl3, imgOver64, false, false)
-                            & 1L);
-            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
-            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            // Document close event also immediately releases retained state even if no first frame occurred.
+            ModelOpenFlowBridge.beginFactoryOpen();
+            DirectTextureUploadBridge.offerPrepackedRgba(
+                    cachedImg, 32, 32, false, ModelOpenFlowBridge.loadSessionGeneration());
+            ModelOpenFlowBridge.endDocumentLoad();
             assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
-
-            // Inner endDocumentLoad() (remainingDepth == 1) must not evict outer retained state.
-            ParameterPaletteCoalesceBridge.endDocumentLoad();
-            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
-            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
-            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
-
-            // Outermost endDocumentLoad() (remainingDepth == 0) releases PREPACK_CACHE, pool, and fallback.
-            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            ModelOpenFlowBridge.onDocumentClosed();
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
             assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
-            assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
             assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
             assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
 
@@ -806,6 +826,7 @@ public final class DirectTextureUploadParityTest {
             assertArrayEquals(referencePremulRgba(cachedImg, 32, 32, false), gl3Env.texImage2dUploads.get(0));
         } finally {
             ParameterPaletteCoalesceBridge.resetForTest(null);
+            ModelOpenFlowBridge.abortDocumentLoad();
             DirectTextureUploadBridge.releaseRetainedState();
         }
     }

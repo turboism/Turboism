@@ -24,7 +24,7 @@ public final class VerifiedModelingScaleCallSites implements AutoCloseable {
 
     /** Alias for {@code CEViewContext_FormAnimationView} class. */
     public static final String MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
-            "cubism.editor-command.modeling.view-context.form-animation-view";
+            "cubism.editor-command.modeling.view-context.form-animation.class";
 
     /** Alias for {@code CModel.getObject}. */
     public static final String MODELING_MODEL_GET_OBJECT = "cubism.editor-command.modeling.model.get-object";

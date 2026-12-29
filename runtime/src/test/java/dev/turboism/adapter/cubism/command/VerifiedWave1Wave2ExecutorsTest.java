@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -337,7 +338,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         // 7. CUB3-2246 (CEViewContext_FormAnimationView) fails closed before entering edit transaction.
         int beginCallsBefore = host.editMode.beginEditCalls;
-        host.app.vc = new FakeFormAnimationView(host.document, host.model);
+        host.app.vc = new FakeFormAnimationViewContext(host.document, host.model);
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 adapter53
@@ -1086,6 +1087,168 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertTrue(
                 host.lastAdmittedUndoTargets().contains(host.grid),
                 "EDIT_REVERSE_ALL_KEYS must admit native SimpleUndo for KeyformGridSource");
+    }
+
+    @Test
+    void editReverseAllKeysOperatesModelWideSupportsMultiParamBlendShapeExtendedInterpAndUndoRedo() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Configure unselected mesh with ParamAngleY grid + BlendShape morph targets (including negative & positive).
+        host.unselectedMesh.customGrid = new FakeGrid(Set.of(host.paramAngleY.guid));
+        FakeMorphTarget blendPos = new FakeMorphTarget(0.75f, "kf-blend-pos");
+        FakeMorphTarget blendNeg = new FakeMorphTarget(-0.25f, "kf-blend-neg");
+        host.unselectedMesh.morphTargetSet.add(host.paramBlendA.guid, blendPos);
+        host.unselectedMesh.morphTargetSet.add(host.paramBlendA.guid, blendNeg);
+
+        // Include a WarpDeformer in getAllObjects() bound to ParamAngleX + ParamAngleY, and an ArtPath bound to
+        // ParamBlendA.
+        FakeWarpDeformer deformer = new FakeWarpDeformer(host.document);
+        deformer.customGrid = new FakeGrid(Set.of(host.paramAngleX.guid, host.paramAngleY.guid));
+        host.document.deformers.add(deformer);
+        FakeMorphTarget artPathBlend = new FakeMorphTarget(1.0f, "kf-ap-blend");
+        host.artPath.morphTargetSet.add(host.paramBlendA.guid, artPathBlend);
+        host.document.extraObjects.add(host.artPath);
+
+        // Empty selection: EDIT_REVERSE_ALL_KEYS must still operate model-wide across CModelSource.getAllObjects().
+        host.selector.setItems(List.of());
+        int undoPosBefore = host.undoManager.pos;
+        int dirtyBefore = host.document.dirtyCount;
+        int updateInstancesBefore = host.document.updateInstancesCalls;
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest(
+                                List.of("ParamAngleX", "ParamAngleY", "ParamBlendA")))
+                        .status());
+
+        // Single atomic GroupUndo, model instances updated, document marked dirty.
+        assertEquals(undoPosBefore + 1, host.undoManager.pos, "must record a single atomic GroupUndo");
+        assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+        assertEquals(updateInstancesBefore + 1, host.document.updateInstancesCalls);
+
+        // Normal grids reversed across ALL affected objects regardless of selection:
+        // - selectable: ParamAngleX
+        // - unselectedMesh: ParamAngleY
+        // - deformer: ParamAngleX, ParamAngleY
+        assertEquals(List.of(host.paramAngleX.guid), host.grid.reversedParams);
+        assertEquals(List.of(host.paramAngleY.guid), host.unselectedMesh.customGrid.reversedParams);
+        assertEquals(List.of(host.paramAngleX.guid, host.paramAngleY.guid), deformer.customGrid.reversedParams);
+
+        // BlendShape morph targets negated across unselectedMesh and artPath.
+        assertEquals(-0.75f, blendPos.keyValue, 1e-4f);
+        assertEquals(0.25f, blendNeg.keyValue, 1e-4f);
+        assertEquals(-1.0f, artPathBlend.keyValue, 1e-4f);
+        assertEquals(3, host.morphTargetReverseCalls);
+
+        // Extended interpolation undo registered BEFORE mutations, and sync called AFTER with recalculate=true.
+        assertEquals(1, host.extendedInterpUndoCalls);
+        assertTrue(
+                host.extendedInterpUndoBeforeReverse,
+                "extended interpolation undo must be registered before mutating grids/morph targets");
+        assertEquals(
+                List.of(host.selectable, deformer, host.artPath, host.unselectedMesh),
+                host.lastExtendedInterpUndoTargets);
+        assertEquals(1, host.extendedInterpSyncCalls);
+        assertEquals(
+                List.of(host.selectable, deformer, host.artPath, host.unselectedMesh),
+                host.lastExtendedInterpSyncTargets);
+        assertTrue(host.lastExtendedInterpSyncFlag);
+
+        // Single Undo restores normal grids, BlendShape morph targets, and extended interpolation undo.
+        host.undoManager.undo();
+        assertTrue(host.grid.reversedParams.isEmpty(), "undo must restore selectable grid");
+        assertTrue(host.unselectedMesh.customGrid.reversedParams.isEmpty(), "undo must restore unselected mesh grid");
+        assertTrue(deformer.customGrid.reversedParams.isEmpty(), "undo must restore deformer grid");
+        assertEquals(0.75f, blendPos.keyValue, 1e-4f, "undo must restore positive BlendShape key");
+        assertEquals(-0.25f, blendNeg.keyValue, 1e-4f, "undo must restore negative BlendShape key");
+        assertEquals(1.0f, artPathBlend.keyValue, 1e-4f, "undo must restore ArtPath BlendShape key");
+        assertEquals(1, host.extendedInterpUndoRevertedCount);
+
+        // Single Redo re-applies all normal grids, BlendShape morph targets, and extended interpolation undo.
+        host.undoManager.redo();
+        assertEquals(List.of(host.paramAngleX.guid), host.grid.reversedParams);
+        assertEquals(List.of(host.paramAngleY.guid), host.unselectedMesh.customGrid.reversedParams);
+        assertEquals(List.of(host.paramAngleX.guid, host.paramAngleY.guid), deformer.customGrid.reversedParams);
+        assertEquals(-0.75f, blendPos.keyValue, 1e-4f);
+        assertEquals(0.25f, blendNeg.keyValue, 1e-4f);
+        assertEquals(-1.0f, artPathBlend.keyValue, 1e-4f);
+        assertEquals(1, host.extendedInterpUndoRedoneCount);
+
+        // Partial-missing parameter list fails closed with INVALID_STATE and rolls back cleanly without dirtying.
+        int reverseBeforeMissing = host.reverseCalls;
+        int morphBeforeMissing = host.morphTargetReverseCalls;
+        int dirtyBeforeMissing = host.document.dirtyCount;
+        int undoPosBeforeMissing = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest(List.of("ParamAngleX", "ParamMissing")))
+                        .status());
+        assertEquals(reverseBeforeMissing, host.reverseCalls, "missing param must not reverse any grid");
+        assertEquals(morphBeforeMissing, host.morphTargetReverseCalls, "missing param must not reverse any morph");
+        assertEquals(dirtyBeforeMissing, host.document.dirtyCount, "missing param must not mark dirty");
+        assertEquals(undoPosBeforeMissing, host.undoManager.pos, "missing param must roll back undo history");
+
+        // Valid parameter with zero bound normal grids and zero BlendShape targets returns INVALID_STATE cleanly.
+        FakeParameter unboundParam =
+                new FakeParameter("ParamUnbound", new FakeParameterGuid("guid-unbound"), -30f, 30f, 0f);
+        host.document.parameters.add(unboundParam);
+        int dirtyBeforeUnbound = host.document.dirtyCount;
+        int undoPosBeforeUnbound = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamUnbound"))
+                        .status());
+        assertEquals(dirtyBeforeUnbound, host.document.dirtyCount, "unbound param must not mark dirty");
+        assertEquals(undoPosBeforeUnbound, host.undoManager.pos, "unbound param must roll back undo history");
+    }
+
+    @Test
+    void editReverseAllKeysRejectsFormAnimationViewAndMissingSelectorsFailClosed() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // FormAnimationView (CUB3-2246) must return INVALID_STATE before beginEdit or dirtying.
+        host.app.vc = new FakeFormAnimationViewContext(host.document, host.model);
+        int beginBefore = host.editMode.beginEditCalls;
+        int dirtyBefore = host.document.dirtyCount;
+        int reverseBefore = host.reverseCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamAngleX"))
+                        .status());
+        assertEquals(beginBefore, host.editMode.beginEditCalls, "FormAnimationView must reject before beginEdit");
+        assertEquals(dirtyBefore, host.document.dirtyCount, "FormAnimationView must not mark dirty");
+        assertEquals(reverseBefore, host.reverseCalls, "FormAnimationView must not reverse keys");
+
+        // Restore normal ModelingView and verify missing required selectors fail closed with UNAVAILABLE before
+        // beginEdit.
+        host.app.vc = host.viewContext;
+        for (String requiredAlias : List.of(
+                ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
+                ReverseAllKeysSupport.MODELING_MODEL_SOURCE_ALL_OBJECTS,
+                ReverseAllKeysSupport.MODELING_MORPH_TARGET_SET_CONTAINS_PARAMETER,
+                ReverseAllKeysSupport.MODELING_MORPH_TARGET_UTILS_CHANGE_PARAMETER,
+                ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_ADD_UNDO,
+                ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_SYNC_OBJECTS)) {
+            VerifiedMemberResolver missing = host.modelingResolverWithout("5.3.05", requiredAlias);
+            VerifiedEditorCommandAdapter missingAdapter = host.adapterWithModeling("5.3.05", missing);
+            int beginBeforeMissing = host.editMode.beginEditCalls;
+            assertEquals(
+                    EditorCommandResult.Status.UNAVAILABLE,
+                    missingAdapter
+                            .execute(new EditorEditReverseAllKeysRequest("ParamAngleX"))
+                            .status(),
+                    "missing selector must fail closed with UNAVAILABLE: " + requiredAlias);
+            assertEquals(
+                    beginBeforeMissing,
+                    host.editMode.beginEditCalls,
+                    "missing selector must fail before beginEdit: " + requiredAlias);
+        }
     }
 
     @Test
@@ -2286,6 +2449,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeUpdateManager updateManager = new FakeUpdateManager();
 
         {
+            unselectedMesh.customGrid = new FakeGrid(Set.of());
             model.registerRotationDeformer(rotationDeformerSource.deformerGuid, rotationDeformerInstance);
             model.parameterSet.setDefault(paramAngleX.guid, 0f);
             model.parameterSet.setDefault(paramAngleY.guid, 0f);
@@ -2329,6 +2493,15 @@ class VerifiedWave1Wave2ExecutorsTest {
         List<?> lastReflectedTargetGuids = List.of();
         int reverseCalls;
         FakeParameterGuid lastReversedGuid;
+        int morphTargetReverseCalls;
+        int extendedInterpUndoCalls;
+        boolean extendedInterpUndoBeforeReverse;
+        List<Object> lastExtendedInterpUndoTargets = List.of();
+        int extendedInterpUndoRevertedCount;
+        int extendedInterpUndoRedoneCount;
+        int extendedInterpSyncCalls;
+        List<Object> lastExtendedInterpSyncTargets = List.of();
+        boolean lastExtendedInterpSyncFlag;
         int addParam6ArgCalls;
         int addParam7ArgCalls;
         int drawOrderSetCalls;
@@ -2973,6 +3146,18 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "apply",
                             "(Ljava/util/List;L" + pGuidC + ";Ljava/lang/Object;Ljava/lang/Integer;Ljava/lang/Float;)V",
                             PUB),
+                    StaticSelector.method(
+                            ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_ADD_UNDO,
+                            eiC,
+                            "addUndo",
+                            "(Ljava/lang/Iterable;L" + groupC + ";)V",
+                            PUB),
+                    StaticSelector.method(
+                            ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_SYNC_OBJECTS,
+                            eiC,
+                            "syncObjects",
+                            "(Ljava/util/List;Z)V",
+                            PUB),
                     StaticSelector.field(
                             Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
                             eiC,
@@ -2999,6 +3184,15 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "getAllParameters",
                             "()Ljava/util/List;",
                             PUB),
+                    StaticSelector.method(
+                            ReverseAllKeysSupport.MODELING_MODEL_SOURCE_ALL_OBJECTS,
+                            docC,
+                            "getAllObjects",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.classSelector(
+                            ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
+                            internalName(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, pC, "getGuid", "()L" + pGuidC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_ID, pC, "getId", "()L" + idC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_ID_STRING, idC, "getIdString", "()Ljava/lang/String;", PUB),
@@ -3140,7 +3334,6 @@ class VerifiedWave1Wave2ExecutorsTest {
             String projectorC = internalName(FakeMeshProjector.class);
             String viewUpdaterC = internalName(FakeViewUpdater.class);
             String modelUpdateCtxC = internalName(FakeModelUpdateContext.class);
-            String formAnimViewC = internalName(FakeFormAnimationView.class);
             String ctrlInstC = internalName(FakeControllableInstance.class);
             String warpFormC = internalName(FakeWarpDeformerForm.class);
             String rotFormC = internalName(FakeRotationDeformerForm.class);
@@ -3150,8 +3343,6 @@ class VerifiedWave1Wave2ExecutorsTest {
             String formTxC = internalName(FakeFormTransform.class);
 
             selectors.addAll(List.of(
-                    StaticSelector.classSelector(
-                            VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimViewC),
                     StaticSelector.method(
                             VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
                             modelC,
@@ -3253,6 +3444,18 @@ class VerifiedWave1Wave2ExecutorsTest {
                             morphSetC,
                             "getMorphTargetListForParameter",
                             "(L" + pGuidC + ";)Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            ReverseAllKeysSupport.MODELING_MORPH_TARGET_SET_CONTAINS_PARAMETER,
+                            morphSetC,
+                            "contains",
+                            "(L" + pGuidC + ";)Z",
+                            PUB),
+                    StaticSelector.method(
+                            ReverseAllKeysSupport.MODELING_MORPH_TARGET_UTILS_CHANGE_PARAMETER,
+                            morphUtilsC,
+                            "changeParameter",
+                            "(L" + morphTargetC + ";L" + pGuidC + ";Ljava/lang/Float;)L" + simpleUndoC + ";",
                             PUB),
                     StaticSelector.method(
                             MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEY_VALUE,
@@ -3617,8 +3820,8 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeFormAnimationView extends FakeViewContext {
-        FakeFormAnimationView(final FakeDocument doc, final FakeModel model) {
+    public static final class FakeFormAnimationViewContext extends FakeViewContext {
+        FakeFormAnimationViewContext(final FakeDocument doc, final FakeModel model) {
             super(doc, model);
         }
     }
@@ -3890,6 +4093,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final List<FakeArtMeshSource> artMeshes;
         FakePartSource rootPart;
         final List<FakeWarpDeformer> deformers = new ArrayList<>();
+        final List<Object> extraObjects = new ArrayList<>();
         int updateInstancesCalls;
         int dirtyCount;
 
@@ -3925,6 +4129,13 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public List<FakeArtMeshSource> getAllArtMeshes() {
             return artMeshes;
+        }
+
+        public List<Object> getAllObjects() {
+            List<Object> all = new ArrayList<>(artMeshes);
+            all.addAll(deformers);
+            all.addAll(extraObjects);
+            return all;
         }
 
         public void addParameterControllableSource(final FakeControllable controllable) {
@@ -3964,6 +4175,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final int undoGeometryBlendGeneration;
         private final FakeDeformerGuid undoDrawableDeformerGuid;
         private final List<FakeKeyformOnGrid> undoGridKeyforms;
+        private final List<FakeParameterGuid> undoGridReversedParams;
         private final Map<FakeParameterGuid, List<FakeMorphTarget>> undoMorphTargets;
         private final Runnable customUndo;
         private final Runnable customRedo;
@@ -3981,6 +4193,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         private int redoGeometryBlendGeneration;
         private FakeDeformerGuid redoDrawableDeformerGuid;
         private List<FakeKeyformOnGrid> redoGridKeyforms;
+        private List<FakeParameterGuid> redoGridReversedParams;
         private Map<FakeParameterGuid, List<FakeMorphTarget>> redoMorphTargets;
 
         public FakeSimpleUndo(final String label, final Object target, final Object unused) {
@@ -3992,6 +4205,7 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.target = Objects.requireNonNull(target, "target");
             this.customUndo = customUndo;
             this.customRedo = customRedo;
+            this.undoGridReversedParams = target instanceof FakeGrid grid ? new ArrayList<>(grid.reversedParams) : null;
             if (target instanceof FakeForm form) {
                 this.undoDrawOrder = form.drawOrder;
                 this.undoOpacity = form.opacity;
@@ -4230,12 +4444,21 @@ class VerifiedWave1Wave2ExecutorsTest {
                         entry.getKey().scale = entry.getValue();
                     }
                 }
+            } else if (target instanceof FakeGrid grid && undoGridReversedParams != null) {
+                this.redoGridReversedParams = new ArrayList<>(grid.reversedParams);
+                grid.reversedParams.clear();
+                grid.reversedParams.addAll(undoGridReversedParams);
             }
         }
 
         void redo() {
             if (customRedo != null) {
                 customRedo.run();
+                return;
+            }
+            if (target instanceof FakeGrid grid && redoGridReversedParams != null) {
+                grid.reversedParams.clear();
+                grid.reversedParams.addAll(redoGridReversedParams);
                 return;
             }
             if (target instanceof FakeForm form) {
@@ -4875,7 +5098,7 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeMorphTarget {
-        final float keyValue;
+        float keyValue;
         final Object keyformGuid;
 
         FakeMorphTarget(final float keyValue, final Object keyformGuid) {
@@ -4897,6 +5120,11 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         void add(final FakeParameterGuid guid, final FakeMorphTarget target) {
             byParam.computeIfAbsent(guid, ignored -> new ArrayList<>()).add(target);
+        }
+
+        public boolean contains(final FakeParameterGuid guid) {
+            List<FakeMorphTarget> list = byParam.get(guid);
+            return list != null && !list.isEmpty();
         }
 
         Map<FakeParameterGuid, List<FakeMorphTarget>> snapshot() {
@@ -4947,6 +5175,23 @@ class VerifiedWave1Wave2ExecutorsTest {
                     controllable instanceof FakeArtPathSource ap ? ap.createDefaultArtPathKeyform() : new FakeForm();
             controllable.keyformsByGuid.put(kfGuid, kf);
             controllable.morphTargetSet.add(paramGuid, new FakeMorphTarget(keyValue, kfGuid));
+        }
+
+        public FakeSimpleUndo changeParameter(
+                final FakeMorphTarget target, final FakeParameterGuid paramGuid, final Float newKeyValue) {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(paramGuid, "paramGuid");
+            Objects.requireNonNull(newKeyValue, "newKeyValue");
+            final float oldValue = target.keyValue;
+            final float nextValue = newKeyValue;
+            // Native ChangeMorphTargetParameterUndoRedo constructor immediately invokes redo().
+            target.keyValue = nextValue;
+            FakeModelingHost.CURRENT.morphTargetReverseCalls++;
+            return new FakeSimpleUndo(
+                    "ChangeMorphTargetParameter",
+                    target,
+                    () -> target.keyValue = oldValue,
+                    () -> target.keyValue = nextValue);
         }
     }
 
@@ -5483,6 +5728,7 @@ class VerifiedWave1Wave2ExecutorsTest {
     public static final class FakeGrid {
         final Set<FakeParameterGuid> boundParameters;
         final List<FakeKeyformOnGrid> keyformsOnGrid = new ArrayList<>();
+        final List<FakeParameterGuid> reversedParams = new ArrayList<>();
         FakeControllable owner;
 
         FakeGrid(final Set<FakeParameterGuid> boundParameters) {
@@ -5527,6 +5773,7 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
             FakeModelingHost.CURRENT.lastReversedGuid = param;
             FakeModelingHost.CURRENT.reverseCalls++;
+            reversedParams.add(param);
         }
 
         public boolean containsParameter(final FakeParameterGuid param) {
@@ -5831,6 +6078,29 @@ class VerifiedWave1Wave2ExecutorsTest {
             FakeModelingHost.CURRENT.lastExtendedInterpDivisionCount = div;
             FakeModelingHost.CURRENT.lastExtendedInterpRadius = radius;
             FakeModelingHost.CURRENT.extendedInterpCalls++;
+        }
+
+        public void addUndo(final Iterable<?> objects, final FakeGroupUndo groupUndo) {
+            Objects.requireNonNull(objects, "objects");
+            Objects.requireNonNull(groupUndo, "groupUndo");
+            List<Object> list = new ArrayList<>();
+            objects.forEach(list::add);
+            FakeModelingHost.CURRENT.extendedInterpUndoCalls++;
+            FakeModelingHost.CURRENT.lastExtendedInterpUndoTargets = List.copyOf(list);
+            FakeModelingHost.CURRENT.extendedInterpUndoBeforeReverse = (FakeModelingHost.CURRENT.reverseCalls == 0
+                    && FakeModelingHost.CURRENT.morphTargetReverseCalls == 0);
+            groupUndo.plusAssign(new FakeSimpleUndo(
+                    "ExtendedInterpUndo",
+                    list,
+                    () -> FakeModelingHost.CURRENT.extendedInterpUndoRevertedCount++,
+                    () -> FakeModelingHost.CURRENT.extendedInterpUndoRedoneCount++));
+        }
+
+        public void syncObjects(final List<?> objects, final boolean recalculate) {
+            Objects.requireNonNull(objects, "objects");
+            FakeModelingHost.CURRENT.extendedInterpSyncCalls++;
+            FakeModelingHost.CURRENT.lastExtendedInterpSyncTargets = List.copyOf(objects);
+            FakeModelingHost.CURRENT.lastExtendedInterpSyncFlag = recalculate;
         }
     }
 
