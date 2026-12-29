@@ -479,6 +479,7 @@ public final class EditorFileCommandsVerificationManifest {
         aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
         aliases.addAll(EXPORT_COLLECTED_ANIMATION_ALIASES);
         aliases.addAll(PART_PACKAGE_ALIASES);
+        aliases.addAll(NATIVE_CSV_COMMON_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
         }
@@ -487,6 +488,9 @@ public final class EditorFileCommandsVerificationManifest {
         }
         if (version.compareTo("5.3.00") >= 0) {
             aliases.addAll(EXPORT_MOTION_V53_RESULT_ALIASES);
+            aliases.addAll(NATIVE_CSV_FILTER_V53_ALIASES);
+        } else {
+            aliases.addAll(NATIVE_CSV_FILTER_V50_ALIASES);
         }
         if (version.compareTo("5.3.04") >= 0) {
             aliases.addAll(IMPORT_MOTION_V5304_ALIASES);

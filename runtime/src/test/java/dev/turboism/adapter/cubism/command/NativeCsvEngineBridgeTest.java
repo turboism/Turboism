@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -217,8 +221,7 @@ class NativeCsvEngineBridgeTest {
         // 1. Invalid Cubism 3.0 ID (contains spaces/illegal chars)
         Path invalidIdCsv = tempDir.resolve("invalid-id.csv");
         Files.writeString(
-                invalidIdCsv,
-                "GUID,Types,ID,Name,Label color\n" + host.artMesh.guid.uuid + ",ARTMESH,Bad ID!,Face,\n");
+                invalidIdCsv, "GUID,Types,ID,Name,Label color\n" + host.artMesh.guid.uuid + ",ARTMESH,Bad ID!,Face,\n");
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, invalidIdCsv, null))
@@ -229,8 +232,7 @@ class NativeCsvEngineBridgeTest {
         // 2. Duplicate ID colliding with untouched existing Part ID
         Path dupIdCsv = tempDir.resolve("dup-id.csv");
         Files.writeString(
-                dupIdCsv,
-                "GUID,Types,ID,Name,Label color\n" + host.artMesh.guid.uuid + ",ARTMESH,PartRoot,Face,\n");
+                dupIdCsv, "GUID,Types,ID,Name,Label color\n" + host.artMesh.guid.uuid + ",ARTMESH,PartRoot,Face,\n");
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, dupIdCsv, null))
@@ -241,8 +243,7 @@ class NativeCsvEngineBridgeTest {
         // 3. Unknown GUID rejected
         Path unknownGuidCsv = tempDir.resolve("unknown-guid.csv");
         Files.writeString(
-                unknownGuidCsv,
-                "GUID,Types,ID,Name,Label color\n" + UUID.randomUUID() + ",ARTMESH,ArtMeshX,Face,\n");
+                unknownGuidCsv, "GUID,Types,ID,Name,Label color\n" + UUID.randomUUID() + ",ARTMESH,ArtMeshX,Face,\n");
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 ops.execute(resolved(EditorFileCommand.CSV_IMPORT_MODEL_IDS, unknownGuidCsv, null))
@@ -283,9 +284,8 @@ class NativeCsvEngineBridgeTest {
 
     @Test
     void csvWireCodecHandlesMultilineQuotedFieldsBomAndErrors() {
-        List<String[]> input = List.of(
-                new String[] {"GUID", "Description"},
-                new String[] {"abc", "Line 1\n\"Quoted\", Line 2"});
+        List<String[]> input =
+                List.of(new String[] {"GUID", "Description"}, new String[] {"abc", "Line 1\n\"Quoted\", Line 2"});
         byte[] encoded = CsvWireCodec.encode(input, StandardCharsets.UTF_8);
         List<String[]> decoded = CsvWireCodec.parse("\uFEFF" + new String(encoded, StandardCharsets.UTF_8));
         assertEquals(2, decoded.size());
@@ -528,6 +528,11 @@ class NativeCsvEngineBridgeTest {
                     "getId",
                     "()Ljava/lang/String;"));
             s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.OBJECT_GET_NAME,
+                    FakeObject.class,
+                    "getName",
+                    "()Ljava/lang/String;"));
+            s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.OBJECT_GET_GUID,
                     FakeObject.class,
                     "getGuid",
@@ -704,6 +709,34 @@ class NativeCsvEngineBridgeTest {
                     Set.of("cubism.editor-ui.file-commands"),
                     s,
                     NativeCsvFakeHost.class.getClassLoader());
+            final EditorAuthoringWriter fakeAuthoringWriter = new EditorAuthoringWriter() {
+                @Override
+                public EditorAuthoringTransactionCoordinator coordinator() {
+                    return null;
+                }
+
+                @Override
+                public void apply(final EditorAuthoringWrite write) {
+                    if (editMode.isEditing()) {
+                        throw new IllegalStateException("Already editing");
+                    }
+                    final FakeGroupUndo groupUndo = editMode.beginEdit(write.label());
+                    final EditorUndoContribution contribution = write.contribution(() -> true);
+                    try {
+                        contribution.undoAdmission().admit(groupUndo, contribution.standaloneLabel());
+                        contribution.mutation().run();
+                        if (!contribution.applied().getAsBoolean()) {
+                            throw new IllegalStateException("Postcondition readback failed");
+                        }
+                        editMode.endEdit(true, null);
+                        contribution.afterCommit().run();
+                    } catch (RuntimeException failure) {
+                        groupUndo.undo();
+                        editMode.endEdit(false, null);
+                        throw failure;
+                    }
+                }
+            };
             return new VerifiedTypedEditorCommandOperations(
                     resolver,
                     null,
@@ -713,7 +746,7 @@ class NativeCsvEngineBridgeTest {
                     null,
                     null,
                     null,
-                    null,
+                    fakeAuthoringWriter,
                     null,
                     null,
                     null,
@@ -962,6 +995,10 @@ class NativeCsvEngineBridgeTest {
 
             public String getId() {
                 return id;
+            }
+
+            public String getName() {
+                return localName;
             }
         }
 

@@ -110,8 +110,7 @@ class VerifiedEditorFileCommandOperationsTest {
                 ops.execute(resolved(EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER, paramCsv));
         assertEquals(EditorCommandResult.Status.EXECUTED, exportParams.status());
         String exportedParams = Files.readString(paramCsv);
-        assertTrue(exportedParams.contains(
-                "GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color"));
+        assertTrue(exportedParams.contains("GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color"));
         assertTrue(exportedParams.contains(
                 host.param.guid.uuid + ",PARAMETER,ParamAngleX,Angle X,ParamGroupHead,-30.0,0.0,30.0,false,Head X,"));
 

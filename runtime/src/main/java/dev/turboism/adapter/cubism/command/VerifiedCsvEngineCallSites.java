@@ -48,6 +48,7 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite partChildren;
     final VerifiedMethodCallSite modelAllObjects;
     final VerifiedMethodCallSite objectGetId;
+    final VerifiedMethodCallSite objectGetName;
     final VerifiedMethodCallSite objectGetGuid;
     final VerifiedMethodCallSite guidValue;
     final VerifiedMethodCallSite modelHandler;
@@ -87,19 +88,16 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite editModeEndEdit;
     final VerifiedMethodCallSite groupUndoUndo;
 
-    private VerifiedCsvEngineCallSites(
-            final VerifiedMemberResolver resolver, final VerifiedCallSiteBundle bundle) {
+    private VerifiedCsvEngineCallSites(final VerifiedMemberResolver resolver, final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
         this.csvInstance = bundle.bindStaticField(CSV_INSTANCE);
         this.csvObjectHeader = bundle.bindStaticField(CSV_OBJECT_HEADER);
         this.csvParamHeader = bundle.bindStaticField(CSV_PARAM_HEADER);
         this.csvTypeHandlers = bundle.bindStaticField(CSV_TYPE_HANDLERS);
-        this.csvFilterCreateV50 = resolver.hasAlias(CSV_FILTER_CREATE_V50)
-                ? bundle.bindConstructor(CSV_FILTER_CREATE_V50)
-                : null;
-        this.csvFilterCreateV53 = resolver.hasAlias(CSV_FILTER_CREATE_V53)
-                ? bundle.bindConstructor(CSV_FILTER_CREATE_V53)
-                : null;
+        this.csvFilterCreateV50 =
+                resolver.hasAlias(CSV_FILTER_CREATE_V50) ? bundle.bindConstructor(CSV_FILTER_CREATE_V50) : null;
+        this.csvFilterCreateV53 =
+                resolver.hasAlias(CSV_FILTER_CREATE_V53) ? bundle.bindConstructor(CSV_FILTER_CREATE_V53) : null;
         this.csvCollectObjectRows = bundle.bindStatic(CSV_COLLECT_OBJECT_ROWS);
         this.csvParseObjectRow = bundle.bind(CSV_PARSE_OBJECT_ROW);
         this.csvParseParamRow = bundle.bind(CSV_PARSE_PARAM_ROW);
@@ -123,6 +121,7 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
         this.partChildren = bundle.bind(PART_CHILDREN);
         this.modelAllObjects = bundle.bind(MODEL_ALL_OBJECTS);
         this.objectGetId = bundle.bind(OBJECT_GET_ID);
+        this.objectGetName = bundle.bind(OBJECT_GET_NAME);
         this.objectGetGuid = bundle.bind(OBJECT_GET_GUID);
         this.guidValue = bundle.bind(FILE_GUID_VALUE);
         this.modelHandler = bundle.bind(MODEL_HANDLER);

@@ -74,8 +74,7 @@ public record EditorCsvModelIdsExportOptions(
      * @return default model-ID CSV export options
      */
     public static EditorCsvModelIdsExportOptions defaults() {
-        return new EditorCsvModelIdsExportOptions(
-                true, true, true, true, true, true, false, EditorCsvEncoding.UTF_8);
+        return new EditorCsvModelIdsExportOptions(true, true, true, true, true, true, false, EditorCsvEncoding.UTF_8);
     }
 
     /**
@@ -85,8 +84,7 @@ public record EditorCsvModelIdsExportOptions(
      * @return all-types model-ID CSV export options including Aliases
      */
     public static EditorCsvModelIdsExportOptions allTypesIncludingAliases() {
-        return new EditorCsvModelIdsExportOptions(
-                true, true, true, true, true, true, true, EditorCsvEncoding.UTF_8);
+        return new EditorCsvModelIdsExportOptions(true, true, true, true, true, true, true, EditorCsvEncoding.UTF_8);
     }
 
     @Override

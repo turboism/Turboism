@@ -25,8 +25,7 @@ public enum EditorCsvEncoding {
     private final Charset charset;
     private final Set<String> supportedVersions;
 
-    EditorCsvEncoding(
-            final String charsetName, final Charset charset, final Set<String> supportedVersions) {
+    EditorCsvEncoding(final String charsetName, final Charset charset, final Set<String> supportedVersions) {
         this.charsetName = charsetName;
         this.charset = charset;
         this.supportedVersions = supportedVersions;
