@@ -359,16 +359,27 @@ def parse_class_contracts(data: bytes) -> dict:
         invoked: list[tuple[int, str, str, str]] = []
         referenced_owners: set[str] = set()
         non_null_params: set[int] = set()
+        table_switch_param_bounds: dict[int, list[int]] = {}
         if code_bytes is not None:
             is_static = bool(m_access & 0x0008)
             slot_to_param = descriptor_param_slots(m_desc, is_static)
             insns: list[tuple[int, int | None]] = []
+            prev_iload_slot: int | None = None
             pc = 0
             code_len = len(code_bytes)
             while pc < code_len:
                 op = code_bytes[pc]
                 operand: int | None = None
-                if op in (0x2A, 0x2B, 0x2C, 0x2D):  # aload_0..aload_3
+                current_iload_slot: int | None = None
+                if op in (0x1A, 0x1B, 0x1C, 0x1D):  # iload_0..iload_3
+                    operand = op - 0x1A
+                    current_iload_slot = operand
+                    step = 1
+                elif op == 0x15:  # iload
+                    operand = code_bytes[pc + 1]
+                    current_iload_slot = operand
+                    step = 2
+                elif op in (0x2A, 0x2B, 0x2C, 0x2D):  # aload_0..aload_3
                     operand = op - 0x2A
                     step = 1
                 elif op == 0x19:  # aload
@@ -393,6 +404,8 @@ def parse_class_contracts(data: bytes) -> dict:
                     pad = (4 - ((pc + 1) % 4)) % 4
                     base = pc + 1 + pad
                     _default, low, high = struct.unpack_from(">iii", code_bytes, base)
+                    if prev_iload_slot is not None and prev_iload_slot in slot_to_param:
+                        table_switch_param_bounds[slot_to_param[prev_iload_slot]] = [low, high]
                     step = (base - pc) + 12 + (high - low + 1) * 4
                 elif op == 0xAB:  # lookupswitch
                     pad = (4 - ((pc + 1) % 4)) % 4
@@ -403,10 +416,14 @@ def parse_class_contracts(data: bytes) -> dict:
                     sub = code_bytes[pc + 1]
                     if sub == 0x19:
                         (operand,) = struct.unpack_from(">H", code_bytes, pc + 2)
+                    elif sub == 0x15:
+                        (operand,) = struct.unpack_from(">H", code_bytes, pc + 2)
+                        current_iload_slot = operand
                     step = 6 if sub == 0x84 else 4
                 else:
                     step = _OPCODE_LENGTHS.get(op, 1)
                 insns.append((op, operand))
+                prev_iload_slot = current_iload_slot
                 pc += step
 
             # Detect aload <slot>; ldc/ldc_w <str>; invokestatic Intrinsics.checkNotNullParameter
@@ -435,6 +452,7 @@ def parse_class_contracts(data: bytes) -> dict:
             "invoked": invoked,
             "referencedOwners": referenced_owners,
             "nonNullParams": sorted(non_null_params),
+            "tableSwitchParamBounds": table_switch_param_bounds,
         }
 
     return {

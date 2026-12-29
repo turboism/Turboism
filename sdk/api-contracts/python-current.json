@@ -15727,64 +15727,64 @@
             "slots": false
           },
           "fields": {
-            "bake_animation": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "end_frame": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "export_user_data": {
+            "apply_frame_stepping": {
               "annotation": "bool",
               "has_default": true,
               "order": 9,
               "value": null
             },
-            "fps": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "loop": {
+            "bake_lip_sync_and_eye_blink": {
               "annotation": "bool",
               "has_default": true,
               "order": 8,
               "value": null
             },
-            "start_frame": {
-              "annotation": "int",
+            "export_events": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "eye_blink_export_mode": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "lip_sync_export_mode": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_opacity_export_mode": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "output_work_area": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "parameter_export_mode": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "part_opacity_export_mode": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "target_track": {
               "annotation": "EditorModelTrackTarget",
               "has_default": true,
               "order": 0,
-              "value": null
-            },
-            "time_decimal_places": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            },
-            "use_bezier": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 7,
-              "value": null
-            },
-            "value_decimal_places": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 5,
               "value": null
             }
           },
@@ -15814,6 +15814,159 @@
               }
             ]
           }
+        },
+        "EditorMotionExportOptions.CurveExportMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EXPORT": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$CurveExportMode",
+                "EXPORT"
+              ]
+            },
+            "NOT_OUTPUT": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$CurveExportMode",
+                "NOT_OUTPUT"
+              ]
+            },
+            "ONLY_WHEN_KEY_EXISTS": {
+              "annotation": "EditorMotionExportOptions.CurveExportMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$CurveExportMode",
+                "ONLY_WHEN_KEY_EXISTS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorMotionExportOptions.ParameterExportMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_PARAMETERS": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "ALL_PARAMETERS"
+              ]
+            },
+            "KEYED_PARAMETERS": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "KEYED_PARAMETERS"
+              ]
+            },
+            "NON_FREEZE_PARAMETERS": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "NON_FREEZE_PARAMETERS"
+              ]
+            },
+            "NON_SHY_PARAMETERS": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "NON_SHY_PARAMETERS"
+              ]
+            },
+            "NOT_OUTPUT": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "NOT_OUTPUT"
+              ]
+            },
+            "PARAMETERS_WITH_TRANSITION": {
+              "annotation": "EditorMotionExportOptions.ParameterExportMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$ParameterExportMode",
+                "PARAMETERS_WITH_TRANSITION"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorMotionExportOptions.PartOpacityExportMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_PARTS": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$PartOpacityExportMode",
+                "ALL_PARTS"
+              ]
+            },
+            "KEYED_PARTS": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$PartOpacityExportMode",
+                "KEYED_PARTS"
+              ]
+            },
+            "NON_SHY_PARTS": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$PartOpacityExportMode",
+                "NON_SHY_PARTS"
+              ]
+            },
+            "NOT_OUTPUT": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$PartOpacityExportMode",
+                "NOT_OUTPUT"
+              ]
+            },
+            "PARTS_WITH_TRANSITION": {
+              "annotation": "EditorMotionExportOptions.PartOpacityExportMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorMotionExportOptions$PartOpacityExportMode",
+                "PARTS_WITH_TRANSITION"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorMotionImportOptions": {
           "bases": [
@@ -18212,6 +18365,9 @@
         "ConflictPolicy": {
           "annotation": null
         },
+        "CurveExportMode": {
+          "annotation": null
+        },
         "Direction": {
           "annotation": null
         },
@@ -18233,7 +18389,13 @@
         "NormalizedMotion": {
           "annotation": null
         },
+        "ParameterExportMode": {
+          "annotation": null
+        },
         "ParameterKeySelection": {
+          "annotation": null
+        },
+        "PartOpacityExportMode": {
           "annotation": null
         },
         "Property": {
@@ -18271,6 +18433,7 @@
         "BaseType",
         "ClosableSdkObject",
         "ConflictPolicy",
+        "CurveExportMode",
         "Direction",
         "EditorAddParameterForRotationDeformerRequest",
         "EditorAnimatedGifExportOptions",
@@ -18351,7 +18514,9 @@
         "MultiKeyColorBlendMode",
         "MultiKeyValueMode",
         "NormalizedMotion",
+        "ParameterExportMode",
         "ParameterKeySelection",
+        "PartOpacityExportMode",
         "Property",
         "PsdBlendModePolicy",
         "SdkEnum",
@@ -53674,6 +53839,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
+              }
+            ],
             "draw_order": [
               {
                 "is_async": false,
@@ -55229,6 +55402,37 @@
                   }
                 ],
                 "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "set_keyframes": [
@@ -55262,6 +55466,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handle"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_point_corner": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
                   }
                 ],
                 "return_annotation": "None"
@@ -58337,6 +58562,76 @@
                   }
                 ],
                 "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_corner"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "x"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "y"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "corner"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              }
+            ],
+            "point_corner": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
               }
             ],
             "point_value": [
@@ -58777,6 +59072,12 @@
               "order": 1,
               "value": null
             },
+            "point_corner": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "x": {
               "annotation": "float",
               "has_default": true,
@@ -58787,6 +59088,42 @@
               "annotation": "float",
               "has_default": true,
               "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetPointCorner": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "corner": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
               "value": null
             }
           },
@@ -63956,6 +64293,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
+              }
+            ],
             "control_point_count": [
               {
                 "is_async": false,
@@ -67982,6 +68327,15 @@
                 "dev.turboism.sdk.cubism.model.ColorComposition",
                 "SOFTLIGHT"
               ]
+            },
+            "UNKNOWN": {
+              "annotation": "ColorComposition",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ColorComposition",
+                "UNKNOWN"
+              ]
             }
           },
           "is_dataclass": false,
@@ -71207,6 +71561,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "alpha_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AlphaComposition"
+              }
+            ],
             "authoring_snapshot": [
               {
                 "is_async": false,
@@ -71257,6 +71619,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "BlendMode"
+              }
+            ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
               }
             ],
             "constant_flag": [
@@ -80769,6 +81139,14 @@
                 "return_annotation": "list[PartId]"
               }
             ],
+            "color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ColorComposition"
+              }
+            ],
             "default_order": [
               {
                 "is_async": false,
@@ -87591,6 +87969,9 @@
         "SetPoint": {
           "annotation": null
         },
+        "SetPointCorner": {
+          "annotation": null
+        },
         "SetScalar": {
           "annotation": null
         },
@@ -87996,6 +88377,7 @@
         "SetCurveType",
         "SetForceFixSmoothHandle",
         "SetPoint",
+        "SetPointCorner",
         "SetScalar",
         "Setting",
         "ShapeDetail",

@@ -66,6 +66,7 @@ final class PermissionCheckedPartAndAliasTest {
         final Part readOnlyPart = readOnlyModel.parts().find(new PartId("PartA"));
 
         assertEquals(BlendMode.NORMAL, readOnlyPart.blendMode());
+        assertEquals(ColorComposition.UNKNOWN, readOnlyPart.colorComposition());
         assertEquals(1, readOnlyPart.getParameterBindings().size());
         assertEquals(
                 ParameterBindingTargetType.PART,
@@ -99,6 +100,7 @@ final class PermissionCheckedPartAndAliasTest {
         final Part rwPart = rwModel.parts().find(new PartId("PartA"));
         rwPart.setColorComposition(ColorComposition.ADD);
         assertEquals(BlendMode.ADDITIVE, rwPart.blendMode());
+        assertThrows(IllegalArgumentException.class, () -> rwPart.setColorComposition(ColorComposition.UNKNOWN));
         final PartKeyform rwKf = rwPart.ordinaryKeyform(List.of());
         rwKf.setOpacity(0.5f);
         rwKf.setDrawOrder(700);

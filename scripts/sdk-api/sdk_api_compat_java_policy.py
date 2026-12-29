@@ -28,6 +28,7 @@ from sdk_api_compat_java_models import (
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    JavaNarrowingExceptionEntry,
     PythonConstantExceptionEntry,
     PythonNarrowingExceptionEntry,
     PythonParamNarrowingExceptionEntry,
@@ -120,6 +121,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "python_constant_exceptions",
         "python_property_promotion_exceptions",
         "python_narrowing_exceptions",
+        "java_narrowing_exceptions",
         "python_param_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
@@ -430,6 +432,49 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         for symbol, rationale in raw_py_narrowing_pairs
     ]
 
+    raw_java_narrowing = data.get("java_narrowing_exceptions", [])
+    if not isinstance(raw_java_narrowing, list):
+        raise CompatPolicyError("compat policy 'java_narrowing_exceptions' must be a JSON array")
+    java_narrowing_entries: list[JavaNarrowingExceptionEntry] = []
+    seen_java_narrowing: set[tuple[str, str]] = set()
+    java_narrowing_allowed_keys = {"symbol", "kind", "rationale"}
+    java_narrowing_kinds = {"method", "constructor", "record_component"}
+    for idx, item in enumerate(raw_java_narrowing):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - java_narrowing_allowed_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind not in java_narrowing_kinds:
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] ({symbol!r}) 'kind' must be one of {sorted(java_narrowing_kinds)}"
+            )
+        _validate_cubism_narrowing_symbol(symbol, kind, idx)
+        dedup_key = (symbol, kind)
+        if dedup_key in seen_java_narrowing:
+            raise CompatPolicyError(
+                f"duplicate entry ({symbol!r}, {kind!r}) in compat policy java_narrowing_exceptions"
+            )
+        seen_java_narrowing.add(dedup_key)
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy java_narrowing_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        java_narrowing_entries.append(
+            JavaNarrowingExceptionEntry(symbol=symbol, kind=kind, rationale=rationale.strip())
+        )
+
     raw_py_param_narrowing_pairs, _ = _parse_sealed_policy_entries(
         data.get("python_param_narrowing_exceptions", []),
         field_name="python_param_narrowing_exceptions",
@@ -448,6 +493,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         python_constant_exceptions=tuple(py_const_entries),
         python_property_promotion_exceptions=tuple(py_prop_entries),
         python_narrowing_exceptions=tuple(py_narrowing_entries),
+        java_narrowing_exceptions=tuple(java_narrowing_entries),
         python_param_narrowing_exceptions=tuple(py_param_narrowing_entries),
     )
 
@@ -655,6 +701,53 @@ def validate_compat_policy(
                     ),
                     remediation=(
                         f"Remove the obsolete '{narrowing_entry.symbol}' entry from {policy_path_label}."
+                    ),
+                )
+            )
+
+    current_methods_by_display = {m.display_name for m in current.methods.values()}
+    current_rc_by_display = {rc.display_name for rc in current.record_components.values()}
+    for java_narrowing_entry in policy.java_narrowing_exceptions:
+        owner_display = (
+            java_narrowing_entry.symbol.split("#", 1)[0]
+            if java_narrowing_entry.kind in ("method", "constructor")
+            else java_narrowing_entry.symbol.rsplit(".", 1)[0]
+        )
+        if owner_display not in classes_by_display:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=java_narrowing_entry.symbol,
+                    message=(
+                        "java_narrowing_exceptions entry does not refer to a known class in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove or correct '{java_narrowing_entry.symbol}' in "
+                        f"java_narrowing_exceptions in {policy_path_label}."
+                    ),
+                )
+            )
+            continue
+        still_present = (
+            java_narrowing_entry.symbol in current_rc_by_display
+            if java_narrowing_entry.kind == "record_component"
+            else java_narrowing_entry.symbol in current_methods_by_display
+        )
+        if still_present:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=java_narrowing_entry.symbol,
+                    message=(
+                        "java_narrowing_exceptions entry still exists on the target class in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{java_narrowing_entry.symbol}' entry from "
+                        f"java_narrowing_exceptions in {policy_path_label}."
                     ),
                 )
             )

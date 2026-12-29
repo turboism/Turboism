@@ -278,6 +278,11 @@ public final class EditorArtPathReadViews {
         }
 
         @Override
+        public ColorComposition colorComposition() {
+            return core.artPathColorComposition(current().source());
+        }
+
+        @Override
         public Color multiplyColor() {
             return core.artPathMultiplyColor(model, current().source());
         }

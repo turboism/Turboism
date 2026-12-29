@@ -68,6 +68,8 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.attr-f.read-only",
             "cubism.editor-model.attr-i.set-value-auto",
             "cubism.editor-model.attr-pt.set-value-auto",
+            "cubism.editor-model.xy-tns-sequence.set-dirty",
+            "cubism.editor-model.pt-tns.set-corner",
             "cubism.editor-model.bezier-ctrl-point.set-pos",
             "cubism.editor-model.bezier-ctrl-point.set-value",
             "cubism.editor-model.bezier-ctrl-point.set-corner",

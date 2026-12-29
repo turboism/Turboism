@@ -5102,6 +5102,16 @@
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Alias#circulated on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#colorComposition()Ldev/turboism/sdk/cubism/model/ColorComposition;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK lossless color-composition getter; MCP source-properties read schema currently projects Alias#blendMode and has not yet added colorComposition."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#drawOrder()I",
     "classification": "MCP_READ",
     "endpoint": "turboism.authoring.properties.read",
@@ -5942,6 +5952,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframe(IFFZ)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setKeyframes(Ljava/util/Map;)I",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -5953,6 +5973,16 @@
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setOutHandle(ILdev/turboism/sdk/cubism/model/AnimationBezierHandle;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setPointCorner(IZ)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -6333,6 +6363,16 @@
     "reason": "SDK model handle method on AnimationKeyframe accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationKeyframe#outHandle()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationKeyframe accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationKeyframe#pointCorner()Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -8091,6 +8131,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.0+ ArtPath read domain."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#colorComposition()Ldev/turboism/sdk/cubism/model/ColorComposition;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK lossless color-composition getter; MCP ArtPath read schema currently projects ArtPath#blendMode and has not yet added colorComposition."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#controlPointCount()I",
     "classification": "MCP_READ",
@@ -10602,6 +10652,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Runs read-only evaluated parent-child containment validation across all WarpDeformers on Cubism 5.0.00+."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#alphaComposition()Ldev/turboism/sdk/cubism/model/AlphaComposition;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK Cubism 5.3+ alpha-composition getter; MCP source-properties read schema has not yet added Drawable#alphaComposition."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#authoringSnapshot()Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;",
     "classification": "MCP_READ",
     "endpoint": "turboism.authoring.properties.read",
@@ -10651,6 +10711,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Drawable#blendMode through MCP drawable, geometry, mask, keyform, and source-properties read tools."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#colorComposition()Ldev/turboism/sdk/cubism/model/ColorComposition;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK lossless color-composition getter; MCP source-properties read schema currently projects Drawable#blendMode and has not yet added colorComposition."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#constantFlag()B",
     "classification": "MCP_READ",
@@ -13691,6 +13761,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Part#childIds through MCP object and source-properties read tools."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Part#colorComposition()Ldev/turboism/sdk/cubism/model/ColorComposition;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK Cubism 5.3+ lossless color-composition getter; MCP source-properties read schema currently projects Part#blendMode and has not yet added colorComposition."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#defaultOrder()I",
     "classification": "MCP_READ",

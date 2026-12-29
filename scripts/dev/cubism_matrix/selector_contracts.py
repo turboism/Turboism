@@ -1,12 +1,16 @@
 """Static bytecode contract verification for externalized Cubism selectors.
 
-Enforces three invariants beyond erased JVM descriptor matching:
+Enforces five invariants beyond erased JVM descriptor matching:
 1. Generic ``Signature`` parameter element types match the caller contract
    (following 1-hop synthetic static Kotlin bridge methods).
 2. Kotlin ``Intrinsics.checkNotNullParameter`` non-null parameter checks
    present in target bytecode are explicitly declared in the contract config.
 3. Methods marked ``nonModal: true`` must not reference ``SceneImportSettingUI``
    or ``UUOption`` directly or through same-class helper invocations.
+4. Methods declaring ``descriptorPrefix`` must have a JVM method descriptor
+   starting with that exact parameter-list prefix.
+5. Methods declaring ``tableSwitchParamBounds`` must have matching
+   ``iload <param>; tableswitch [low..high]`` dispatch bounds in bytecode.
 """
 
 from __future__ import annotations
@@ -71,6 +75,30 @@ def load_selector_contracts(path: Path) -> tuple[dict[str, dict], list[str]]:
         non_modal = entry.get("nonModal")
         if non_modal is not None and not isinstance(non_modal, bool):
             errors.append(f"{path}: {alias}: 'nonModal' must be a boolean")
+            continue
+        desc_prefix = entry.get("descriptorPrefix")
+        if desc_prefix is not None and (not isinstance(desc_prefix, str) or not desc_prefix):
+            errors.append(f"{path}: {alias}: 'descriptorPrefix' must be a non-empty string")
+            continue
+        switch_bounds = entry.get("tableSwitchParamBounds")
+        if switch_bounds is not None and (
+            not isinstance(switch_bounds, dict)
+            or not all(
+                isinstance(k, str)
+                and k.isdigit()
+                and isinstance(v, list)
+                and len(v) == 2
+                and isinstance(v[0], int)
+                and not isinstance(v[0], bool)
+                and isinstance(v[1], int)
+                and not isinstance(v[1], bool)
+                and v[0] <= v[1]
+                for k, v in switch_bounds.items()
+            )
+        ):
+            errors.append(
+                f"{path}: {alias}: 'tableSwitchParamBounds' must map digit strings to [low, high] integer bounds"
+            )
             continue
         parsed[alias] = entry
     return parsed, errors
@@ -201,6 +229,28 @@ def verify_selector_contract(
                 f"{prefix}non-modal selector {alias!r} call chain references forbidden modal UI "
                 f"class(es): {', '.join(forbidden)}"
             )
+
+    # 4. Exact method descriptor prefix (guards parameter list / ordering across releases)
+    expected_desc_prefix = contract.get("descriptorPrefix")
+    if expected_desc_prefix is not None and not descriptor.startswith(expected_desc_prefix):
+        failures.append(
+            f"{prefix}selector {alias!r} descriptor prefix mismatch: "
+            f"expected prefix {expected_desc_prefix!r}, actual {descriptor!r}"
+        )
+
+    # 5. Bytecode tableswitch dispatch bounds on integer mode parameters
+    declared_switch_bounds = {
+        int(k): [v[0], v[1]] for k, v in (contract.get("tableSwitchParamBounds") or {}).items()
+    }
+    if declared_switch_bounds:
+        actual_switch_bounds = method.get("tableSwitchParamBounds") or {}
+        for param_idx, expected_bounds in sorted(declared_switch_bounds.items()):
+            actual_bounds = actual_switch_bounds.get(param_idx)
+            if actual_bounds != expected_bounds:
+                failures.append(
+                    f"{prefix}selector {alias!r} tableswitch param[{param_idx}] bounds mismatch: "
+                    f"expected {expected_bounds!r}, actual {actual_bounds!r}"
+                )
 
     return failures
 

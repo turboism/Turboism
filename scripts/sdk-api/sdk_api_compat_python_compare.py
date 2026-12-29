@@ -444,7 +444,9 @@ def validate_python_compat_policy(
                     ),
                 )
             )
-        elif member_name in matched_class.get("methods", {}):
+        elif member_name in matched_class.get("methods", {}) or member_name in matched_class.get(
+            "fields", {}
+        ):
             violations.append(
                 CompatibilityViolation(
                     surface="python",
@@ -749,11 +751,16 @@ def check_python_compatibility(
                 old_fld = old_fields[fld_name]
                 new_fld = new_fields.get(fld_name)
                 if new_fld is None:
+                    field_symbol = f"{cls_symbol}.{fld_name}"
+                    if compat_policy is not None and compat_policy.is_python_narrowing_exception(
+                        field_symbol
+                    ):
+                        continue
                     violations.append(
                         CompatibilityViolation(
                             surface="python",
                             code="PY_FIELD_REMOVED",
-                            symbol=f"{cls_symbol}.{fld_name}",
+                            symbol=field_symbol,
                             message="public class attribute, dataclass field, or enum constant was removed",
                             remediation="Restore the attribute/field/constant or keep a deprecated property/alias.",
                         )

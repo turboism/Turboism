@@ -186,6 +186,10 @@ def _check_record_components(
             continue
         new = current.record_components.get(key)
         if new is None:
+            if compat_policy is not None and compat_policy.is_java_narrowing_exception(
+                old.display_name, "record_component"
+            ):
+                continue
             accessor = baseline.methods.get((old.owner, old.name, f"(){old.descriptor}"))
             allowed, block_reason, block_remediation = retirement_ctx.evaluate(
                 symbol=old.display_name,
@@ -286,9 +290,14 @@ def _check_methods(
         if new is None and "static" not in old.flags:
             new = _find_inherited_method(current, old.owner, old.name, old.descriptor)
         if new is None:
+            kind = "constructor" if old.is_constructor else "method"
+            if compat_policy is not None and compat_policy.is_java_narrowing_exception(
+                old.display_name, kind
+            ):
+                continue
             allowed, block_reason, block_remediation = retirement_ctx.evaluate(
                 symbol=old.display_name,
-                kind="constructor" if old.is_constructor else "method",
+                kind=kind,
                 baseline_annotations=old.annotations,
             )
             if allowed:

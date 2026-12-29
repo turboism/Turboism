@@ -41,6 +41,8 @@ class CubismEditorModelAvailabilityContractTest {
         assertFrom53(Part.class.getMethod("setMaskIds", List.class));
         assertFrom53(Part.class.getMethod("alphaComposition"));
         assertFrom53(Part.class.getMethod("setAlphaComposition", AlphaComposition.class));
+        assertFrom53(Part.class.getMethod("colorComposition"));
+        assertFrom53(Part.class.getMethod("setColorComposition", ColorComposition.class));
         assertFrom53(Part.class.getMethod("setOpacity", float.class));
     }
 
@@ -53,6 +55,7 @@ class CubismEditorModelAvailabilityContractTest {
 
     @Test
     void drawableOverrideIncludesTheDeclared5300Contract() throws Exception {
+        assertFrom53(Drawable.class.getMethod("alphaComposition"));
         assertFrom53(Drawable.class.getMethod("setAlphaComposition", AlphaComposition.class));
     }
 

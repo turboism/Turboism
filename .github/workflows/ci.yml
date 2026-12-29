@@ -1,10 +1,9 @@
 # Minimum ordinary CI gate. Expensive host and release integration checks remain
 # in their dedicated workflows and completed-commit verification paths.
 #
-# Pull requests run `:buildSrc:test`, the fast `devCheck` gate (including
-# `@all-module-spotless`), and affected subproject `:test` tasks plus root
-# verification and Python SDK gates (falling back to all module tests and
-# managed root gates on shared build/SDK/core changes) under an isolated Xvfb
+# The required devCheck job selects checks for documentation and plugin changes.
+# Runtime changes retain devCheck and affected tests. Shared build, SDK, core
+# and unknown changes run the full PR suite. Gradle runs on an isolated Xvfb
 # display. Merge queue (`merge_group`) and pushes to `main` execute the full
 # `devCheck` + `checkCompletedCommit` closure (all module tests, packaged
 # verification, Javadoc, formatting and tooling selftests). This workflow never
@@ -72,25 +71,19 @@ jobs:
       - name: Audit GitHub Actions workflows
         run: python3 scripts/check-workflows.py
 
-      - name: Run fast development gate on pull requests
+      - name: Run development checks and affected tests on pull requests
         if: github.event_name == 'pull_request'
         env:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck --console=plain
-
-      - name: Run affected module tests, Python SDK tests, and root verification gates on pull requests
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          SELECTED="$(python3 scripts/select_affected_tests.py --base "$BASE_SHA")"
-          if [ -z "$SELECTED" ]; then
-            echo "No affected module test, Python SDK, or root verification gate tasks to run."
-            exit 0
+          SELECTED="$(python3 scripts/select_affected_tests.py --pr --base "$TURBOISM_SDK_API_BASE_REF")"
+          if [[ -z "$SELECTED" ]]; then
+            echo "::error::The PR selector returned no verification tasks."
+            exit 1
           fi
           mapfile -t TASKS <<< "$SELECTED"
-          echo "Running affected module tests, Python SDK tests, and root verification gates (${#TASKS[@]}): ${TASKS[*]}"
+          echo "PR tasks (${#TASKS[@]}): ${TASKS[*]}"
           xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain
 
       - name: Install image optimizer for completed-commit verification
@@ -108,8 +101,7 @@ jobs:
 
   # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
   # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
-  # Fork pull requests cannot access repository secrets; all PRs are still gated by the offline
-  # sidecar integrity test inside devCheck.
+  # Fork PRs cannot access secrets. Changes to host tables or sidecars retain full devCheck.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-

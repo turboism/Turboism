@@ -484,9 +484,7 @@ public final class McpSourcePropertiesDomain {
                         case "opacity" -> d.setOpacity(requireOpacity(entry.getValue()));
                         case "drawOrder" -> d.setDrawOrder(requireDrawOrder(entry.getValue()));
                         case "invertedMask" -> d.setInvertedMask(requireBool(entry.getValue(), "invertedMask"));
-                        case "colorComposition" ->
-                            d.setColorComposition(
-                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "colorComposition" -> d.setColorComposition(parseColorComposition(entry.getValue()));
                         case "alphaComposition" -> d.setAlphaComposition(parseAlphaComposition(entry.getValue()));
                         case "multiplyColor" -> d.setMultiplyColor(parseColor(entry.getValue()));
                         case "screenColor" -> d.setScreenColor(parseColor(entry.getValue()));
@@ -540,9 +538,7 @@ public final class McpSourcePropertiesDomain {
                             p.setInvertClippingMask(requireBool(entry.getValue(), "invertClippingMask"));
                         case "enableDrawOrderGroup" ->
                             p.setEnableDrawOrderGroup(requireBool(entry.getValue(), "enableDrawOrderGroup"));
-                        case "colorComposition" ->
-                            p.setColorComposition(
-                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "colorComposition" -> p.setColorComposition(parseColorComposition(entry.getValue()));
                         case "alphaComposition" -> p.setAlphaComposition(parseAlphaComposition(entry.getValue()));
                         case "multiplyColor" -> p.setMultiplyColor(parseColor(entry.getValue()));
                         case "screenColor" -> p.setScreenColor(parseColor(entry.getValue()));
@@ -571,9 +567,7 @@ public final class McpSourcePropertiesDomain {
                         case "useOffscreen" -> a.setUseOffscreen(requireBool(entry.getValue(), "useOffscreen"));
                         case "invertClippingMask" ->
                             a.setInvertClippingMask(requireBool(entry.getValue(), "invertClippingMask"));
-                        case "colorComposition" ->
-                            a.setColorComposition(
-                                    ColorComposition.valueOf(McpDomainSupport.text(entry.getValue(), 64)));
+                        case "colorComposition" -> a.setColorComposition(parseColorComposition(entry.getValue()));
                         case "alphaComposition" -> a.setAlphaComposition(parseAlphaComposition(entry.getValue()));
                         case "multiplyColor" -> a.setMultiplyColor(parseColor(entry.getValue()));
                         case "screenColor" -> a.setScreenColor(parseColor(entry.getValue()));
@@ -788,6 +782,14 @@ public final class McpSourcePropertiesDomain {
             ids.add(id);
         }
         return List.copyOf(ids);
+    }
+
+    private static ColorComposition parseColorComposition(final Object raw) {
+        final ColorComposition composition = ColorComposition.valueOf(McpDomainSupport.text(raw, 64));
+        if (composition == ColorComposition.UNKNOWN) {
+            throw new IllegalArgumentException("colorComposition cannot be UNKNOWN");
+        }
+        return composition;
     }
 
     private static AlphaComposition parseAlphaComposition(final Object raw) {

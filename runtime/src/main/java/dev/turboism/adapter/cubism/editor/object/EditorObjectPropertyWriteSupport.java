@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.bridge.NativeWarpBezierBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -954,16 +955,17 @@ abstract class EditorObjectPropertyWriteSupport {
      */
     public void setColorComposition(
             final Object modelSource, final Object objectSource, final ColorComposition composition) {
+        final ColorComposition requested = EditorCompositionCodec.requireWritableColorComposition(composition);
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
-                setColorComposition(modelSource, objectSource, composition);
+                setColorComposition(modelSource, objectSource, requested);
                 return null;
             });
             return;
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue =
-                hostEnumValue(handles().colorCompositionValues(), "Color composition", composition.name());
+        final Object hostValue = EditorCompositionCodec.resolveHostEnum(
+                handles().colorCompositionValues(), "Color composition", requested.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
@@ -982,9 +984,10 @@ abstract class EditorObjectPropertyWriteSupport {
      */
     public void setAlphaComposition(
             final Object modelSource, final Object objectSource, final AlphaComposition composition) {
+        final AlphaComposition requested = EditorCompositionCodec.requireWritableAlphaComposition(composition);
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism object write", () -> {
-                setAlphaComposition(modelSource, objectSource, composition);
+                setAlphaComposition(modelSource, objectSource, requested);
                 return null;
             });
             return;
@@ -995,8 +998,8 @@ abstract class EditorObjectPropertyWriteSupport {
                             + " AlphaComposition member family).");
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue =
-                hostEnumValue(handles().alphaCompositionValues(), "Alpha composition", composition.name());
+        final Object hostValue = EditorCompositionCodec.resolveHostEnum(
+                handles().alphaCompositionValues(), "Alpha composition", requested.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
@@ -1004,19 +1007,6 @@ abstract class EditorObjectPropertyWriteSupport {
                 "Set ArtMesh alpha composition",
                 () -> handles().artMeshSourceSetAlphaComposition().invoke(objectSource, hostValue),
                 () -> handles().artMeshSourceAlphaComposition().invoke(objectSource) == hostValue);
-    }
-
-    Object hostEnumValue(final VerifiedMethodCallSite valuesSite, final String label, final String name) {
-        final Object values = valuesSite.invokeStatic();
-        if (!(values instanceof Object[] hostValues)) {
-            throw unavailable("Editor " + label + " host values are unavailable.");
-        }
-        for (Object hostValue : hostValues) {
-            if (hostValue instanceof Enum<?> mode && name.equals(mode.name())) {
-                return hostValue;
-            }
-        }
-        throw new UnsupportedOperationException(label + " " + name + " is not supported by this Cubism host.");
     }
 
     /**

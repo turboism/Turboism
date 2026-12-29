@@ -473,28 +473,42 @@ class McpDocumentFileDomainTest {
         motionArgs.put("overwritePolicy", "REJECT_EXISTING");
         motionArgs.put("documentSnapshotId", snap);
         motionArgs.put("targetTrack", Map.of("trackIndex", 1));
-        motionArgs.put("bakeAnimation", true);
-        motionArgs.put("startFrame", 5);
-        motionArgs.put("endFrame", 120);
-        motionArgs.put("fps", 60);
-        motionArgs.put("valueDecimalPlaces", 4);
-        motionArgs.put("timeDecimalPlaces", 2);
-        motionArgs.put("useBezier", false);
-        motionArgs.put("loop", true);
-        motionArgs.put("exportUserData", true);
+        motionArgs.put("outputWorkArea", true);
+        motionArgs.put("parameterExportMode", "NON_FREEZE_PARAMETERS");
+        motionArgs.put("partOpacityExportMode", "NON_SHY_PARTS");
+        motionArgs.put("modelOpacityExportMode", "ONLY_WHEN_KEY_EXISTS");
+        motionArgs.put("lipSyncExportMode", "NOT_OUTPUT");
+        motionArgs.put("eyeBlinkExportMode", "ONLY_WHEN_KEY_EXISTS");
+        motionArgs.put("exportEvents", false);
+        motionArgs.put("bakeLipSyncAndEyeBlink", true);
+        motionArgs.put("applyFrameStepping", true);
         var motionOut = f.call(McpDocumentFileDomain.EXPORT_MOTION, motionArgs);
         assertEquals("EXECUTED", motionOut.get("outcome"), motionOut.toString());
         var motionOpts = (EditorMotionExportOptions) f.lastRequest.options().orElseThrow();
         assertEquals(EditorModelTrackTarget.byIndex(1), motionOpts.targetTrack());
-        assertTrue(motionOpts.bakeAnimation());
-        assertEquals(5, motionOpts.startFrame());
-        assertEquals(120, motionOpts.endFrame());
-        assertEquals(60, motionOpts.fps());
-        assertEquals(4, motionOpts.valueDecimalPlaces());
-        assertEquals(2, motionOpts.timeDecimalPlaces());
-        assertFalse(motionOpts.useBezier());
-        assertTrue(motionOpts.loop());
-        assertTrue(motionOpts.exportUserData());
+        assertTrue(motionOpts.outputWorkArea());
+        assertEquals(
+                EditorMotionExportOptions.ParameterExportMode.NON_FREEZE_PARAMETERS, motionOpts.parameterExportMode());
+        assertEquals(EditorMotionExportOptions.PartOpacityExportMode.NON_SHY_PARTS, motionOpts.partOpacityExportMode());
+        assertEquals(
+                EditorMotionExportOptions.CurveExportMode.ONLY_WHEN_KEY_EXISTS, motionOpts.modelOpacityExportMode());
+        assertEquals(EditorMotionExportOptions.CurveExportMode.NOT_OUTPUT, motionOpts.lipSyncExportMode());
+        assertEquals(EditorMotionExportOptions.CurveExportMode.ONLY_WHEN_KEY_EXISTS, motionOpts.eyeBlinkExportMode());
+        assertFalse(motionOpts.exportEvents());
+        assertTrue(motionOpts.bakeLipSyncAndEyeBlink());
+        assertTrue(motionOpts.applyFrameStepping());
+
+        // Invalid enum value must fail with explicit schema validation error
+        var badMotionArgs = new LinkedHashMap<String, Object>();
+        badMotionArgs.put("operationId", "exp-motion-invalid");
+        badMotionArgs.put("grantId", f.grant(UserFileMode.WRITE, List.of("json")));
+        badMotionArgs.put("overwritePolicy", "REJECT_EXISTING");
+        badMotionArgs.put("documentSnapshotId", snap);
+        badMotionArgs.put("parameterExportMode", "INVALID_MODE");
+        var schemaError = assertThrows(
+                McpToolCatalog.SchemaMismatch.class, () -> f.call(McpDocumentFileDomain.EXPORT_MOTION, badMotionArgs));
+        assertTrue(schemaError.getMessage().contains("parameterExportMode"), schemaError.getMessage());
+        assertTrue(schemaError.getMessage().contains("INVALID_MODE"), schemaError.getMessage());
 
         f.command = EditorFileCommand.IMPORT_MOTION;
         f.commandId = EditorFileCommand.IMPORT_MOTION.id();

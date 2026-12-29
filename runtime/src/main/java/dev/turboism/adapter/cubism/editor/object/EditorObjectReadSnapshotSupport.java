@@ -841,6 +841,26 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     /**
+     * Derives an ArtPath's legacy blend mode from its host color composition.
+     *
+     * @param artPathSource the art path source
+     * @return the art path blend mode
+     */
+    public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
+        return handles().composition.artPathBlendMode(artPathSource);
+    }
+
+    /**
+     * Decodes this ArtPath's host color composition.
+     *
+     * @param artPathSource the art path source
+     * @return the art path color composition
+     */
+    public dev.turboism.sdk.cubism.model.ColorComposition artPathColorComposition(final Object artPathSource) {
+        return handles().composition.artPathColorComposition(artPathSource);
+    }
+
+    /**
      * Active read snapshot.
      *
      * @param identity the identity

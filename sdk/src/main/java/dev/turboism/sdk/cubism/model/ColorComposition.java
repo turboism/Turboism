@@ -46,5 +46,7 @@ public enum ColorComposition {
     /** Hsl hue option. */
     HSL_HUE,
     /** Hsl color option. */
-    HSL_COLOR
+    HSL_COLOR,
+    /** Backend did not expose a recognizable composition value. */
+    UNKNOWN
 }

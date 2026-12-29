@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -217,14 +218,94 @@ class EditorFileCommandRequestTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorModelTrackTarget(java.util.OptionalInt.of(0), Optional.of("id")));
+        assertFalse(motionOpts.outputWorkArea());
+        assertEquals(EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS, motionOpts.parameterExportMode());
+        assertEquals(EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS, motionOpts.partOpacityExportMode());
+        assertEquals(EditorMotionExportOptions.CurveExportMode.EXPORT, motionOpts.modelOpacityExportMode());
+        assertEquals(EditorMotionExportOptions.CurveExportMode.EXPORT, motionOpts.lipSyncExportMode());
+        assertEquals(EditorMotionExportOptions.CurveExportMode.EXPORT, motionOpts.eyeBlinkExportMode());
+        assertTrue(motionOpts.exportEvents());
+        assertFalse(motionOpts.bakeLipSyncAndEyeBlink());
+        assertFalse(motionOpts.applyFrameStepping());
+
         assertThrows(
-                IllegalArgumentException.class,
+                NullPointerException.class,
                 () -> new EditorMotionExportOptions(
-                        EditorModelTrackTarget.first(), false, -1, 0, -1, 3, 3, true, true, false));
+                        null,
+                        false,
+                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        true,
+                        false,
+                        false));
         assertThrows(
-                IllegalArgumentException.class,
+                NullPointerException.class,
                 () -> new EditorMotionExportOptions(
-                        EditorModelTrackTarget.first(), false, 30, 10, 5, 3, 3, true, true, false));
+                        EditorModelTrackTarget.first(),
+                        false,
+                        null,
+                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        true,
+                        false,
+                        false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(),
+                        false,
+                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                        null,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        true,
+                        false,
+                        false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(),
+                        false,
+                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                        null,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        true,
+                        false,
+                        false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(),
+                        false,
+                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        null,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        true,
+                        false,
+                        false));
+        assertThrows(
+                NullPointerException.class,
+                () -> new EditorMotionExportOptions(
+                        EditorModelTrackTarget.first(),
+                        false,
+                        EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                        EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        EditorMotionExportOptions.CurveExportMode.EXPORT,
+                        null,
+                        true,
+                        false,
+                        false));
     }
 
     @Test

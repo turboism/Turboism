@@ -249,19 +249,41 @@ public final class McpDocumentFileSchemas {
                 input.put("documentSnapshotId", text(128));
                 input.put("overwritePolicy", overwritePolicy());
                 input.put("targetTrack", targetTrack());
-                input.put("bakeAnimation", booleanSchema());
-                input.put("startFrame", nonNegativeInteger());
-                input.put("endFrame", nonNegativeInteger());
-                input.put("fps", nonNegativeInteger());
-                input.put("valueDecimalPlaces", nonNegativeInteger());
-                input.put("timeDecimalPlaces", nonNegativeInteger());
-                input.put("useBezier", booleanSchema());
-                input.put("loop", booleanSchema());
-                input.put("exportUserData", booleanSchema());
+                input.put("outputWorkArea", booleanSchema());
+                input.put(
+                        "parameterExportMode",
+                        Map.of(
+                                "enum",
+                                List.of(
+                                        "ALL_PARAMETERS",
+                                        "PARAMETERS_WITH_TRANSITION",
+                                        "KEYED_PARAMETERS",
+                                        "NON_SHY_PARAMETERS",
+                                        "NON_FREEZE_PARAMETERS",
+                                        "NOT_OUTPUT")));
+                input.put(
+                        "partOpacityExportMode",
+                        Map.of(
+                                "enum",
+                                List.of(
+                                        "ALL_PARTS",
+                                        "PARTS_WITH_TRANSITION",
+                                        "KEYED_PARTS",
+                                        "NON_SHY_PARTS",
+                                        "NOT_OUTPUT")));
+                input.put(
+                        "modelOpacityExportMode",
+                        Map.of("enum", List.of("EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT")));
+                input.put("lipSyncExportMode", Map.of("enum", List.of("EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT")));
+                input.put(
+                        "eyeBlinkExportMode", Map.of("enum", List.of("EXPORT", "ONLY_WHEN_KEY_EXISTS", "NOT_OUTPUT")));
+                input.put("exportEvents", booleanSchema());
+                input.put("bakeLipSyncAndEyeBlink", booleanSchema());
+                input.put("applyFrameStepping", booleanSchema());
                 required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
                 title = "Export motion3.json from active animation scene";
                 description =
-                        "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 CMotionExporter parameters. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+                        "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 native Cubism motion exporter dialog parameters (defaults: outputWorkArea=false, parameterExportMode=ALL_PARAMETERS, partOpacityExportMode=ALL_PARTS, modelOpacityExportMode=EXPORT, lipSyncExportMode=EXPORT, eyeBlinkExportMode=EXPORT, exportEvents=true, bakeLipSyncAndEyeBlink=false, applyFrameStepping=false). EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.IMPORT_MOTION -> {
                 input.put("grantId", text(128));
