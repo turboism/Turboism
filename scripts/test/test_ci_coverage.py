@@ -333,6 +333,8 @@ ALLOWED_GATE_ARGS = frozenset(
         "--no-daemon",
         "--offline",
         "--console=plain",
+        "--init-script",
+        "gradle/init-ci-cache.gradle.kts",
         "--stacktrace",
         "--continue",
     }
@@ -561,9 +563,13 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     affected_step = pr_steps[0]
     assert f"{AFFECTED_TEST_SELECTOR} --pr --base" in affected_step["run"]
     assert 'mapfile -t TASKS <<< "$SELECTED"' in affected_step["run"]
-    assert ["--no-daemon", PR_TASK_ARRAY, "--console=plain"] in ci_commands, (
-        "PR CI must pass the selected tasks to Gradle"
-    )
+    assert [
+        "--no-daemon",
+        PR_TASK_ARRAY,
+        "--console=plain",
+        "--init-script",
+        "gradle/init-ci-cache.gradle.kts",
+    ] in ci_commands, "PR CI must pass the selected tasks and CI cache init script to Gradle"
     assert (
         "github.event.pull_request.base.sha" in str(affected_step.get("env", {}))
         or "github.event.pull_request.base.sha" in affected_step["run"]
@@ -1376,6 +1382,13 @@ def check_gates(
     )
     assert "checkPythonLint" in dev_check, "Python lint and formatting must run in devCheck"
     assert "checkPythonTypecheck" in dev_check, "Python static typecheck must run in devCheck"
+    typecheck_body = bodies.get("checkPythonTypecheck", [])
+    assert '"scripts/test/python-typecheck-ratchet-allowlist.json"' in typecheck_body, (
+        "checkPythonTypecheck must declare scripts/test/python-typecheck-ratchet-allowlist.json as an input"
+    )
+    assert '"scripts"' in typecheck_body, (
+        "checkPythonTypecheck must track all non-test Python scripts under scripts/ as inputs"
+    )
     assert "checkScriptRatchets" in dev_check, "script size ratchet gate must run in devCheck"
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
@@ -1643,6 +1656,7 @@ scripts/test/test_check_commit_hygiene_sync.py
 scripts/test/test_check_cubism_version_coverage.py
 scripts/test/test_check_doc_language.py
 scripts/test/test_check_golden_snapshots.py
+scripts/test/test_check_python_typecheck.py
 scripts/test/test_check_remote_hygiene.py
 scripts/test/test_check_suppress_warnings.py
 scripts/test/test_reusable_commit_hygiene.py
@@ -2795,6 +2809,34 @@ def self_test_affected_selector() -> None:
     )
     assert any("cache-cleanup" in v for v in missing_cleanup_violations), missing_cleanup_violations
 
+    bad_writer_on_success_cleanup_yaml = (
+        "jobs:\n"
+        "  dev-check:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    steps:\n"
+        "      - name: Set up Gradle\n"
+        f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
+        "        with:\n"
+        "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
+        "          cache-cleanup: on-success\n"
+    )
+    on_success_cleanup_violations = check_workflows.audit_workflow_text(
+        bad_writer_on_success_cleanup_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-cleanup: always" in v for v in on_success_cleanup_violations), (
+        on_success_cleanup_violations
+    )
+
+    bad_writer_never_cleanup_yaml = bad_writer_on_success_cleanup_yaml.replace(
+        "cache-cleanup: on-success", "cache-cleanup: never"
+    )
+    never_cleanup_violations = check_workflows.audit_workflow_text(
+        bad_writer_never_cleanup_yaml, ".github/workflows/ci.yml"
+    )
+    assert any("cache-cleanup: always" in v for v in never_cleanup_violations), (
+        never_cleanup_violations
+    )
+
     bad_writer_unrestricted_write_yaml = (
         "jobs:\n"
         "  dev-check:\n"
@@ -2804,7 +2846,7 @@ def self_test_affected_selector() -> None:
         f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
         "        with:\n"
         "          cache-read-only: false\n"
-        "          cache-cleanup: on-success\n"
+        "          cache-cleanup: always\n"
     )
     unrestricted_write_violations = check_workflows.audit_workflow_text(
         bad_writer_unrestricted_write_yaml, ".github/workflows/ci.yml"
@@ -2822,9 +2864,162 @@ def self_test_affected_selector() -> None:
         f"        uses: gradle/actions/setup-gradle@{setup_gradle_sha}\n"
         "        with:\n"
         "          cache-read-only: ${{ github.ref != 'refs/heads/main' }}\n"
-        "          cache-cleanup: on-success\n"
+        "          cache-cleanup: always\n"
     )
     assert check_workflows.audit_workflow_text(good_writer_yaml, ".github/workflows/ci.yml") == []
+
+    # Verify CI uses the CI-only init script and event-driven cache pruning workflow contract.
+    ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "cache-cleanup: always" in ci_text
+    assert ci_text.count("--init-script gradle/init-ci-cache.gradle.kts") == 2
+    init_cache_script = (ROOT / "gradle/init-ci-cache.gradle.kts").read_text(encoding="utf-8")
+    assert "buildCache.setRemoveUnusedEntriesAfterDays(1)" in init_cache_script
+
+    prune_wf = yaml.safe_load(
+        (ROOT / ".github/workflows/prune-gradle-build-cache.yml").read_text(encoding="utf-8")
+    )
+    assert prune_wf["permissions"] == {"actions": "write", "contents": "read"}
+    prune_on = prune_wf.get("on", prune_wf.get(True, {}))
+    assert prune_on["workflow_run"]["workflows"] == ["CI"]
+    assert prune_on["workflow_run"]["branches"] == ["main"]
+    assert prune_on["workflow_run"]["types"] == ["completed"]
+    assert "workflow_dispatch" in prune_on
+
+    # Unit-test scripts/prune_gradle_build_cache.py selection, shared-cache preservation, and 404 idempotency.
+    prune_spec = importlib.util.spec_from_file_location(
+        "prune_gradle_build_cache", ROOT / "scripts/prune_gradle_build_cache.py"
+    )
+    assert prune_spec is not None and prune_spec.loader is not None
+    prune_mod = importlib.util.module_from_spec(prune_spec)
+    sys.modules["prune_gradle_build_cache"] = prune_mod
+    prune_spec.loader.exec_module(prune_mod)
+
+    sample_entries = [
+        prune_mod.CacheEntry(
+            101, "gradle-build-cache-v2-old", "refs/heads/main", "2026-12-28T18:00:00Z", 3000
+        ),
+        prune_mod.CacheEntry(
+            103, "gradle-build-cache-v2-new", "refs/heads/main", "2026-12-28T21:00:00Z", 3200
+        ),
+        prune_mod.CacheEntry(
+            102, "gradle-build-cache-v2-mid", "refs/heads/main", "2026-12-28T20:00:00Z", 3100
+        ),
+        prune_mod.CacheEntry(
+            201,
+            "gradle-home-v2|Linux-X64|dev-check[a]",
+            "refs/heads/main",
+            "2026-12-28T17:00:00Z",
+            500,
+        ),
+        prune_mod.CacheEntry(
+            202,
+            "gradle-home-v2|Linux-X64|dev-check[b]",
+            "refs/heads/main",
+            "2026-12-28T19:00:00Z",
+            510,
+        ),
+        prune_mod.CacheEntry(
+            203,
+            "gradle-home-v2|Linux-X64|dev-check[c]",
+            "refs/heads/main",
+            "2026-12-28T21:05:00Z",
+            520,
+        ),
+        prune_mod.CacheEntry(
+            301, "gradle-dependencies-v2-abc", "refs/heads/main", "2026-12-20T00:00:00Z", 400
+        ),
+        prune_mod.CacheEntry(
+            302, "gradle-wrapper-zips-v2-def", "refs/heads/main", "2026-12-20T00:00:00Z", 200
+        ),
+        prune_mod.CacheEntry(
+            303, "gradle-transforms-v2-ghi", "refs/heads/main", "2026-12-20T00:00:00Z", 150
+        ),
+        prune_mod.CacheEntry(
+            304,
+            "gradle-generated-gradle-jars-v2-jkl",
+            "refs/heads/main",
+            "2026-12-20T00:00:00Z",
+            100,
+        ),
+        prune_mod.CacheEntry(
+            401, "gradle-build-cache-v2-pr", "refs/pull/42/merge", "2026-12-28T10:00:00Z", 999
+        ),
+    ]
+    plan_default = prune_mod.select_caches_to_delete(sample_entries)
+    assert [e.cache_id for e in plan_default.kept] == [103, 203, 202]
+    assert [e.cache_id for e in plan_default.to_delete] == [102, 101, 201]
+    assert {e.cache_id for e in plan_default.skipped} == {301, 302, 303, 304, 401}
+
+    plan_keep_two = prune_mod.select_caches_to_delete(
+        sample_entries, keep_build_cache=2, keep_gradle_home=1
+    )
+    assert [e.cache_id for e in plan_keep_two.kept] == [103, 102, 203]
+    assert [e.cache_id for e in plan_keep_two.to_delete] == [101, 202, 201]
+
+    import io
+    import urllib.error
+
+    class _FakeResponse:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self._data = json.dumps(payload).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self._data
+
+        def __enter__(self) -> _FakeResponse:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    deleted_urls: list[str] = []
+
+    def _fake_opener(req: object) -> _FakeResponse:
+        method = req.get_method()  # type: ignore[attr-defined]
+        url = req.full_url  # type: ignore[attr-defined]
+        if method == "GET":
+            return _FakeResponse(
+                {
+                    "total_count": 3,
+                    "actions_caches": [
+                        {
+                            "id": 103,
+                            "key": "gradle-build-cache-v2-new",
+                            "ref": "refs/heads/main",
+                            "created_at": "2026-12-28T21:00:00Z",
+                            "size_in_bytes": 3200,
+                        },
+                        {
+                            "id": 102,
+                            "key": "gradle-build-cache-v2-mid",
+                            "ref": "refs/heads/main",
+                            "created_at": "2026-12-28T20:00:00Z",
+                            "size_in_bytes": 3100,
+                        },
+                        {
+                            "id": 101,
+                            "key": "gradle-build-cache-v2-old",
+                            "ref": "refs/heads/main",
+                            "created_at": "2026-12-28T18:00:00Z",
+                            "size_in_bytes": 3000,
+                        },
+                    ],
+                }
+            )
+        assert method == "DELETE"
+        deleted_urls.append(url)
+        if url.endswith("/101"):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))
+        return _FakeResponse({})
+
+    summary = prune_mod.prune_caches(
+        "https://api.github.com", "turboism/Turboism", "tok", opener=_fake_opener
+    )
+    assert summary.kept == 1
+    assert summary.deleted == 1
+    assert summary.already_gone == 1
+    assert summary.reclaimed_bytes == 3100
+    assert len(deleted_urls) == 2
 
     # Audit rule check: reviewedCubismArtifactTest exclusions must match the controlled allowlist.
     assert check_workflows.audit_reviewed_cubism_artifact_exclusions(ROOT) == []
