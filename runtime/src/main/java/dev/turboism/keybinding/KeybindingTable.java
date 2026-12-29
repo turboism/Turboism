@@ -41,17 +41,36 @@ final class KeybindingTable {
 
     /** One native-command row: the host keystroke plus the user's binding state. */
     record NativeRow(
-            String id, String label, String nativeStroke, State state, String boundStroke, boolean custom, int order) {
+            String id,
+            String label,
+            String nativeStroke,
+            State state,
+            String boundStroke,
+            boolean custom,
+            int order,
+            String editorCommandId) {
         NativeRow {
             Objects.requireNonNull(id, "id");
             label = label == null ? "" : label;
             nativeStroke = requireStroke(nativeStroke, "nativeStroke");
             Objects.requireNonNull(state, "state");
             boundStroke = boundStroke == null ? "" : boundStroke;
+            editorCommandId = editorCommandId == null ? "" : editorCommandId;
+        }
+
+        NativeRow(
+                final String id,
+                final String label,
+                final String nativeStroke,
+                final State state,
+                final String boundStroke,
+                final boolean custom,
+                final int order) {
+            this(id, label, nativeStroke, state, boundStroke, custom, order, "");
         }
 
         NativeRow withStroke(final String newNativeStroke) {
-            return new NativeRow(id, label, newNativeStroke, state, boundStroke, custom, order);
+            return new NativeRow(id, label, newNativeStroke, state, boundStroke, custom, order, editorCommandId);
         }
     }
 
@@ -132,7 +151,17 @@ final class KeybindingTable {
     void setNativeBinding(final String id, final State state, final String stroke) {
         final NativeRow row = nativeRow(id);
         final String text = state == State.BOUND ? requireStroke(stroke, "stroke") : "";
-        nativeRows.put(id, new NativeRow(id, row.label(), row.nativeStroke(), state, text, row.custom(), row.order()));
+        nativeRows.put(
+                id,
+                new NativeRow(
+                        id,
+                        row.label(),
+                        row.nativeStroke(),
+                        state,
+                        text,
+                        row.custom(),
+                        row.order(),
+                        row.editorCommandId()));
         rebuild();
     }
 
@@ -173,8 +202,15 @@ final class KeybindingTable {
         for (final Map.Entry<String, NativeRow> entry : nativeRows.entrySet()) {
             final NativeRow row = entry.getValue();
             if (row.state() != State.UNSET || !row.boundStroke().isEmpty()) {
-                entry.setValue(
-                        new NativeRow(row.id(), row.label(), row.nativeStroke(), State.UNSET, "", false, row.order()));
+                entry.setValue(new NativeRow(
+                        row.id(),
+                        row.label(),
+                        row.nativeStroke(),
+                        State.UNSET,
+                        "",
+                        false,
+                        row.order(),
+                        row.editorCommandId()));
             }
         }
         rebuild();
@@ -240,7 +276,8 @@ final class KeybindingTable {
                     row.state() == State.DISABLED,
                     winnerRef != null,
                     row.custom(),
-                    winnerLabel(winnerRef)));
+                    winnerLabel(winnerRef),
+                    row.editorCommandId()));
         }
         return List.copyOf(out);
     }
