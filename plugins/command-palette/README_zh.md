@@ -82,7 +82,8 @@ interface: swing
 | `turboism.cubism.project.read` | `application` | 读取可用的 Cubism 工作区列表与当前激活的工作区状态以在命令面板中显示。 |
 | `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
 | `turboism.ui.workspace.modify` | `application` | 从命令面板切换工作区、保存默认工作区布局或重置默认工作区布局。 |
-| `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令。 |
+| `turboism.file.read` | `application` | 从插件存储加载最近执行的命令记录。 |
+| `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令，并将最近执行的命令持久化至插件存储。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
 | `turboism.process.run` | `application` | 允许从面板启动打开本地文件夹的 Editor 命令。 |
 

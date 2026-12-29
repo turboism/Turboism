@@ -88,6 +88,7 @@ Turboism のプラグイン設定で「External PSD Edit」を開き、実行フ
 - `turboism.action.register` — コンテキストメニューから呼び出されるアクションを登録します。
 - `turboism.ui.context-menu.contribute` — ArtMesh 対応コンテキストメニューに項目を追加します。
 - `turboism.ui.context-source.read` — 編集開始時にキャプチャされたコンテキストメニュー選択を読み取ります。
+- `turboism.event.subscribe` — 履歴およびテクスチャアトラスのライフサイクルイベントを購読して原画関係を更新します。
 
 ## プライバシーとデータ
 

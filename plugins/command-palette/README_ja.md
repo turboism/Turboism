@@ -82,7 +82,8 @@ interface: swing
 | `turboism.cubism.project.read` | `application` | コマンドパレットで利用可能な Cubism ワークスペース一覧とアクティブ状態を読み取ります。 |
 | `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
 | `turboism.ui.workspace.modify` | `application` | コマンドパレットからワークスペースを切り替え、既定のワークスペースレイアウトを保存またはリセットします。 |
-| `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行できるようにします。 |
+| `turboism.file.read` | `application` | プラグインストレージから最近実行したコマンド履歴を読み込みます。 |
+| `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行し、最近実行したコマンドをプラグインストレージに保存できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
 | `turboism.process.run` | `application` | ローカルフォルダーを開く Editor コマンドをパレットから起動できるようにします。 |
 
