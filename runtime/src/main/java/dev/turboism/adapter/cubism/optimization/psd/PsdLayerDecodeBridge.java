@@ -518,17 +518,13 @@ public final class PsdLayerDecodeBridge {
 
                 final Field wrapperDataReader =
                         HostHandleBinder.declaredField(readerClass, OptimizationAtlasHostNames.WRAPPER_DATA_READER);
-                wrapperDataReader.setAccessible(true);
                 final Field readerFlagC =
                         HostHandleBinder.declaredField(readerClass, OptimizationAtlasHostNames.READER_FLAG_C);
-                readerFlagC.setAccessible(true);
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
                 final Field streamBytes =
                         HostHandleBinder.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_BYTES);
-                streamBytes.setAccessible(true);
                 final Field streamPos =
                         HostHandleBinder.declaredField(dataReaderClass, OptimizationAtlasHostNames.STREAM_POS);
-                streamPos.setAccessible(true);
 
                 final MethodHandle layerInfoList = lookup.findVirtual(
                         layerInfoClass,
@@ -598,9 +594,7 @@ public final class PsdLayerDecodeBridge {
                 final MethodHandle newLdImage = lookup.unreflectConstructor(ldCtor);
                 final Field layerLdImageField =
                         HostHandleBinder.declaredField(layerClass, OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
-                layerLdImageField.setAccessible(true);
                 final Field ldImageBufField = HostHandleBinder.declaredField(ldImageClass, "image");
-                ldImageBufField.setAccessible(true);
 
                 MethodHandle newWritableFromBuffered = null;
                 MethodHandle createFit = null;

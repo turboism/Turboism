@@ -194,6 +194,12 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
         }
 
         @Override
+        public java.util.concurrent.CompletionStage<TransientSimulationResult> simulateTransientAsync(
+                final TransientSimulationRequest request) {
+            return NativePhysicsSimulatorBridge.simulateTransientAsync(request);
+        }
+
+        @Override
         public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
             return NativePhysicsSimulatorBridge.adjustOutputScale(request);
         }

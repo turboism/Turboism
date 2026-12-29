@@ -85,3 +85,4 @@ turboism.mcp.connection.read
 turboism.mcp.connection.publish
 turboism.cubism.archive.read
 turboism.cubism.archive.write
+turboism.cubism.archive.intercept

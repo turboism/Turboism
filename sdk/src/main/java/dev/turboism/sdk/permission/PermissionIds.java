@@ -191,6 +191,8 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_ARCHIVE_READ = "turboism.cubism.archive.read";
     /** Constant for turboism cubism archive extension write. */
     public static final String TURBOISM_CUBISM_ARCHIVE_WRITE = "turboism.cubism.archive.write";
+    /** Constant for turboism cubism archive lifecycle intercept. */
+    public static final String TURBOISM_CUBISM_ARCHIVE_INTERCEPT = "turboism.cubism.archive.intercept";
 
     /**
      * Every permission id the runtime recognises, read from {@link Vocabulary}.

@@ -10,12 +10,22 @@ import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -453,6 +463,374 @@ class NativePhysicsSimulatorBridgeTest {
     }
 
     @Test
+    void transientAndReleaseHotLoopsAvoidPerFrameMetadataAndIdStringReflection() {
+        final StubHostModel transientModel = StubHostModel.create(1, 2, 8, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.5F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+
+        final PhysicsSimulatorService.TransientSimulationRequest transientReq =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sweep_1.0hz", "nod"),
+                        60,
+                        480,
+                        240,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        false,
+                        6,
+                        24000);
+        final PhysicsSimulatorService.TransientSimulationResult transientResult =
+                NativePhysicsSimulationEngine.runTransientAudit(transientModel.context(), transientReq, null);
+        assertEquals(2 * (60 + 480 + 240), transientResult.totalSteps(), "all frames executed");
+        int totalIdStringCalls = 0;
+        int totalParamMetadataReads = 0;
+        for (final StubParameter parameter : transientModel.parameters) {
+            totalIdStringCalls += parameter.id.getIdStringCalls.get();
+            totalParamMetadataReads += parameter.source.metadataReads.get();
+        }
+        assertTrue(
+                totalIdStringCalls < 100,
+                "ID_STRING must only be read during setup, never per frame (observed=" + totalIdStringCalls + ")");
+        assertTrue(
+                totalParamMetadataReads < 200,
+                "parameter min/max/default must only be read during setup, never per frame (observed="
+                        + totalParamMetadataReads
+                        + ")");
+
+        final StubHostModel releaseModel = StubHostModel.create(1, 1, 2, 60);
+        releaseModel
+                .groups
+                .get(0)
+                .vertices
+                .add(new StubVertex(
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F)));
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.85F;
+        final PhysicsSimulatorService.TransientSimulationRequest releaseReq =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_RELEASE_RESPONSE,
+                        List.of("release_15f"),
+                        40,
+                        60,
+                        180,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        false,
+                        6,
+                        24000);
+        final PhysicsSimulatorService.TransientSimulationResult releaseResult =
+                NativePhysicsSimulationEngine.runTransientAudit(releaseModel.context(), releaseReq, null);
+        assertTrue(releaseResult.totalSteps() > 400, "release audit executed all warmup and active frames");
+        final int vertexListReads = releaseModel.groups.get(0).getVerticesCalls.get();
+        assertTrue(
+                vertexListReads < 20,
+                "release response must cache root/tip vertex references instead of reading getVertices per frame (observed="
+                        + vertexListReads
+                        + ")");
+    }
+
+    @Test
+    void transientAuditAsyncSlicesAcrossEventQueueMatchesSyncAndRestoresPoseBetweenSlices() throws Exception {
+        final StubHostModel syncModel = StubHostModel.create(1, 1, 4, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.55F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sweep_1.0hz", "gaze"),
+                        30,
+                        120,
+                        150,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        true,
+                        10,
+                        24000);
+        final PhysicsSimulatorService.TransientSimulationResult expected =
+                NativePhysicsSimulationEngine.runTransientAudit(syncModel.context(), request, null);
+
+        final StubHostModel asyncModel = StubHostModel.create(1, 1, 4, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.55F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final Deque<Runnable> queue = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> future =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        asyncModel::context, request, queue::addLast, () -> false, 60);
+
+        int slices = 0;
+        int interleavedUiRuns = 0;
+        while (!queue.isEmpty()) {
+            final Runnable slice = queue.removeFirst();
+            slice.run();
+            slices++;
+            // Between every slice, the live pose must already be restored to prevent mid-simulation flicker.
+            for (int i = 0; i < asyncModel.parameters.size(); i++) {
+                assertEquals(
+                        asyncModel.initialParameterValues[i],
+                        asyncModel.parameters.get(i).value,
+                        TOLERANCE,
+                        "live pose must be restored between EDT slices (after slice " + slices + ")");
+            }
+            if (!future.isDone()) {
+                interleavedUiRuns++;
+            }
+        }
+        assertTrue(future.isDone(), "async audit completes after draining event queue");
+        assertTrue(slices >= 10, "600-frame audit with 60-frame budget must span >= 10 slices (got " + slices + ")");
+        assertTrue(interleavedUiRuns >= 9, "interleaved UI work ran between slices");
+        final PhysicsSimulatorService.TransientSimulationResult actual = future.get(5, TimeUnit.SECONDS);
+        assertEquals(expected, actual, "sliced async audit must be bit-for-bit identical to sync audit");
+
+        // Also verify release_response parity across slices.
+        final StubHostModel syncRelease = StubHostModel.create(1, 1, 2, 60);
+        syncRelease
+                .groups
+                .get(0)
+                .vertices
+                .add(new StubVertex(
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F)));
+        final StubHostModel asyncRelease = StubHostModel.create(1, 1, 2, 60);
+        asyncRelease
+                .groups
+                .get(0)
+                .vertices
+                .add(new StubVertex(
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F),
+                        new StubVector2Base(0.0F, 10.0F)));
+        final PhysicsSimulatorService.TransientSimulationRequest releaseReq =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_RELEASE_RESPONSE,
+                        List.of("release_15f"),
+                        20,
+                        40,
+                        120,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        true,
+                        10,
+                        24000);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.85F;
+        final PhysicsSimulatorService.TransientSimulationResult expectedRelease =
+                NativePhysicsSimulationEngine.runTransientAudit(syncRelease.context(), releaseReq, null);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.85F;
+        final Deque<Runnable> releaseQueue = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> releaseFuture =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        asyncRelease::context, releaseReq, releaseQueue::addLast, () -> false, 50);
+        int releaseSlices = 0;
+        while (!releaseQueue.isEmpty()) {
+            releaseQueue.removeFirst().run();
+            releaseSlices++;
+        }
+        assertTrue(releaseSlices >= 6, "release audit spans multiple slices");
+        assertEquals(
+                expectedRelease,
+                releaseFuture.get(5, TimeUnit.SECONDS),
+                "sliced release-response audit matches sync result exactly");
+    }
+
+    @Test
+    void transientAuditAsyncInterleavesUiTasksOnRealSwingEdt() throws Exception {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.5F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sweep_1.0hz", "gaze", "nod"),
+                        30,
+                        120,
+                        150,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        false,
+                        6,
+                        24000);
+
+        final AtomicInteger uiProbeRuns = new AtomicInteger();
+        final CountDownLatch firstProbeRan = new CountDownLatch(1);
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> future =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        model::context, request, SwingUtilities::invokeLater, () -> false, 60);
+        SwingUtilities.invokeLater(() -> {
+            assertTrue(SwingUtilities.isEventDispatchThread(), "probe executes on Swing EDT");
+            uiProbeRuns.incrementAndGet();
+            firstProbeRan.countDown();
+        });
+
+        assertTrue(firstProbeRan.await(5, TimeUnit.SECONDS), "UI probe on Swing EDT executed promptly");
+        final PhysicsSimulatorService.TransientSimulationResult result = future.get(10, TimeUnit.SECONDS);
+        assertTrue(result.available(), "real EDT sliced audit succeeds");
+        assertEquals(1, uiProbeRuns.get(), "interleaved Swing EDT task ran");
+    }
+
+    @Test
+    void transientAuditAsyncMidSliceCancellationAbortsAndRestoresPoseAndPeaks() {
+        final StubHostModel model = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 1.5F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final float originalPeakMin = model.groups.get(0).outputs.get(0).valueBelowMinimum;
+        final float originalPeakMax = model.groups.get(0).outputs.get(0).valueExceededMaximum;
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sweep_1.0hz", "gaze"),
+                        30,
+                        120,
+                        150,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        false,
+                        6,
+                        24000);
+
+        final Deque<Runnable> queue = new ArrayDeque<>();
+        final AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> future =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        model::context, request, queue::addLast, cancelFlag::get, 60);
+
+        // Execute first slice, then cancel before slice 2.
+        queue.removeFirst().run();
+        assertFalse(future.isDone(), "audit is still in progress after first slice");
+        final int stepsAfterSlice1 = StubEvaluatorBase.totalSteps.get();
+        cancelFlag.set(true);
+        while (!queue.isEmpty()) {
+            queue.removeFirst().run();
+        }
+
+        assertTrue(future.isCompletedExceptionally(), "cancelled audit completes exceptionally");
+        assertThrows(CancellationException.class, () -> future.get(5, TimeUnit.SECONDS));
+        assertEquals(
+                stepsAfterSlice1,
+                StubEvaluatorBase.totalSteps.get(),
+                "no further simulation frames run after cancellation");
+        for (int i = 0; i < model.parameters.size(); i++) {
+            assertEquals(
+                    model.initialParameterValues[i],
+                    model.parameters.get(i).value,
+                    TOLERANCE,
+                    "parameter " + i + " restored on mid-slice cancellation");
+        }
+        assertEquals(
+                originalPeakMin,
+                model.groups.get(0).outputs.get(0).valueBelowMinimum,
+                TOLERANCE,
+                "negative peak restored on mid-slice cancellation");
+        assertEquals(
+                originalPeakMax,
+                model.groups.get(0).outputs.get(0).valueExceededMaximum,
+                TOLERANCE,
+                "positive peak restored on mid-slice cancellation");
+    }
+
+    @Test
+    void transientAuditAsyncAbortsOnModelSwitchOrPhysicsMutationAndRestoresState() {
+        // Case 1: Active model switches between slices
+        final StubHostModel modelA = StubHostModel.create(1, 1, 2, 60);
+        final StubHostModel modelB = StubHostModel.create(1, 1, 2, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 1.5F;
+        StubEvaluatorBase.decayFactor = 0.80F;
+        final float peakMinA = modelA.groups.get(0).outputs.get(0).valueBelowMinimum;
+        final float peakMaxA = modelA.groups.get(0).outputs.get(0).valueExceededMaximum;
+        final AtomicReference<NativePhysicsSimulatorBridge.HostContext> activeContext =
+                new AtomicReference<>(modelA.context());
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                new PhysicsSimulatorService.TransientSimulationRequest(
+                        List.of("Group_0"),
+                        PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                        List.of("sweep_1.0hz"),
+                        30,
+                        120,
+                        150,
+                        1.0F,
+                        false,
+                        0.05F,
+                        5.0F,
+                        false,
+                        6,
+                        24000);
+        final Deque<Runnable> queueA = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> futureA =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        activeContext::get, request, queueA::addLast, () -> false, 60);
+        queueA.removeFirst().run();
+        final int stepsBeforeSwitch = StubEvaluatorBase.totalSteps.get();
+        activeContext.set(modelB.context());
+        while (!queueA.isEmpty()) {
+            queueA.removeFirst().run();
+        }
+        final ExecutionException switchFailure =
+                assertThrows(ExecutionException.class, () -> futureA.get(5, TimeUnit.SECONDS));
+        assertTrue(
+                switchFailure.getCause() instanceof IllegalStateException,
+                "model switch fails with IllegalStateException");
+        assertEquals(stepsBeforeSwitch, StubEvaluatorBase.totalSteps.get(), "no steps run after model switch");
+        assertEquals(peakMinA, modelA.groups.get(0).outputs.get(0).valueBelowMinimum, TOLERANCE);
+        assertEquals(peakMaxA, modelA.groups.get(0).outputs.get(0).valueExceededMaximum, TOLERANCE);
+
+        // Case 2: Physics group outputs mutated between slices on the same model
+        final StubHostModel modelC = StubHostModel.create(1, 1, 3, 60);
+        StubEvaluatorBase.reset();
+        final StubOutput originalOutputC = modelC.groups.get(0).outputs.get(0);
+        final float peakMinC = originalOutputC.valueBelowMinimum;
+        final float peakMaxC = originalOutputC.valueExceededMaximum;
+        final Deque<Runnable> queueC = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> futureC =
+                NativePhysicsSimulationEngine.runTransientAuditAsync(
+                        modelC::context, request, queueC::addLast, () -> false, 60);
+        queueC.removeFirst().run();
+        final int stepsBeforeMutation = StubEvaluatorBase.totalSteps.get();
+        modelC.groups.get(0).outputs.remove(modelC.groups.get(0).outputs.size() - 1);
+        while (!queueC.isEmpty()) {
+            queueC.removeFirst().run();
+        }
+        final ExecutionException mutationFailure =
+                assertThrows(ExecutionException.class, () -> futureC.get(5, TimeUnit.SECONDS));
+        assertTrue(
+                mutationFailure.getCause() instanceof IllegalStateException,
+                "physics mutation fails with IllegalStateException");
+        assertEquals(stepsBeforeMutation, StubEvaluatorBase.totalSteps.get(), "no steps run after physics mutation");
+        assertEquals(peakMinC, originalOutputC.valueBelowMinimum, TOLERANCE);
+        assertEquals(peakMaxC, originalOutputC.valueExceededMaximum, TOLERANCE);
+    }
+
+    @Test
     void invokeFloatUsesPrimitiveFastPathAndFallsBackToBoxedFloat() {
         final PrimitiveFloatReceiver primitive = new PrimitiveFloatReceiver();
         NativePhysicsSimulatorBridge.invokeFloat(primitive, "setValue", 3.5F);
@@ -870,12 +1248,14 @@ class NativePhysicsSimulatorBridgeTest {
 
     public static final class StubId {
         final String id;
+        final AtomicInteger getIdStringCalls = new AtomicInteger();
 
         StubId(final String id) {
             this.id = id;
         }
 
         public String getIdString() {
+            getIdStringCalls.incrementAndGet();
             return id;
         }
     }
@@ -884,6 +1264,7 @@ class NativePhysicsSimulatorBridgeTest {
         final float min;
         final float max;
         final float defaultValue;
+        final AtomicInteger metadataReads = new AtomicInteger();
 
         StubParameterSource(final float min, final float max, final float defaultValue) {
             this.min = min;
@@ -892,14 +1273,17 @@ class NativePhysicsSimulatorBridgeTest {
         }
 
         public float getMinValue() {
+            metadataReads.incrementAndGet();
             return min;
         }
 
         public float getMaxValue() {
+            metadataReads.incrementAndGet();
             return max;
         }
 
         public float getDefaultValue() {
+            metadataReads.incrementAndGet();
             return defaultValue;
         }
     }
@@ -1080,6 +1464,7 @@ class NativePhysicsSimulatorBridgeTest {
         final List<StubOutput> outputs;
         final List<StubVertex> vertices;
         final AtomicInteger updatePhysicsSettingsCalls = new AtomicInteger();
+        final AtomicInteger getVerticesCalls = new AtomicInteger();
 
         StubGroup(
                 final String id,
@@ -1105,6 +1490,7 @@ class NativePhysicsSimulatorBridgeTest {
         }
 
         public List<StubVertex> getVertices() {
+            getVerticesCalls.incrementAndGet();
             return vertices;
         }
 

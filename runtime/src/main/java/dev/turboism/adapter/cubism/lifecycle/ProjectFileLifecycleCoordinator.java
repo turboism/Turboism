@@ -4,10 +4,12 @@ import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
@@ -16,10 +18,12 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** Runtime-owned before/on/after coordinator for model and animation file content. */
@@ -40,7 +44,56 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<ListenerBinding<ProjectFileOperationResult>> brokerCompletionBindings =
             new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<InternalArchiveLifecycleListener> internalArchiveListeners =
+            new CopyOnWriteArrayList<>();
     private volatile PluginEventOwnerKey internalOwner;
+
+    /**
+     * Internal runtime-only listener receiving full document archive paths during project file
+     * lifecycle settlement without exposing paths on public SDK events.
+     */
+    public interface InternalArchiveLifecycleListener {
+        /**
+         * Called after a document archive has been opened successfully.
+         *
+         * @param documentId resolved document identifier
+         * @param archivePath full local archive path
+         * @param hostLoader optional Cubism host class loader
+         */
+        default void onDocumentOpened(final String documentId, final Path archivePath, final ClassLoader hostLoader) {}
+
+        /**
+         * Called after a document archive has been saved successfully.
+         *
+         * @param documentId resolved document identifier
+         * @param savedArchivePath full local saved archive path
+         */
+        default void onDocumentSaved(final String documentId, final Path savedArchivePath) {}
+
+        /**
+         * Called after a document has been closed successfully.
+         *
+         * @param documentId resolved document identifier
+         */
+        default void onDocumentClosed(final String documentId) {}
+    }
+
+    /**
+     * Registers an internal runtime-only document archive lifecycle listener.
+     *
+     * @param listener internal archive listener
+     * @return registration handle that detaches the listener on close
+     */
+    public Registration registerInternalArchiveListener(final InternalArchiveLifecycleListener listener) {
+        final InternalArchiveLifecycleListener target = Objects.requireNonNull(listener, "listener");
+        internalArchiveListeners.add(target);
+        final AtomicBoolean closed = new AtomicBoolean(false);
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                internalArchiveListeners.remove(target);
+            }
+        };
+    }
 
     /** Creates a new {@code ProjectFileLifecycleCoordinator} instance. */
     public ProjectFileLifecycleCoordinator() {
@@ -271,12 +324,33 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
      * @param succeeded whether succeeded is enabled
      * @param failure the failure
      */
-    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
     public void complete(
             final Invocation invocation,
             final ProjectContentSnapshot content,
             final boolean succeeded,
             final Throwable failure) {
+        complete(invocation, content, succeeded, failure, null, null);
+    }
+
+    /**
+     * Publishes a successful on phase when applicable, followed by after in all cases, and notifies
+     * internal runtime-only document archive listeners with the optional local archive path.
+     *
+     * @param invocation the invocation
+     * @param content the content
+     * @param succeeded whether succeeded is enabled
+     * @param failure the failure
+     * @param internalArchivePath optional runtime-only local archive path (never exposed on SDK events)
+     * @param internalHostLoader optional Cubism host class loader
+     */
+    @SuppressWarnings("deprecation") // Dispatches legacy ModelFileHooks/AnimationFileHooks in standalone mode
+    public void complete(
+            final Invocation invocation,
+            final ProjectContentSnapshot content,
+            final boolean succeeded,
+            final Throwable failure,
+            final Path internalArchivePath,
+            final ClassLoader internalHostLoader) {
         final Invocation current = Objects.requireNonNull(invocation, "invocation");
         if (current.isCancelled()) {
             return;
@@ -289,6 +363,10 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                                 current.operation(), Objects.requireNonNull(immutableContent, "content"))
                         : ProjectFileOperationResult.rejected(current.operation(), immutableContent);
         final boolean completedSuccessfully = result.succeeded();
+        if (completedSuccessfully && !internalArchiveListeners.isEmpty()) {
+            notifyInternalArchiveListeners(
+                    current.operation(), immutableContent, internalArchivePath, internalHostLoader);
+        }
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             final java.util.Optional<String> resolvedContentId = immutableContent == null
@@ -358,8 +436,54 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                     binding.registration().close();
                 }
                 brokerCompletionBindings.clear();
+                internalArchiveListeners.clear();
             }
         });
+    }
+
+    private void notifyInternalArchiveListeners(
+            final ProjectFileOperation operation,
+            final ProjectContentSnapshot content,
+            final Path internalArchivePath,
+            final ClassLoader internalHostLoader) {
+        final String documentId = resolveDocumentId(operation, content);
+        if (documentId == null || documentId.isBlank()) {
+            return;
+        }
+        final ProjectFileOperationType type = operation.operation();
+        for (final InternalArchiveLifecycleListener listener : internalArchiveListeners) {
+            try {
+                if (type == ProjectFileOperationType.OPEN && internalArchivePath != null) {
+                    listener.onDocumentOpened(documentId, internalArchivePath, internalHostLoader);
+                } else if (type == ProjectFileOperationType.SAVE && internalArchivePath != null) {
+                    listener.onDocumentSaved(documentId, internalArchivePath);
+                } else if (type == ProjectFileOperationType.CLOSE) {
+                    listener.onDocumentClosed(documentId);
+                }
+            } catch (Throwable listenerFailure) {
+                FatalErrors.rethrowIfFatal(listenerFailure);
+                RuntimeDiagnostics.warn(
+                        "document-archive",
+                        "Internal archive lifecycle listener failed safely on " + type + ": "
+                                + listenerFailure.getClass().getName());
+            }
+        }
+    }
+
+    private static String resolveDocumentId(
+            final ProjectFileOperation operation, final ProjectContentSnapshot content) {
+        if (content != null) {
+            if (!content.documentIds().isEmpty()) {
+                final String primary = content.documentIds().get(0);
+                if (primary != null && !primary.isBlank()) {
+                    return primary;
+                }
+            }
+            if (content.contentId() != null && !content.contentId().isBlank()) {
+                return content.contentId();
+            }
+        }
+        return operation.contentId().orElse(null);
     }
 
     private static ListenerBinding<ProjectFileOperation> bindBeforeListener(

@@ -24,17 +24,21 @@ public record DocumentArchiveHostProfile(
     /** Resource table name for document archive extension host mappings. */
     static final String TABLE = "document-archive-extension";
 
+    static final String ARCHIVE_READER_CLASS_KEY = "archiveReaderClass";
+    static final String COMPRESS_OPTION_CLASS_KEY = "compressOptionClass";
+    static final String ARCHIVE_READER_CLOSE_METHOD_KEY = "archiveReaderCloseMethod";
+    static final String ARCHIVE_READER_GET_FILE_BY_FILE_PATH_METHOD_KEY = "archiveReaderGetFileByFilePathMethod";
+    static final String ARCHIVE_READER_PATH_TO_FILE_INFO_MAP_FIELD_KEY = "archiveReaderPathToFileInfoMapField";
+    static final String ARCHIVE_WRITER_ADD_FILE_ENTRY_METHOD_KEY = "archiveWriterAddFileEntryMethod";
     private static final String FORMAT_CHECK_OWNER_KEY = "formatCheckOwner";
     private static final String FORMAT_CHECK_PROJECT_METHOD_KEY = "formatCheckProjectMethod";
     private static final String FORMAT_CHECK_MODEL_METHOD_KEY = "formatCheckModelMethod";
     private static final String FORMAT_CHECK_ANIMATION_METHOD_KEY = "formatCheckAnimationMethod";
     private static final String UU_SERIALIZE_OWNER_KEY = "uuSerializeOwner";
     private static final String UU_SERIALIZE_TO_FILE_METHOD_KEY = "uuSerializeToFileMethod";
-    private static final String ARCHIVE_READER_CLASS_KEY = "archiveReaderClass";
     private static final String ARCHIVE_WRITER_OWNER_KEY = "archiveWriterOwner";
     private static final String ARCHIVE_WRITER_WRITE_METHOD_KEY = "archiveWriterWriteMethod";
     private static final String ARCHIVE_WRITER_VERIFY_AFTER_WRITE_METHOD_KEY = "archiveWriterVerifyAfterWriteMethod";
-    private static final String ARCHIVE_READER_GET_FILE_METHOD_KEY = "archiveReaderGetFileByFilePathMethod";
     private static final String FILE_CHECK_DESCRIPTOR = "(Ljava/io/File;Z)Z";
     private static final String SERIALIZE_TO_FILE_DESCRIPTOR = "(Ljava/io/File;Ljava/lang/Object;Z"
             + "Lcom/live2d/serialize/CompressOption;"
@@ -43,6 +47,28 @@ public record DocumentArchiveHostProfile(
     private static final String ARCHIVE_WRITER_WRITE_DESCRIPTOR = "(Ljava/io/File;)V";
     private static final String ARCHIVE_WRITER_VERIFY_DESCRIPTOR = "(Ljava/io/File;)Z";
     private static final String ARCHIVE_READER_GET_FILE_DESCRIPTOR = "(Ljava/lang/String;)[B";
+
+    /**
+     * Exact host field signature verified against Cubism Editor JARs.
+     *
+     * @param owner internal class name of the declaring owner
+     * @param field exact field name
+     * @param descriptor exact JVM field descriptor
+     */
+    public record FieldSignatureSpec(String owner, String field, String descriptor) {
+        /**
+         * Validates field signature spec components.
+         *
+         * @param owner internal class name of the declaring owner
+         * @param field exact field name
+         * @param descriptor exact JVM field descriptor
+         */
+        public FieldSignatureSpec {
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(descriptor, "descriptor");
+        }
+    }
 
     /**
      * Validates all profile selector fields.
@@ -100,6 +126,15 @@ public record DocumentArchiveHostProfile(
     }
 
     /**
+     * Returns the externalized internal class name of {@code CompressOption}.
+     *
+     * @return internal class name of {@code CompressOption}
+     */
+    public String compressOptionClass() {
+        return TargetClassTable.value(TABLE, editorVersion, COMPRESS_OPTION_CLASS_KEY);
+    }
+
+    /**
      * Returns the internal names of all host classes transformed by the document archive hooks.
      *
      * @return immutable list of target internal class names
@@ -142,6 +177,42 @@ public record DocumentArchiveHostProfile(
      */
     public String formatCheckAnimationMethod() {
         return TargetClassTable.value(TABLE, editorVersion, FORMAT_CHECK_ANIMATION_METHOD_KEY);
+    }
+
+    /**
+     * Returns the externalized host method name for {@code ArchiveReader.getFileByFilePath}.
+     *
+     * @return host method name
+     */
+    public String archiveReaderGetFileByFilePathMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_READER_GET_FILE_BY_FILE_PATH_METHOD_KEY);
+    }
+
+    /**
+     * Returns the externalized host method name for {@code ArchiveReader.close}.
+     *
+     * @return host method name
+     */
+    public String archiveReaderCloseMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_READER_CLOSE_METHOD_KEY);
+    }
+
+    /**
+     * Returns the externalized host field name for {@code ArchiveReader.pathToFileInfoMap}.
+     *
+     * @return host field name
+     */
+    public String archiveReaderPathToFileInfoMapField() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_READER_PATH_TO_FILE_INFO_MAP_FIELD_KEY);
+    }
+
+    /**
+     * Returns the externalized host method name for {@code ArchiveWriter.addFileEntry}.
+     *
+     * @return host method name
+     */
+    public String archiveWriterAddFileEntryMethod() {
+        return TargetClassTable.value(TABLE, editorVersion, ARCHIVE_WRITER_ADD_FILE_ENTRY_METHOD_KEY);
     }
 
     /**
@@ -195,6 +266,9 @@ public record DocumentArchiveHostProfile(
      * @return list of required method signature specifications
      */
     public List<ReviewedHostContract.MethodSignatureSpec> requiredMethods() {
+        final String addFileEntryDescriptor = "(Ljava/lang/String;Ljava/lang/String;L"
+                + compressOptionClass()
+                + ";Lkotlin/jvm/functions/Function2;)Ljava/lang/String;";
         return List.of(
                 new ReviewedHostContract.MethodSignatureSpec(
                         formatCheckOwner, formatCheckProjectMethod(), FILE_CHECK_DESCRIPTOR),
@@ -202,15 +276,27 @@ public record DocumentArchiveHostProfile(
                         formatCheckOwner, formatCheckModelMethod(), FILE_CHECK_DESCRIPTOR),
                 new ReviewedHostContract.MethodSignatureSpec(
                         formatCheckOwner, formatCheckAnimationMethod(), FILE_CHECK_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(archiveReaderClass, "<init>", "(Ljava/io/File;)V"),
                 new ReviewedHostContract.MethodSignatureSpec(
                         uuSerializeClass, uuSerializeToFileMethod(), SERIALIZE_TO_FILE_DESCRIPTOR),
                 new ReviewedHostContract.MethodSignatureSpec(
-                        archiveReaderClass,
-                        TargetClassTable.value(TABLE, editorVersion, ARCHIVE_READER_GET_FILE_METHOD_KEY),
-                        ARCHIVE_READER_GET_FILE_DESCRIPTOR),
+                        archiveReaderClass, archiveReaderGetFileByFilePathMethod(), ARCHIVE_READER_GET_FILE_DESCRIPTOR),
+                new ReviewedHostContract.MethodSignatureSpec(archiveReaderClass, archiveReaderCloseMethod(), "()V"),
+                new ReviewedHostContract.MethodSignatureSpec(
+                        archiveWriterClass, archiveWriterAddFileEntryMethod(), addFileEntryDescriptor),
                 new ReviewedHostContract.MethodSignatureSpec(
                         archiveWriterClass, archiveWriterWriteMethod(), ARCHIVE_WRITER_WRITE_DESCRIPTOR),
                 new ReviewedHostContract.MethodSignatureSpec(
                         archiveWriterClass, archiveWriterVerifyAfterWriteMethod(), ARCHIVE_WRITER_VERIFY_DESCRIPTOR));
+    }
+
+    /**
+     * Returns the exact required host fields verified against Cubism Editor JARs.
+     *
+     * @return list of required field signature specifications
+     */
+    public List<FieldSignatureSpec> requiredFields() {
+        return List.of(new FieldSignatureSpec(
+                archiveReaderClass, archiveReaderPathToFileInfoMapField(), "Ljava/util/HashMap;"));
     }
 }

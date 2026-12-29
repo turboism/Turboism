@@ -328,16 +328,12 @@ public final class AutoMeshContourAccelerator {
             Field labelWidthField = null;
             try {
                 final Field candidateMaker = HostHandleBinder.declaredField(regionClass, REGION_MAKER_FIELD);
-                candidateMaker.setAccessible(true);
                 final Field candidateLabelMap =
                         HostHandleBinder.declaredField(candidateMaker.getType(), MAKER_LABEL_MAP_FIELD);
-                candidateLabelMap.setAccessible(true);
                 final Field candidateData =
                         HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_DATA_FIELD);
                 final Field candidateWidth =
                         HostHandleBinder.declaredField(candidateLabelMap.getType(), LABEL_WIDTH_FIELD);
-                candidateData.setAccessible(true);
-                candidateWidth.setAccessible(true);
                 if (candidateData.getType() == short[].class && candidateWidth.getType() == int.class) {
                     makerField = candidateMaker;
                     labelMapField = candidateLabelMap;
