@@ -136,11 +136,15 @@ final class MediaExportBytecodeSemanticVerificationTest {
             assertEquals(6, gif.path("heightArgIndex").asInt(-1));
             assertEquals(7, gif.path("roundedFpsArgIndex").asInt(-1));
             assertEquals(8, gif.path("outputFileArgIndex").asInt(-1));
-            assertEquals(9, gif.path("loopCountArgIndex").asInt(-1));
-            assertEquals(11, gif.path("qualityArgIndex").asInt(-1));
+            assertEquals(9, gif.path("colorCountArgIndex").asInt(-1));
+            assertEquals(10, gif.path("ditherArgIndex").asInt(-1));
+            assertEquals(11, gif.path("loopCountArgIndex").asInt(-1));
+            assertEquals(12, gif.path("supersamplingArgIndex").asInt(-1));
+            assertEquals(13, gif.path("frameOptimizationArgIndex").asInt(-1));
             final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
             assertEquals(extraBool ? 20 : 19, gif.path("parameterCount").asInt(-1));
-            assertEquals(extraBool ? 4 : 3, gif.path("falseFlagArgIndices").size());
+            assertEquals(
+                    extraBool ? 14 : -1, gif.path("physicsMotionSyncArgIndex").asInt(-999));
             assertEquals(
                     extraBool ? 15 : 14,
                     gif.path("transparentBackgroundArgIndex").asInt(-1));
@@ -480,6 +484,162 @@ final class MediaExportBytecodeSemanticVerificationTest {
         }
         if (!foundProgressMonitor) {
             failures.add(version + ": GIF impl missing progress monitor load at aload " + expectedProgressSlot);
+        }
+
+        // Check 5: colorCountArgIndex (slot 9) passed to jp/noids/graphics/a/a/d.a([BufferedImage;IZ)L...d;
+        final int colorCountSlot = gifContract.path("colorCountArgIndex").asInt(-1);
+        boolean foundColorCountCall = false;
+        for (int i = 0; i + 2 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 2);
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, colorCountSlot)
+                    && ops.get(i + 1).opcode() == Opcodes.ICONST_1
+                    && call.opcode() == Opcodes.INVOKESTATIC
+                    && "jp/noids/graphics/a/a/d".equals(call.owner())
+                    && "a".equals(call.name())
+                    && "([Ljava/awt/image/BufferedImage;IZ)Ljp/noids/graphics/a/a/d;".equals(call.desc())) {
+                foundColorCountCall = true;
+                break;
+            }
+        }
+        if (!foundColorCountCall) {
+            failures.add(version + ": GIF impl colorCount slot (iload " + colorCountSlot
+                    + ") did not feed jp/noids/graphics/a/a/d.a");
+        }
+
+        // Check 6: ditherArgIndex (slot 10) passed to GIF encoding task constructor taking (..., d, Z, D, Z, b)V
+        final int ditherSlot = gifContract.path("ditherArgIndex").asInt(-1);
+        boolean foundDitherCall = false;
+        for (int i = 0; i + 4 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 4);
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, ditherSlot)
+                    && ops.get(i + 1).opcode() == Opcodes.DLOAD
+                    && ops.get(i + 2).opcode() == Opcodes.ILOAD
+                    && ops.get(i + 3).opcode() == Opcodes.ALOAD
+                    && call.opcode() == Opcodes.INVOKESPECIAL
+                    && "<init>".equals(call.name())
+                    && call.desc() != null
+                    && call.desc().endsWith("Ljp/noids/graphics/a/a/d;ZDZLjp/noids/graphics/d/b;)V")) {
+                foundDitherCall = true;
+                break;
+            }
+        }
+        if (!foundDitherCall) {
+            failures.add(version + ": GIF impl dither slot (iload " + ditherSlot
+                    + ") did not feed GIF encoding task constructor");
+        }
+
+        // Check 7: loopCountArgIndex (slot 11) passed to jp/noids/graphics/d/b.<init>(Object, d, I)V
+        final int loopCountSlot = gifContract.path("loopCountArgIndex").asInt(-1);
+        boolean foundLoopCountCall = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 1);
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, loopCountSlot)
+                    && call.opcode() == Opcodes.INVOKESPECIAL
+                    && "jp/noids/graphics/d/b".equals(call.owner())
+                    && "<init>".equals(call.name())
+                    && "(Ljava/lang/Object;Ljp/noids/graphics/a/a/d;I)V".equals(call.desc())) {
+                foundLoopCountCall = true;
+                break;
+            }
+        }
+        if (!foundLoopCountCall) {
+            failures.add(version + ": GIF impl loopCount slot (iload " + loopCountSlot
+                    + ") did not feed jp/noids/graphics/d/b.<init>");
+        }
+
+        // Check 8: supersamplingArgIndex (slot 12) gates width * 2 and height * 2 (imul 2)
+        final int supersamplingSlot = gifContract.path("supersamplingArgIndex").asInt(-1);
+        boolean foundWidthSupersampling = false;
+        boolean foundHeightSupersampling = false;
+        for (int i = 0; i + 4 < ops.size(); i++) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, supersamplingSlot)
+                    && ops.get(i + 1).opcode() == Opcodes.IFEQ
+                    && ops.get(i + 3).opcode() == Opcodes.ICONST_2
+                    && ops.get(i + 4).opcode() == Opcodes.IMUL) {
+                if (isVarOp(ops.get(i + 2), Opcodes.ILOAD, widthSlot)) {
+                    foundWidthSupersampling = true;
+                } else if (isVarOp(ops.get(i + 2), Opcodes.ILOAD, heightSlot)) {
+                    foundHeightSupersampling = true;
+                }
+            }
+        }
+        if (!foundWidthSupersampling || !foundHeightSupersampling) {
+            failures.add(version + ": GIF impl supersampling slot (iload " + supersamplingSlot
+                    + ") did not gate width/height imul 2 branches (width=" + foundWidthSupersampling + ", height="
+                    + foundHeightSupersampling + ")");
+        }
+
+        // Check 9: frameOptimizationArgIndex (slot 13) passed to frame rendering/optimization task constructor
+        final int frameOptSlot = gifContract.path("frameOptimizationArgIndex").asInt(-1);
+        final String renderCtxOwner = owner + "$a";
+        final String expectedRenderCtxSuffix = "L" + renderCtxOwner + ";)V";
+        boolean foundFrameOptCall = false;
+        for (int i = 0; i < ops.size(); i++) {
+            if (!isVarOp(ops.get(i), Opcodes.ILOAD, frameOptSlot)) {
+                continue;
+            }
+            for (int j = i + 1; j < ops.size() && j <= i + 20; j++) {
+                final InsnEvent call = ops.get(j);
+                if (call.opcode() == Opcodes.INVOKESPECIAL
+                        && "<init>".equals(call.name())
+                        && call.desc() != null
+                        && call.desc().contains(";ILjava/lang/String;ZLkotlin/jvm/internal/Ref$ObjectRef;")
+                        && call.desc().endsWith(expectedRenderCtxSuffix)) {
+                    foundFrameOptCall = true;
+                    break;
+                }
+            }
+            if (foundFrameOptCall) {
+                break;
+            }
+        }
+        if (!foundFrameOptCall) {
+            failures.add(version + ": GIF impl frameOptimization slot (iload " + frameOptSlot
+                    + ") did not feed frame optimization task constructor");
+        }
+
+        // Check 10: physicsMotionSyncArgIndex (slot 14 on 5.2+) passed to com/live2d/cubism/appCtrlImpl/a$a.<init>
+        final boolean hasExtraBooleanArg =
+                gifContract.path("hasExtraBooleanArg").asBoolean();
+        final int physicsSlot = gifContract.path("physicsMotionSyncArgIndex").asInt(-1);
+        if (hasExtraBooleanArg) {
+            boolean foundPhysicsCall = false;
+            for (int i = 0; i < ops.size(); i++) {
+                if (!isVarOp(ops.get(i), Opcodes.ILOAD, physicsSlot)) {
+                    continue;
+                }
+                for (int j = i + 1; j < ops.size() && j <= i + 12; j++) {
+                    final InsnEvent call = ops.get(j);
+                    if (call.opcode() == Opcodes.INVOKESPECIAL
+                            && renderCtxOwner.equals(call.owner())
+                            && "<init>".equals(call.name())
+                            && call.desc() != null
+                            && call.desc().startsWith("(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZZI")) {
+                        foundPhysicsCall = true;
+                        break;
+                    }
+                }
+                if (foundPhysicsCall) {
+                    break;
+                }
+            }
+            if (!foundPhysicsCall) {
+                failures.add(version + ": GIF impl physicsMotionSync slot (iload " + physicsSlot + ") did not feed "
+                        + renderCtxOwner + ".<init>");
+            }
+        } else {
+            if (physicsSlot != -1) {
+                failures.add(version + ": expected physicsMotionSyncArgIndex=-1 on 19-arg version, got " + physicsSlot);
+            }
+            final boolean found19ArgRenderCtxInit = ops.stream()
+                    .anyMatch(e -> e.opcode() == Opcodes.INVOKESPECIAL
+                            && renderCtxOwner.equals(e.owner())
+                            && "<init>".equals(e.name())
+                            && e.desc() != null
+                            && e.desc().startsWith("(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZI"));
+            if (!found19ArgRenderCtxInit) {
+                failures.add(version + ": GIF impl missing 19-arg " + renderCtxOwner + ".<init>(...IIZZI...)");
+            }
         }
     }
 

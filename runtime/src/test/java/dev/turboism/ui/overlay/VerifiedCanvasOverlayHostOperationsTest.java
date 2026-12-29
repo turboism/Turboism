@@ -25,7 +25,12 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 final class VerifiedCanvasOverlayHostOperationsTest {
@@ -33,6 +38,14 @@ final class VerifiedCanvasOverlayHostOperationsTest {
     private static final UiColor RED = new UiColor(1.0F, 0.0F, 0.0F, 1.0F);
     private static final UiColor GREEN = new UiColor(0.0F, 1.0F, 0.0F, 1.0F);
     private static final UiColor BLUE = new UiColor(0.0F, 0.0F, 1.0F, 1.0F);
+
+    @AfterEach
+    void cleanBridgeProperties() {
+        System.getProperties().remove(NativeCanvasOverlayBridge.UPDATE_SCENE_PROPERTY);
+        System.getProperties().remove(NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY);
+        System.getProperties().remove(NativeCanvasOverlayBridge.KEY_PRESSED_PROPERTY);
+        System.getProperties().remove(NativeCanvasOverlayBridge.FAILURE_PROPERTY);
+    }
 
     @Test
     void renderSceneShortCircuitsUnchangedRevisionWithZeroRepeatUploads() throws Throwable {
@@ -245,6 +258,192 @@ final class VerifiedCanvasOverlayHostOperationsTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void switchingModelingViewInOnUpdateSceneCancelsActiveDrag() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final AtomicInteger cancels = new AtomicInteger();
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+        entry.setPointerListener(new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancels.incrementAndGet();
+                entry.requestRepaint();
+                return true;
+            }
+        });
+
+        try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                Registration reg = ops.install(List.of(entry))) {
+            final BiConsumer<Object, Object> updateScene = (BiConsumer<Object, Object>)
+                    System.getProperties().get(NativeCanvasOverlayBridge.UPDATE_SCENE_PROPERTY);
+            final BiPredicate<Object, Object> mouseAction = (BiPredicate<Object, Object>)
+                    System.getProperties().get(NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY);
+            assertNotNull(updateScene);
+            assertNotNull(mouseAction);
+
+            final FakeModelingView view1 = new FakeModelingView();
+            final FakeModelingView view2 = new FakeModelingView();
+            final FakeActionManager actionManager = new FakeActionManager(view1);
+            final FakeActionPack pressPack =
+                    new FakeActionPack(true, false, false, false, new FakeVec2(12.0F, 34.0F), null, null);
+
+            // First bind on view1 with no active drag has no cancel side effects.
+            updateScene.accept(view1, "gl");
+            assertEquals(0, cancels.get());
+
+            // Start drag on view1.
+            assertTrue(mouseAction.test(actionManager, pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+
+            // Updating the same view keeps active drag intact.
+            updateScene.accept(view1, "gl");
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(0, cancels.get());
+
+            // Switching to view2 cancels active drag once and clears capture.
+            updateScene.accept(view2, "gl");
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(1, cancels.get());
+
+            // Subsequent updates on view2 do not emit duplicate cancels.
+            updateScene.accept(view2, "gl");
+            assertEquals(1, cancels.get());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void mouseActionOnDifferentModelingViewCancelsStaleDragBeforeDispatching() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final AtomicInteger cancels = new AtomicInteger();
+        final AtomicInteger moves = new AtomicInteger();
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+        entry.setPointerListener(new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public CanvasPointerDisposition onPointerMove(final CanvasPointerEvent event) {
+                moves.incrementAndGet();
+                return CanvasPointerDisposition.IGNORED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancels.incrementAndGet();
+                return true;
+            }
+        });
+
+        try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                Registration reg = ops.install(List.of(entry))) {
+            final BiConsumer<Object, Object> updateScene = (BiConsumer<Object, Object>)
+                    System.getProperties().get(NativeCanvasOverlayBridge.UPDATE_SCENE_PROPERTY);
+            final BiPredicate<Object, Object> mouseAction = (BiPredicate<Object, Object>)
+                    System.getProperties().get(NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY);
+            assertNotNull(updateScene);
+            assertNotNull(mouseAction);
+
+            final FakeModelingView view1 = new FakeModelingView();
+            final FakeModelingView view2 = new FakeModelingView();
+            final FakeActionPack pressPack =
+                    new FakeActionPack(true, false, false, false, new FakeVec2(12.0F, 34.0F), null, null);
+            final FakeActionPack movePack =
+                    new FakeActionPack(false, true, false, false, new FakeVec2(12.0F, 34.0F), null, null);
+
+            updateScene.accept(view1, "gl");
+            assertTrue(mouseAction.test(new FakeActionManager(view1), pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+
+            // Pointer move arrives on view2 before onUpdateScene(view2) fires.
+            final boolean consumed = mouseAction.test(new FakeActionManager(view2), movePack);
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(consumed, "new view pointer move must not be swallowed by stale drag capture");
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(1, cancels.get());
+            assertEquals(1, moves.get());
+            assertTrue(view1.repaints.get() > 0);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void setPointerListenerReplaceAndDetachThroughHostCancelPreviousListenerOnly() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final AtomicInteger cancelsA = new AtomicInteger();
+        final AtomicInteger cancelsB = new AtomicInteger();
+
+        final CanvasOverlayPointerListener listenerA = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancelsA.incrementAndGet();
+                return true;
+            }
+        };
+        final CanvasOverlayPointerListener listenerB = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+
+            @Override
+            public boolean onDragCancel() {
+                cancelsB.incrementAndGet();
+                return true;
+            }
+        };
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("overlay", "canvas", 100));
+        entry.setPointerListener(listenerA);
+
+        try (Registration slots = NativeCanvasOverlayBridge.installStableSlots();
+                Registration reg = ops.install(List.of(entry))) {
+            final BiPredicate<Object, Object> mouseAction = (BiPredicate<Object, Object>)
+                    System.getProperties().get(NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY);
+            assertNotNull(mouseAction);
+
+            final FakeActionManager manager = new FakeActionManager(new FakeModelingView());
+            final FakeActionPack pressPack =
+                    new FakeActionPack(true, false, false, false, new FakeVec2(12.0F, 34.0F), null, null);
+            assertTrue(mouseAction.test(manager, pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+
+            // Replace A -> B cancels A once and does not notify B.
+            entry.setPointerListener(listenerB);
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(1, cancelsA.get());
+            assertEquals(0, cancelsB.get());
+
+            // Start drag on B, then detach to null cancels B once.
+            assertTrue(mouseAction.test(manager, pressPack));
+            assertTrue(ops.dispatcher().hasActiveDragCapture());
+            entry.setPointerListener(null);
+            assertFalse(ops.dispatcher().hasActiveDragCapture());
+            assertEquals(1, cancelsB.get());
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Fake host model & MethodHandle binder for deterministic unit tests
     // -------------------------------------------------------------------------
@@ -272,6 +471,19 @@ final class VerifiedCanvasOverlayHostOperationsTest {
         private final Object uiSortingLayer = new Object();
 
         CanvasOverlayHostBindings buildBindings(final boolean useThreeArgMaterial, final boolean useUpdateMeshData)
+                throws Throwable {
+            return buildBindings(
+                    useThreeArgMaterial,
+                    useUpdateMeshData,
+                    FakeModelingView.class,
+                    view -> ((FakeModelingView) view).repaints.incrementAndGet());
+        }
+
+        CanvasOverlayHostBindings buildBindings(
+                final boolean useThreeArgMaterial,
+                final boolean useUpdateMeshData,
+                final Class<?> modelingViewClass,
+                final Consumer<Object> repaintAction)
                 throws Throwable {
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
@@ -318,11 +530,11 @@ final class VerifiedCanvasOverlayHostOperationsTest {
                     .bindTo(this);
 
             return new CanvasOverlayHostBindings(
-                    FakeModelingView.class,
-                    view -> ((FakeModelingView) view).model,
-                    view -> ((FakeModelingView) view).repaints++,
-                    view -> ((FakeModelingView) view).sceneGraph,
-                    am -> ((FakeActionManager) am).view,
+                    modelingViewClass,
+                    view -> view instanceof FakeModelingView fmv ? fmv.model : null,
+                    repaintAction,
+                    view -> view instanceof FakeModelingView fmv ? fmv.sceneGraph : null,
+                    am -> am instanceof FakeActionManager fam ? fam.view : null,
                     lookup.findVirtual(FakeActionPack.class, "mouse", MethodType.methodType(Object.class))
                             .asType(objToObj),
                     lookup.findVirtual(FakeActionPack.class, "key", MethodType.methodType(Object.class))
@@ -541,7 +753,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
     public static final class FakeModelingView {
         final FakeModel model = new FakeModel();
         final FakeSceneGraph sceneGraph = new FakeSceneGraph();
-        int repaints;
+        final AtomicInteger repaints = new AtomicInteger();
     }
 
     public static final class FakeActionManager {

@@ -57,6 +57,7 @@ class EditorHistorySemanticVerificationManifestTest {
         final Set<String> universalAliases = new LinkedHashSet<>();
         universalAliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
         universalAliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES);
+        universalAliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
 
         assertTrue(
                 EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(universalAliases),
@@ -76,11 +77,9 @@ class EditorHistorySemanticVerificationManifestTest {
 
         final Set<String> gestureActions = EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES;
         assertFalse(gestureActions.isEmpty());
-        for (final String alias : gestureActions) {
-            assertFalse(
-                    EditorModelVerificationManifest.cubism52Aliases().contains(alias),
-                    () -> "5.2.03 must not pin 5.3+ gesture action alias " + alias);
-        }
+        assertTrue(
+                EditorModelVerificationManifest.cubism52Aliases().containsAll(gestureActions),
+                () -> "5.2.03 missing " + missing(EditorModelVerificationManifest.cubism52Aliases(), gestureActions));
         assertTrue(
                 EditorModelVerificationManifest.cubism5302Aliases().containsAll(gestureActions),
                 () -> "5.3.02 missing " + missing(EditorModelVerificationManifest.cubism5302Aliases(), gestureActions));
@@ -162,9 +161,9 @@ class EditorHistorySemanticVerificationManifestTest {
                 StaticVerificationStatus.DESCRIPTOR_MISMATCH,
                 badDescriptor.results().get(0).status());
 
-        // Mutated version presence: 5.2.03 must reject 5.3+ gesture action aliases.
+        // Mutated version presence: 5.2.03 must reject 5.3+ alias basic-data aliases.
         assertFalse(EditorModelVerificationManifest.cubism52Aliases()
-                .containsAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES));
+                .containsAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES));
     }
 
     @Test
@@ -311,6 +310,7 @@ class EditorHistorySemanticVerificationManifestTest {
         aliases.addAll(EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         return Set.copyOf(aliases);
     }
 

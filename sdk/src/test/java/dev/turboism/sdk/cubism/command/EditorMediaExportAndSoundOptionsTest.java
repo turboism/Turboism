@@ -50,16 +50,51 @@ final class EditorMediaExportAndSoundOptionsTest {
 
     @Test
     void animatedGifExportOptionsValidateAndMatchOnlyGifCommand() {
-        final EditorAnimatedGifExportOptions options =
+        final EditorAnimatedGifExportOptions legacy =
                 new EditorAnimatedGifExportOptions(640, 480, 24.0, 0, 60, true, true, 85);
-        assertTrue(options.supports(EditorFileCommand.EXPORT_ANIMATED_GIF));
-        assertFalse(options.supports(EditorFileCommand.EXPORT_VIDEO));
-        assertEquals(640, options.width());
-        assertEquals(480, options.height());
-        assertTrue(options.loop());
-        assertTrue(options.transparentBackground());
-        assertEquals(85, options.quality());
-        assertTrue(EditorAnimatedGifExportOptions.defaults().supports(EditorFileCommand.EXPORT_ANIMATED_GIF));
+        assertTrue(legacy.supports(EditorFileCommand.EXPORT_ANIMATED_GIF));
+        assertFalse(legacy.supports(EditorFileCommand.EXPORT_VIDEO));
+        assertEquals(640, legacy.width());
+        assertEquals(480, legacy.height());
+        assertTrue(legacy.loop());
+        assertTrue(legacy.transparentBackground());
+        assertEquals(85, legacy.quality());
+        assertEquals(218, legacy.colorCount());
+        assertFalse(legacy.dither());
+        assertFalse(legacy.supersampling());
+        assertFalse(legacy.frameOptimization());
+        assertFalse(legacy.applyPhysicsAndMotionSync());
+
+        final EditorAnimatedGifExportOptions minLegacy =
+                new EditorAnimatedGifExportOptions(0, 0, 0.0, 0, 0, false, true, 1);
+        final EditorAnimatedGifExportOptions maxLegacy =
+                new EditorAnimatedGifExportOptions(0, 0, 0.0, 0, 0, false, true, 100);
+        assertEquals(2, minLegacy.colorCount());
+        assertEquals(256, maxLegacy.colorCount());
+        int previousColorCount = minLegacy.colorCount();
+        for (int q = 2; q <= 100; q++) {
+            final int mapped = new EditorAnimatedGifExportOptions(0, 0, 0.0, 0, 0, false, true, q).colorCount();
+            assertTrue(mapped >= previousColorCount && mapped >= 2 && mapped <= 256);
+            previousColorCount = mapped;
+        }
+
+        final EditorAnimatedGifExportOptions full =
+                new EditorAnimatedGifExportOptions(640, 480, 24.0, 0, 60, true, false, 80, 128, true, true, true, true);
+        assertEquals(128, full.colorCount());
+        assertTrue(full.dither());
+        assertTrue(full.supersampling());
+        assertTrue(full.frameOptimization());
+        assertTrue(full.applyPhysicsAndMotionSync());
+
+        final EditorAnimatedGifExportOptions defaults = EditorAnimatedGifExportOptions.defaults();
+        assertTrue(defaults.supports(EditorFileCommand.EXPORT_ANIMATED_GIF));
+        assertEquals(80, defaults.quality());
+        assertEquals(256, defaults.colorCount());
+        assertTrue(defaults.loop());
+        assertFalse(defaults.dither());
+        assertFalse(defaults.supersampling());
+        assertFalse(defaults.frameOptimization());
+        assertFalse(defaults.applyPhysicsAndMotionSync());
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -70,6 +105,14 @@ final class EditorMediaExportAndSoundOptionsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new EditorAnimatedGifExportOptions(640, 480, 24.0, 0, 0, false, true, 101));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorAnimatedGifExportOptions(
+                        640, 480, 24.0, 0, 0, false, true, 80, 1, false, false, false, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorAnimatedGifExportOptions(
+                        640, 480, 24.0, 0, 0, false, true, 80, 257, false, false, false, false));
     }
 
     @Test

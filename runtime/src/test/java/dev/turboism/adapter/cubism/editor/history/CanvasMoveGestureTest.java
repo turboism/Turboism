@@ -21,14 +21,14 @@ class CanvasMoveGestureTest {
     void disabledWhenOptionalGestureActionAliasesAreAbsent() {
         final VerifiedMemberResolver resolver = buildResolver(false);
         final CanvasMoveGesture gesture = new CanvasMoveGesture(resolver);
-        assertFalse(gesture.isEnabled(), "5.0.00-5.2.03 hosts without gesture action aliases must disable gestures");
+        assertFalse(gesture.isEnabled(), "resolvers without gesture action aliases must disable gestures");
     }
 
     @Test
     void enabledWhenVerifiedGestureAliasesArePresent() {
         final VerifiedMemberResolver resolver = buildResolver(true);
         final CanvasMoveGesture gesture = new CanvasMoveGesture(resolver);
-        assertTrue(gesture.isEnabled(), "5.3+ hosts with verified gesture action aliases must enable gestures");
+        assertTrue(gesture.isEnabled(), "reviewed hosts with verified gesture action aliases must enable gestures");
     }
 
     @Test
