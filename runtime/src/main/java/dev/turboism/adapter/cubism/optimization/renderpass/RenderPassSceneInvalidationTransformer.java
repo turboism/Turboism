@@ -5,7 +5,6 @@ import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -21,7 +20,6 @@ import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -46,29 +44,28 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         BytecodeContractTable.load(RenderPassTraversalTarget.TARGET_TABLE);
     }
 
-    private static final String ATOMIC_LONG_OWNER = "java/util/concurrent/atomic/AtomicLong";
-    private static final String INCREMENT_AND_GET_METHOD = "incrementAndGet";
-    private static final String INCREMENT_AND_GET_DESCRIPTOR = "()J";
-    private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
-    private static final String INVOKE_EXACT_METHOD = "invokeExact";
-    private static final String EVICT_INVOKE_DESCRIPTOR = "(Ljava/lang/Object;)V";
-    private static final String OBJECTS_OWNER = "java/util/Objects";
-    private static final String OBJECTS_EQUALS_METHOD = "equals";
-    private static final String OBJECTS_EQUALS_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
-
     private static final String ENTITY_PARAM_DESC = "Lcom/live2d/graphics3d/entity/GEntity;";
+    static final String ENTITY_GETTER_DESC = "()" + ENTITY_PARAM_DESC;
     private static final String RENDERER_PARAM_DESC = "Lcom/live2d/graphics3d/component/AGRenderer;";
+    static final String RENDERER_GETTER_DESC = "()" + RENDERER_PARAM_DESC;
+    static final String LIST_GETTER_DESC = "()Ljava/util/List;";
     private static final String BOOL_SETTER_DESC = "(Z)V";
-    private static final String BOOL_GETTER_DESC = "()Z";
+    static final String BOOL_GETTER_DESC = "()Z";
     private static final String INT_SETTER_DESC = "(I)V";
-    private static final String INT_GETTER_DESC = "()I";
+    static final String INT_GETTER_DESC = "()I";
     private static final String VOID_DESC = "()V";
 
     private static final String SET_ENABLED_METHOD = "setEnabled";
-    private static final String GET_ENABLED_METHOD = "getEnabled";
+    static final String GET_ENABLED_METHOD = "getEnabled";
     private static final String SET_IGNORE_GROUP_METHOD = "setIgnoreGroupRenderer";
-    private static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
+    static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
     private static final String SET_RENDERER_METHOD = "setRenderer";
+    static final String GET_RENDERER_METHOD = "getRenderer";
+    static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
+    static final String GET_OWNER_ENTITY_METHOD = "getOwnerEntity";
+    static final String GET_ENTITY_METHOD = "getEntity";
+    static final String GET_SIZE_METHOD = "getSize";
+    static final String GET_LIST_METHOD = "getList";
     private static final String INTERNAL_SET_RENDERER_CHANGED_METHOD = "internal_setRendererChanged";
     private static final String DISPOSE_METHOD = "dispose";
 
@@ -82,11 +79,11 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
     private static final String ENTITIES_SET_PARENT_DESC = "(" + ENTITY_PARAM_DESC + ")V";
 
     private static final String SET_SORTING_LAYER_METHOD = "setSortingLayer";
-    private static final String GET_SORTING_LAYER_METHOD = "getSortingLayer";
+    static final String GET_SORTING_LAYER_METHOD = "getSortingLayer";
     private static final String SET_ORDER_IN_LAYER_METHOD = "setOrderInLayer";
-    private static final String GET_ORDER_IN_LAYER_METHOD = "getOrderInLayer";
+    static final String GET_ORDER_IN_LAYER_METHOD = "getOrderInLayer";
     private static final String SET_RELATIVE_DRAW_ORDER_METHOD = "setRelativeDrawOrder";
-    private static final String GET_RELATIVE_DRAW_ORDER_METHOD = "getRelativeDrawOrder";
+    static final String GET_RELATIVE_DRAW_ORDER_METHOD = "getRelativeDrawOrder";
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -128,6 +125,7 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 throw new IllegalArgumentException("missing reference bytes for invalidation owner: " + owner);
             }
             final Set<MethodKey> declared = scanDeclaredMethods(reference);
+            verifyRequiredHelpers(owner, declared);
             for (final HookSpec spec : entry.getValue().values()) {
                 final MethodKey setterKey = new MethodKey(spec.methodName(), spec.methodDescriptor());
                 if (!declared.contains(setterKey)) {
@@ -146,6 +144,28 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         }
         this.expectedMatches = hooksByOwner.size();
         this.expectedSites = totalSites;
+    }
+
+    private static void verifyRequiredHelpers(final String owner, final Set<MethodKey> declared) {
+        if (RenderPassTraversalTarget.ENTITY_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_RENDERER_METHOD, RENDERER_GETTER_DESC);
+            requireDeclared(owner, declared, GET_ENABLED_METHOD, BOOL_GETTER_DESC);
+            requireDeclared(owner, declared, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESC);
+        } else if (RenderPassTraversalTarget.ENTITIES_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_OWNER_ENTITY_METHOD, ENTITY_GETTER_DESC);
+            requireDeclared(owner, declared, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESC);
+            requireDeclared(owner, declared, GET_SIZE_METHOD, INT_GETTER_DESC);
+            requireDeclared(owner, declared, GET_LIST_METHOD, LIST_GETTER_DESC);
+        } else if (RenderPassTraversalTarget.COMPONENT_OWNER.equals(owner)) {
+            requireDeclared(owner, declared, GET_ENTITY_METHOD, ENTITY_GETTER_DESC);
+        }
+    }
+
+    private static void requireDeclared(
+            final String owner, final Set<MethodKey> declared, final String method, final String descriptor) {
+        if (!declared.contains(new MethodKey(method, descriptor))) {
+            throw new IllegalArgumentException("invalidation helper absent: " + owner + "." + method + descriptor);
+        }
     }
 
     /**
@@ -240,7 +260,7 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         try {
             final Map<MethodKey, Integer> maxLocalsByMethod = new HashMap<>();
             for (final HookSpec spec : ownerHooks.values()) {
-                if (spec.getterName() != null) {
+                if (spec.guardTarget() != GuardTarget.NONE) {
                     maxLocalsByMethod.put(
                             new MethodKey(spec.methodName(), spec.methodDescriptor()),
                             DynamicLocalAllocator.scanMaxLocals(bytes, spec.methodName(), spec.methodDescriptor()));
@@ -281,8 +301,9 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                                 return downstream;
                             }
                             applied[0]++;
-                            final int changedLocal = maxLocalsByMethod.getOrDefault(key, -1);
-                            return new InvalidationMethodVisitor(downstream, classVersion, name, spec, changedLocal);
+                            final int baseLocal = maxLocalsByMethod.getOrDefault(key, -1);
+                            return new RenderPassSceneInvalidationMethodVisitor(
+                                    downstream, classVersion, spec, baseLocal);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -312,50 +333,53 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         SET_ENABLED_METHOD,
                         BOOL_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         GET_ENABLED_METHOD,
                         BOOL_GETTER_DESC,
-                        GuardTarget.ENTITY_ENABLED));
+                        GuardTarget.ENTITY_ENABLED,
+                        InvalidationMode.ENTITY_THIS));
         if (target.hasIgnoreGroupRenderer()) {
             addHook(
                     entityHooks,
                     new HookSpec(
                             SET_IGNORE_GROUP_METHOD,
                             BOOL_SETTER_DESC,
-                            RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                            null,
                             GET_IGNORE_GROUP_METHOD,
                             BOOL_GETTER_DESC,
-                            GuardTarget.ENTITY_IGNORE_GROUP));
+                            GuardTarget.ENTITY_IGNORE_GROUP,
+                            InvalidationMode.ENTITY_THIS));
         }
         addHook(
                 entityHooks,
                 new HookSpec(
                         SET_RENDERER_METHOD,
                         "(" + RENDERER_PARAM_DESC + ")V",
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_RENDERER_METHOD,
+                        RENDERER_GETTER_DESC,
+                        GuardTarget.ENTITY_RENDERER,
+                        InvalidationMode.ENTITY_THIS));
         addHook(
                 entityHooks,
                 new HookSpec(
                         INTERNAL_SET_RENDERER_CHANGED_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         null,
                         null,
                         GuardTarget.NONE,
-                        false));
+                        InvalidationMode.ENTITY_RENDERER_CHANGED));
         addHook(
                 entityHooks,
                 new HookSpec(
                         DISPOSE_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE,
-                        true));
+                        GET_ENABLED_METHOD,
+                        BOOL_GETTER_DESC,
+                        GuardTarget.ENTITY_DISPOSE,
+                        InvalidationMode.ENTITY_DISPOSE));
         map.put(RenderPassTraversalTarget.ENTITY_OWNER, Map.copyOf(entityHooks));
 
         final Map<MethodKey, HookSpec> entitiesHooks = new LinkedHashMap<>();
@@ -364,46 +388,51 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         ENTITIES_ADD_METHOD,
                         ENTITIES_ADD_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_LIST_METHOD,
+                        LIST_GETTER_DESC,
+                        GuardTarget.ENTITIES_ADD,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_METHOD,
                         ENTITIES_REMOVE_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_ALL_METHOD,
                         VOID_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE_ALL,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_REMOVE_AT_METHOD,
                         INT_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_SIZE_METHOD,
+                        INT_GETTER_DESC,
+                        GuardTarget.ENTITIES_REMOVE_AT,
+                        InvalidationMode.ENTITIES_OWNER));
         addHook(
                 entitiesHooks,
                 new HookSpec(
                         ENTITIES_SET_PARENT_METHOD,
                         ENTITIES_SET_PARENT_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
                         null,
-                        null,
-                        GuardTarget.NONE));
+                        GET_PARENT_ENTITY_METHOD,
+                        ENTITY_GETTER_DESC,
+                        GuardTarget.ENTITIES_SET_PARENT,
+                        InvalidationMode.ENTITIES_SET_PARENT));
         map.put(RenderPassTraversalTarget.ENTITIES_OWNER, Map.copyOf(entitiesHooks));
 
         final Map<MethodKey, HookSpec> componentHooks = new LinkedHashMap<>();
@@ -412,10 +441,11 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                 new HookSpec(
                         SET_ENABLED_METHOD,
                         BOOL_SETTER_DESC,
-                        RenderPassTraversalBridge.TOPOLOGY_EPOCH_PROPERTY,
+                        null,
                         GET_ENABLED_METHOD,
                         BOOL_GETTER_DESC,
-                        GuardTarget.COMPONENT_ENABLED));
+                        GuardTarget.COMPONENT_ENABLED,
+                        InvalidationMode.COMPONENT_OWNER));
         map.put(RenderPassTraversalTarget.COMPONENT_OWNER, Map.copyOf(componentHooks));
 
         final Map<MethodKey, HookSpec> rendererHooks = new LinkedHashMap<>();
@@ -427,7 +457,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_SORTING_LAYER_METHOD,
                         OptimizationRenderHostNames.GET_SORTING_LAYER_DESCRIPTOR,
-                        GuardTarget.RENDERER_SORTING_LAYER));
+                        GuardTarget.RENDERER_SORTING_LAYER,
+                        InvalidationMode.EPOCH_BUMP));
         addHook(
                 rendererHooks,
                 new HookSpec(
@@ -436,7 +467,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_ORDER_IN_LAYER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.RENDERER_ORDER_IN_LAYER));
+                        GuardTarget.RENDERER_ORDER_IN_LAYER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.RENDERER_OWNER, Map.copyOf(rendererHooks));
 
         final Map<MethodKey, HookSpec> drawableHooks = new LinkedHashMap<>();
@@ -448,7 +480,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.DRAWABLE_RELATIVE_DRAW_ORDER));
+                        GuardTarget.DRAWABLE_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.DRAWABLE_OWNER, Map.copyOf(drawableHooks));
 
         final Map<MethodKey, HookSpec> onionFormHooks = new LinkedHashMap<>();
@@ -460,7 +493,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.ONION_SKIN_FORM_RELATIVE_DRAW_ORDER));
+                        GuardTarget.ONION_SKIN_FORM_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER, Map.copyOf(onionFormHooks));
 
         final Map<MethodKey, HookSpec> onionModelHooks = new LinkedHashMap<>();
@@ -472,7 +506,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                         RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                         GET_RELATIVE_DRAW_ORDER_METHOD,
                         INT_GETTER_DESC,
-                        GuardTarget.ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER));
+                        GuardTarget.ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER,
+                        InvalidationMode.EPOCH_BUMP));
         map.put(RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER, Map.copyOf(onionModelHooks));
 
         if (target.hasPartRelativeDrawOrder()) {
@@ -485,7 +520,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                             RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                             GET_RELATIVE_DRAW_ORDER_METHOD,
                             INT_GETTER_DESC,
-                            GuardTarget.PART_RELATIVE_DRAW_ORDER));
+                            GuardTarget.PART_RELATIVE_DRAW_ORDER,
+                            InvalidationMode.EPOCH_BUMP));
             map.put(RenderPassTraversalTarget.PART_OWNER, Map.copyOf(partHooks));
         }
 
@@ -499,7 +535,8 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
                             RenderPassTraversalBridge.DRAW_ORDER_EPOCH_PROPERTY,
                             GET_RELATIVE_DRAW_ORDER_METHOD,
                             INT_GETTER_DESC,
-                            GuardTarget.ALIAS_RELATIVE_DRAW_ORDER));
+                            GuardTarget.ALIAS_RELATIVE_DRAW_ORDER,
+                            InvalidationMode.EPOCH_BUMP));
             map.put(RenderPassTraversalTarget.ALIAS_OWNER, Map.copyOf(aliasHooks));
         }
 
@@ -532,10 +569,17 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         return declared;
     }
 
-    private enum GuardTarget {
+    enum GuardTarget {
         NONE,
         ENTITY_ENABLED,
         ENTITY_IGNORE_GROUP,
+        ENTITY_RENDERER,
+        ENTITY_DISPOSE,
+        ENTITIES_ADD,
+        ENTITIES_REMOVE,
+        ENTITIES_REMOVE_ALL,
+        ENTITIES_REMOVE_AT,
+        ENTITIES_SET_PARENT,
         COMPONENT_ENABLED,
         RENDERER_SORTING_LAYER,
         RENDERER_ORDER_IN_LAYER,
@@ -546,230 +590,24 @@ public final class RenderPassSceneInvalidationTransformer implements ClassFileTr
         ALIAS_RELATIVE_DRAW_ORDER
     }
 
+    enum InvalidationMode {
+        EPOCH_BUMP,
+        ENTITY_THIS,
+        ENTITY_RENDERER_CHANGED,
+        ENTITY_DISPOSE,
+        ENTITIES_OWNER,
+        ENTITIES_SET_PARENT,
+        COMPONENT_OWNER
+    }
+
     private record MethodKey(String name, String descriptor) {}
 
-    private record HookSpec(
+    record HookSpec(
             String methodName,
             String methodDescriptor,
             String epochProperty,
             String getterName,
             String getterDescriptor,
             GuardTarget guardTarget,
-            boolean evictThis) {
-        HookSpec(
-                final String methodName,
-                final String methodDescriptor,
-                final String epochProperty,
-                final String getterName,
-                final String getterDescriptor,
-                final GuardTarget guardTarget) {
-            this(methodName, methodDescriptor, epochProperty, getterName, getterDescriptor, guardTarget, false);
-        }
-    }
-
-    private static final class InvalidationMethodVisitor extends MethodVisitor {
-
-        private final int classVersion;
-        private final HookSpec spec;
-        private final int changedLocal;
-
-        InvalidationMethodVisitor(
-                final MethodVisitor downstream,
-                final int classVersion,
-                final String owner,
-                final HookSpec spec,
-                final int changedLocal) {
-            super(Opcodes.ASM9, downstream);
-            this.classVersion = classVersion;
-            this.spec = spec;
-            this.changedLocal = changedLocal;
-        }
-
-        @Override
-        public void visitCode() {
-            super.visitCode();
-            if (spec.guardTarget() == GuardTarget.NONE) {
-                return;
-            }
-            final Label unchanged = new Label();
-            final Label store = new Label();
-            super.visitVarInsn(Opcodes.ALOAD, 0);
-            switch (spec.guardTarget()) {
-                case ENTITY_ENABLED -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.ENTITY_OWNER,
-                            GET_ENABLED_METHOD,
-                            BOOL_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case ENTITY_IGNORE_GROUP -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.ENTITY_OWNER,
-                            GET_IGNORE_GROUP_METHOD,
-                            BOOL_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case COMPONENT_ENABLED -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.COMPONENT_OWNER,
-                            GET_ENABLED_METHOD,
-                            BOOL_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case RENDERER_SORTING_LAYER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.RENDERER_OWNER,
-                            GET_SORTING_LAYER_METHOD,
-                            OptimizationRenderHostNames.GET_SORTING_LAYER_DESCRIPTOR,
-                            false);
-                    super.visitVarInsn(Opcodes.ALOAD, 1);
-                    super.visitMethodInsn(
-                            Opcodes.INVOKESTATIC,
-                            OBJECTS_OWNER,
-                            OBJECTS_EQUALS_METHOD,
-                            OBJECTS_EQUALS_DESCRIPTOR,
-                            false);
-                    super.visitJumpInsn(Opcodes.IFNE, unchanged);
-                }
-                case RENDERER_ORDER_IN_LAYER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.RENDERER_OWNER,
-                            GET_ORDER_IN_LAYER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case DRAWABLE_RELATIVE_DRAW_ORDER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.DRAWABLE_OWNER,
-                            GET_RELATIVE_DRAW_ORDER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case PART_RELATIVE_DRAW_ORDER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.PART_OWNER,
-                            GET_RELATIVE_DRAW_ORDER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case ALIAS_RELATIVE_DRAW_ORDER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.ALIAS_OWNER,
-                            GET_RELATIVE_DRAW_ORDER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case ONION_SKIN_FORM_RELATIVE_DRAW_ORDER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.ONION_SKIN_FORM_OWNER,
-                            GET_RELATIVE_DRAW_ORDER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case ONION_SKIN_MODEL_RELATIVE_DRAW_ORDER -> {
-                    super.visitMethodInsn(
-                            Opcodes.INVOKEVIRTUAL,
-                            RenderPassTraversalTarget.ONION_SKIN_MODEL_OWNER,
-                            GET_RELATIVE_DRAW_ORDER_METHOD,
-                            INT_GETTER_DESC,
-                            false);
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    super.visitJumpInsn(Opcodes.IF_ICMPEQ, unchanged);
-                }
-                case NONE -> {}
-            }
-            super.visitInsn(Opcodes.ICONST_1);
-            super.visitJumpInsn(Opcodes.GOTO, store);
-            super.visitLabel(unchanged);
-            super.visitInsn(Opcodes.ICONST_0);
-            super.visitLabel(store);
-            super.visitVarInsn(Opcodes.ISTORE, changedLocal);
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.RETURN) {
-                if (spec.evictThis()) {
-                    emitEvictThis();
-                }
-                if (spec.guardTarget() != GuardTarget.NONE) {
-                    final Label skipBump = new Label();
-                    super.visitVarInsn(Opcodes.ILOAD, changedLocal);
-                    super.visitJumpInsn(Opcodes.IFEQ, skipBump);
-                    emitEpochBump();
-                    super.visitLabel(skipBump);
-                } else {
-                    emitEpochBump();
-                }
-            }
-            super.visitInsn(opcode);
-        }
-
-        @Override
-        public void visitFrame(
-                final int type, final int numLocal, final Object[] local, final int numStack, final Object[] stack) {
-            // Recomputed by ClassWriter.COMPUTE_FRAMES.
-        }
-
-        @Override
-        public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(0, 0);
-        }
-
-        private void emitEvictThis() {
-            final Label skip = new Label();
-            final Label done = new Label();
-            SlotBridgeEmitter.emitTypedConsult(
-                    mv, classVersion, RenderPassTraversalBridge.TRAVERSAL_EVICT_PROPERTY, METHOD_HANDLE_OWNER, skip);
-            super.visitVarInsn(Opcodes.ALOAD, 0);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, EVICT_INVOKE_DESCRIPTOR, false);
-            super.visitJumpInsn(Opcodes.GOTO, done);
-            super.visitLabel(skip);
-            super.visitInsn(Opcodes.POP);
-            super.visitLabel(done);
-        }
-
-        private void emitEpochBump() {
-            final Label skip = new Label();
-            final Label done = new Label();
-            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, spec.epochProperty(), ATOMIC_LONG_OWNER, skip);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    ATOMIC_LONG_OWNER,
-                    INCREMENT_AND_GET_METHOD,
-                    INCREMENT_AND_GET_DESCRIPTOR,
-                    false);
-            super.visitInsn(Opcodes.POP2);
-            super.visitJumpInsn(Opcodes.GOTO, done);
-            super.visitLabel(skip);
-            super.visitInsn(Opcodes.POP);
-            super.visitLabel(done);
-        }
-    }
+            InvalidationMode invalidationMode) {}
 }

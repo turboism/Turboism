@@ -117,8 +117,69 @@ class CorePluginManagementTest {
         final PluginInfo nullMetrics = new PluginInfo(
                 "a", "n", "1", "d", "ENABLED", "ENABLED", false, Optional.empty(), "c", List.of(), List.of(), null);
         assertEquals(Optional.empty(), nullMetrics.startupMetrics());
+        assertEquals(Optional.empty(), nullMetrics.failureDiagnostic());
 
         assertEquals(Optional.empty(), new Stub(List.of()).startupSummary());
+    }
+
+    @Test
+    void failureDiagnosticValidatesNormalizesAndProjectsIntoPluginInfo() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CorePluginManagement.FailureDiagnostic(" ", "summary", Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CorePluginManagement.FailureDiagnostic(null, "summary", Optional.empty()));
+
+        final var compact = new CorePluginManagement.FailureDiagnostic(" DEPENDENCY_FAILED ", "  ", null);
+        assertEquals("DEPENDENCY_FAILED", compact.code());
+        assertEquals("DEPENDENCY_FAILED", compact.summary());
+        assertEquals(Optional.empty(), compact.detail());
+
+        final var fromMultiline = CorePluginManagement.FailureDiagnostic.from(
+                "WORKER_CRASHED", "\n  Python worker exited with code 1\nstderr: ImportError: no module foo  \n");
+        assertEquals("WORKER_CRASHED", fromMultiline.code());
+        assertEquals("Python worker exited with code 1", fromMultiline.summary());
+        assertEquals(
+                Optional.of("Python worker exited with code 1\nstderr: ImportError: no module foo"),
+                fromMultiline.detail());
+
+        final var fromBlank = CorePluginManagement.FailureDiagnostic.from("LOAD_FAILED", "   ");
+        assertEquals("LOAD_FAILED", fromBlank.code());
+        assertEquals("LOAD_FAILED", fromBlank.summary());
+        assertEquals(Optional.empty(), fromBlank.detail());
+
+        final PluginInfo withDiagnostic = new PluginInfo(
+                "broken.plugin",
+                "Broken",
+                "1.0.0",
+                "desc",
+                "WORKER_CRASHED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "other",
+                List.of(),
+                List.of(),
+                Optional.empty(),
+                Optional.of(fromMultiline));
+        assertEquals(Optional.of(fromMultiline), withDiagnostic.failureDiagnostic());
+
+        final PluginInfo nullDiagnostic = new PluginInfo(
+                "broken.plugin",
+                "Broken",
+                "1.0.0",
+                "desc",
+                "LOAD_FAILED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "other",
+                List.of(),
+                List.of(),
+                Optional.empty(),
+                null);
+        assertEquals(Optional.empty(), nullDiagnostic.failureDiagnostic());
     }
 
     @Test

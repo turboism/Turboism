@@ -52,6 +52,7 @@ import dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor;
 import dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor;
 import dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor;
 import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
+import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
 import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -187,7 +188,8 @@ final class HookManifestTest {
                         ModelingGuideHookContributor.class,
                         HostDefaultsReadyHookContributor.class,
                         ExternalAppCallbackHookContributor.class,
-                        OwPreviewCallbackHookContributor.class),
+                        OwPreviewCallbackHookContributor.class,
+                        DocumentArchiveHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

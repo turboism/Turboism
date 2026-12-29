@@ -32,7 +32,6 @@ final class ShellWindowHost implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ShellWindowHost.class.getName());
     private static final int FORM_OUTER_PADDING = 16;
     private static final int FORM_CELL_INSET = 6;
-    private static final int FORM_COLUMN_COUNT = 2;
     private static final String EDITOR_PANE_UI_KEY = "EditorPaneUI";
     private static final String BASIC_EDITOR_PANE_UI = "javax.swing.plaf.basic.BasicEditorPaneUI";
     private static final String PANEL_UI_KEY = "PanelUI";
@@ -45,6 +44,8 @@ final class ShellWindowHost implements AutoCloseable {
     private static final String BASIC_TABBED_PANE_UI = "javax.swing.plaf.basic.BasicTabbedPaneUI";
     private static final String SCROLL_PANE_UI_KEY = "ScrollPaneUI";
     private static final String BASIC_SCROLL_PANE_UI = "javax.swing.plaf.basic.BasicScrollPaneUI";
+    private static final String TEXT_AREA_UI_KEY = "TextAreaUI";
+    private static final String BASIC_TEXT_AREA_UI = "javax.swing.plaf.basic.BasicTextAreaUI";
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Object hookLock = new Object();
@@ -190,6 +191,7 @@ final class ShellWindowHost implements AutoCloseable {
         putFallbackUi(defaults, LABEL_UI_KEY, BASIC_LABEL_UI);
         putFallbackUi(defaults, TABBED_PANE_UI_KEY, BASIC_TABBED_PANE_UI);
         putFallbackUi(defaults, SCROLL_PANE_UI_KEY, BASIC_SCROLL_PANE_UI);
+        putFallbackUi(defaults, TEXT_AREA_UI_KEY, BASIC_TEXT_AREA_UI);
     }
 
     private static void putFallbackUi(final UIDefaults defaults, final String key, final String fallbackClass) {
@@ -238,12 +240,12 @@ final class ShellWindowHost implements AutoCloseable {
         return row;
     }
 
-    /** Adds a full-width section panel to a two-column form. */
+    /** Adds a full-width section panel to a form. */
     static void addFormSection(final JPanel panel, final int row, final JPanel section) {
         final GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = row;
         constraints.gridx = 0;
-        constraints.gridwidth = FORM_COLUMN_COUNT;
+        constraints.gridwidth = 3;
         constraints.weightx = 1;
         constraints.fill = GridBagConstraints.HORIZONTAL;
         constraints.anchor = GridBagConstraints.WEST;
@@ -251,19 +253,49 @@ final class ShellWindowHost implements AutoCloseable {
         panel.add(section, constraints);
     }
 
-    /** Adds a label-and-control pair to a two-column form row. */
+    /** Adds a label-and-control pair to a form row. */
     static void addFormRow(final JPanel panel, final int row, final Component left, final Component right) {
         final GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = row;
         constraints.insets = new Insets(FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET);
         constraints.anchor = GridBagConstraints.WEST;
         constraints.gridx = 0;
+        constraints.gridwidth = 1;
         constraints.weightx = 0;
         panel.add(left, constraints);
         constraints.gridx = 1;
+        constraints.gridwidth = 2;
         constraints.weightx = 1;
         constraints.fill = GridBagConstraints.HORIZONTAL;
         panel.add(right, constraints);
+    }
+
+    /** Adds a label, primary control, and trailing action (such as an inline reset button) to a form row. */
+    static void addFormRow(
+            final JPanel panel, final int row, final Component left, final Component right, final Component trailing) {
+        if (trailing == null) {
+            addFormRow(panel, row, left, right);
+            return;
+        }
+        final GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridy = row;
+        constraints.insets = new Insets(FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET, FORM_CELL_INSET);
+        constraints.anchor = GridBagConstraints.WEST;
+        constraints.gridx = 0;
+        constraints.gridwidth = 1;
+        constraints.weightx = 0;
+        panel.add(left, constraints);
+        constraints.gridx = 1;
+        constraints.gridwidth = 1;
+        constraints.weightx = 1;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        panel.add(right, constraints);
+        constraints.gridx = 2;
+        constraints.gridwidth = 1;
+        constraints.weightx = 0;
+        constraints.fill = GridBagConstraints.NONE;
+        constraints.anchor = GridBagConstraints.EAST;
+        panel.add(trailing, constraints);
     }
 
     /** Appends vertical glue so form rows stay pinned to the top of scrollable panes. */
@@ -278,7 +310,7 @@ final class ShellWindowHost implements AutoCloseable {
         final GridBagConstraints filler = new GridBagConstraints();
         filler.gridx = 0;
         filler.gridy = row;
-        filler.gridwidth = FORM_COLUMN_COUNT;
+        filler.gridwidth = 3;
         filler.weightx = 1;
         filler.weighty = 1;
         filler.fill = GridBagConstraints.BOTH;

@@ -34,7 +34,6 @@
       "optimization/geometry/MatrixScratchBridge.java": 2041,
       "optimization/memory/MemoryLeakMitigationTransformer.java": 2060,
       "optimization/meshedit/EditableMeshTopologyOptimizer.java": 2161,
-      "optimization/renderpass/RenderPassTraversalTransformer.java": 2035,
       "optimization/triangulation/TriangulationSpatialIndex.java": 2013,
       "optimization/warpdeform/EditSubtreeCoordinator.java": 2240,
       "physics/PhysicsEditorCoordinator.java": 2065,
@@ -388,14 +387,12 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "CoreShell.java": 1110,
         "FrameworkUpdatesWindow.java": 1454,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1174,
         "PluginMarketWindow.java": 1179,
         "PluginSettingsWindow.java": 1164,
         "ProfileTransferController.java": 1002,
-        "SettingsControlRenderer.java": 1052,
         "market/MarketDetailPresenter.java": 1238,
         "market/MarketOperationCoordinator.java": 1015
       }
@@ -507,7 +504,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 1539,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1238,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1228,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1047,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,

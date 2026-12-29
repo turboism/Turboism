@@ -136,6 +136,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents
+            animationParameterGroupLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents();
     private final dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents
             shapeCopyPasteLifecycleEvents =
                     new dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents();
@@ -246,6 +249,7 @@ final class HostSessionCoordinators {
             psdTextureReplaceLifecycleEvents.attachEventBroker(target);
             animationResourceLifecycleEvents.attachEventBroker(target);
             animationParameterBookmarkLifecycleEvents.attachEventBroker(target);
+            animationParameterGroupLifecycleEvents.attachEventBroker(target);
             shapeCopyPasteLifecycleEvents.attachEventBroker(target);
             parameterStructureLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
@@ -370,6 +374,11 @@ final class HostSessionCoordinators {
     dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents() {
         return animationParameterBookmarkLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents
+            animationParameterGroupLifecycleEvents() {
+        return animationParameterGroupLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents() {
@@ -796,6 +805,7 @@ final class HostSessionCoordinators {
             attachedEventBroker = null;
             animationResourceLifecycleEvents.detachEventBroker();
             animationParameterBookmarkLifecycleEvents.detachEventBroker();
+            animationParameterGroupLifecycleEvents.detachEventBroker();
             shapeCopyPasteLifecycleEvents.detachEventBroker();
             mirrorRelationLifecycleEvents.detachEventBroker();
         }
