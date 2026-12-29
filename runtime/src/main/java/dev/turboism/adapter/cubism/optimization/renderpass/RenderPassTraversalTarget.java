@@ -180,6 +180,12 @@ public record RenderPassTraversalTarget(
 
     private static final String GET_CHILDREN_METHOD = "getChildren";
     private static final String GET_CHILDREN_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/Entities;";
+    private static final String GET_PARENT_ENTITY_METHOD = "getParentEntity";
+    private static final String GET_OWNER_ENTITY_METHOD = "getOwnerEntity";
+    private static final String GET_ENTITY_METHOD = "getEntity";
+    private static final String ENTITY_GETTER_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/GEntity;";
+    private static final String GET_SIZE_METHOD = "getSize";
+    private static final String INT_GETTER_DESCRIPTOR = "()I";
     private static final String GET_ENABLED_METHOD = "getEnabled";
     private static final String BOOLEAN_GETTER_DESCRIPTOR = "()Z";
     private static final String GET_IGNORE_GROUP_METHOD = "getIgnoreGroupRenderer";
@@ -274,9 +280,14 @@ public record RenderPassTraversalTarget(
     public List<Dep> dependencies() {
         final List<Dep> deps = new ArrayList<>();
         deps.add(new Dep(ENTITY_OWNER, GET_CHILDREN_METHOD, GET_CHILDREN_DESCRIPTOR));
+        deps.add(new Dep(ENTITY_OWNER, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESCRIPTOR));
         deps.add(new Dep(ENTITY_OWNER, GET_ENABLED_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
         deps.add(new Dep(ENTITY_OWNER, GET_RENDERER_METHOD, GET_RENDERER_DESCRIPTOR));
         deps.add(new Dep(ENTITIES_OWNER, GET_LIST_METHOD, GET_LIST_DESCRIPTOR));
+        deps.add(new Dep(ENTITIES_OWNER, GET_OWNER_ENTITY_METHOD, ENTITY_GETTER_DESCRIPTOR));
+        deps.add(new Dep(ENTITIES_OWNER, GET_PARENT_ENTITY_METHOD, ENTITY_GETTER_DESCRIPTOR));
+        deps.add(new Dep(ENTITIES_OWNER, GET_SIZE_METHOD, INT_GETTER_DESCRIPTOR));
+        deps.add(new Dep(COMPONENT_OWNER, GET_ENTITY_METHOD, ENTITY_GETTER_DESCRIPTOR));
         deps.add(new Dep(RENDERER_OWNER, GET_ENABLED_METHOD, BOOLEAN_GETTER_DESCRIPTOR));
         deps.add(new Dep(RENDERER_OWNER, GET_SORTING_INFO_METHOD, GET_SORTING_INFO_DESCRIPTOR));
         deps.add(new Dep(CAMERA_OWNER, GET_PROJECTION_MATRIX_METHOD, MATRIX_GETTER_DESCRIPTOR));

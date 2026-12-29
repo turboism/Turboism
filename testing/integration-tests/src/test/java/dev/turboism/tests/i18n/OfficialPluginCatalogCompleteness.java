@@ -102,7 +102,10 @@ final class OfficialPluginCatalogCompleteness {
             // Percentage progress format ({0}%) is identical across en, zh, ja, and ko.
             "edit-session.status.progress",
             // SI millisecond duration format ("{0} ms") is intentionally identical across locales.
-            "plugins.startup-time.ms");
+            "plugins.startup-time.ms",
+            // Reset icon glyph ("↺") and match counter format ("{0} / {1}") are locale-invariant.
+            "settings.reset-control",
+            "settings.search.count");
 
     private OfficialPluginCatalogCompleteness() {}
 

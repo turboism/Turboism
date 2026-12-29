@@ -72,6 +72,11 @@ final class InfoWindows {
         logWindow.show();
     }
 
+    /** Opens or focuses the logs window pre-filtered by the given keyword (such as a plugin ID). */
+    void showLogsFiltered(final String keywordFilter) {
+        logWindow.showFiltered(keywordFilter);
+    }
+
     /** Opens or focuses the About dialog. */
     void showAbout() {
         aboutSlot.openOrFocus(this::createAboutDialog);

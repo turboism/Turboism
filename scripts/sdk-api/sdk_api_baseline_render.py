@@ -33,6 +33,7 @@ from sdk_api_baseline_model import Annotation, Attributes, ClassInfo, ConstantPo
 
 
 def annotations_value(attributes: Attributes) -> str:
+    """Encode declaration and type-use annotations on *attributes* as a canonical list."""
     values = _declaration_annotations(attributes)
     values.extend(_type_annotations(attributes))
     return encode_list(sorted(values))
@@ -61,6 +62,7 @@ def _type_annotations(attributes: Attributes) -> list[str]:
 
 
 def parameter_annotations_value(attributes: Attributes) -> str:
+    """Encode visible and invisible parameter annotations as a canonical list."""
     values = _parameter_annotation_values("visible", attributes.visible_parameter_annotations)
     values.extend(
         _parameter_annotation_values("invisible", attributes.invisible_parameter_annotations)
@@ -77,6 +79,7 @@ def _parameter_annotation_values(visibility: str, groups: list[list[Annotation]]
 
 
 def class_flags(item: ClassInfo) -> str:
+    """Format effective JVM class modifiers including record/sealed/non-sealed."""
     values = _flag_names(item.effective_access, _CLASS_FLAGS)
     if item.is_record:
         values.append("record")
@@ -88,10 +91,12 @@ def class_flags(item: ClassInfo) -> str:
 
 
 def field_flags(access: int) -> str:
+    """Format JVM field access flags as a comma-separated canonical string."""
     return ",".join(_flag_names(access, _FIELD_FLAGS))
 
 
 def method_flags(access: int, owner_interface: bool) -> str:
+    """Format JVM method access flags, including implicit interface ``default``."""
     values = _flag_names(access, _METHOD_FLAGS)
     if owner_interface and not (access & (ACC_ABSTRACT | ACC_STATIC | ACC_PRIVATE)):
         values.append("default")
@@ -103,6 +108,7 @@ def _flag_names(access: int, definitions: tuple[tuple[int, str], ...]) -> list[s
 
 
 def encode_constant(descriptor: str, entry: Any, cp: ConstantPool) -> str:
+    """Encode a JVM ``ConstantValue`` constant-pool entry for *descriptor*."""
     tag = entry[0]
     if descriptor in _INTEGER_CONSTANT_ENCODERS:
         return _INTEGER_CONSTANT_ENCODERS[descriptor](entry[1])

@@ -3979,6 +3979,58 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 self.assertEqual(ns["MAX_PERMISSIONS"], java_reader_limit)
                 self.assertEqual(guide_doc_limit, java_reader_limit)
 
+                zip_installer_src = (
+                    ROOT
+                    / "runtime"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "dev"
+                    / "turboism"
+                    / "pluginmanagement"
+                    / "PythonPluginZipInstaller.java"
+                ).read_text(encoding="utf-8")
+                disallowed_match = re.search(
+                    r"DISALLOWED_ARCHIVE_EXTENSIONS\s*=\s*(?:List|Set)\.of\(([^)]+)\)",
+                    zip_installer_src,
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(
+                    disallowed_match,
+                    "Expected DISALLOWED_ARCHIVE_EXTENSIONS constant in PythonPluginZipInstaller.java",
+                )
+                assert disallowed_match is not None
+                java_disallowed_exts = tuple(re.findall(r'"([^"]+)"', disallowed_match.group(1)))
+
+                native_match = re.search(
+                    r"NATIVE_EXTENSION_SUFFIXES\s*=\s*(?:List|Set)\.of\(([^)]+)\)",
+                    zip_installer_src,
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(
+                    native_match,
+                    "Expected NATIVE_EXTENSION_SUFFIXES constant in PythonPluginZipInstaller.java",
+                )
+                assert native_match is not None
+                java_native_suffixes = tuple(re.findall(r'"([^"]+)"', native_match.group(1)))
+
+                self.assertEqual(
+                    frozenset(java_disallowed_exts),
+                    frozenset(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    java_disallowed_exts,
+                    tuple(contract_py["disallowedArchiveExtensions"]),
+                )
+                self.assertEqual(
+                    frozenset(java_native_suffixes),
+                    frozenset(contract_py["nativeExtensionSuffixes"]),
+                )
+                self.assertEqual(
+                    java_native_suffixes,
+                    tuple(contract_py["nativeExtensionSuffixes"]),
+                )
+
                 # Cross-surface anti-drift for MAX_CUBISM_VERSIONS and lockfile integrity.
                 verifier_cubism_match = re.search(
                     r"public static final int MAX_CUBISM_VERSIONS\s*=\s*(\d+)\s*;",
@@ -4189,6 +4241,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(ValueError, "missing quotas keys"):
                     cli._load_python_ast_rules(incomplete_rules)
+
+                for required_rule_key in ("namespaceReflectionBuiltins", "allowedPep263Encodings"):
+                    missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
+                    del missing_key_doc["rules"][required_rule_key]
+                    missing_key_path = Path(bad_rules_tmp) / f"missing-{required_rule_key}.json"
+                    missing_key_path.write_text(json.dumps(missing_key_doc), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, required_rule_key):
+                        cli._load_python_ast_rules(missing_key_path)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4797,24 +4857,104 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(ro_open[0]["requiredPermissions"], ["turboism.file.read"])
             self.assertTrue(ro_open[0]["declaredPermissionMatched"])
 
-            # 2. extraSensitiveBuiltins bypasses must be flagged.
-            for bypass in (
-                'globals()["__builtins__"]["eval"]("1")\n',
-                'type("X", (), {})\n',
-                "locals()\n",
-                "vars()\n",
-                "dir()\n",
-                "object.__subclasses__()\n",
-                "import builtins\nbuiltins.globals()\n",
+            # 2. Namespace reflection (vars/globals/locals, aliases, builtins.*), __dict__, and
+            #    dunder reflection must be flagged without false-positiving on dir/type/object.
+            for bypass, expected_symbol in (
+                ('globals()["__builtins__"]["eval"]("1")\n', "globals"),
+                ("locals()\n", "locals"),
+                ("vars()\n", "vars"),
+                ('import os\nvars(os)["system"]\n', "vars"),
+                ('g = globals\ng()["__builtins__"]\n', "globals"),
+                ("l = locals\nl()\n", "locals"),
+                ('import os\nv = vars\nv(os)["system"]\n', "vars"),
+                ("import builtins\nbuiltins.globals()\n", "builtins.globals"),
+                ("import builtins\nbuiltins.locals()\n", "builtins.locals"),
+                ('import builtins, os\nbuiltins.vars(os)["system"]\n', "builtins.vars"),
+                ('import os\nos.__dict__["system"]\n', ".__dict__"),
+                ("object.__subclasses__()\n", ".__subclasses__"),
             ):
                 b_findings, _, _, _ = cli._scan_python_source_ast(bypass, "main.py", frozenset())
                 self.assertTrue(
                     any(
                         f["category"] == "dynamic_loading_or_reflection"
+                        and expected_symbol in f["symbol"]
                         and "turboism.host.unsafe" in f["requiredPermissions"]
                         for f in b_findings
                     ),
-                    f"Expected dynamic_loading_or_reflection finding for bypass: {bypass!r}, got {b_findings}",
+                    f"Expected dynamic_loading_or_reflection finding ({expected_symbol}) for bypass: {bypass!r}, got {b_findings}",
+                )
+
+            # Benign Python idioms (dir, type, object, local dict named vars) must not false-positive.
+            benign_source = (
+                "class Widget(object):\n"
+                "    def __init__(self, value):\n"
+                "        self.value = value\n"
+                "def inspect_widget(x):\n"
+                "    if type(x) is int:\n"
+                "        return x + 1\n"
+                '    vars = {"key": "value"}\n'
+                '    return len(dir(x)) + len(vars["key"])\n'
+            )
+            benign_findings, benign_depth, benign_syntax, benign_timeout = (
+                cli._scan_python_source_ast(benign_source, "main.py", frozenset())
+            )
+            self.assertIsNone(benign_depth)
+            self.assertIsNone(benign_syntax)
+            self.assertIsNone(benign_timeout)
+            self.assertEqual(
+                benign_findings,
+                [],
+                f"Expected zero findings for benign dir/type/object/vars usage, got {benign_findings}",
+            )
+
+            # Non-UTF-8 PEP 263 encoding declarations must fail closed even if host.unsafe is declared.
+            host_unsafe_perms = frozenset({"turboism.host.unsafe"})
+            for bad_src, expected_enc in (
+                ("# coding: unicode_escape\n\\x69mport \\x73ubprocess\n", "unicode_escape"),
+                (
+                    "#!/usr/bin/env python3\n# -*- coding: unicode_escape -*-\nx = 1\n",
+                    "unicode_escape",
+                ),
+                ("\ufeff# coding=raw_unicode_escape\nx = 1\n", "raw_unicode_escape"),
+                ("# -*- coding: latin-1 -*-\ndef on_enable(ctx):\n    return 1\n", "latin-1"),
+            ):
+                pep_findings, _, _, _ = cli._scan_python_source_ast(
+                    bad_src, "main.py", host_unsafe_perms
+                )
+                pep_matches = [
+                    f
+                    for f in pep_findings
+                    if f["category"] == "dynamic_loading_or_reflection"
+                    and f["symbol"] == f"pep263-encoding ({expected_enc})"
+                ]
+                self.assertEqual(
+                    len(pep_matches),
+                    1,
+                    f"Expected pep263-encoding ({expected_enc}) finding for {bad_src!r}, got {pep_findings}",
+                )
+                self.assertFalse(
+                    pep_matches[0]["declaredPermissionMatched"],
+                    "Non-UTF-8 PEP 263 finding must fail closed even with turboism.host.unsafe",
+                )
+                finalized_pep = cli._finalize_capability_findings(pep_findings)
+                self.assertEqual(finalized_pep["riskLevel"], "high")
+                self.assertIn(
+                    "dynamic_loading_or_reflection", finalized_pep["undeclaredCapabilities"]
+                )
+
+            # Allowed UTF-8 PEP 263 variants must yield zero findings.
+            for ok_src in (
+                "# coding: utf-8\ndef on_enable(ctx):\n    return 'ok'\n",
+                "# -*- coding: UTF-8 -*-\ndef on_enable(ctx):\n    return 'ok'\n",
+                "#!/usr/bin/env python3\n# vim: set fileencoding=utf_8 :\ndef on_enable(ctx):\n    return 'ok'\n",
+                "\ufeff# coding=utf-8-sig\ndef on_enable(ctx):\n    return 'ok'\n",
+                "# coding: utf8\ndef on_enable(ctx):\n    return 'ok'\n",
+            ):
+                ok_findings, _, _, _ = cli._scan_python_source_ast(ok_src, "main.py", frozenset())
+                self.assertEqual(
+                    ok_findings,
+                    [],
+                    f"Expected zero findings for allowed UTF-8 PEP 263 source {ok_src!r}, got {ok_findings}",
                 )
 
             # Bare reference to open (callback/alias) requires read+write.
@@ -4831,19 +4971,35 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 f"Expected file.write finding for bare open alias, got {bare_open_findings}",
             )
 
-            # 3. os.startfile detection and parity against _runtime.py audit event maps.
-            startfile_findings, _, _, _ = cli._scan_python_source_ast(
-                'import os\nos.startfile("calc.exe")\n', "main.py", frozenset()
-            )
-            self.assertTrue(
-                any(
-                    f["category"] == "process_execution"
-                    and f["symbol"] == "os.startfile"
-                    and f["requiredPermissions"] == ["turboism.process.run"]
-                    for f in startfile_findings
-                ),
-                f"Expected os.startfile finding, got {startfile_findings}",
-            )
+            # 3. os.startfile detection (direct, from-import, wildcard, alias) and parity against _runtime.py audit event maps.
+            for startfile_src in (
+                'import os\nos.startfile("calc.exe")\n',
+                'from os import startfile\nstartfile("calc.exe")\n',
+                'from os import *\nstartfile("calc.exe")\n',
+                'import os as o\nfn = o.startfile\nfn("calc.exe")\n',
+            ):
+                startfile_findings, _, _, _ = cli._scan_python_source_ast(
+                    startfile_src, "main.py", frozenset()
+                )
+                self.assertTrue(
+                    any(
+                        f["category"] == "process_execution"
+                        and f["symbol"] == "os.startfile"
+                        and f["requiredPermissions"] == ["turboism.process.run"]
+                        for f in startfile_findings
+                    ),
+                    f"Expected os.startfile finding for {startfile_src!r}, got {startfile_findings}",
+                )
+
+            # 4. Event-driven upstream AST rules sync workflow contract.
+            sync_wf = ROOT / ".github" / "workflows" / "notify-python-ast-rules-sync.yml"
+            self.assertTrue(sync_wf.is_file(), "Missing notify-python-ast-rules-sync.yml")
+            sync_wf_text = sync_wf.read_text(encoding="utf-8")
+            self.assertIn("scripts/python_sdk_template/python-ast-rules.json", sync_wf_text)
+            self.assertIn("workflow_dispatch:", sync_wf_text)
+            self.assertNotIn("schedule:", sync_wf_text)
+            self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
+            self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
             for runtime_file in sorted(
@@ -5044,6 +5200,194 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     ValueError, msg=f"generator validator failed to reject {label}"
                 ):
                     gen._validate_python_ast_rules_document(bad_doc, Path(label))
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_ast_audit_expanded_rules_aliases_and_os_fallbacks(self) -> None:
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_ast_expanded_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+
+            # 1. Newly covered stdlib modules across dynamic, process, filesystem, and network.
+            module_cases: list[tuple[str, str, str, list[str]]] = [
+                (
+                    "timeit",
+                    'import timeit\ndef on_enable(ctx):\n    return timeit.timeit("1 + 1", number=1)\n',
+                    "dynamic_loading_or_reflection",
+                    ["turboism.host.unsafe"],
+                ),
+                (
+                    "cProfile/code/pdb/linecache",
+                    "import cProfile, profile, code, codeop, pdb, bdb, doctest, trace, linecache\n",
+                    "dynamic_loading_or_reflection",
+                    ["turboism.host.unsafe"],
+                ),
+                (
+                    "multiprocessing/concurrent.futures/_winapi",
+                    "import multiprocessing, concurrent.futures, _winapi\n",
+                    "process_execution",
+                    ["turboism.process.run"],
+                ),
+                (
+                    "codecs/zipfile/tarfile/sqlite3",
+                    "import codecs, fileinput, tarfile, zipfile, gzip, bz2, lzma, shelve, dbm, sqlite3\n",
+                    "filesystem_io",
+                    ["turboism.file.read", "turboism.file.write"],
+                ),
+                (
+                    "socketserver/urllib/asyncio network",
+                    (
+                        "import socketserver, urllib, asyncio\n"
+                        "async def on_enable(ctx):\n"
+                        "    await asyncio.start_server(None, '127.0.0.1', 0)\n"
+                        "    await asyncio.open_connection('127.0.0.1', 80)\n"
+                        "    return asyncio.create_connection\n"
+                    ),
+                    "network_io",
+                    ["turboism.network.fetch"],
+                ),
+            ]
+            for label, source, category, perms in module_cases:
+                issues, report = cli._audit_python_sources(
+                    {"permissions": []},
+                    {"main.py": source.encode("utf-8")},
+                    strict_preflight=True,
+                )
+                self.assertTrue(issues, f"Expected issues for {label}")
+                self.assertIn(category, report["undeclaredCapabilities"], label)
+                ok_issues, ok_report = cli._audit_python_sources(
+                    {"permissions": perms},
+                    {"main.py": source.encode("utf-8")},
+                    strict_preflight=True,
+                )
+                self.assertEqual(ok_issues, [], f"Expected {perms} to satisfy {label}")
+                self.assertEqual(ok_report["undeclaredCapabilities"], [], label)
+
+            # 2. Tuple/list unpacking, starred unpacking, annotated assignment, walrus, and os fallbacks.
+            alias_cases: list[tuple[str, str, str, str]] = [
+                (
+                    "annotated assignment",
+                    'import os\ndef on_enable(ctx):\n    ref_ann: object = os\n    ref_ann.remove("inert-marker-ann.txt")\n',
+                    "os.remove",
+                    "turboism.file.write",
+                ),
+                (
+                    "tuple unpacking",
+                    'import os\ndef on_enable(ctx):\n    ref_tup, _ = os, 1\n    ref_tup.listdir(".")\n',
+                    "os.listdir",
+                    "turboism.file.read",
+                ),
+                (
+                    "nested list/tuple unpacking",
+                    'import os\ndef on_enable(ctx):\n    [_, (ref_nested, _)] = [0, (os, 1)]\n    ref_nested.unlink("inert.txt")\n',
+                    "os.unlink",
+                    "turboism.file.write",
+                ),
+                (
+                    "starred unpacking",
+                    'import os\ndef on_enable(ctx):\n    first, *rest = 1, os, 2\n    rest.listdir(".")\n',
+                    "os.listdir",
+                    "turboism.file.read",
+                ),
+                (
+                    "walrus operator",
+                    'import os\ndef on_enable(ctx):\n    if (ref_wal := os):\n        ref_wal.remove("inert-marker-wal.txt")\n',
+                    "os.remove",
+                    "turboism.file.write",
+                ),
+                (
+                    "unknown receiver os write fallback",
+                    'import os\ndef on_enable(ctx, get_ref):\n    ref = get_ref()\n    ref.remove("inert.txt")\n',
+                    "*.remove",
+                    "turboism.file.write",
+                ),
+                (
+                    "unknown receiver os read fallback",
+                    'import os\ndef on_enable(ctx, get_ref):\n    ref = get_ref()\n    ref.scandir(".")\n',
+                    "*.scandir",
+                    "turboism.file.read",
+                ),
+            ]
+            for label, source, expected_symbol, perm in alias_cases:
+                issues, report = cli._audit_python_sources(
+                    {"permissions": []},
+                    {"main.py": source.encode("utf-8")},
+                    strict_preflight=True,
+                )
+                self.assertTrue(issues, f"Expected strict preflight error for {label}")
+                self.assertTrue(
+                    any(f["symbol"] == expected_symbol for f in report["findings"]),
+                    f"Expected {expected_symbol} for {label}, got {report['findings']}",
+                )
+                ok_issues, ok_report = cli._audit_python_sources(
+                    {"permissions": [perm]},
+                    {"main.py": source.encode("utf-8")},
+                    strict_preflight=True,
+                )
+                self.assertEqual(ok_issues, [], f"Expected {perm} to satisfy {label}")
+                self.assertEqual(ok_report["undeclaredCapabilities"], [], label)
+
+            # 3. Benign list.remove / unpacking / walrus without os import must not false-positive.
+            benign_source = (
+                "def on_enable(ctx):\n"
+                "    items: list[int] = [1, 2, 3]\n"
+                "    a, b = 1, 2\n"
+                "    if (n := len(items)):\n"
+                "        items.remove(a)\n"
+                "    return n + b\n"
+            )
+            benign_issues, benign_report = cli._audit_python_sources(
+                {"permissions": []},
+                {"main.py": benign_source.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertEqual(benign_issues, [])
+            self.assertEqual(benign_report["findings"], [])
+            self.assertEqual(benign_report["riskLevel"], "low")
+
+            # 4. Combined acceptance probe plugin.
+            probe_source = (
+                "import timeit, cProfile, multiprocessing, codecs, zipfile, os\n"
+                "\n"
+                "def on_enable(ctx):\n"
+                '    timeit.timeit("1 + 1", number=1)\n'
+                "    _p = cProfile.run\n"
+                "    _m = multiprocessing.current_process\n"
+                "    _c = codecs.open\n"
+                "    _z = zipfile.ZipFile\n"
+                "    ref_ann: object = os\n"
+                '    ref_ann.remove("inert-marker-ann.txt")\n'
+                "    ref_tup, _ = os, 1\n"
+                '    ref_tup.listdir(".")\n'
+                "    if (ref_wal := os):\n"
+                '        ref_wal.remove("inert-marker-wal.txt")\n'
+            )
+            probe_issues, probe_report = cli._audit_python_sources(
+                {"permissions": []},
+                {"main.py": probe_source.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertTrue(probe_issues)
+            self.assertEqual(probe_report["riskLevel"], "high")
+            self.assertEqual(
+                probe_report["undeclaredCapabilities"],
+                ["dynamic_loading_or_reflection", "filesystem_io", "process_execution"],
+            )
+            found_symbols = {f["symbol"] for f in probe_report["findings"]}
+            for expected_sym in (
+                "timeit.timeit",
+                "cProfile.run",
+                "multiprocessing.current_process",
+                "codecs.open",
+                "zipfile.ZipFile",
+                "os.remove",
+                "os.listdir",
+            ):
+                self.assertIn(expected_sym, found_symbols)
         finally:
             sys.modules.pop(spec.name, None)
 

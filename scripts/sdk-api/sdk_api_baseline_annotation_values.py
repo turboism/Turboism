@@ -14,6 +14,7 @@ from sdk_api_baseline_model import Annotation, ConstantPool, Reader
 
 
 def target_info(reader: Reader, target_type: int) -> str:
+    """Decode and format a JVM type-annotation ``target_info`` union."""
     if target_type in (0x00, 0x01):
         return f"type-parameter:{reader.u1()}"
     if target_type == 0x10:
@@ -47,6 +48,7 @@ def _local_variable_target(reader: Reader) -> str:
 
 
 def type_path(reader: Reader) -> str:
+    """Decode and format a JVM type-annotation ``type_path`` structure."""
     return encode_list(_path_element(reader) for _ in range(reader.u1()))
 
 
@@ -59,6 +61,7 @@ def _path_element(reader: Reader) -> str:
 
 
 def annotation_value(reader: Reader, cp: ConstantPool) -> str:
+    """Decode a JVM annotation ``element_value`` into its canonical string form."""
     tag = chr(reader.u1())
     if tag in "BCISZ":
         return _integer_annotation_value(tag, cp.entry(reader.u2(), 3)[1])
@@ -117,6 +120,7 @@ def _signed64(raw: int) -> int:
 
 
 def parse_annotation(reader: Reader, cp: ConstantPool) -> Annotation:
+    """Parse a single JVM ``annotation`` structure."""
     descriptor = cp.utf(reader.u2())
     pairs = [_annotation_pair(reader, cp) for _ in range(reader.u2())]
     return Annotation(descriptor, tuple(sorted(pairs)))
@@ -127,8 +131,10 @@ def _annotation_pair(reader: Reader, cp: ConstantPool) -> tuple[str, str]:
 
 
 def parse_annotations(reader: Reader, cp: ConstantPool) -> list[Annotation]:
+    """Parse a length-prefixed list of JVM ``annotation`` structures."""
     return [parse_annotation(reader, cp) for _ in range(reader.u2())]
 
 
 def parse_parameter_annotations(reader: Reader, cp: ConstantPool) -> list[list[Annotation]]:
+    """Parse per-parameter JVM annotation lists."""
     return [parse_annotations(reader, cp) for _ in range(reader.u1())]

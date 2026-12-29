@@ -615,6 +615,24 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertTrue(
                     asyncSemanticBeforeIndex > asyncVetoIndex,
                     "Async BeforeVeto must precede CubismOperationLifecycleEvent.Before");
+            assertEquals(
+                    1,
+                    timeline.stream()
+                            .filter(PhysicsSettingsLifecycleEvent.BeforeVeto.class::isInstance)
+                            .count(),
+                    "Expected exactly one async PhysicsSettingsLifecycleEvent.BeforeVeto");
+            assertEquals(
+                    1,
+                    timeline.stream()
+                            .filter(PhysicsSettingsLifecycleEvent.After.class::isInstance)
+                            .count(),
+                    "Expected exactly one async PhysicsSettingsLifecycleEvent.After");
+            assertEquals(
+                    1,
+                    timeline.stream()
+                            .filter(CubismOperationLifecycleEvent.After.class::isInstance)
+                            .count(),
+                    "Expected exactly one async CubismOperationLifecycleEvent.After");
             assertTrue(
                     timeline.stream().anyMatch(PhysicsSettingsLifecycleEvent.On.class::isInstance),
                     "Expected async PhysicsSettingsLifecycleEvent.On");
@@ -854,13 +872,17 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
 
         @Override
         public TransientSimulationResult simulateTransient(final TransientSimulationRequest request) {
-            return new TransientSimulationResult(confirmOutcomes, 60, 16, true, List.of(), List.of(), List.of());
+            return buildTransientSimulationResult();
         }
 
         @Override
         public java.util.concurrent.CompletionStage<TransientSimulationResult> simulateTransientAsync(
                 final TransientSimulationRequest request) {
-            return java.util.concurrent.CompletableFuture.completedFuture(simulateTransient(request));
+            return java.util.concurrent.CompletableFuture.completedFuture(buildTransientSimulationResult());
+        }
+
+        private TransientSimulationResult buildTransientSimulationResult() {
+            return new TransientSimulationResult(confirmOutcomes, 60, 16, true, List.of(), List.of(), List.of());
         }
 
         @Override

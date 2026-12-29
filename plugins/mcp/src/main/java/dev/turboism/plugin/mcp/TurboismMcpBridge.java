@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.mcp.support.McpBridgeHelp;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -171,16 +172,23 @@ public final class TurboismMcpBridge {
      */
     public static void main(final String[] arguments) {
         try {
+            if (McpBridgeHelp.isHelpInvocation(arguments)) {
+                final int exitCode = McpBridgeHelp.run(
+                        defaultStateDir(),
+                        arguments,
+                        new java.io.PrintStream(System.out, true, StandardCharsets.UTF_8),
+                        new java.io.PrintStream(System.err, true, StandardCharsets.UTF_8));
+                if (exitCode != 0) System.exit(exitCode);
+                return;
+            }
             final BridgeOptions options = parseArguments(arguments, System.getenv());
             if (options.listInstances) {
-                final List<InstanceEntry> instances = discoverLiveInstancesWithFallback(options.stateDir);
-                System.out.println(formatInstancesJson(instances));
+                System.out.println(formatInstancesJson(discoverLiveInstancesWithFallback(options.stateDir)));
                 return;
             }
             new TurboismMcpBridge(options).run();
         } catch (Throwable failure) {
-            // @containment-exempt: a bridge process must report every failure to stderr and
-            // exit non-zero; there is no framework logger or fatal-error policy to delegate to.
+            // @containment-exempt: bridge process reports failures to stderr and exits non-zero.
             failure.printStackTrace(System.err);
             System.err.println("turboism-mcp-bridge: " + failure);
             System.exit(1);
@@ -1421,31 +1429,15 @@ public final class TurboismMcpBridge {
             }
             final char escape = json.charAt(index++);
             switch (escape) {
-                case '"':
-                    out.append('"');
-                    break;
-                case '\\':
-                    out.append('\\');
-                    break;
-                case '/':
-                    out.append('/');
-                    break;
-                case 'b':
-                    out.append('\b');
-                    break;
-                case 'f':
-                    out.append('\f');
-                    break;
-                case 'n':
-                    out.append('\n');
-                    break;
-                case 'r':
-                    out.append('\r');
-                    break;
-                case 't':
-                    out.append('\t');
-                    break;
-                case 'u': {
+                case '"' -> out.append('"');
+                case '\\' -> out.append('\\');
+                case '/' -> out.append('/');
+                case 'b' -> out.append('\b');
+                case 'f' -> out.append('\f');
+                case 'n' -> out.append('\n');
+                case 'r' -> out.append('\r');
+                case 't' -> out.append('\t');
+                case 'u' -> {
                     try {
                         final int code = Integer.parseInt(json.substring(index, index + 4), 16);
                         index += 4;
@@ -1465,10 +1457,10 @@ public final class TurboismMcpBridge {
                     } catch (NumberFormatException | IndexOutOfBoundsException malformed) {
                         return null;
                     }
-                    break;
                 }
-                default:
+                default -> {
                     return null;
+                }
             }
         }
         return out.toString();

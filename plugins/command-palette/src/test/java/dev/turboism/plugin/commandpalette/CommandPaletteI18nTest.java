@@ -61,6 +61,36 @@ class CommandPaletteI18nTest {
         }
     }
 
+    @Test
+    void everyLocaleSurfacesEntitySearchHintsAndContextualEmptyStates() throws IOException {
+        for (final String locale : CATALOGS.keySet()) {
+            final Properties properties = readCatalog(locale);
+            final String hint = properties.getProperty("palette.hint", "");
+            final String footer = properties.getProperty("palette.footer.hints", "");
+            assertTrue(hint.contains("@"), locale + " palette.hint must mention @ entity search: " + hint);
+            assertTrue(footer.contains("@"), locale + " palette.footer.hints must mention @ entity search: " + footer);
+
+            assertFalse(
+                    properties
+                            .getProperty("palette.empty.entity.no-model.title", "")
+                            .isBlank(),
+                    locale + " missing palette.empty.entity.no-model.title");
+            assertTrue(
+                    properties
+                            .getProperty("palette.empty.entity.no-model.hint", "")
+                            .contains(".cmo3"),
+                    locale + " palette.empty.entity.no-model.hint should guide opening a .cmo3 model");
+            assertFalse(
+                    properties.getProperty("palette.empty.entity.title", "").isBlank(),
+                    locale + " missing palette.empty.entity.title");
+            final String entityEmptyHint = properties.getProperty("palette.empty.entity.hint", "");
+            assertTrue(entityEmptyHint.contains("@mesh"), locale + " entity empty hint missing @mesh");
+            assertTrue(entityEmptyHint.contains("@def"), locale + " entity empty hint missing @def");
+            assertTrue(entityEmptyHint.contains("@part"), locale + " entity empty hint missing @part");
+            assertTrue(entityEmptyHint.contains("@param"), locale + " entity empty hint missing @param");
+        }
+    }
+
     private static Properties readCatalog(final String id) throws IOException {
         try (InputStream stream = CommandPaletteI18nTest.class.getClassLoader().getResourceAsStream(CATALOGS.get(id))) {
             assertTrue(stream != null, "missing catalog " + id);

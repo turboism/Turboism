@@ -75,8 +75,8 @@ class TextureAtlasStatisticsPluginTest {
 
     private static final Duration REFRESH_INTERVAL = Duration.ofSeconds(1);
     private static final String RAW_PATTERN_MARKER = "{0}";
-    private static final String FIRST_LINE = "texture-atlas-stats.line[849,37]";
-    private static final String CHANGED_LINE = "texture-atlas-stats.line[850,37]";
+    private static final String FIRST_LINE = "texture-atlas-stats.bar.summary[849,37]";
+    private static final String CHANGED_LINE = "texture-atlas-stats.bar.summary[850,37]";
 
     @Test
     void enableAttachesOneLinePanelFedByTheEditorSession() {
@@ -95,13 +95,17 @@ class TextureAtlasStatisticsPluginTest {
                 HostViewAnchors.TEXTURE_ATLAS_EDITOR,
                 ui.anchor,
                 "the panel attaches to the native texture-atlas editor anchor");
-        assertEquals(FIRST_LINE, ui.attached.text, "enable publishes the counts, never the raw pattern");
+        assertEquals(
+                FIRST_LINE, summaryTextOf(ui.attached.lastView), "enable publishes the counts, never the raw pattern");
+        final PanelView.Button openButton = buttonOf(ui.attached.lastView);
+        assertEquals(TextureAtlasStatisticsPlugin.OPEN_WINDOW_BUTTON_ID, openButton.id());
+        assertEquals(TextureAtlasStatisticsPlugin.OPEN_WINDOW_ACTION_ID, openButton.actionId());
 
         ui.attached.visible = true;
         session.whole = 850;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
-        assertEquals(CHANGED_LINE, ui.attached.text, "a shown panel receives the live counts");
+        assertEquals(CHANGED_LINE, summaryTextOf(ui.attached.lastView), "a shown panel receives the live counts");
 
         plugin.disable();
         assertEquals(0, ui.liveCount);
@@ -110,7 +114,7 @@ class TextureAtlasStatisticsPluginTest {
         plugin.enable();
         assertEquals(2, ui.attachCount);
         assertEquals(1, ui.liveCount);
-        assertEquals(CHANGED_LINE, ui.attached.text, "a reopened panel starts from live counts");
+        assertEquals(CHANGED_LINE, summaryTextOf(ui.attached.lastView), "a reopened panel starts from live counts");
 
         plugin.shutdown();
         assertEquals(0, ui.liveCount);
@@ -143,7 +147,10 @@ class TextureAtlasStatisticsPluginTest {
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
-        assertEquals(FIRST_LINE, ui.attached.text, "the bind lifecycle event publishes the counts of the opened atlas");
+        assertEquals(
+                FIRST_LINE,
+                summaryTextOf(ui.attached.lastView),
+                "the bind lifecycle event publishes the counts of the opened atlas");
         plugin.disable();
     }
 
@@ -164,7 +171,7 @@ class TextureAtlasStatisticsPluginTest {
 
         assertEquals(0, session.reads.get(), "a panel the user cannot see must not read the host session");
         assertEquals(0, panel.dispatches.get(), "a hidden panel must not receive UI dispatches");
-        assertEquals(FIRST_LINE, panel.text);
+        assertEquals(FIRST_LINE, summaryTextOf(panel.lastView));
 
         panel.visible = true;
         session.whole = 850;
@@ -210,7 +217,7 @@ class TextureAtlasStatisticsPluginTest {
         plugin.refresh();
 
         assertEquals(1, panel.dispatches.get(), "a changed count dispatches once more");
-        assertEquals(CHANGED_LINE, panel.text);
+        assertEquals(CHANGED_LINE, summaryTextOf(panel.lastView));
         plugin.disable();
     }
 
@@ -231,14 +238,15 @@ class TextureAtlasStatisticsPluginTest {
         session.whole = 900;
         plugin.refresh();
 
-        assertEquals(FIRST_LINE, panel.text, "a hidden panel keeps the last shown line");
+        assertEquals(FIRST_LINE, summaryTextOf(panel.lastView), "a hidden panel keeps the last shown line");
         assertEquals(2, session.reads.get(), "hidden refreshes perform no host read");
 
         panel.visible = true;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
-        assertTrue(panel.text.endsWith("[900,37]"), "showing the panel again resumes the live counts");
+        assertTrue(
+                summaryTextOf(panel.lastView).endsWith("[900,37]"), "showing the panel again resumes the live counts");
         plugin.disable();
     }
 
@@ -261,7 +269,7 @@ class TextureAtlasStatisticsPluginTest {
 
         assertEquals(2, session.reads.get(), "one lifecycle event reads both summaries once");
         assertEquals(1, panel.dispatches.get(), "the changed line is dispatched once");
-        assertEquals(CHANGED_LINE, panel.text);
+        assertEquals(CHANGED_LINE, summaryTextOf(panel.lastView));
         plugin.disable();
     }
 
@@ -297,7 +305,7 @@ class TextureAtlasStatisticsPluginTest {
     }
 
     @Test
-    void rendersOccupancyTexelDensitySummaryAndCollapsibleOutliersSortedByDeviation() {
+    void rendersCompactFooterBarWithLaunchButtonAndCapturesFullSnapshotForStandaloneWindow() {
         final RecordingHostViewPanels ui = new RecordingHostViewPanels();
         final CountingSession session = new CountingSession();
         session.pages = List.of(new TextureAtlasEditorPage(
@@ -327,50 +335,52 @@ class TextureAtlasStatisticsPluginTest {
                                 200.0))));
         final CubismModel model = stubDensityModel();
         final ManualScheduler scheduler = new ManualScheduler();
+        final ShellPluginContext ctx = new ShellPluginContext(session, ui, scheduler, model);
         final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
-        plugin.init(new ShellPluginContext(session, ui, scheduler, model));
+        plugin.init(ctx);
         plugin.enable();
 
         assertNull(scheduler.pending(), "enable must never schedule polling");
+        assertTrue(
+                ctx.actionRegistry()
+                        .find(TextureAtlasStatisticsPlugin.OPEN_WINDOW_ACTION_ID)
+                        .isPresent(),
+                "enable registers the standalone statistics window action");
         assertNotNull(ui.attached.lastView);
-        assertTrue(ui.attached.lastView instanceof PanelView.Column, "rich view must be a Column");
-        final PanelView.Column column = (PanelView.Column) ui.attached.lastView;
-        assertEquals(3, column.children().size(), "column has header row, density summary, and outlier section");
-
-        assertTrue(column.children().get(0) instanceof PanelView.Row);
-        final PanelView.Row headerRow = (PanelView.Row) column.children().get(0);
-        assertEquals(2, headerRow.children().size());
-        assertEquals(FIRST_LINE, ((PanelView.Text) headerRow.children().get(0)).value());
+        assertTrue(ui.attached.lastView instanceof PanelView.Padded, "footer strip must be a single padded bar");
+        final String summaryText = summaryTextOf(ui.attached.lastView);
         assertTrue(
-                ((PanelView.Text) headerRow.children().get(1)).value().startsWith("texture-atlas-stats.occupancy["),
-                "header row includes occupancy percentage");
+                summaryText.startsWith("texture-atlas-stats.bar.summary.occupancy[849,37,"),
+                "footer summary includes model image counts and active page occupancy: " + summaryText);
+        final PanelView.Button openButton = buttonOf(ui.attached.lastView);
+        assertEquals(TextureAtlasStatisticsPlugin.OPEN_WINDOW_ACTION_ID, openButton.actionId());
 
-        final String densityText = ((PanelView.Text) column.children().get(1)).value();
-        assertTrue(
-                densityText.startsWith("texture-atlas-stats.density.summary["),
-                "second row shows texel density summary: " + densityText);
-        // Under = 0.25, Balanced = 1.00, Over = 4.00 -> under=1, over=1
-        assertTrue(densityText.endsWith(",1,1]"), "expected under=1, over=1 in " + densityText);
-
-        assertTrue(column.children().get(2) instanceof PanelView.CollapsibleSection);
-        final PanelView.CollapsibleSection section =
-                (PanelView.CollapsibleSection) column.children().get(2);
-        assertEquals("texture-atlas-stats.outliers.title[2]", section.title());
-        assertFalse(section.expandedByDefault());
-        assertEquals(1, section.children().size());
-        assertTrue(section.children().get(0) instanceof PanelView.Scroll);
-        final PanelView.Scroll scroll = (PanelView.Scroll) section.children().get(0);
-        final PanelView.Column outlierColumn = (PanelView.Column) scroll.child();
-        assertEquals(2, outlierColumn.children().size());
+        final TextureAtlasStatisticsSnapshot snapshot =
+                TextureAtlasStatisticsSnapshot.read(ctx.cubism(), session).orElseThrow();
+        assertTrue(snapshot.available());
+        assertEquals(849, snapshot.totalModelImages());
+        assertEquals(37, snapshot.currentPageModelImages());
+        assertEquals(1, snapshot.pages().size());
+        assertTrue(snapshot.activePage().isPresent());
+        assertNotNull(snapshot.densitySummary());
+        assertEquals(3, snapshot.densitySummary().evaluatedCount());
+        assertEquals(1, snapshot.densitySummary().underSampledCount());
+        assertEquals(1, snapshot.densitySummary().overSampledCount());
+        assertEquals(2, snapshot.densitySummary().outliers().size());
 
         // Deduplication: identical refresh does not re-dispatch
         ui.attached.dispatches.set(0);
         ui.attached.visible = true;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
-        assertEquals(0, ui.attached.dispatches.get(), "unchanged rich view must not re-dispatch");
+        assertEquals(0, ui.attached.dispatches.get(), "unchanged compact bar must not re-dispatch");
 
         plugin.disable();
+        assertTrue(
+                ctx.actionRegistry()
+                        .find(TextureAtlasStatisticsPlugin.OPEN_WINDOW_ACTION_ID)
+                        .isEmpty(),
+                "disable unregisters the standalone statistics window action");
     }
 
     @Test
@@ -429,7 +439,7 @@ class TextureAtlasStatisticsPluginTest {
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
         assertEquals(2, session.reads.get(), "successful After event must refresh once");
-        assertEquals(CHANGED_LINE, ui.attached.text);
+        assertEquals(CHANGED_LINE, summaryTextOf(ui.attached.lastView));
 
         plugin.disable();
     }
@@ -437,7 +447,24 @@ class TextureAtlasStatisticsPluginTest {
     @Test
     void coalescesConcurrentOpenEditorAndDataModelChangedAfterEventsIntoSingleTrailingRefresh() throws Exception {
         final RecordingHostViewPanels ui = new RecordingHostViewPanels();
-        final CountingSession session = new CountingSession();
+        final CountDownLatch firstReadEntered = new CountDownLatch(1);
+        final CountDownLatch releaseFirstRead = new CountDownLatch(1);
+        final AtomicBoolean blockNextSummaryRead = new AtomicBoolean(false);
+        final CountingSession session = new CountingSession() {
+            @Override
+            public Optional<TextureAtlasSummary> summary() {
+                if (blockNextSummaryRead.compareAndSet(true, false)) {
+                    firstReadEntered.countDown();
+                    try {
+                        assertTrue(releaseFirstRead.await(5, TimeUnit.SECONDS), "timed out waiting to release summary");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(interrupted);
+                    }
+                }
+                return super.summary();
+            }
+        };
         session.pages = List.of(
                 new TextureAtlasEditorPage(
                         0,
@@ -457,36 +484,24 @@ class TextureAtlasStatisticsPluginTest {
                                 "img-over", "High Detail", 1, 200, 200, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 400.0, 400.0))));
         final CubismModel model = stubDensityModel();
         final ManualScheduler scheduler = new ManualScheduler();
-
-        final CountDownLatch firstAnalyzeEntered = new CountDownLatch(1);
-        final CountDownLatch releaseFirstAnalyze = new CountDownLatch(1);
         final AtomicInteger analyzeCalls = new AtomicInteger();
 
         final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin((m, pages) -> {
-            final int call = analyzeCalls.incrementAndGet();
-            if (call == 2) {
-                // Call 1 happens in enable(); call 2 is the OPEN_EDITOR After event.
-                firstAnalyzeEntered.countDown();
-                try {
-                    assertTrue(releaseFirstAnalyze.await(5, TimeUnit.SECONDS), "timed out waiting to release analyze");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError(interrupted);
-                }
-            }
+            analyzeCalls.incrementAndGet();
             return TexelDensityAnalyzer.analyze(m, pages);
         });
         plugin.init(new ShellPluginContext(session, ui, scheduler, model));
         plugin.enable();
         ui.attached.visible = true;
         session.reads.set(0);
+        blockNextSummaryRead.set(true);
 
         final ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             final Future<?> inFlight =
                     executor.submit(() -> plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                             TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty())));
-            assertTrue(firstAnalyzeEntered.await(5, TimeUnit.SECONDS), "first refresh did not start");
+            assertTrue(firstReadEntered.await(5, TimeUnit.SECONDS), "first refresh did not start");
 
             // While OPEN_EDITOR refresh is in flight, fire multiple DATA_MODEL_CHANGED After events
             // with updated session state. They must return immediately and coalesce into one trailing pass.
@@ -500,7 +515,7 @@ class TextureAtlasStatisticsPluginTest {
             plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                     TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
 
-            releaseFirstAnalyze.countDown();
+            releaseFirstRead.countDown();
             inFlight.get(5, TimeUnit.SECONDS);
         } finally {
             executor.shutdownNow();
@@ -509,20 +524,12 @@ class TextureAtlasStatisticsPluginTest {
         // Exactly 2 refresh passes ran (1 in-flight OPEN_EDITOR + 1 coalesced trailing pass),
         // reading summary + selectedTexture twice each = 4 reads total.
         assertEquals(4, session.reads.get(), "burst of 3 DATA_MODEL_CHANGED events must coalesce into 1 trailing pass");
-        // Density was computed once in enable() and once in OPEN_EDITOR; the trailing pass hit cache!
-        assertEquals(2, analyzeCalls.get(), "trailing coalesced refresh must reuse cached density when scales match");
-
-        final PanelView.Column column = (PanelView.Column) ui.attached.lastView;
-        final PanelView.Row headerRow = (PanelView.Row) column.children().get(0);
-        assertEquals(
-                "texture-atlas-stats.line[900,37]",
-                ((PanelView.Text) headerRow.children().get(0)).value(),
-                "final view must reflect the latest session state");
+        assertEquals(0, analyzeCalls.get(), "footer-only refreshes must not run full texel density analysis");
         // Page 1 has one 200x200 item at scale 2.0 -> 160000 / 1048576 = 15.3%
         assertEquals(
-                "texture-atlas-stats.occupancy[15.3]",
-                ((PanelView.Text) headerRow.children().get(1)).value(),
-                "final view must reflect the latest selected page occupancy");
+                "texture-atlas-stats.bar.summary.occupancy[900,37,15.3]",
+                summaryTextOf(ui.attached.lastView),
+                "final view must reflect the latest session state and selected page occupancy");
 
         plugin.disable();
     }
@@ -571,32 +578,37 @@ class TextureAtlasStatisticsPluginTest {
         plugin.enable();
         ui.attached.visible = true;
 
-        assertEquals(1, drawableScans.get(), "initial enable analyzes texel density once");
+        assertEquals(0, drawableScans.get(), "initial footer enable must not scan drawables eagerly");
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        assertEquals(1, drawableScans.get(), "opening detailed stats analyzes texel density once");
         assertTrue(plugin.hasCachedDensity());
 
         // Switch to page 1, back to page 0, and to page 1 again via DATA_MODEL_CHANGED After events.
         session.selectedPageIndex = 1;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
-        final String page1Occupancy = extractOccupancy(ui.attached.lastView);
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        final String page1Summary = summaryTextOf(ui.attached.lastView);
 
         session.selectedPageIndex = 0;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
-        final String page0Occupancy = extractOccupancy(ui.attached.lastView);
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        final String page0Summary = summaryTextOf(ui.attached.lastView);
 
         session.selectedPageIndex = 1;
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
-        final String page1OccupancyAgain = extractOccupancy(ui.attached.lastView);
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        final String page1SummaryAgain = summaryTextOf(ui.attached.lastView);
 
         assertEquals(
                 1,
                 drawableScans.get(),
                 "pure selectedPageIndex switches must reuse cached texel density without re-scanning drawables");
-        assertEquals("texture-atlas-stats.occupancy[1.0]", page0Occupancy);
-        assertEquals("texture-atlas-stats.occupancy[19.1]", page1Occupancy);
-        assertEquals(page1Occupancy, page1OccupancyAgain);
+        assertEquals("texture-atlas-stats.bar.summary.occupancy[849,37,1.0]", page0Summary);
+        assertEquals("texture-atlas-stats.bar.summary.occupancy[849,37,19.1]", page1Summary);
+        assertEquals(page1Summary, page1SummaryAgain);
 
         plugin.disable();
     }
@@ -622,6 +634,7 @@ class TextureAtlasStatisticsPluginTest {
         plugin.enable();
         ui.attached.visible = true;
 
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
         assertEquals(1, drawableScans.get());
         assertTrue(plugin.hasCachedDensity());
 
@@ -636,34 +649,43 @@ class TextureAtlasStatisticsPluginTest {
                         "img-over", "High Detail", 0, 100, 100, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 200.0, 200.0))));
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
         assertEquals(2, drawableScans.get(), "scale change must invalidate cached density");
 
         // 2. Active model switch misses cache and recomputes.
         activeModel.set(stubDensityModel("model-b", drawableScans));
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
         assertEquals(3, drawableScans.get(), "active model switch must recompute density");
 
         // 3. Mutating After events (AUTO_LAYOUT, RESIZE_TEXTURE_ATLAS, REBIND_TEXTURE_ATLAS_REGION) invalidate cache.
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, true, Optional.empty()));
-        assertEquals(4, drawableScans.get(), "AUTO_LAYOUT After must invalidate cache and recompute");
+        assertFalse(plugin.hasCachedDensity(), "AUTO_LAYOUT After must invalidate cache");
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        assertEquals(4, drawableScans.get(), "AUTO_LAYOUT After must recompute on next detailed read");
 
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS, true, Optional.empty()));
-        assertEquals(5, drawableScans.get(), "RESIZE_TEXTURE_ATLAS After must invalidate cache and recompute");
+        assertFalse(plugin.hasCachedDensity(), "RESIZE_TEXTURE_ATLAS After must invalidate cache");
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        assertEquals(5, drawableScans.get(), "RESIZE_TEXTURE_ATLAS After must recompute on next detailed read");
 
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
                 TextureAtlasLifecycleEvent.Operation.REBIND_TEXTURE_ATLAS_REGION, true, Optional.empty()));
-        assertEquals(6, drawableScans.get(), "REBIND_TEXTURE_ATLAS_REGION After must invalidate cache and recompute");
+        assertFalse(plugin.hasCachedDensity(), "REBIND_TEXTURE_ATLAS_REGION After must invalidate cache");
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
+        assertEquals(6, drawableScans.get(), "REBIND_TEXTURE_ATLAS_REGION After must recompute on next detailed read");
 
         // 4. disable() clears cached density immediately.
         assertTrue(plugin.hasCachedDensity());
         plugin.disable();
         assertFalse(plugin.hasCachedDensity(), "disable() must immediately clear cached density");
 
-        // 5. Re-enable populates cache, and shutdown() clears it immediately.
+        // 5. Re-enable + detailed read populates cache, and shutdown() clears it immediately.
         plugin.enable();
+        assertTrue(plugin.readDetailedSnapshot().isPresent());
         assertTrue(plugin.hasCachedDensity());
         plugin.shutdown();
         assertFalse(plugin.hasCachedDensity(), "shutdown() must immediately clear cached density");
@@ -679,12 +701,6 @@ class TextureAtlasStatisticsPluginTest {
         assertFalse(text.contains("ScheduledExecutorService"), "plugin must not use ScheduledExecutorService");
         assertFalse(text.contains("scheduleWithFixedDelay"), "plugin must not use scheduleWithFixedDelay");
         assertFalse(text.contains("Thread.sleep"), "plugin must not use Thread.sleep debounce");
-    }
-
-    private static String extractOccupancy(final PanelView view) {
-        final PanelView.Column column = (PanelView.Column) view;
-        final PanelView.Row headerRow = (PanelView.Row) column.children().get(0);
-        return ((PanelView.Text) headerRow.children().get(1)).value();
     }
 
     private static CubismModel stubDensityModel() {
@@ -833,7 +849,7 @@ class TextureAtlasStatisticsPluginTest {
         };
     }
 
-    private static final class CountingSession implements TextureAtlasEditorSession {
+    private static class CountingSession implements TextureAtlasEditorSession {
         final AtomicInteger reads = new AtomicInteger();
         volatile boolean readable = true;
         volatile int whole = 849;
@@ -1001,10 +1017,22 @@ class TextureAtlasStatisticsPluginTest {
         }
     }
 
-    /** The plugin contributes one text line; the fake renders it at the same granularity. */
-    private static String lineOf(final PanelView content) {
-        assertTrue(content instanceof PanelView.Text, "the statistics panel contributes one text line");
+    private static String summaryTextOf(final PanelView content) {
+        if (content instanceof PanelView.Padded padded && padded.child() instanceof PanelView.SpaceBetween bar) {
+            assertTrue(bar.left() instanceof PanelView.Text, "footer bar left child must be summary text");
+            return ((PanelView.Text) bar.left()).value();
+        }
+        assertTrue(content instanceof PanelView.Text, "expected text or compact footer bar, got: " + content);
         return ((PanelView.Text) content).value();
+    }
+
+    private static PanelView.Button buttonOf(final PanelView content) {
+        assertTrue(content instanceof PanelView.Padded, "footer bar must be wrapped in Padded");
+        final PanelView child = ((PanelView.Padded) content).child();
+        assertTrue(child instanceof PanelView.SpaceBetween, "footer bar must use SpaceBetween");
+        final PanelView right = ((PanelView.SpaceBetween) child).right();
+        assertTrue(right instanceof PanelView.Button, "footer bar right child must be a launch button");
+        return (PanelView.Button) right;
     }
 
     /** Serves the raw catalog pattern for {@code text} and counted values for {@code format}. */

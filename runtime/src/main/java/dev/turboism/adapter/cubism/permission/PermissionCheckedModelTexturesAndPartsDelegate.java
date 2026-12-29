@@ -111,8 +111,13 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 final dev.turboism.sdk.cubism.psd.PsdFileRevision token =
                         java.util.Objects.requireNonNull(revision, "revision");
                 final RuntimePsdReplaceService replaceService = facade.psdReplaceService();
-                return facade.runSemanticWithOutcome(
-                        CubismOperation.UPDATE_MODEL_TEXTURES, delegate.id().value(), () -> {
+                final Object vetoGuardedDelegate =
+                        replaceService != null && textures instanceof PsdReplaceHost ? textures : null;
+                return facade.runVetoGuardedSemantic(
+                        vetoGuardedDelegate,
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> {
                             if (replaceService != null && textures instanceof PsdReplaceHost replaceHost) {
                                 return replaceService.replaceRawImagePsd(replaceHost, rawImage, editFile, token);
                             }
@@ -142,7 +147,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             public dev.turboism.sdk.cubism.id.TextureAtlasId addTextureAtlas(
                     final String name, final int widthPixels, final int heightPixels) {
                 facade.requireModelWrite("model.textures.addTextureAtlas");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.addTextureAtlas(name, widthPixels, heightPixels));
@@ -151,7 +157,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public void removeTextureAtlas(final dev.turboism.sdk.cubism.id.TextureAtlasId id) {
                 facade.requireModelWrite("model.textures.removeTextureAtlas");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.removeTextureAtlas(id));
@@ -161,7 +168,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             public void resizeTextureAtlas(
                     final dev.turboism.sdk.cubism.id.TextureAtlasId id, final int widthPixels, final int heightPixels) {
                 facade.requireModelWrite("model.textures.resizeTextureAtlas");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.resizeTextureAtlas(id, widthPixels, heightPixels));
@@ -188,7 +196,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 facade.requireModelWrite("model.textures.appendTextureAtlasPages");
                 final dev.turboism.sdk.cubism.model.AtlasPageAppendPlan checked =
                         java.util.Objects.requireNonNull(plan, "plan");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.appendTextureAtlasPages(checked));
@@ -258,14 +267,11 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final boolean syncSourceUvs,
                     final boolean removePreviousInputs) {
                 facade.requireModelWrite("model.textures.rebindTextureAtlasRegion");
-                final dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[] updated =
-                        new dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[1];
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT,
                         ownerModel.id().value(),
-                        () -> updated[0] =
-                                textures.rebindTextureAtlasRegion(target, atlas, syncSourceUvs, removePreviousInputs));
-                return updated[0];
+                        () -> textures.rebindTextureAtlasRegion(target, atlas, syncSourceUvs, removePreviousInputs));
             }
 
             @Override
@@ -292,7 +298,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 facade.requireModelWrite("model.textures.setTextureInputMode");
                 final dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode checked =
                         java.util.Objects.requireNonNull(mode, "mode");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.setTextureInputMode(checked));
@@ -313,7 +320,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public void setPreviewReductionRatio(final int ratio) {
                 facade.requireModelWrite("model.textures.setPreviewReductionRatio");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.setPreviewReductionRatio(ratio));
@@ -331,7 +339,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 facade.requireModelWrite("model.textures.generateRawImagesFromTextureAtlas");
                 final List<dev.turboism.sdk.cubism.id.ArtMeshId> checked =
                         java.util.Objects.requireNonNull(targets, "targets");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.generateRawImagesFromTextureAtlas(checked));
@@ -414,8 +423,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             public dev.turboism.sdk.cubism.model.Part add(final dev.turboism.sdk.cubism.model.PartId id) {
                 facade.requireModelWrite("model.parts.add");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                final dev.turboism.sdk.cubism.model.Part added =
-                        facade.runSemanticWithOutcome(CubismOperation.MANAGE_PARTS, subject, () -> parts.add(id));
+                final dev.turboism.sdk.cubism.model.Part added = facade.runVetoGuardedSemantic(
+                        delegate, CubismOperation.MANAGE_PARTS, subject, () -> parts.add(id));
                 return new PermissionCheckedPart(facade, wrapperOwner, added);
             }
 
@@ -425,8 +434,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final dev.turboism.sdk.cubism.model.PartId parentId) {
                 facade.requireModelWrite("model.parts.add");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                final dev.turboism.sdk.cubism.model.Part added = facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARTS, subject, () -> parts.add(id, parentId));
+                final dev.turboism.sdk.cubism.model.Part added = facade.runVetoGuardedSemantic(
+                        delegate, CubismOperation.MANAGE_PARTS, subject, () -> parts.add(id, parentId));
                 return new PermissionCheckedPart(facade, wrapperOwner, added);
             }
 
@@ -434,8 +443,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             public dev.turboism.sdk.cubism.model.Part copy(final dev.turboism.sdk.cubism.model.PartId id) {
                 facade.requireModelWrite("model.parts.copy");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                final dev.turboism.sdk.cubism.model.Part copied =
-                        facade.runSemanticWithOutcome(CubismOperation.MANAGE_PARTS, subject, () -> parts.copy(id));
+                final dev.turboism.sdk.cubism.model.Part copied = facade.runVetoGuardedSemantic(
+                        delegate, CubismOperation.MANAGE_PARTS, subject, () -> parts.copy(id));
                 return new PermissionCheckedPart(facade, wrapperOwner, copied);
             }
 
@@ -443,7 +452,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             public void remove(final dev.turboism.sdk.cubism.model.PartId id) {
                 facade.requireModelWrite("model.parts.remove");
                 final String subject = id != null ? id.value() : delegate.id().value();
-                facade.runSemanticConfirmed(CubismOperation.MANAGE_PARTS, subject, () -> parts.remove(id));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_PARTS, subject, () -> parts.remove(id));
             }
 
             @Override
@@ -452,7 +462,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 facade.requireModelWrite("model.parts.create");
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final dev.turboism.sdk.cubism.model.Part created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Part created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_PARTS,
                         delegate.id().value(),
                         () -> parts.create(name, unwrappedParent, index));
@@ -466,7 +477,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 final List<String> checkedNames = List.copyOf(names);
                 final dev.turboism.sdk.cubism.model.Part unwrappedParent =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, parent);
-                final List<dev.turboism.sdk.cubism.model.Part> created = facade.runSemanticWithOutcome(
+                final List<dev.turboism.sdk.cubism.model.Part> created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_PARTS,
                         delegate.id().value(),
                         () -> parts.createMany(checkedNames, unwrappedParent));
@@ -481,8 +493,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 facade.requireModelWrite("model.parts.remove");
                 final dev.turboism.sdk.cubism.model.Part unwrapped =
                         PermissionCheckedUnwrappers.unwrapPart(wrapperOwner, part);
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARTS, unwrapped.id().value(), () -> parts.remove(unwrapped));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_PARTS, unwrapped.id().value(), () -> parts.remove(unwrapped));
             }
 
             @Override
@@ -550,7 +562,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final dev.turboism.sdk.cubism.model.ModelObjectReference referenceObject) {
                 facade.requireModelWrite("model.aliases.create");
                 final String targetName = Objects.requireNonNull(name, "name");
-                final dev.turboism.sdk.cubism.model.Alias created = facade.runSemanticWithOutcome(
+                final dev.turboism.sdk.cubism.model.Alias created = facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.MANAGE_ALIASES,
                         targetName,
                         () -> values.create(targetName, parentPartId, referenceObject),
@@ -565,16 +578,16 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                         Objects.requireNonNull(alias, "alias") instanceof PermissionCheckedAlias wrapped
                                 ? wrapped.delegate
                                 : alias;
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_ALIASES, target.id().value(), () -> values.remove(target));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_ALIASES, target.id().value(), () -> values.remove(target));
             }
 
             @Override
             public void remove(final dev.turboism.sdk.cubism.model.AliasId id) {
                 facade.requireModelWrite("model.aliases.remove");
                 final dev.turboism.sdk.cubism.model.AliasId targetId = Objects.requireNonNull(id, "id");
-                facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_ALIASES, targetId.value(), () -> values.remove(targetId));
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate, CubismOperation.MANAGE_ALIASES, targetId.value(), () -> values.remove(targetId));
             }
 
             @Override

@@ -20,6 +20,7 @@ from sdk_api_baseline_model import (
 
 
 def parse_class_with_pool(data: bytes, label: str) -> ParsedClass:
+    """Parse raw JVM ``.class`` bytes into a ``ParsedClass`` and verify exact byte length."""
     reader = Reader(data, label)
     _verify_magic(reader, label)
     reader.take(4)
@@ -85,6 +86,7 @@ def _parse_method(reader: Reader, cp: ConstantPool) -> MethodInfo:
 
 
 def effective_class_access(name: str, class_access: int, attrs: Attributes) -> int:
+    """Return the effective access flags for *name*, preferring its ``InnerClasses`` entry."""
     for inner_name, _outer, _simple, access in attrs.inner_classes:
         if inner_name == name:
             return access
@@ -94,6 +96,7 @@ def effective_class_access(name: str, class_access: int, attrs: Attributes) -> i
 def load_parsed_classes(
     input_path: Path, package_prefix: str | None
 ) -> tuple[list[ParsedClass], str, int]:
+    """Load and parse class files from a directory or JAR/ZIP archive."""
     entries, artifact_sha, artifact_size = _load_class_entries(input_path)
     entries = _filter_package(entries, package_prefix)
     if not entries:
@@ -168,4 +171,5 @@ def _is_non_sealed_child(info: ClassInfo, sealed_children: set[str]) -> bool:
 
 
 def api_classes(parsed: list[ParsedClass]) -> list[ParsedClass]:
+    """Filter *parsed* classes to those with public or protected effective visibility."""
     return [item for item in parsed if item.info.effective_access & API_VISIBILITY]

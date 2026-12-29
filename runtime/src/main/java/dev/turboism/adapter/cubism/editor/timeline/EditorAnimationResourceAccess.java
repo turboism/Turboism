@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
@@ -87,39 +88,66 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     targetNameOpt,
                     "Turboism: Rename Animation Resource");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Rename Animation Resource",
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, previousName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, newName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-data.rename", targetData, newName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> newName.equals(effectiveResourceName(targetData)));
-                final AnimationResourceEntry result = findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Rename Animation Resource",
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-data.rename",
+                                                        targetData,
+                                                        previousName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-data.rename",
+                                                        targetData,
+                                                        newName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-data.rename",
+                                                        targetData,
+                                                        newName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> newName.equals(effectiveResourceName(targetData)));
+                            final AnimationResourceEntry result =
+                                    findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -202,59 +230,80 @@ final class EditorAnimationResourceAccess {
                     targetGroupOpt,
                     targetNameOpt,
                     "Turboism: Create Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, Optional.empty(), targetGroupOpt, targetNameOpt);
-            }
-            boolean succeeded = false;
-            Optional<String> createdGuidOpt = Optional.empty();
-            try {
-                final Object newGroup = core.handles().construct("cubism.editor-model.resource-group.create", name);
-                final List<?> existingChildren = groupChildren(parentGroup);
-                final int insertIndex = index < 0 || index > existingChildren.size() ? existingChildren.size() : index;
-                final Object hostSceneDoc = core.anySceneDocument(fileContent);
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Create Animation Resource Group",
-                        () -> {
-                            core.handles()
-                                    .invoke("cubism.editor-model.resource-group.remove-entry", parentGroup, newGroup);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            final int safeIdx = Math.min(
-                                    insertIndex, groupChildren(parentGroup).size());
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            parentGroup,
-                                            newGroup,
-                                            safeIdx);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            parentGroup,
-                                            newGroup,
-                                            insertIndex);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> groupChildren(parentGroup).contains(newGroup));
-                final String newGuid = entryGuid(newGroup);
-                createdGuidOpt = AnimationResourceLifecycleEvents.nonBlankOptional(newGuid);
-                final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), newGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, createdGuidOpt, targetGroupOpt, targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, createdGuidOpt, targetGroupOpt, targetNameOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, Optional.empty(), targetGroupOpt, targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        Optional<String> createdGuidOpt = Optional.empty();
+                        try {
+                            final Object newGroup =
+                                    core.handles().construct("cubism.editor-model.resource-group.create", name);
+                            final List<?> existingChildren = groupChildren(parentGroup);
+                            final int insertIndex =
+                                    index < 0 || index > existingChildren.size() ? existingChildren.size() : index;
+                            final Object hostSceneDoc = core.anySceneDocument(fileContent);
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Create Animation Resource Group",
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.remove-entry",
+                                                        parentGroup,
+                                                        newGroup);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        final int safeIdx = Math.min(
+                                                insertIndex,
+                                                groupChildren(parentGroup).size());
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.add-entry",
+                                                        parentGroup,
+                                                        newGroup,
+                                                        safeIdx);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.add-entry",
+                                                        parentGroup,
+                                                        newGroup,
+                                                        insertIndex);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> groupChildren(parentGroup).contains(newGroup));
+                            final String newGuid = entryGuid(newGroup);
+                            createdGuidOpt = AnimationResourceLifecycleEvents.nonBlankOptional(newGuid);
+                            final AnimationResourceGroup result =
+                                    findProjectedGroup(readTreeOnHostThread(animation), newGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, createdGuidOpt, targetGroupOpt, targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, createdGuidOpt, targetGroupOpt, targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -285,40 +334,66 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     targetNameOpt,
                     "Turboism: Rename Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Rename Animation Resource Group",
-                        () -> {
-                            core.handles()
-                                    .invoke("cubism.editor-model.resource-group.set-name", targetGroup, previousName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-group.set-name", targetGroup, newName);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> newName.equals(groupName(targetGroup)));
-                final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), groupGuid);
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
-                }
-                succeeded = true;
-                return result;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
-                }
-            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                        }
+                        boolean succeeded = false;
+                        try {
+                            core.writeWithLambdaUndo(
+                                    hostSceneDoc,
+                                    resourceManager,
+                                    "Turboism: Rename Animation Resource Group",
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.set-name",
+                                                        targetGroup,
+                                                        previousName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.set-name",
+                                                        targetGroup,
+                                                        newName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> {
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-group.set-name",
+                                                        targetGroup,
+                                                        newName);
+                                        core.handles()
+                                                .invoke(
+                                                        "cubism.editor-model.resource-manager.update-map",
+                                                        resourceManager);
+                                    },
+                                    () -> newName.equals(groupName(targetGroup)));
+                            final AnimationResourceGroup result =
+                                    findProjectedGroup(readTreeOnHostThread(animation), groupGuid);
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
+                            }
+                            succeeded = true;
+                            return result;
+                        } finally {
+                            if (lifecycleEvents != null) {
+                                lifecycleEvents.after(
+                                        operation, entryGuidOpt, Optional.empty(), targetNameOpt, succeeded);
+                            }
+                        }
+                    },
+                    ignored -> true);
         });
     }
 
@@ -380,62 +455,71 @@ final class EditorAnimationResourceAccess {
                     targetGroupOpt,
                     Optional.empty(),
                     "Turboism: Move Animation Resource Entry");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Move Animation Resource Entry",
-                        () -> {
-                            core.handles()
-                                    .invoke("cubism.editor-model.resource-group.remove-entry", targetParent, entry);
-                            final int restoreIdx =
-                                    Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            oldParent,
-                                            entry,
-                                            restoreIdx);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
-                            final int applyIdx = Math.min(
-                                    effectiveIndex, groupChildren(targetParent).size());
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            targetParent,
-                                            entry,
-                                            applyIdx);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles().invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
-                            final int applyIdx = Math.min(
-                                    effectiveIndex, groupChildren(targetParent).size());
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            targetParent,
-                                            entry,
-                                            applyIdx);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> groupChildren(targetParent).contains(entry));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
+                    lifecycleEvents.before(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, targetGroupOpt, Optional.empty(), succeeded);
+                boolean succeeded = false;
+                try {
+                    core.writeWithLambdaUndo(
+                            hostSceneDoc,
+                            resourceManager,
+                            "Turboism: Move Animation Resource Entry",
+                            () -> {
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-group.remove-entry", targetParent, entry);
+                                final int restoreIdx = Math.min(
+                                        oldIndex, groupChildren(oldParent).size());
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.add-entry",
+                                                oldParent,
+                                                entry,
+                                                restoreIdx);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
+                                final int applyIdx = Math.min(
+                                        effectiveIndex,
+                                        groupChildren(targetParent).size());
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.add-entry",
+                                                targetParent,
+                                                entry,
+                                                applyIdx);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, entry);
+                                final int applyIdx = Math.min(
+                                        effectiveIndex,
+                                        groupChildren(targetParent).size());
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.add-entry",
+                                                targetParent,
+                                                entry,
+                                                applyIdx);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> groupChildren(targetParent).contains(entry));
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, entryGuidOpt, targetGroupOpt, Optional.empty());
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, entryGuidOpt, targetGroupOpt, Optional.empty(), succeeded);
+                    }
                 }
-            }
+            });
             return null;
         });
     }
@@ -476,46 +560,57 @@ final class EditorAnimationResourceAccess {
                     Optional.empty(),
                     Optional.empty(),
                     "Turboism: Remove Animation Resource Group");
-            if (lifecycleEvents != null) {
-                lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), Optional.empty());
-            }
-            boolean succeeded = false;
-            try {
-                core.writeWithLambdaUndo(
-                        hostSceneDoc,
-                        resourceManager,
-                        "Turboism: Remove Animation Resource Group",
-                        () -> {
-                            final int restoreIdx =
-                                    Math.min(oldIndex, groupChildren(oldParent).size());
-                            core.handles()
-                                    .invoke(
-                                            "cubism.editor-model.resource-group.add-entry",
-                                            oldParent,
-                                            targetGroup,
-                                            restoreIdx);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> {
-                            core.handles()
-                                    .invoke("cubism.editor-model.resource-group.remove-entry", oldParent, targetGroup);
-                            core.handles().invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
-                        },
-                        () -> !groupChildren(oldParent).contains(targetGroup));
+            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
                 if (lifecycleEvents != null) {
-                    lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), Optional.empty());
+                    lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), Optional.empty());
                 }
-                succeeded = true;
-            } finally {
-                if (lifecycleEvents != null) {
-                    lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), Optional.empty(), succeeded);
+                boolean succeeded = false;
+                try {
+                    core.writeWithLambdaUndo(
+                            hostSceneDoc,
+                            resourceManager,
+                            "Turboism: Remove Animation Resource Group",
+                            () -> {
+                                final int restoreIdx = Math.min(
+                                        oldIndex, groupChildren(oldParent).size());
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.add-entry",
+                                                oldParent,
+                                                targetGroup,
+                                                restoreIdx);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.remove-entry",
+                                                oldParent,
+                                                targetGroup);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> {
+                                core.handles()
+                                        .invoke(
+                                                "cubism.editor-model.resource-group.remove-entry",
+                                                oldParent,
+                                                targetGroup);
+                                core.handles()
+                                        .invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
+                            },
+                            () -> !groupChildren(oldParent).contains(targetGroup));
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.on(operation, entryGuidOpt, Optional.empty(), Optional.empty());
+                    }
+                    succeeded = true;
+                } finally {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.after(operation, entryGuidOpt, Optional.empty(), Optional.empty(), succeeded);
+                    }
                 }
-            }
+            });
             return null;
         });
     }

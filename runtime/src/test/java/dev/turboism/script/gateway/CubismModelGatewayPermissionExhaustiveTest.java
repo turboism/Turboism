@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationParameterGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -130,6 +131,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationDocument.class.getName() + "#renameResource",
             AnimationDocument.class.getName() + "#renameResourceGroup",
             AnimationFormAnimation.class.getName() + "#createKeyframe",
+            AnimationParameterGroup.class.getName() + "#deleteFrameStepAttribute",
+            AnimationParameterGroup.class.getName() + "#getOrCreateFrameStepAttribute",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
             AnimationScene.class.getName() + "#applyKeyframeBatch",
@@ -171,7 +174,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             ModelObjectService.class.getName() + "#create",
             ModelObjectService.class.getName() + "#rename",
             ModelObjectService.class.getName() + "#reparent",
+            ModelSelectionService.class.getName() + "#clearSelection",
             ModelSelectionService.class.getName() + "#selectObject",
+            ModelSelectionService.class.getName() + "#selectObjects",
             ModelSelectionService.class.getName() + "#selectParameter",
             ModelTextures.class.getName() + "#addTextureAtlas",
             ModelTextures.class.getName() + "#appendTextureAtlasPages",

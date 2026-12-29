@@ -1,8 +1,11 @@
 package dev.turboism.internal.core;
 
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /** Runtime-supplied private management seam for the framework shell only. */
 public interface CorePluginManagement extends AutoCloseable {
@@ -36,10 +39,7 @@ public interface CorePluginManagement extends AutoCloseable {
      *         return richer detail from the installed archive
      */
     default Optional<PluginDetails> details(final String pluginId) {
-        return plugins().stream()
-                .filter(plugin -> plugin.id().equals(pluginId))
-                .findFirst()
-                .map(PluginDetails::summary);
+        return CorePluginManagementSupport.defaultDetails(this, pluginId);
     }
     /**
      * Runs the interactive package-pick-and-stage flow on the calling thread.
@@ -57,7 +57,7 @@ public interface CorePluginManagement extends AutoCloseable {
      *
      * @param completion receives exactly one outcome
      */
-    default void requestInstall(final java.util.function.Consumer<OperationResult> completion) {
+    default void requestInstall(final Consumer<OperationResult> completion) {
         completion.accept(install());
     }
 
@@ -68,9 +68,8 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param packagePath local plugin package path
      * @param completion receives exactly one outcome
      */
-    default void requestInstallPath(
-            final java.nio.file.Path packagePath, final java.util.function.Consumer<OperationResult> completion) {
-        java.util.Objects.requireNonNull(completion, "completion");
+    default void requestInstallPath(final Path packagePath, final Consumer<OperationResult> completion) {
+        Objects.requireNonNull(completion, "completion");
         completion.accept(OperationResult.rejected(
                 "PLUGIN_OPERATION_UNAVAILABLE", "Direct local package installation is unavailable."));
     }
@@ -82,21 +81,8 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param packagePaths ordered local plugin package paths
      * @param completion receives the aggregated outcome once all paths have been processed
      */
-    default void requestInstallPaths(
-            final List<java.nio.file.Path> packagePaths,
-            final java.util.function.Consumer<OperationResult> completion) {
-        java.util.Objects.requireNonNull(completion, "completion");
-        if (packagePaths == null || packagePaths.isEmpty()) {
-            completion.accept(
-                    OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "No plugin packages were provided."));
-            return;
-        }
-        if (packagePaths.size() == 1) {
-            requestInstallPath(packagePaths.get(0), completion);
-            return;
-        }
-        completion.accept(OperationResult.rejected(
-                "PLUGIN_OPERATION_UNAVAILABLE", "Direct local package installation is unavailable."));
+    default void requestInstallPaths(final List<Path> packagePaths, final Consumer<OperationResult> completion) {
+        CorePluginManagementSupport.dispatchInstallPaths(this, packagePaths, completion);
     }
 
     /**
@@ -212,10 +198,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param restartRequiredCount number of plugins requiring restart, non-negative
          */
         public RestrictedModeStatus {
-            if (pausedCount < 0) throw new IllegalArgumentException("pausedCount must not be negative");
-            if (restartRequiredCount < 0) {
-                throw new IllegalArgumentException("restartRequiredCount must not be negative");
-            }
+            CorePluginManagementSupport.validateRestrictedModeStatus(pausedCount, restartRequiredCount);
         }
 
         /**
@@ -283,8 +266,8 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param changes the changes
          */
         public PendingChanges {
-            snapshot = snapshot == null ? "" : snapshot;
-            code = java.util.Objects.requireNonNull(code, "code");
+            snapshot = CorePluginManagementSupport.textOr(snapshot, "");
+            code = Objects.requireNonNull(code, "code");
             changes = List.copyOf(changes);
         }
     }
@@ -310,9 +293,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param phaseTimeline per-phase timing breakdown string
          */
         public StartupMetrics {
-            if (loadMillis < 0L) throw new IllegalArgumentException("loadMillis must not be negative");
-            if (edtCalls < 0L) throw new IllegalArgumentException("edtCalls must not be negative");
-            if (edtWaitMillis < 0L) throw new IllegalArgumentException("edtWaitMillis must not be negative");
+            CorePluginManagementSupport.validateStartupMetrics(loadMillis, edtCalls, edtWaitMillis);
             phaseTimeline = phaseTimeline == null ? "" : phaseTimeline.trim();
         }
     }
@@ -333,9 +314,51 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param edtWaitMillis total EDT wait time in milliseconds
          */
         public StartupSummary {
-            if (loadWindowMillis < 0L) throw new IllegalArgumentException("loadWindowMillis must not be negative");
-            if (workerBusyMillis < 0L) throw new IllegalArgumentException("workerBusyMillis must not be negative");
-            if (edtWaitMillis < 0L) throw new IllegalArgumentException("edtWaitMillis must not be negative");
+            CorePluginManagementSupport.validateStartupSummary(loadWindowMillis, workerBusyMillis, edtWaitMillis);
+        }
+    }
+
+    /**
+     * Structured failure diagnostic captured for a plugin that failed during startup or crashed at runtime.
+     *
+     * @param code machine-readable failure code (for example {@code "DEPENDENCY_FAILED"} or {@code "WORKER_CRASHED"}),
+     *     not blank
+     * @param summary single-line human-readable summary of the failure; defaults to {@code code} when blank
+     * @param detail optional full diagnostic text (such as stack trace or worker stderr summary)
+     */
+    record FailureDiagnostic(String code, String summary, Optional<String> detail) {
+        /**
+         * Creates a new {@code FailureDiagnostic} instance.
+         *
+         * @param code machine-readable failure code, not blank
+         * @param summary single-line human-readable failure summary
+         * @param detail optional full diagnostic detail
+         */
+        public FailureDiagnostic {
+            code = CorePluginManagementSupport.requireNonBlank(code, "code").strip();
+            summary = CorePluginManagementSupport.nonBlankOr(summary, code).strip();
+            detail = CorePluginManagementSupport.normalizeOptionalDetail(detail);
+        }
+
+        /**
+         * Creates a new {@code FailureDiagnostic} instance without additional multi-line detail.
+         *
+         * @param code machine-readable failure code, not blank
+         * @param summary single-line human-readable failure summary
+         */
+        public FailureDiagnostic(final String code, final String summary) {
+            this(code, summary, Optional.empty());
+        }
+
+        /**
+         * Builds a {@code FailureDiagnostic} from a failure code and optional raw multi-line detail text.
+         *
+         * @param code machine-readable failure code, not blank
+         * @param rawDetail optional raw failure detail text
+         * @return structured failure diagnostic
+         */
+        public static FailureDiagnostic from(final String code, final String rawDetail) {
+            return CorePluginManagementSupport.failureDiagnosticFrom(code, rawDetail);
         }
     }
 
@@ -356,6 +379,7 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param tags descriptor tags, defensively copied
      * @param authors descriptor authors, defensively copied
      * @param startupMetrics startup timing metrics captured when this plugin was loaded, if available
+     * @param failureDiagnostic structured failure diagnostic when this plugin failed to load or crashed at runtime
      */
     record PluginInfo(
             String id,
@@ -369,7 +393,8 @@ public interface CorePluginManagement extends AutoCloseable {
             String category,
             List<String> tags,
             List<Author> authors,
-            Optional<StartupMetrics> startupMetrics) {
+            Optional<StartupMetrics> startupMetrics,
+            Optional<FailureDiagnostic> failureDiagnostic) {
         /** Canonical runtime kind identifier for Java JAR plugins. */
         public static final String RUNTIME_JAVA = "java";
         /** Canonical runtime kind identifier for Python plugins. */
@@ -390,19 +415,64 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param tags the tags
          * @param authors the authors
          * @param startupMetrics the startup timing metrics
+         * @param failureDiagnostic the structured failure diagnostic
          */
         public PluginInfo {
-            if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
-            if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
-            if (version == null || version.isBlank()) throw new IllegalArgumentException("version must not be blank");
-            description = description == null ? "" : description;
-            effectiveState = effectiveState == null ? "DISCOVERED" : effectiveState;
-            desiredState = desiredState == null ? effectiveState : desiredState;
-            pendingOperation = pendingOperation == null ? Optional.empty() : pendingOperation;
-            category = category == null || category.isBlank() ? "other" : category;
-            tags = tags == null ? List.of() : List.copyOf(tags);
-            authors = authors == null ? List.of() : List.copyOf(authors);
-            startupMetrics = startupMetrics == null ? Optional.empty() : startupMetrics;
+            CorePluginManagementSupport.validatePluginInfo(id, name, version);
+            description = CorePluginManagementSupport.textOr(description, "");
+            effectiveState = CorePluginManagementSupport.textOr(effectiveState, "DISCOVERED");
+            desiredState = CorePluginManagementSupport.textOr(desiredState, effectiveState);
+            pendingOperation = CorePluginManagementSupport.optionalOrEmpty(pendingOperation);
+            category = CorePluginManagementSupport.nonBlankOr(category, "other");
+            tags = CorePluginManagementSupport.immutableList(tags);
+            authors = CorePluginManagementSupport.immutableList(authors);
+            startupMetrics = CorePluginManagementSupport.optionalOrEmpty(startupMetrics);
+            failureDiagnostic = CorePluginManagementSupport.optionalOrEmpty(failureDiagnostic);
+        }
+
+        /**
+         * Creates a new {@code PluginInfo} instance without a failure diagnostic.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param version the version
+         * @param description the description
+         * @param effectiveState the effective state
+         * @param desiredState the desired state
+         * @param core the core
+         * @param pendingOperation the pending operation
+         * @param category the category
+         * @param tags the tags
+         * @param authors the authors
+         * @param startupMetrics the startup timing metrics
+         */
+        public PluginInfo(
+                final String id,
+                final String name,
+                final String version,
+                final String description,
+                final String effectiveState,
+                final String desiredState,
+                final boolean core,
+                final Optional<String> pendingOperation,
+                final String category,
+                final List<String> tags,
+                final List<Author> authors,
+                final Optional<StartupMetrics> startupMetrics) {
+            this(
+                    id,
+                    name,
+                    version,
+                    description,
+                    effectiveState,
+                    desiredState,
+                    core,
+                    pendingOperation,
+                    category,
+                    tags,
+                    authors,
+                    startupMetrics,
+                    Optional.empty());
         }
 
         /**
@@ -575,22 +645,22 @@ public interface CorePluginManagement extends AutoCloseable {
          */
         public PluginDetails {
             if (plugin == null) throw new IllegalArgumentException("plugin must not be null");
-            turboismApi = textOr(turboismApi, "");
-            authors = authors == null ? List.of() : List.copyOf(authors);
-            license = textOr(license, "");
-            website = website == null ? Optional.empty() : website;
-            dependencies = dependencies == null ? List.of() : List.copyOf(dependencies);
-            permissions = permissions == null ? List.of() : List.copyOf(permissions);
-            capabilities = capabilities == null ? List.of() : List.copyOf(capabilities);
-            ui = textOr(ui, "none");
-            entrypoints = entrypoints == null ? List.of() : List.copyOf(entrypoints);
-            resources = resources == null ? List.of() : List.copyOf(resources);
-            i18nBaseName = textOr(i18nBaseName, "");
-            locales = locales == null ? List.of() : List.copyOf(locales);
-            eventExports = eventExports == null ? List.of() : List.copyOf(eventExports);
-            eventImports = eventImports == null ? List.of() : List.copyOf(eventImports);
-            readme = readme == null ? Optional.empty() : readme;
-            cubismCompatibility = cubismCompatibility == null ? Optional.empty() : cubismCompatibility;
+            turboismApi = CorePluginManagementSupport.textOr(turboismApi, "");
+            authors = CorePluginManagementSupport.immutableList(authors);
+            license = CorePluginManagementSupport.textOr(license, "");
+            website = CorePluginManagementSupport.optionalOrEmpty(website);
+            dependencies = CorePluginManagementSupport.immutableList(dependencies);
+            permissions = CorePluginManagementSupport.immutableList(permissions);
+            capabilities = CorePluginManagementSupport.immutableList(capabilities);
+            ui = CorePluginManagementSupport.textOr(ui, "none");
+            entrypoints = CorePluginManagementSupport.immutableList(entrypoints);
+            resources = CorePluginManagementSupport.immutableList(resources);
+            i18nBaseName = CorePluginManagementSupport.textOr(i18nBaseName, "");
+            locales = CorePluginManagementSupport.immutableList(locales);
+            eventExports = CorePluginManagementSupport.immutableList(eventExports);
+            eventImports = CorePluginManagementSupport.immutableList(eventImports);
+            readme = CorePluginManagementSupport.optionalOrEmpty(readme);
+            cubismCompatibility = CorePluginManagementSupport.optionalOrEmpty(cubismCompatibility);
         }
 
         /**
@@ -723,28 +793,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @return immutable summary details with extended metadata left empty
          */
         public static PluginDetails summary(final PluginInfo plugin) {
-            return new PluginDetails(
-                    plugin,
-                    "",
-                    List.of(),
-                    "",
-                    Optional.empty(),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    false,
-                    "none",
-                    List.of(),
-                    List.of(),
-                    "",
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    Optional.empty());
-        }
-
-        private static String textOr(final String value, final String fallback) {
-            return value == null ? fallback : value;
+            return CorePluginManagementSupport.summaryDetails(plugin);
         }
     }
 
@@ -764,9 +813,7 @@ public interface CorePluginManagement extends AutoCloseable {
         public CubismCompatibility {
             supportedVersions = List.copyOf(supportedVersions);
             fullFeatureVersions = fullFeatureVersions.map(List::copyOf);
-            if (fullFeatureVersions.isPresent() && !supportedVersions.containsAll(fullFeatureVersions.orElseThrow())) {
-                throw new IllegalArgumentException("Full-feature versions must be a subset of supported versions");
-            }
+            CorePluginManagementSupport.validateCubismCompatibility(supportedVersions, fullFeatureVersions);
         }
     }
 
@@ -882,12 +929,9 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param required the required
          */
         public EventImport {
-            if (providerId == null || providerId.isBlank()) {
-                throw new IllegalArgumentException("providerId must not be blank");
-            }
-            if (eventId == null || eventId.isBlank()) throw new IllegalArgumentException("eventId must not be blank");
-            contractVersion = contractVersion == null ? "" : contractVersion;
-            eventType = eventType == null ? "" : eventType;
+            CorePluginManagementSupport.validateEventImport(providerId, eventId);
+            contractVersion = CorePluginManagementSupport.textOr(contractVersion, "");
+            eventType = CorePluginManagementSupport.textOr(eventType, "");
         }
     }
 
@@ -908,8 +952,7 @@ public interface CorePluginManagement extends AutoCloseable {
          * @param message the detail message
          */
         public OperationResult {
-            if (code == null || code.isBlank()) throw new IllegalArgumentException("code must not be blank");
-            if (message == null || message.isBlank()) throw new IllegalArgumentException("message must not be blank");
+            CorePluginManagementSupport.validateOperationResult(code, message);
         }
 
         /**
