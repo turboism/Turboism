@@ -299,6 +299,79 @@ public final class EdgeCleanFastOp {
         }
     }
 
+    private static boolean prepareWhiteBandScratch(
+            final int[] src,
+            final int width,
+            final int height,
+            final SpiralPlan plan,
+            final int maskExtent,
+            final int tmpStart,
+            final int tmpEnd,
+            final WhiteBandScratch scratch,
+            final Thread interruptTarget) {
+        final int tmpBaseOffset = tmpStart * width;
+        buildBandMask(
+                src,
+                scratch.bandMask,
+                scratch.ring,
+                scratch.columnCounts,
+                width,
+                height,
+                maskExtent,
+                tmpStart,
+                tmpEnd,
+                tmpStart,
+                interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return false;
+        }
+        scratch.semi.reset();
+        dilateSpiralBand(
+                src,
+                width,
+                height,
+                plan,
+                FILL_WHITE,
+                scratch.bandMask,
+                scratch.bandTmp,
+                tmpStart,
+                tmpEnd,
+                tmpStart,
+                scratch.semi,
+                interruptTarget);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return false;
+        }
+        if (scratch.semi.size > 0) {
+            compositeSemiTransparentViaJava2d(
+                    src,
+                    width,
+                    height,
+                    plan,
+                    scratch.bandTmp,
+                    tmpBaseOffset,
+                    scratch.semi.indices,
+                    scratch.semi.startLayers,
+                    scratch.semi.size,
+                    false,
+                    interruptTarget);
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return false;
+            }
+        }
+        applyStockAlphaMaskRange(
+                src,
+                scratch.bandTmp,
+                width,
+                height,
+                scratch.bandMask,
+                tmpBaseOffset,
+                tmpBaseOffset,
+                tmpEnd * width,
+                interruptTarget);
+        return interruptTarget == null || !interruptTarget.isInterrupted();
+    }
+
     private static void cleanWhiteDegenerateBanded(
             final int[] src,
             final int width,
@@ -314,70 +387,10 @@ public final class EdgeCleanFastOp {
                 return;
             }
             final int y1 = Math.min(height, y0 + PARALLEL_ROW_CHUNK);
-            final int tmpBaseOffset = y0 * width;
-            buildBandMask(
-                    src,
-                    scratch.bandMask,
-                    scratch.ring,
-                    scratch.columnCounts,
-                    width,
-                    height,
-                    maskExtent,
-                    y0,
-                    y1,
-                    y0,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            if (!prepareWhiteBandScratch(src, width, height, plan, maskExtent, y0, y1, scratch, interruptTarget)) {
                 return;
             }
-            scratch.semi.reset();
-            dilateSpiralBand(
-                    src,
-                    width,
-                    height,
-                    plan,
-                    FILL_WHITE,
-                    scratch.bandMask,
-                    scratch.bandTmp,
-                    y0,
-                    y1,
-                    y0,
-                    scratch.semi,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-            if (scratch.semi.size > 0) {
-                compositeSemiTransparentViaJava2d(
-                        src,
-                        width,
-                        height,
-                        plan,
-                        scratch.bandTmp,
-                        tmpBaseOffset,
-                        scratch.semi.indices,
-                        scratch.semi.startLayers,
-                        scratch.semi.size,
-                        false,
-                        interruptTarget);
-                if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                    return;
-                }
-            }
-            applyStockAlphaMaskRange(
-                    src,
-                    scratch.bandTmp,
-                    width,
-                    height,
-                    scratch.bandMask,
-                    tmpBaseOffset,
-                    tmpBaseOffset,
-                    y1 * width,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-            System.arraycopy(scratch.bandTmp, 0, out, tmpBaseOffset, (y1 - y0) * width);
+            System.arraycopy(scratch.bandTmp, 0, out, y0 * width, (y1 - y0) * width);
         }
     }
 
@@ -395,68 +408,8 @@ public final class EdgeCleanFastOp {
             final Thread interruptTarget) {
         final int tmpStart = y0 - 1;
         final int tmpEnd = y1 + 1;
-        final int tmpBaseOffset = tmpStart * width;
-
-        buildBandMask(
-                src,
-                scratch.bandMask,
-                scratch.ring,
-                scratch.columnCounts,
-                width,
-                height,
-                maskExtent,
-                tmpStart,
-                tmpEnd,
-                tmpStart,
-                interruptTarget);
-        if (interruptTarget != null && interruptTarget.isInterrupted()) {
-            return;
-        }
-        scratch.semi.reset();
-        dilateSpiralBand(
-                src,
-                width,
-                height,
-                plan,
-                FILL_WHITE,
-                scratch.bandMask,
-                scratch.bandTmp,
-                tmpStart,
-                tmpEnd,
-                tmpStart,
-                scratch.semi,
-                interruptTarget);
-        if (interruptTarget != null && interruptTarget.isInterrupted()) {
-            return;
-        }
-        if (scratch.semi.size > 0) {
-            compositeSemiTransparentViaJava2d(
-                    src,
-                    width,
-                    height,
-                    plan,
-                    scratch.bandTmp,
-                    tmpBaseOffset,
-                    scratch.semi.indices,
-                    scratch.semi.startLayers,
-                    scratch.semi.size,
-                    false,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-        }
-        applyStockAlphaMaskRange(
-                src,
-                scratch.bandTmp,
-                width,
-                height,
-                scratch.bandMask,
-                tmpBaseOffset,
-                tmpBaseOffset,
-                tmpEnd * width,
-                interruptTarget);
-        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+        if (!prepareWhiteBandScratch(
+                src, width, height, plan, maskExtent, tmpStart, tmpEnd, scratch, interruptTarget)) {
             return;
         }
         if (y0 == 1) {
@@ -1835,67 +1788,8 @@ public final class EdgeCleanFastOp {
                 return;
             }
             if (degenerate) {
-                final int tmpBaseOffset = bandStart * width;
-                buildBandMask(
-                        src,
-                        scratch.bandMask,
-                        scratch.ring,
-                        scratch.columnCounts,
-                        width,
-                        height,
-                        maskExtent,
-                        bandStart,
-                        bandEnd,
-                        bandStart,
-                        interruptTarget);
-                if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                    return;
-                }
-                scratch.semi.reset();
-                dilateSpiralBand(
-                        src,
-                        width,
-                        height,
-                        plan,
-                        FILL_WHITE,
-                        scratch.bandMask,
-                        scratch.bandTmp,
-                        bandStart,
-                        bandEnd,
-                        bandStart,
-                        scratch.semi,
-                        interruptTarget);
-                if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                    return;
-                }
-                if (scratch.semi.size > 0) {
-                    compositeSemiTransparentViaJava2d(
-                            src,
-                            width,
-                            height,
-                            plan,
-                            scratch.bandTmp,
-                            tmpBaseOffset,
-                            scratch.semi.indices,
-                            scratch.semi.startLayers,
-                            scratch.semi.size,
-                            false,
-                            interruptTarget);
-                    if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                        return;
-                    }
-                }
-                applyStockAlphaMaskRange(
-                        src,
-                        scratch.bandTmp,
-                        width,
-                        height,
-                        scratch.bandMask,
-                        tmpBaseOffset,
-                        tmpBaseOffset,
-                        bandEnd * width,
-                        interruptTarget);
-                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                if (!prepareWhiteBandScratch(
+                        src, width, height, plan, maskExtent, bandStart, bandEnd, scratch, interruptTarget)) {
                     return;
                 }
                 System.arraycopy(scratch.bandTmp, 0, bandOut, 0, bandRows * width);
@@ -1907,68 +1801,8 @@ public final class EdgeCleanFastOp {
             final boolean hasMedian = medStart < medEnd;
             final int tmpStart = hasMedian ? Math.max(0, medStart - 1) : bandStart;
             final int tmpEnd = hasMedian ? Math.min(height, medEnd + 1) : bandEnd;
-            final int tmpBaseOffset = tmpStart * width;
-
-            buildBandMask(
-                    src,
-                    scratch.bandMask,
-                    scratch.ring,
-                    scratch.columnCounts,
-                    width,
-                    height,
-                    maskExtent,
-                    tmpStart,
-                    tmpEnd,
-                    tmpStart,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-            scratch.semi.reset();
-            dilateSpiralBand(
-                    src,
-                    width,
-                    height,
-                    plan,
-                    FILL_WHITE,
-                    scratch.bandMask,
-                    scratch.bandTmp,
-                    tmpStart,
-                    tmpEnd,
-                    tmpStart,
-                    scratch.semi,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return;
-            }
-            if (scratch.semi.size > 0) {
-                compositeSemiTransparentViaJava2d(
-                        src,
-                        width,
-                        height,
-                        plan,
-                        scratch.bandTmp,
-                        tmpBaseOffset,
-                        scratch.semi.indices,
-                        scratch.semi.startLayers,
-                        scratch.semi.size,
-                        false,
-                        interruptTarget);
-                if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                    return;
-                }
-            }
-            applyStockAlphaMaskRange(
-                    src,
-                    scratch.bandTmp,
-                    width,
-                    height,
-                    scratch.bandMask,
-                    tmpBaseOffset,
-                    tmpBaseOffset,
-                    tmpEnd * width,
-                    interruptTarget);
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            if (!prepareWhiteBandScratch(
+                    src, width, height, plan, maskExtent, tmpStart, tmpEnd, scratch, interruptTarget)) {
                 return;
             }
             if (bandStart == 0) {

@@ -3255,6 +3255,138 @@ public interface ParamService {
                     f"{m.name}{m.descriptor} must not forbid UI thread",
                 )
 
+    def test_canvas_overlay_scene_lock_free_ui_thread_exemption(self) -> None:
+        surface_owner = "dev/turboism/sdk/ui/CanvasOverlaySurface"
+        void_ret, _ = gen.parse_type("V")
+        reg_ret, _ = gen.parse_type("Ldev/turboism/sdk/plugin/Registration;")
+        bool_ret, _ = gen.parse_type("Z")
+
+        # setScene and clearScene are exempt from requires_ui_thread, do not forbid UI thread,
+        # and remain non-read-only so full write permission & handle capability checks still apply.
+        for method_name in ("setScene", "clearScene"):
+            self.assertFalse(
+                gen.method_requires_ui_thread(surface_owner, method_name, False, False)
+            )
+            self.assertFalse(gen.method_forbids_ui_thread(surface_owner, method_name, False, False))
+            self.assertFalse(
+                gen.method_is_read_only(surface_owner, method_name, False, False, void_ret, False)
+            )
+
+        # setPointerListener, close, and query methods on CanvasOverlaySurface remain UI-thread-bound.
+        self.assertTrue(
+            gen.method_requires_ui_thread(surface_owner, "setPointerListener", False, False)
+        )
+        self.assertFalse(
+            gen.method_forbids_ui_thread(surface_owner, "setPointerListener", False, False)
+        )
+        self.assertFalse(
+            gen.method_is_read_only(
+                surface_owner, "setPointerListener", False, False, reg_ret, False
+            )
+        )
+        self.assertTrue(gen.method_requires_ui_thread(surface_owner, "close", False, False))
+        self.assertFalse(
+            gen.method_is_read_only(surface_owner, "close", False, False, void_ret, False)
+        )
+        self.assertTrue(gen.method_requires_ui_thread(surface_owner, "isRenderReady", False, False))
+        self.assertTrue(
+            gen.method_is_read_only(surface_owner, "isRenderReady", False, False, bool_ret, False)
+        )
+
+        # Other dev/turboism/sdk/ui/ mutating methods remain UI-thread-bound.
+        ui_host_owner = "dev/turboism/sdk/ui/UiHostCapabilityService"
+        self.assertTrue(gen.method_requires_ui_thread(ui_host_owner, "notifyStatus", False, False))
+        self.assertTrue(
+            gen.method_requires_ui_thread(ui_host_owner, "openCanvasOverlay", False, False)
+        )
+
+        # Verify UI_THREAD_BITS and READ_ONLY_BITS rendering on synthetic CanvasOverlaySurface members
+        surface_cls = _make_class(surface_owner, access=ACC_PUBLIC | ACC_INTERFACE)
+        members = [
+            gen.AdmittedMember(
+                method_id=0,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="setScene",
+                snake_name="set_scene",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+            gen.AdmittedMember(
+                method_id=1,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="clearScene",
+                snake_name="clear_scene",
+                descriptor="()V",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=void_ret,
+                requires_ui_thread=False,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+            gen.AdmittedMember(
+                method_id=2,
+                owner_internal=surface_owner,
+                owner_binary="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_java="dev.turboism.sdk.ui.CanvasOverlaySurface",
+                owner_is_interface=True,
+                name="setPointerListener",
+                snake_name="set_pointer_listener",
+                descriptor="()Ldev/turboism/sdk/plugin/Registration;",
+                is_static=False,
+                is_constructor=False,
+                params=[],
+                param_names=[],
+                return_type=reg_ret,
+                requires_ui_thread=True,
+                forbids_ui_thread=False,
+                is_read_only=False,
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher([surface_cls], members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+        # Only bit 2 (setPointerListener -> 0x4) requires UI thread; all three are non-read-only (0x0).
+        self.assertIn(
+            "private static final long[] UI_THREAD_BITS = new long[] {0x0000000000000004L};",
+            java_src,
+        )
+        self.assertIn(
+            "private static final long[] READ_ONLY_BITS = new long[] {0x0000000000000000L};",
+            java_src,
+        )
+
+        # If compiled :sdk classes exist, verify actual CanvasOverlaySurface members in collect_sdk_model
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(sdk_dir)
+            surface_members = {m.name: m for m in sdk_members if m.owner_internal == surface_owner}
+            for name in ("setScene", "clearScene"):
+                self.assertIn(name, surface_members)
+                self.assertFalse(surface_members[name].requires_ui_thread)
+                self.assertFalse(surface_members[name].forbids_ui_thread)
+                self.assertFalse(surface_members[name].is_read_only)
+            self.assertIn("setPointerListener", surface_members)
+            self.assertTrue(surface_members["setPointerListener"].requires_ui_thread)
+            self.assertFalse(surface_members["setPointerListener"].forbids_ui_thread)
+            self.assertFalse(surface_members["setPointerListener"].is_read_only)
+
 
 class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
     """The generated dispatch surface must stay spread over bounded constant-pool companions."""
@@ -3762,6 +3894,48 @@ class PluginCliAndWheelTests(unittest.TestCase):
         sys.modules[spec.name] = cli
         try:
             spec.loader.exec_module(cli)
+            gradle_common_path = ROOT / "gradle" / "common-java.gradle.kts"
+            framework_version_match = re.search(
+                r'turboismFrameworkVersion"\]\s*=\s*"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"',
+                gradle_common_path.read_text(encoding="utf-8"),
+            )
+            self.assertIsNotNone(
+                framework_version_match,
+                f"Expected turboismFrameworkVersion in {gradle_common_path}",
+            )
+            assert framework_version_match is not None
+            expected_framework_version = framework_version_match.group(1)
+            self.assertEqual(cli.DEFAULT_SDK_VERSION, expected_framework_version)
+            self.assertEqual(cli._load_fallback_sdk_version(), expected_framework_version)
+            with tempfile.TemporaryDirectory() as ver_tmp:
+                ver_tmp_path = Path(ver_tmp)
+                custom_gradle = ver_tmp_path / "common-java.gradle.kts"
+                custom_gradle.write_text(
+                    'rootProject.extra["turboismFrameworkVersion"] = "1.2.3"\n',
+                    encoding="utf-8",
+                )
+                self.assertEqual(cli._load_fallback_sdk_version(custom_gradle), "1.2.3")
+
+                missing_gradle = ver_tmp_path / "missing.gradle.kts"
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(missing_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
+                malformed_gradle = ver_tmp_path / "malformed.gradle.kts"
+                malformed_gradle.write_text(
+                    'rootProject.extra["turboismFrameworkVersion"] = "not-a-semver"\n',
+                    encoding="utf-8",
+                )
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(malformed_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
+                empty_gradle = ver_tmp_path / "empty.gradle.kts"
+                empty_gradle.write_text("// no version declared\n", encoding="utf-8")
+                self.assertEqual(
+                    cli._load_fallback_sdk_version(empty_gradle), cli._FALLBACK_SDK_VERSION
+                )
+
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
             self.assertEqual(cli.MAX_PERMISSIONS, contract_py["maxPermissions"])
             self.assertEqual(cli.MAX_PERMISSIONS, 100)
@@ -4972,6 +5146,56 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 f"Expected file.write finding for bare open alias, got {bare_open_findings}",
             )
 
+            # Parity corpus matching turboism-plugin-directory: all 7 expression-wrapping and
+            # chained pathlib.Path.open bypasses must yield consistent filesystem_io permissions.
+            for bypass_src, expected_symbol, expected_perms in (
+                ('(open)("x", "w")\n', "open", {"turboism.file.write"}),
+                ('(open)("x", "r")\n', "open", {"turboism.file.read"}),
+                ('(f := open)("x", "w")\n', "open", {"turboism.file.read", "turboism.file.write"}),
+                ('[open][0]("x", "w")\n', "open", {"turboism.file.read", "turboism.file.write"}),
+                (
+                    'from pathlib import Path\n(Path("a") / "b").open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\n(p := Path("a")).open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nPath("a").parent.open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nPath("a").resolve().open("w")\n',
+                    "pathlib.Path.open",
+                    {"turboism.file.write"},
+                ),
+            ):
+                p_findings, p_depth, p_syntax, p_timeout = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset()
+                )
+                self.assertIsNone(p_depth)
+                self.assertIsNone(p_syntax)
+                self.assertIsNone(p_timeout)
+                matching = [
+                    f
+                    for f in p_findings
+                    if f["category"] == "filesystem_io" and f["symbol"] == expected_symbol
+                ]
+                self.assertEqual(
+                    len(matching),
+                    1,
+                    f"Expected single {expected_symbol} finding for {bypass_src!r}, got {p_findings}",
+                )
+                self.assertEqual(
+                    set(matching[0]["requiredPermissions"]),
+                    expected_perms,
+                    f"Unexpected required permissions for {bypass_src!r}: {matching[0]}",
+                )
+
             # 3. os.startfile detection (direct, from-import, wildcard, alias) and parity against _runtime.py audit event maps.
             for startfile_src in (
                 'import os\nos.startfile("calc.exe")\n',
@@ -5000,6 +5224,9 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertIn("workflow_dispatch:", sync_wf_text)
             self.assertNotIn("schedule:", sync_wf_text)
             self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
+            self.assertIn("actions/create-github-app-token@", sync_wf_text)
+            self.assertIn("PERMISSION_SYNC_APP_ID", sync_wf_text)
+            self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", sync_wf_text)
             self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}

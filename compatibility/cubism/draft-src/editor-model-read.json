@@ -11641,6 +11641,24 @@
         "template": 5
       }
     ],
+    "cubism.editor-history.semantic.auto-face-slider.obj": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-face-slider.slider": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-face-slider.slider-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.auto-yure-manager.class": [
       {
         "versions": "5.1.00,5.2.00-5.3.05",
@@ -11684,6 +11702,18 @@
       }
     ],
     "cubism.editor-history.semantic.deformer-original-shape.deformer": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.extension-class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 6
@@ -11877,37 +11907,37 @@
     ],
     "cubism.editor-history.gesture.box-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.box-action.kind": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.box-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.hit": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.mesh-point-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
@@ -11931,19 +11961,19 @@
     ],
     "cubism.editor-history.gesture.rotation-point-action.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 5
       }
     ],
     "cubism.editor-history.gesture.rotation-point-action.hit": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
     "cubism.editor-history.gesture.rotation-point-action.undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 6
       }
     ],
@@ -16331,6 +16361,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.form-animation-all.form-animation-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.undoable.can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
       }
     ]
   },

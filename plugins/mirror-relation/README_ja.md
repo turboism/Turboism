@@ -78,6 +78,8 @@ Mirror Relation は標準の Turboism リリースパッケージに同梱され
 - `turboism.cubism.project.read`：アクティブドキュメントを識別するライフサイクル状態を受け取るため。
 - `turboism.file.read`：プラグインストレージからモデルごとのミラー関係設定を読み込むため。
 - `turboism.file.write`：プラグインストレージにモデルごとのミラー関係設定をアトミック保存するため。
+- `turboism.cubism.archive.read`：プロジェクトアーカイブ内に埋め込まれた `turboism/mirror-relation.json` エントリが存在する場合に読み取るため。
+- `turboism.cubism.archive.write`：Turboism の設定に従ってプロジェクトアーカイブ内の `turboism/mirror-relation.json` エントリを書き込みまたは削除するため。
 
 ## プライバシーとデータ
 

@@ -78,6 +78,9 @@ interface: embedded
 | `turboism.ui.toolbar.main.contribute` | `application` | 添加垂直历史记录工具栏按钮。 |
 | `turboism.ui.status.notify` | `application` | 提供历史快照与移动尝试通知。 |
 | `turboism.action.register` | `application` | 注册面板切换和逐项历史操作。 |
+| `turboism.event.subscribe` | `application` | 订阅历史记录与选区变更事件。 |
+| `turboism.cubism.model.observe` | `application` | 观察文档历史记录的变更。 |
+| `turboism.cubism.selection.observe` | `application` | 观察当前活动文档与选区的变更。 |
 
 ## 隐私与数据
 

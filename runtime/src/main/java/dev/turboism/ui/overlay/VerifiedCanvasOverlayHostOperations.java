@@ -1,12 +1,8 @@
 package dev.turboism.ui.overlay;
 
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.mapping.verification.UiCanvasOverlayAliases;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.plugin.Registration;
@@ -16,13 +12,12 @@ import dev.turboism.sdk.ui.CanvasPointerEvent;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Verified Cubism Editor host realization for {@link CanvasOverlayContributionProvider}.
@@ -31,44 +26,48 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code GSimpleLinesEntity} / {@code GSimplePointsEntity} scene-graph entities on the
  * {@code UI} sorting layer and routes modeling-canvas pointer and Escape/right-click cancel
  * events through {@link NativeCanvasOverlayBridge} and {@link CanvasOverlayDispatcher}. All
- * obfuscated host symbols are resolved from {@code canvas-overlay.json} and
- * {@code host-symbols.json} for the verified Cubism version.</p>
+ * host classes, constructors, methods, and static fields are pre-bound once at construction time
+ * from {@code dev/turboism/mapping/host-bindings/canvas-overlay.json} via
+ * {@link HostTableHandleBinder}.</p>
  */
 public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayHostOperations {
 
     private static final String LOG_COMPONENT = "canvas-overlay";
-    private static final String TABLE_NAME = "canvas-overlay";
     private static final String LINE_ENTITY_NAME = "turboism_canvas_overlay_lines";
     private static final String POINT_ENTITY_NAME = "turboism_canvas_overlay_points";
     private static final int LINE_DRAW_MODE = 3; // GL_LINE_STRIP
     private static final int POINT_STEP_2D = 2;
     private static final int LINE_RENDER_ORDER = 1100;
     private static final int ADD_ENTITY_DEFAULT_MASK = 2;
+    private static final int ACTION_INVOKE_DEFAULT_MASK = 1;
     private static final int PREMULTIPLY_DEFAULT_MASK = 15;
     private static final float POINT_STEP_0 = 0.0F;
     private static final float POINT_STEP_1 = 0.55F;
     private static final float POINT_STEP_2 = 0.72F;
     private static final float POINT_STEP_3 = 1.0F;
+    private static final float[] EMPTY_FLOAT_ARRAY = new float[0];
+    private static final int[] EMPTY_INT_ARRAY = new int[0];
     private static final String UNIFORM_INNER_COLOR = "u_innerColor";
     private static final String UNIFORM_OUTER_COLOR = "u_outerColor";
     private static final String UNIFORM_POINT_STEPS = "u_pointSteps";
 
-    private final VerifiedMemberResolver resolver;
-    private final ClassLoader hostLoader;
-    private final Map<String, String> table;
     private final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+    private final CanvasOverlayHostBindings bindings;
 
     private final Object renderLock = new Object();
     private final List<Object> lineEntities = new ArrayList<>();
-    private final List<Object> pointEntities = new ArrayList<>();
+    private final List<PointEntitySlot> pointSlots = new ArrayList<>();
     private volatile Object boundModelingView;
     private volatile List<CanvasOverlayEntry> boundEntries = List.of();
     private volatile HostRegistration activeRegistration;
 
-    private final VerifiedMethodCallSite modelingViewGetModel;
-    private final VerifiedMethodCallSite viewContextRepaintCanvas;
-    private final VerifiedMethodCallSite viewContextGetSceneGraph;
-    private final VerifiedMethodCallSite actionManagerGetViewContext;
+    private long lastUploadedRevision = -1L;
+    private Object lastUploadedView;
+    private Object cachedLineShader;
+    private Object cachedPointShader;
+    private Object cachedUiSortingLayer;
+    private boolean uiSortingLayerResolved;
+    private Object cachedPointSteps;
 
     /**
      * Creates a new {@code VerifiedCanvasOverlayHostOperations} bound to a verified host slice.
@@ -76,19 +75,21 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
      * @param resolver verified {@code ui-canvas-overlay} member resolver
      */
     public VerifiedCanvasOverlayHostOperations(final VerifiedMemberResolver resolver) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.hostLoader = resolver.hostClassLoader();
-        final String cubismVersion = resolver.cubismVersion();
-        this.table = ReviewedResourceTable.values(TABLE_NAME, cubismVersion);
-        this.modelingViewGetModel = resolver.bind(UiCanvasOverlayAliases.MODELING_VIEW_GET_MODEL);
-        this.viewContextRepaintCanvas = resolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_REPAINT_CANVAS);
-        this.viewContextGetSceneGraph = resolver.bind(UiCanvasOverlayAliases.VIEW_CONTEXT_GET_SCENE_GRAPH);
-        this.actionManagerGetViewContext = resolver.bind(UiCanvasOverlayAliases.ACTION_MANAGER_GET_VIEW_CONTEXT);
+        this(CanvasOverlayHostBindings.bindFromResolver(Objects.requireNonNull(resolver, "resolver")));
+    }
+
+    VerifiedCanvasOverlayHostOperations(final CanvasOverlayHostBindings bindings) {
+        this.bindings = Objects.requireNonNull(bindings, "bindings");
     }
 
     /** Returns the underlying event-driven dispatcher (package-private for verification). */
     CanvasOverlayDispatcher dispatcher() {
         return dispatcher;
+    }
+
+    /** Creates a bridge handler bound to this instance (package-private for verification). */
+    NativeCanvasOverlayBridge.Handler newBridgeHandler() {
+        return new BridgeHandler();
     }
 
     @Override
@@ -131,8 +132,21 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         if (view == null) {
             return;
         }
+        if (SwingUtilities.isEventDispatchThread()) {
+            invokeRepaintCanvas(view);
+        } else {
+            SwingUtilities.invokeLater(() -> {
+                final Object currentView = boundModelingView;
+                if (currentView != null) {
+                    invokeRepaintCanvas(currentView);
+                }
+            });
+        }
+    }
+
+    private void invokeRepaintCanvas(final Object view) {
         try {
-            viewContextRepaintCanvas.invoke(view);
+            bindings.viewContextRepaintCanvas.accept(view);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -150,10 +164,15 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             }
         }
         for (final CanvasOverlayEntry entry : nextEntries) {
-            entry.bindHostCallbacks(this::requestRepaint, () -> dispatcher.cancelDragFor(entry.id()));
+            entry.bindHostCallbacks(this::onEntrySceneChanged, () -> dispatcher.cancelDragFor(entry.id()));
         }
         boundEntries = List.copyOf(nextEntries);
         dispatcher.updateEntries(boundEntries);
+    }
+
+    private void onEntrySceneChanged() {
+        dispatcher.markSceneDirty();
+        requestRepaint();
     }
 
     private void teardown(final Registration bridgeRegistration) {
@@ -166,12 +185,14 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             synchronized (renderLock) {
                 detachSceneEntitiesLocked();
                 lineEntities.clear();
-                pointEntities.clear();
+                pointSlots.clear();
+                lastUploadedRevision = -1L;
+                lastUploadedView = null;
                 final Object view = boundModelingView;
                 boundModelingView = null;
                 if (view != null) {
                     try {
-                        viewContextRepaintCanvas.invoke(view);
+                        bindings.viewContextRepaintCanvas.accept(view);
                     } catch (Throwable ignored) {
                         FatalErrors.rethrowIfFatal(ignored);
                     }
@@ -206,18 +227,29 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             if (modelingView == null) {
                 return;
             }
+            boolean switchedBeforeLock = false;
+            if (boundModelingView != modelingView) {
+                dispatcher.dispatchCancel();
+                switchedBeforeLock = true;
+            }
+            boolean switchedInLock = false;
             synchronized (renderLock) {
                 if (boundModelingView != modelingView) {
+                    switchedInLock = true;
                     detachSceneEntitiesLocked();
                     boundModelingView = modelingView;
+                    lastUploadedView = null;
                     if (!lineEntities.isEmpty()) {
                         attachEntityListToView(modelingView, lineEntities);
                     }
-                    if (!pointEntities.isEmpty()) {
-                        attachEntityListToView(modelingView, pointEntities);
+                    if (!pointSlots.isEmpty()) {
+                        attachPointSlotsToView(modelingView, pointSlots);
                     }
                 }
                 renderSceneLocked(modelingView);
+            }
+            if (switchedInLock && !switchedBeforeLock) {
+                dispatcher.dispatchCancel();
             }
         }
 
@@ -227,21 +259,24 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 return false;
             }
             try {
-                final Object viewContext = actionManagerGetViewContext.invoke(actionManager);
+                final Object viewContext = bindings.actionManagerGetViewContext.apply(actionManager);
                 if (!isModelingView(viewContext)) {
                     return false;
                 }
-                if (boundModelingView == null) {
+                final Object currentView = boundModelingView;
+                if (currentView == null) {
                     boundModelingView = viewContext;
+                } else if (currentView != viewContext && dispatcher.dispatchCancel()) {
+                    requestRepaint();
                 }
                 final CanvasPointerEvent event = buildPointerEvent(actionPack);
                 if (event == null) {
                     return false;
                 }
-                final boolean pressed = invokeBoolean(actionPack, tableValue("actionPackIsMousePressedMethod"));
-                final boolean dragged = invokeBoolean(actionPack, tableValue("actionPackIsMouseDraggedMethod"));
-                final boolean moved = invokeBoolean(actionPack, tableValue("actionPackIsMouseMovedMethod"));
-                final boolean released = invokeBoolean(actionPack, tableValue("actionPackIsMouseReleasedMethod"));
+                final boolean pressed = (boolean) bindings.actionPackIsMousePressed.invokeExact(actionPack);
+                final boolean dragged = (boolean) bindings.actionPackIsMouseDragged.invokeExact(actionPack);
+                final boolean moved = (boolean) bindings.actionPackIsMouseMoved.invokeExact(actionPack);
+                final boolean released = (boolean) bindings.actionPackIsMouseReleased.invokeExact(actionPack);
 
                 final boolean consumed;
                 if (pressed) {
@@ -273,11 +308,11 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 return false;
             }
             try {
-                final Object keyWrapper = invokeNoArg(actionPack, tableValue("actionPackKeyMethod"));
+                final Object keyWrapper = bindings.actionPackKey.invokeExact(actionPack);
                 if (keyWrapper == null) {
                     return false;
                 }
-                final Object awtKeyObj = invokeNoArg(keyWrapper, tableValue("keyEventAwtMethod"));
+                final Object awtKeyObj = bindings.keyEventAwt.invokeExact(keyWrapper);
                 if (!(awtKeyObj instanceof KeyEvent keyEvent) || keyEvent.getKeyCode() != KeyEvent.VK_ESCAPE) {
                     return false;
                 }
@@ -298,38 +333,29 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     }
 
     private boolean isModelingView(final Object viewContext) {
-        if (viewContext == null) {
-            return false;
-        }
-        final String expectedBinary = tableValue("modelingViewInternalName").replace('/', '.');
-        try {
-            final Class<?> modelingViewClass = HostClassCache.load(hostLoader, expectedBinary, false);
-            return modelingViewClass.isInstance(viewContext);
-        } catch (ClassNotFoundException ignored) {
-            return expectedBinary.equals(viewContext.getClass().getName());
-        }
+        return viewContext != null && bindings.modelingViewClass.isInstance(viewContext);
     }
 
-    private CanvasPointerEvent buildPointerEvent(final Object actionPack) throws ReflectiveOperationException {
-        final Object posVec = invokeNoArg(actionPack, tableValue("actionPackPosOnCanvasMethod"));
+    private CanvasPointerEvent buildPointerEvent(final Object actionPack) throws Throwable {
+        final Object posVec = bindings.actionPackPosOnCanvas.invokeExact(actionPack);
         if (posVec == null) {
             return null;
         }
-        final float x = readFloatNoArg(posVec, "getX");
-        final float y = readFloatNoArg(posVec, "getY");
-        final boolean shiftDown = invokeBoolean(actionPack, tableValue("actionPackShiftMethod"));
-        final boolean controlDown = invokeBoolean(actionPack, tableValue("actionPackCtrlMethod"));
-        final boolean altDown = invokeBoolean(actionPack, tableValue("actionPackAltMethod"));
+        final float x = (float) bindings.vec2GetX.invokeExact(posVec);
+        final float y = (float) bindings.vec2GetY.invokeExact(posVec);
+        final boolean shiftDown = (boolean) bindings.actionPackShift.invokeExact(actionPack);
+        final boolean controlDown = (boolean) bindings.actionPackCtrl.invokeExact(actionPack);
+        final boolean altDown = (boolean) bindings.actionPackAlt.invokeExact(actionPack);
         final CanvasPointerButton button = readPointerButton(actionPack);
         return new CanvasPointerEvent(new Point2(x, y), button, shiftDown, controlDown, altDown);
     }
 
-    private CanvasPointerButton readPointerButton(final Object actionPack) throws ReflectiveOperationException {
-        final Object mouseWrapper = invokeNoArg(actionPack, tableValue("actionPackMouseMethod"));
+    private CanvasPointerButton readPointerButton(final Object actionPack) throws Throwable {
+        final Object mouseWrapper = bindings.actionPackMouse.invokeExact(actionPack);
         if (mouseWrapper == null) {
             return CanvasPointerButton.PRIMARY;
         }
-        final Object awtMouseObj = invokeNoArg(mouseWrapper, tableValue("mouseEventAwtMethod"));
+        final Object awtMouseObj = bindings.mouseEventAwt.invokeExact(mouseWrapper);
         if (awtMouseObj instanceof MouseEvent mouseEvent) {
             final int button = mouseEvent.getButton();
             if (button == MouseEvent.BUTTON3) {
@@ -343,35 +369,41 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     }
 
     private void renderSceneLocked(final Object modelingView) {
+        final long currentRevision = dispatcher.sceneRevision();
+        if (lastUploadedView == modelingView && lastUploadedRevision == currentRevision) {
+            return;
+        }
         final CanvasOverlayScene scene = dispatcher.mergedScene();
         final List<CanvasOverlayScene.LineLayer> lineLayers = scene.lineLayers();
         final List<CanvasOverlayScene.PointLayer> pointLayers = scene.pointLayers();
         final int prevLines = lineEntities.size();
-        final int prevPoints = pointEntities.size();
+        final int prevPoints = pointSlots.size();
         try {
             ensureSceneEntitiesLocked(lineLayers.size(), pointLayers.size());
             if (lineEntities.size() > prevLines) {
                 attachEntityListToView(modelingView, lineEntities.subList(prevLines, lineEntities.size()));
             }
-            if (pointEntities.size() > prevPoints) {
-                attachEntityListToView(modelingView, pointEntities.subList(prevPoints, pointEntities.size()));
+            if (pointSlots.size() > prevPoints) {
+                attachPointSlotsToView(modelingView, pointSlots.subList(prevPoints, pointSlots.size()));
             }
             for (int i = 0; i < lineEntities.size(); i++) {
                 final Object entity = lineEntities.get(i);
                 if (i < lineLayers.size()) {
-                    uploadLineLayer(entity, lineLayers.get(i));
+                    uploadLineLayerLocked(entity, lineLayers.get(i));
                 } else {
-                    clearLineEntity(entity);
+                    clearLineEntityLocked(entity);
                 }
             }
-            for (int i = 0; i < pointEntities.size(); i++) {
-                final Object entity = pointEntities.get(i);
+            for (int i = 0; i < pointSlots.size(); i++) {
+                final PointEntitySlot slot = pointSlots.get(i);
                 if (i < pointLayers.size()) {
-                    uploadPointLayer(entity, pointLayers.get(i));
+                    uploadPointLayerLocked(slot, pointLayers.get(i));
                 } else {
-                    clearPointEntity(entity);
+                    clearPointEntityLocked(slot);
                 }
             }
+            lastUploadedRevision = currentRevision;
+            lastUploadedView = modelingView;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -381,34 +413,39 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         }
     }
 
-    private void ensureSceneEntitiesLocked(final int lineCount, final int pointCount)
-            throws ReflectiveOperationException {
+    private void ensureSceneEntitiesLocked(final int lineCount, final int pointCount) throws Throwable {
         if (lineEntities.size() < lineCount) {
-            final Class<?> linesClass = loadHostClass(tableValue("simpleLinesEntityClassName"));
-            final Class<?> shaderClass = loadHostClass(tableValue("shaderClassName"));
-            final Object shader = resolveLineShader();
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(linesClass, String.class, shaderClass);
+            final Object shader = resolveLineShaderLocked();
             while (lineEntities.size() < lineCount) {
-                final Object entity = HostHandleBinder.newInstance(ctor, LINE_ENTITY_NAME, shader);
-                final Object renderer = invokeNoArg(entity, "getRenderer");
-                applyOverlaySortingLayer(renderer);
-                invokeVoidInt(renderer, "setOrderInLayer", LINE_RENDER_ORDER + lineEntities.size());
+                final Object entity = bindings.simpleLinesEntityCtor.invokeExact(LINE_ENTITY_NAME, shader);
+                final Object renderer = bindings.entityGetRenderer.invokeExact(entity);
+                applyOverlaySortingLayerLocked(renderer);
+                bindings.rendererSetOrderInLayer.invokeExact(renderer, LINE_RENDER_ORDER + lineEntities.size());
                 lineEntities.add(entity);
             }
         }
-        if (pointEntities.size() < pointCount) {
-            final Class<?> pointsClass = loadHostClass(tableValue("simplePointsEntityClassName"));
-            final Class<?> shaderClass = loadHostClass(tableValue("shaderClassName"));
-            final Object shader = resolvePointShader();
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(pointsClass, String.class, shaderClass);
-            while (pointEntities.size() < pointCount) {
-                final Object entity = HostHandleBinder.newInstance(ctor, POINT_ENTITY_NAME, shader);
-                final Object renderer = invokeNoArg(entity, "getPointRenderer");
-                applyOverlaySortingLayer(renderer);
-                invokeVoidInt(renderer, "setOrderInLayer", LINE_RENDER_ORDER + lineCount + pointEntities.size() + 1);
-                pointEntities.add(entity);
+        if (pointSlots.size() < pointCount) {
+            final Object shader = resolvePointShaderLocked();
+            while (pointSlots.size() < pointCount) {
+                final Object entity = bindings.simplePointsEntityCtor.invokeExact(POINT_ENTITY_NAME, shader);
+                final Object renderer = bindings.simplePointsGetPointRenderer.invokeExact(entity);
+                applyOverlaySortingLayerLocked(renderer);
+                bindings.rendererSetOrderInLayer.invokeExact(
+                        renderer, LINE_RENDER_ORDER + lineCount + pointSlots.size() + 1);
+                pointSlots.add(new PointEntitySlot(entity, renderer));
             }
         }
+    }
+
+    private void attachPointSlotsToView(final Object modelingView, final List<PointEntitySlot> slots) {
+        if (slots.isEmpty()) {
+            return;
+        }
+        final List<Object> entities = new ArrayList<>(slots.size());
+        for (final PointEntitySlot slot : slots) {
+            entities.add(slot.entity);
+        }
+        attachEntityListToView(modelingView, entities);
     }
 
     private void attachEntityListToView(final Object modelingView, final List<Object> entities) {
@@ -416,27 +453,15 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             return;
         }
         try {
-            final Object model = modelingViewGetModel.invoke(modelingView);
+            final Object model = bindings.modelingViewGetModel.apply(modelingView);
             if (model == null) {
                 return;
             }
-            final Object children = invokeNoArg(model, "getChildren");
-            final Object sceneGraph = viewContextGetSceneGraph.invoke(modelingView);
-            final Class<?> entitiesClass = loadHostClass(tableValue("entitiesClassName"));
-            final Class<?> entityClass = loadHostClass(tableValue("entityClassName"));
-            final Method addDefault = HostHandleBinder.publicMethod(
-                    entitiesClass,
-                    symbolValue("entities.addDefault"),
-                    entitiesClass,
-                    entityClass,
-                    int.class,
-                    int.class,
-                    Object.class);
-            final Method setVolatile = HostHandleBinder.publicMethod(
-                    sceneGraph.getClass(), tableValue("sceneGraphSetVolatileMethod"), entityClass);
+            final Object children = bindings.entityGetChildren.invokeExact(model);
+            final Object sceneGraph = bindings.viewContextGetSceneGraph.apply(modelingView);
             for (final Object entity : entities) {
-                HostHandleBinder.invokeMethod(addDefault, null, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
-                HostHandleBinder.invokeMethod(setVolatile, sceneGraph, entity);
+                bindings.entitiesAddDefault.invokeExact(children, entity, 0, ADD_ENTITY_DEFAULT_MASK, (Object) null);
+                bindings.sceneGraphSetVolatile.invokeExact(sceneGraph, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -449,21 +474,28 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
 
     private void detachSceneEntitiesLocked() {
         final Object view = boundModelingView;
-        if (view == null || (lineEntities.isEmpty() && pointEntities.isEmpty())) {
+        if (view == null || (lineEntities.isEmpty() && pointSlots.isEmpty())) {
             return;
         }
         try {
-            final Object model = modelingViewGetModel.invoke(view);
+            final Object model = bindings.modelingViewGetModel.apply(view);
             if (model == null) {
                 return;
             }
-            final Object children = invokeNoArg(model, "getChildren");
-            if (children instanceof java.util.Collection<?> collection) {
+            final Object children = bindings.entityGetChildren.invokeExact(model);
+            if (children instanceof Collection<?> collection) {
                 for (final Object entity : lineEntities) {
                     collection.remove(entity);
                 }
-                for (final Object entity : pointEntities) {
-                    collection.remove(entity);
+                for (final PointEntitySlot slot : pointSlots) {
+                    collection.remove(slot.entity);
+                }
+            } else if (children != null && bindings.entitiesRemove != null) {
+                for (final Object entity : lineEntities) {
+                    bindings.entitiesRemove.invokeExact(children, entity);
+                }
+                for (final PointEntitySlot slot : pointSlots) {
+                    bindings.entitiesRemove.invokeExact(children, slot.entity);
                 }
             }
         } catch (Throwable failure) {
@@ -471,275 +503,193 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         }
     }
 
-    private void uploadLineLayer(final Object entity, final CanvasOverlayScene.LineLayer layer)
-            throws ReflectiveOperationException {
-        final Class<?> vecClass = loadHostClass(tableValue("vec2ClassName"));
-        final Constructor<?> vecCtor = HostHandleBinder.publicConstructor(vecClass, float.class, float.class);
+    private void uploadLineLayerLocked(final Object entity, final CanvasOverlayScene.LineLayer layer) throws Throwable {
         final ArrayList<ArrayList<Object>> nativeLines =
                 new ArrayList<>(layer.polylines().size());
         for (final List<Point2> polyline : layer.polylines()) {
             final ArrayList<Object> nativeLine = new ArrayList<>(polyline.size());
             for (final Point2 p : polyline) {
-                nativeLine.add(HostHandleBinder.newInstance(vecCtor, p.x(), p.y()));
+                nativeLine.add(bindings.vec2Ctor.invokeExact(p.x(), p.y()));
             }
             nativeLines.add(nativeLine);
         }
         final Object color = toNativeColor(layer.color());
-        final Object shader = resolveLineShader();
-        final Method setupLine = HostHandleBinder.publicMethod(
-                entity.getClass(),
-                tableValue("simpleLinesSetupMethod"),
-                ArrayList.class,
-                color.getClass(),
-                float.class,
-                shader.getClass(),
-                int.class);
-        HostHandleBinder.invokeMethod(setupLine, entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
+        final Object shader = resolveLineShaderLocked();
+        bindings.simpleLinesSetup.invokeExact(entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
     }
 
-    private void clearLineEntity(final Object entity) throws ReflectiveOperationException {
+    private void clearLineEntityLocked(final Object entity) throws Throwable {
         final Object color = toNativeColor(new UiColor(0.0F, 0.0F, 0.0F, 0.0F));
-        final Object shader = resolveLineShader();
-        final Method setupLine = HostHandleBinder.publicMethod(
-                entity.getClass(),
-                tableValue("simpleLinesSetupMethod"),
-                ArrayList.class,
-                color.getClass(),
-                float.class,
-                shader.getClass(),
-                int.class);
-        HostHandleBinder.invokeMethod(setupLine, entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
+        final Object shader = resolveLineShaderLocked();
+        bindings.simpleLinesSetup.invokeExact(entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
     }
 
-    private void uploadPointLayer(final Object entity, final CanvasOverlayScene.PointLayer layer)
-            throws ReflectiveOperationException {
-        final Object renderer = invokeNoArg(entity, "getPointRenderer");
+    private void uploadPointLayerLocked(final PointEntitySlot slot, final CanvasOverlayScene.PointLayer layer)
+            throws Throwable {
+        final Object renderer = slot.renderer;
         final List<Point2> pts = layer.points();
         final int count = pts.size();
-        final float[] positions = new float[count * POINT_STEP_2D];
-        final int[] indices = new int[count];
+        final float[] positions = slot.acquirePositions(count * POINT_STEP_2D);
+        final int[] indices = slot.acquireIndices(count);
         for (int i = 0; i < count; i++) {
             final Point2 p = pts.get(i);
             positions[i * POINT_STEP_2D] = p.x();
             positions[i * POINT_STEP_2D + 1] = p.y();
             indices[i] = i;
         }
-        invokeVoidInt(renderer, "setStep", POINT_STEP_2D);
-        invokeVoidInt(renderer, "setPointCount", count);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        renderer.getClass(), tableValue("pointRendererSetPointSizeMethod"), float.class),
-                renderer,
-                (float) layer.pixelSize());
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        renderer.getClass(), tableValue("pointRendererSetPositionsMethod"), float[].class),
-                renderer,
-                (Object) positions);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        renderer.getClass(), tableValue("pointRendererSetIndicesMethod"), int[].class),
-                renderer,
-                (Object) indices);
-        applyOverlaySortingLayer(renderer);
+        bindings.pointRendererSetStep.invokeExact(renderer, POINT_STEP_2D);
+        bindings.pointRendererSetPointCount.invokeExact(renderer, count);
+        bindings.pointRendererSetPointSize.invokeExact(renderer, (float) layer.pixelSize());
+        bindings.pointRendererSetPositions.invokeExact(renderer, positions);
+        bindings.pointRendererSetIndices.invokeExact(renderer, indices);
+        applyOverlaySortingLayerLocked(renderer);
         refreshPointMeshAndBuffers(renderer);
-        applyPointMaterial(renderer, layer.fillColor(), layer.borderColor());
+        applyPointMaterialLocked(renderer, layer.fillColor(), layer.borderColor());
     }
 
-    private void clearPointEntity(final Object entity) throws ReflectiveOperationException {
-        final Object renderer = invokeNoArg(entity, "getPointRenderer");
-        invokeVoidInt(renderer, "setPointCount", 0);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        renderer.getClass(), tableValue("pointRendererSetPositionsMethod"), float[].class),
-                renderer,
-                (Object) new float[0]);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        renderer.getClass(), tableValue("pointRendererSetIndicesMethod"), int[].class),
-                renderer,
-                (Object) new int[0]);
+    private void clearPointEntityLocked(final PointEntitySlot slot) throws Throwable {
+        final Object renderer = slot.renderer;
+        bindings.pointRendererSetPointCount.invokeExact(renderer, 0);
+        bindings.pointRendererSetPositions.invokeExact(renderer, EMPTY_FLOAT_ARRAY);
+        bindings.pointRendererSetIndices.invokeExact(renderer, EMPTY_INT_ARRAY);
         refreshPointMeshAndBuffers(renderer);
     }
 
-    private void refreshPointMeshAndBuffers(final Object renderer) throws ReflectiveOperationException {
-        final Method updateMeshData = HostHandleBinder.optionalPublicMethod(
-                renderer.getClass(), tableValue("pointRendererUpdateMeshDataMethod"));
-        if (updateMeshData != null) {
-            HostHandleBinder.invokeMethod(updateMeshData, renderer);
-        } else {
-            final Object meshUpdated = invokeNoArg(renderer, "getMeshUpdated");
-            invokeNoArg(meshUpdated, "invoke");
+    private void refreshPointMeshAndBuffers(final Object renderer) throws Throwable {
+        if (bindings.pointRendererUpdateMeshData != null) {
+            bindings.pointRendererUpdateMeshData.invokeExact(renderer);
+        } else if (bindings.pointRendererGetMeshUpdated != null && bindings.actionInvokeDefault != null) {
+            final Object meshUpdated = bindings.pointRendererGetMeshUpdated.invokeExact(renderer);
+            if (meshUpdated != null) {
+                bindings.actionInvokeDefault.invokeExact(
+                        meshUpdated, (Object) null, ACTION_INVOKE_DEFAULT_MASK, (Object) null);
+            }
         }
-        final Method getPosBuf = HostHandleBinder.optionalPublicMethod(
-                renderer.getClass(), tableValue("pointRendererGetPositionsBufferMethod"));
-        if (getPosBuf != null) {
-            final Object posBuf = HostHandleBinder.invokeMethod(getPosBuf, renderer);
+        if (bindings.pointRendererGetPositionsBuffer != null && bindings.floatBufferUpload != null) {
+            final Object posBuf = bindings.pointRendererGetPositionsBuffer.invokeExact(renderer);
             if (posBuf != null) {
-                final Method upload =
-                        HostHandleBinder.optionalPublicMethod(posBuf.getClass(), tableValue("floatBufferUploadMethod"));
-                if (upload != null) {
-                    HostHandleBinder.invokeMethod(upload, posBuf);
+                final int ignored = (int) bindings.floatBufferUpload.invokeExact(posBuf);
+                if (ignored < 0) {
+                    // No-op: retain primitive return handling without boxing.
                 }
             }
         }
     }
 
-    private void applyOverlaySortingLayer(final Object renderer) {
-        if (renderer == null) {
+    private void applyOverlaySortingLayerLocked(final Object renderer) {
+        if (renderer == null || bindings.rendererSetSortingLayer == null) {
             return;
         }
         try {
-            final Class<?> layerBase = loadHostClass(symbolValue("sortingLayerClass"));
-            final Class<?> uiLayer = HostClassCache.load(hostLoader, tableValue("sortingLayerUiClassName"), true);
-            final Object instance = readStaticField(uiLayer, tableValue("sortingLayerUiFieldName"));
-            final Method setter = HostHandleBinder.optionalPublicMethod(
-                    renderer.getClass(), symbolValue("agRenderer.setSortingLayer"), layerBase);
-            if (setter != null) {
-                HostHandleBinder.invokeMethod(setter, renderer, instance);
+            final Object instance = resolveUiSortingLayerLocked();
+            if (instance != null) {
+                bindings.rendererSetSortingLayer.invokeExact(renderer, instance);
             }
-        } catch (ReflectiveOperationException ignored) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 
-    private void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
-            throws ReflectiveOperationException {
-        final Object material = invokeNoArg(renderer, symbolValue("aGRenderer.getMaterial"));
+    private Object resolveUiSortingLayerLocked() throws Throwable {
+        if (!uiSortingLayerResolved) {
+            cachedUiSortingLayer = bindings.sortingLayerUiGetter.invokeExact();
+            uiSortingLayerResolved = true;
+        }
+        return cachedUiSortingLayer;
+    }
+
+    private void applyPointMaterialLocked(final Object renderer, final UiColor fillColor, final UiColor borderColor)
+            throws Throwable {
+        final Object material = bindings.rendererGetMaterial.invokeExact(renderer);
         if (material == null) {
             return;
         }
-        final Class<?> materialClass = loadHostClass(tableValue("materialClassName"));
-        final Class<?> colorClass = loadHostClass(tableValue("colorClassName"));
-        final Class<?> vec4Class = loadHostClass(tableValue("vec4ClassName"));
-        final Method premultiply = HostHandleBinder.publicMethod(
-                colorClass,
-                symbolValue("color.toPremultipliedDefault"),
-                colorClass,
-                float.class,
-                float.class,
-                float.class,
-                float.class,
-                int.class,
-                Object.class);
-        final Object inner = HostHandleBinder.invokeMethod(
-                premultiply, null, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        final Object outer = HostHandleBinder.invokeMethod(
-                premultiply, null, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        writeMaterialColor(materialClass, material, colorClass, UNIFORM_INNER_COLOR, inner);
-        writeMaterialColor(materialClass, material, colorClass, UNIFORM_OUTER_COLOR, outer);
-
-        final Object steps = HostHandleBinder.newInstance(HostHandleBinder.publicConstructor(vec4Class));
-        final Method setComp =
-                HostHandleBinder.publicMethod(vec4Class, tableValue("vec4SetMethod"), int.class, float.class);
-        HostHandleBinder.invokeMethod(setComp, steps, 0, POINT_STEP_0);
-        HostHandleBinder.invokeMethod(setComp, steps, 1, POINT_STEP_1);
-        HostHandleBinder.invokeMethod(setComp, steps, 2, POINT_STEP_2);
-        HostHandleBinder.invokeMethod(setComp, steps, 3, POINT_STEP_3);
-        writeMaterialVector4(materialClass, material, vec4Class, UNIFORM_POINT_STEPS, steps);
+        final Object inner = bindings.colorToPremultipliedDefault.invokeExact(
+                toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, (Object) null);
+        final Object outer = bindings.colorToPremultipliedDefault.invokeExact(
+                toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, (Object) null);
+        writeMaterialColor(material, UNIFORM_INNER_COLOR, inner);
+        writeMaterialColor(material, UNIFORM_OUTER_COLOR, outer);
+        writeMaterialVector4(material, UNIFORM_POINT_STEPS, resolvePointStepsLocked());
     }
 
-    private void writeMaterialColor(
-            final Class<?> materialClass,
-            final Object material,
-            final Class<?> colorClass,
-            final String uniformName,
-            final Object color)
-            throws ReflectiveOperationException {
-        final Method threeArg = HostHandleBinder.optionalPublicMethod(
-                materialClass, symbolValue("gMaterial.setColor"), String.class, colorClass, Integer.class);
-        if (threeArg != null) {
-            HostHandleBinder.invokeMethod(threeArg, material, uniformName, color, null);
+    private Object resolvePointStepsLocked() throws Throwable {
+        if (cachedPointSteps == null) {
+            final Object steps = bindings.vec4Ctor.invokeExact();
+            bindings.vec4Set.invokeExact(steps, 0, POINT_STEP_0);
+            bindings.vec4Set.invokeExact(steps, 1, POINT_STEP_1);
+            bindings.vec4Set.invokeExact(steps, 2, POINT_STEP_2);
+            bindings.vec4Set.invokeExact(steps, 3, POINT_STEP_3);
+            cachedPointSteps = steps;
+        }
+        return cachedPointSteps;
+    }
+
+    private void writeMaterialColor(final Object material, final String uniformName, final Object color)
+            throws Throwable {
+        if (bindings.materialSetColor3 != null) {
+            bindings.materialSetColor3.invokeExact(material, uniformName, color, (Integer) null);
             return;
         }
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        materialClass, symbolValue("gMaterial.setColor"), String.class, colorClass),
-                material,
-                uniformName,
-                color);
+        if (bindings.materialSetColor2 != null) {
+            bindings.materialSetColor2.invokeExact(material, uniformName, color);
+        }
     }
 
-    private void writeMaterialVector4(
-            final Class<?> materialClass,
-            final Object material,
-            final Class<?> vec4Class,
-            final String uniformName,
-            final Object vector4)
-            throws ReflectiveOperationException {
-        final Method threeArg = HostHandleBinder.optionalPublicMethod(
-                materialClass, symbolValue("gMaterial.setVector4"), String.class, vec4Class, Integer.class);
-        if (threeArg != null) {
-            HostHandleBinder.invokeMethod(threeArg, material, uniformName, vector4, null);
+    private void writeMaterialVector4(final Object material, final String uniformName, final Object vector4)
+            throws Throwable {
+        if (bindings.materialSetVector43 != null) {
+            bindings.materialSetVector43.invokeExact(material, uniformName, vector4, (Integer) null);
             return;
         }
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        materialClass, symbolValue("gMaterial.setVector4"), String.class, vec4Class),
-                material,
-                uniformName,
-                vector4);
-    }
-
-    private Object resolveLineShader() throws ReflectiveOperationException {
-        final Class<?> holder = HostClassCache.load(hostLoader, tableValue("lineShaderClassName"), true);
-        final Object instance = readStaticField(holder, tableValue("lineShaderFieldName"));
-        return invokeNoArg(instance, symbolValue("linesShaderMethod"));
-    }
-
-    private Object resolvePointShader() throws ReflectiveOperationException {
-        final Class<?> holder = HostClassCache.load(hostLoader, tableValue("pointShaderClassName"), true);
-        final Object instance = readStaticField(holder, symbolValue("defaultColorName"));
-        return invokeNoArg(instance, tableValue("pointShaderMethodName"));
-    }
-
-    private Object toNativeColor(final UiColor color) throws ReflectiveOperationException {
-        final Class<?> colorClass = loadHostClass(tableValue("colorClassName"));
-        final Constructor<?> ctor =
-                HostHandleBinder.publicConstructor(colorClass, float.class, float.class, float.class, float.class);
-        return HostHandleBinder.newInstance(ctor, color.red(), color.green(), color.blue(), color.alpha());
-    }
-
-    private Class<?> loadHostClass(final String binaryName) throws ClassNotFoundException {
-        return HostClassCache.load(hostLoader, binaryName, false);
-    }
-
-    private String tableValue(final String key) {
-        final String value = table.get(key);
-        if (value == null) {
-            throw new IllegalStateException("Missing canvas-overlay table key: " + key);
+        if (bindings.materialSetVector42 != null) {
+            bindings.materialSetVector42.invokeExact(material, uniformName, vector4);
         }
-        return value;
     }
 
-    private String symbolValue(final String key) {
-        return ReviewedResourceTable.hostSymbol(key);
+    private Object resolveLineShaderLocked() throws Throwable {
+        if (cachedLineShader == null) {
+            final Object holder = bindings.lineShaderInstanceGetter.invokeExact();
+            cachedLineShader = bindings.lineShaderMethod.invokeExact(holder);
+        }
+        return cachedLineShader;
     }
 
-    private static Object readStaticField(final Class<?> owner, final String fieldName)
-            throws ReflectiveOperationException {
-        return HostHandleBinder.readStaticField(owner, fieldName);
+    private Object resolvePointShaderLocked() throws Throwable {
+        if (cachedPointShader == null) {
+            final Object holder = bindings.pointShaderInstanceGetter.invokeExact();
+            cachedPointShader = bindings.pointShaderMethod.invokeExact(holder);
+        }
+        return cachedPointShader;
     }
 
-    private static Object invokeNoArg(final Object target, final String methodName)
-            throws ReflectiveOperationException {
-        return HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), methodName), target);
+    private Object toNativeColor(final UiColor color) throws Throwable {
+        return bindings.colorCtor.invokeExact(color.red(), color.green(), color.blue(), color.alpha());
     }
 
-    private static boolean invokeBoolean(final Object target, final String methodName)
-            throws ReflectiveOperationException {
-        final Object result = invokeNoArg(target, methodName);
-        return Boolean.TRUE.equals(result);
-    }
+    private static final class PointEntitySlot {
+        private final Object entity;
+        private final Object renderer;
+        private float[] positions = EMPTY_FLOAT_ARRAY;
+        private int[] indices = EMPTY_INT_ARRAY;
 
-    private static float readFloatNoArg(final Object target, final String methodName)
-            throws ReflectiveOperationException {
-        final Object result = invokeNoArg(target, methodName);
-        return result instanceof Number number ? number.floatValue() : 0.0F;
-    }
+        private PointEntitySlot(final Object entity, final Object renderer) {
+            this.entity = entity;
+            this.renderer = renderer;
+        }
 
-    private static void invokeVoidInt(final Object target, final String methodName, final int arg)
-            throws ReflectiveOperationException {
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(target.getClass(), methodName, int.class), target, arg);
+        private float[] acquirePositions(final int length) {
+            if (positions.length != length) {
+                positions = length == 0 ? EMPTY_FLOAT_ARRAY : new float[length];
+            }
+            return positions;
+        }
+
+        private int[] acquireIndices(final int length) {
+            if (indices.length != length) {
+                indices = length == 0 ? EMPTY_INT_ARRAY : new int[length];
+            }
+            return indices;
+        }
     }
 }

@@ -156,6 +156,18 @@ public final class LocalMeshTopologyKernel {
             final List<Point2> uvs,
             final List<Integer> triangleIndices,
             final List<Point2> polyline) {
+        final boolean useSpatial = positions != null
+                && polyline != null
+                && MeshSpatialGrid.shouldUse(positions.size(), polyline.size() - 1);
+        return knife(positions, uvs, triangleIndices, polyline, useSpatial);
+    }
+
+    static Result knife(
+            final List<Point2> positions,
+            final List<Point2> uvs,
+            final List<Integer> triangleIndices,
+            final List<Point2> polyline,
+            final boolean useSpatialIndex) {
         validateInputMesh(positions, uvs, triangleIndices);
         Objects.requireNonNull(polyline, "polyline");
         if (polyline.size() < EDGE_ENDPOINTS) {
@@ -178,8 +190,10 @@ public final class LocalMeshTopologyKernel {
         // Cut constraint edges between global vertex indices
         final Set<Long> cutConstraints = new LinkedHashSet<>();
 
-        // Collect all unique mesh edges
-        final Set<Long> meshEdges = extractUniqueEdges(triangleIndices);
+        // Collect all unique mesh edges in deterministic insertion order
+        final long[] edgeKeys = MeshSpatialGrid.toEdgeKeys(extractUniqueEdges(triangleIndices));
+        final MeshSpatialGrid spatialGrid =
+                useSpatialIndex ? new MeshSpatialGrid(positions, triangleIndices, edgeKeys) : null;
 
         // Process each polyline segment
         for (int segIdx = 0; segIdx + 1 < polyline.size(); segIdx++) {
@@ -191,18 +205,21 @@ public final class LocalMeshTopologyKernel {
             final List<SegmentHit> hits = new ArrayList<>();
 
             // 1. Check existing vertices lying on the segment
-            for (int v = 0; v < origVerts; v++) {
+            final int vertCount = spatialGrid != null
+                    ? spatialGrid.queryOriginalVerticesAlongSegment(p0, p1, origVerts, SNAP_EPS + EPS)
+                    : origVerts;
+            for (int i = 0; i < vertCount; i++) {
+                final int v = spatialGrid != null ? spatialGrid.candidate(i) : i;
                 final double s = projectOntoSegment(outPos.get(v), p0, p1);
-                if (s >= -SNAP_EPS && s <= 1.0 + SNAP_EPS) {
-                    final double d = distToSegment(outPos.get(v), p0, p1);
-                    if (d <= SNAP_EPS) {
-                        hits.add(new SegmentHit(clamp01(s), v));
-                    }
+                if (s >= -SNAP_EPS && s <= 1.0 + SNAP_EPS && distToSegment(outPos.get(v), p0, p1) <= SNAP_EPS) {
+                    hits.add(new SegmentHit(clamp01(s), v));
                 }
             }
 
             // 2. Check intersections with existing mesh edges
-            for (final long ek : meshEdges) {
+            final int edgeCount = spatialGrid != null ? spatialGrid.queryEdgesAlongSegment(p0, p1) : edgeKeys.length;
+            for (int i = 0; i < edgeCount; i++) {
+                final long ek = edgeKeys[spatialGrid != null ? spatialGrid.candidate(i) : i];
                 final int lo = edgeLo(ek);
                 final int hi = edgeHi(ek);
                 final double[] st = segmentIntersection(p0, p1, outPos.get(lo), outPos.get(hi));
@@ -220,16 +237,37 @@ public final class LocalMeshTopologyKernel {
                 } else if (t >= 1.0 - SNAP_EPS) {
                     vertexId = hi;
                 } else {
-                    vertexId = getOrCreateEdgeSplit(ek, lo, hi, t, positions, uvs, outPos, outUvs, outProv, edgeSplits);
+                    vertexId = getOrCreateEdgeSplit(
+                            ek, lo, hi, t, positions, uvs, outPos, outUvs, outProv, edgeSplits, spatialGrid);
                 }
                 hits.add(new SegmentHit(clamp01(s), vertexId));
             }
 
             // 3. Check polyline endpoints falling strictly inside a triangle
             addAnchorIfInterior(
-                    p0, 0.0, positions, uvs, triangleIndices, outPos, outUvs, outProv, interiorPoints, hits);
+                    p0,
+                    0.0,
+                    positions,
+                    uvs,
+                    triangleIndices,
+                    outPos,
+                    outUvs,
+                    outProv,
+                    interiorPoints,
+                    spatialGrid,
+                    hits);
             addAnchorIfInterior(
-                    p1, 1.0, positions, uvs, triangleIndices, outPos, outUvs, outProv, interiorPoints, hits);
+                    p1,
+                    1.0,
+                    positions,
+                    uvs,
+                    triangleIndices,
+                    outPos,
+                    outUvs,
+                    outProv,
+                    interiorPoints,
+                    spatialGrid,
+                    hits);
 
             // Order hits along the segment and record consecutive cut constraint edges
             hits.sort(Comparator.comparingDouble(SegmentHit::s));
@@ -641,15 +679,15 @@ public final class LocalMeshTopologyKernel {
 
         // Check for collinear intermediate vertices on the segment and chain if needed
         final List<Integer> chain = findCollinearChain(positions, startVertex, endVertex);
-        List<Integer> currentIndices = triangleIndices;
+        final ConnectTopologyIndex topology = new ConnectTopologyIndex(origVerts, triangleIndices);
         int totalAddedTris = 0;
         int totalRemovedTris = 0;
         for (int i = 0; i + 1 < chain.size(); i++) {
-            final ConnectStep step = connectDirect(positions, currentIndices, chain.get(i), chain.get(i + 1));
-            currentIndices = step.triangleIndices();
+            final ConnectStep step = connectDirectIndexed(positions, topology, chain.get(i), chain.get(i + 1));
             totalAddedTris += step.addedTriangles();
             totalRemovedTris += step.removedTriangles();
         }
+        final List<Integer> currentIndices = topology.toTriangleIndices();
         final int origTris = triangleIndices.size() / TRIANGLE_STRIDE;
         return new Result(
                 positions,
@@ -961,100 +999,44 @@ public final class LocalMeshTopologyKernel {
 
     private record SegmentHit(double s, int vertexId) {}
 
-    private record ConnectStep(List<Integer> triangleIndices, int addedTriangles, int removedTriangles) {}
+    private record ConnectStep(int addedTriangles, int removedTriangles) {}
 
-    private static ConnectStep connectDirect(
+    private static ConnectStep connectDirectIndexed(
             final List<Point2> positions,
-            final List<Integer> triangleIndices,
+            final ConnectTopologyIndex topology,
             final int startVertex,
             final int endVertex) {
-        final Set<Long> existingEdges = extractUniqueEdges(triangleIndices);
-        if (existingEdges.contains(edgeKey(startVertex, endVertex))) {
-            return new ConnectStep(triangleIndices, 0, 0);
+        if (topology.edgeExists(startVertex, endVertex)) {
+            return new ConnectStep(0, 0);
         }
-        final int numTris = triangleIndices.size() / TRIANGLE_STRIDE;
         final Point2 p0 = positions.get(startVertex);
         final Point2 p1 = positions.get(endVertex);
 
-        // Identify boundary edges of the entire mesh to detect if segment leaves domain
-        final Map<Long, Integer> edgeOwnerCounts = new HashMap<>();
-        for (int t = 0; t < numTris; t++) {
-            final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
-            final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
-            final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
-            edgeOwnerCounts.merge(edgeKey(a, b), 1, Integer::sum);
-            edgeOwnerCounts.merge(edgeKey(b, c), 1, Integer::sum);
-            edgeOwnerCounts.merge(edgeKey(c, a), 1, Integer::sum);
-        }
-
-        // Find all triangles crossed by the open segment (startVertex, endVertex)
-        final Set<Integer> crossedTris = new LinkedHashSet<>();
-        for (int t = 0; t < numTris; t++) {
-            final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
-            final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
-            final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
-            if (triangleCrossedByChord(positions, a, b, c, startVertex, endVertex, p0, p1)) {
-                crossedTris.add(t);
-            }
-        }
-        if (crossedTris.isEmpty()) {
+        final int[] crossedTris = topology.findCrossedTriangles(positions, startVertex, endVertex, p0, p1);
+        if (crossedTris.length == 0) {
             throw new IllegalArgumentException(
                     "Segment (" + startVertex + ", " + endVertex + ") does not pass through mesh interior");
         }
-        // Check that the chord does not cross any boundary edge
-        for (final Map.Entry<Long, Integer> entry : edgeOwnerCounts.entrySet()) {
-            if (entry.getValue() == 1) {
-                final int u = edgeLo(entry.getKey());
-                final int v = edgeHi(entry.getKey());
-                if (u != startVertex && u != endVertex && v != startVertex && v != endVertex) {
-                    final double[] st = segmentIntersection(p0, p1, positions.get(u), positions.get(v));
-                    if (st != null
-                            && st[0] > SNAP_EPS
-                            && st[0] < 1.0 - SNAP_EPS
-                            && st[1] > SNAP_EPS
-                            && st[1] < 1.0 - SNAP_EPS) {
-                        throw new IllegalArgumentException(
-                                "Segment (" + startVertex + ", " + endVertex + ") crosses mesh boundary");
-                    }
-                }
-            }
-        }
+        topology.validateNoBoundaryCrossing(positions, startVertex, endVertex, p0, p1);
 
-        final List<int[]> boundaryEdges = extractSubregionDirectedBoundary(triangleIndices, crossedTris);
+        final List<int[]> boundaryEdges = topology.extractSubregionDirectedBoundary(crossedTris);
         final List<List<Integer>> rings = traceClosedLoops(boundaryEdges);
         if (rings.isEmpty()) {
             throw new IllegalArgumentException("Crossed corridor has no closed boundary ring");
         }
 
-        final List<Integer> localGlobalIds = new ArrayList<>();
-        final Set<Integer> localSet = new LinkedHashSet<>();
-        for (final int t : crossedTris) {
-            final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
-            final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
-            final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
-            if (localSet.add(a)) localGlobalIds.add(a);
-            if (localSet.add(b)) localGlobalIds.add(b);
-            if (localSet.add(c)) localGlobalIds.add(c);
-        }
+        final List<Integer> localGlobalIds = topology.collectUniqueVertices(crossedTris);
         final List<Integer> rebuilt =
                 retriangulateLocalRegion(positions, localGlobalIds, rings, Set.of(edgeKey(startVertex, endVertex)));
         if (rebuilt.isEmpty()) {
             throw new IllegalArgumentException("connect failed to retriangulate corridor");
         }
 
-        final List<Integer> out = new ArrayList<>(triangleIndices.size());
-        for (int t = 0; t < numTris; t++) {
-            if (!crossedTris.contains(t)) {
-                out.add(triangleIndices.get(t * TRIANGLE_STRIDE));
-                out.add(triangleIndices.get(t * TRIANGLE_STRIDE + 1));
-                out.add(triangleIndices.get(t * TRIANGLE_STRIDE + 2));
-            }
-        }
-        out.addAll(rebuilt);
-        return new ConnectStep(out, rebuilt.size() / TRIANGLE_STRIDE, crossedTris.size());
+        topology.replaceTriangles(crossedTris, rebuilt);
+        return new ConnectStep(rebuilt.size() / TRIANGLE_STRIDE, crossedTris.length);
     }
 
-    private static boolean triangleCrossedByChord(
+    static boolean triangleCrossedByChord(
             final List<Point2> positions,
             final int a,
             final int b,
@@ -1234,7 +1216,8 @@ public final class LocalMeshTopologyKernel {
             final List<Point2> outPos,
             final List<Point2> outUvs,
             final List<VertexProvenance> outProv,
-            final Map<Long, List<EdgeSplit>> edgeSplits) {
+            final Map<Long, List<EdgeSplit>> edgeSplits,
+            final MeshSpatialGrid spatialGrid) {
         final List<EdgeSplit> splits = edgeSplits.computeIfAbsent(edgeKey, ignored -> new ArrayList<>());
         for (final EdgeSplit existing : splits) {
             if (Math.abs(existing.t() - t) <= SNAP_EPS) {
@@ -1243,9 +1226,13 @@ public final class LocalMeshTopologyKernel {
         }
         final VertexProvenance prov = new VertexProvenance.EdgeLerp(lo, hi, t);
         final int newId = outPos.size();
-        outPos.add(prov.interpolate(sourcePositions));
+        final Point2 newPos = prov.interpolate(sourcePositions);
+        outPos.add(newPos);
         outUvs.add(prov.interpolate(sourceUvs));
         outProv.add(prov);
+        if (spatialGrid != null) {
+            spatialGrid.addVertex(newId, newPos);
+        }
         splits.add(new EdgeSplit(t, newId));
         return newId;
     }
@@ -1260,16 +1247,23 @@ public final class LocalMeshTopologyKernel {
             final List<Point2> outUvs,
             final List<VertexProvenance> outProv,
             final Map<Integer, List<Integer>> interiorPoints,
+            final MeshSpatialGrid spatialGrid,
             final List<SegmentHit> hits) {
         // Skip if anchor snaps to any already-created vertex
-        for (int i = 0; i < outPos.size(); i++) {
+        final int vertCount =
+                spatialGrid != null ? spatialGrid.queryVerticesNearPoint(anchor, SNAP_EPS) : outPos.size();
+        for (int k = 0; k < vertCount; k++) {
+            final int i = spatialGrid != null ? spatialGrid.candidate(k) : k;
             if (distSq(anchor, outPos.get(i)) <= SNAP_EPS * SNAP_EPS) {
                 hits.add(new SegmentHit(s, i));
                 return;
             }
         }
-        final int numTris = triangleIndices.size() / TRIANGLE_STRIDE;
-        for (int t = 0; t < numTris; t++) {
+        final int triCount = spatialGrid != null
+                ? spatialGrid.queryTrianglesAtPoint(anchor)
+                : triangleIndices.size() / TRIANGLE_STRIDE;
+        for (int k = 0; k < triCount; k++) {
+            final int t = spatialGrid != null ? spatialGrid.candidate(k) : k;
             final int a = triangleIndices.get(t * TRIANGLE_STRIDE);
             final int b = triangleIndices.get(t * TRIANGLE_STRIDE + 1);
             final int c = triangleIndices.get(t * TRIANGLE_STRIDE + 2);
@@ -1281,6 +1275,9 @@ public final class LocalMeshTopologyKernel {
                 outPos.add(anchor);
                 outUvs.add(prov.interpolate(sourceUvs));
                 outProv.add(prov);
+                if (spatialGrid != null) {
+                    spatialGrid.addVertex(newId, anchor);
+                }
                 interiorPoints.computeIfAbsent(t, ignored -> new ArrayList<>()).add(newId);
                 hits.add(new SegmentHit(s, newId));
                 return;
@@ -1385,7 +1382,7 @@ public final class LocalMeshTopologyKernel {
         return new double[] {wa, wb, wc};
     }
 
-    private static double[] segmentIntersection(final Point2 p0, final Point2 p1, final Point2 q0, final Point2 q1) {
+    static double[] segmentIntersection(final Point2 p0, final Point2 p1, final Point2 q0, final Point2 q1) {
         final double rX = (double) p1.x() - p0.x();
         final double rY = (double) p1.y() - p0.y();
         final double sX = (double) q1.x() - q0.x();
