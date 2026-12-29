@@ -144,14 +144,15 @@ public final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable
                 context, CANDIDATES, PhysicsAccelerationTarget::forReviewedVersion);
     }
 
+    static final WeavePlan<PhysicsAccelerationTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedPhysicsAccelerationInstaller::targets, VerifiedPhysicsAccelerationInstaller::sitesProven);
+
     private WeaveSpec<PhysicsAccelerationTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedPhysicsAccelerationInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedPhysicsAccelerationInstaller::targets,
-                        VerifiedPhysicsAccelerationInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     bridge = new PhysicsAccelerationBridge();
                     return BridgeLayer.of(bridge::install, bridge);

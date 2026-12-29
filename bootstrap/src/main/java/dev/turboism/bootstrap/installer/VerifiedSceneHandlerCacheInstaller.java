@@ -102,13 +102,15 @@ public final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookIns
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    static final WeavePlan<SceneHandlerCacheTarget> PLAN = WeavePlan.parallelPrepare(
+            VerifiedSceneHandlerCacheInstaller::targets, VerifiedSceneHandlerCacheInstaller::sitesProven);
+
     private WeaveSpec<SceneHandlerCacheTarget> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 "scene handler cache",
                 VerifiedSceneHandlerCacheInstaller::resolve,
-                new WeavePlan<>(
-                        VerifiedSceneHandlerCacheInstaller::targets, VerifiedSceneHandlerCacheInstaller::sitesProven),
+                PLAN,
                 (target, launch) -> {
                     final SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(launch.hostLoader());
                     return BridgeLayer.of(bridge::install, bridge);
