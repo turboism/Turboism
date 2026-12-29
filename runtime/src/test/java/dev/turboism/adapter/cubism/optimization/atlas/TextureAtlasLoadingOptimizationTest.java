@@ -29,9 +29,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -469,7 +473,12 @@ class TextureAtlasLoadingOptimizationTest {
         for (final String classResource : List.of(
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages.class",
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$Host.class",
-                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$UiAccessor.class")) {
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$UiAccessor.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$FilteredImageHost.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$ModelSourceTraversal.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$PendingPreview.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$FilteredImageTask.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasParallelMeshes.class")) {
             try (InputStream in =
                     TextureAtlasPreviewImages.class.getClassLoader().getResourceAsStream(classResource)) {
                 assertNotNull(in, "Missing class resource: " + classResource);
@@ -482,11 +491,331 @@ class TextureAtlasLoadingOptimizationTest {
                         "Must not use javax.swing.Timer in " + classResource);
                 assertFalse(
                         calls.stream().anyMatch(call -> call.contains("java/util/Timer")),
-                        "Must not use java.util.Timer in " + classResource);
+                        "Must not use java/util/Timer in " + classResource);
                 assertFalse(
                         calls.stream().anyMatch(call -> call.contains("ScheduledExecutorService")),
                         "Must not use ScheduledExecutorService in " + classResource);
+                assertFalse(
+                        calls.stream().anyMatch(call -> call.contains("java/lang/Thread.sleep(")),
+                        "Must not use Thread.sleep polling in " + classResource);
+                if (classResource.endsWith("TextureAtlasParallelMeshes.class")) {
+                    assertFalse(
+                            calls.stream()
+                                    .anyMatch(
+                                            call -> call.equals("java/util/concurrent/Future.get()Ljava/lang/Object;")),
+                            "TextureAtlasParallelMeshes must not call unbounded Future.get()");
+                }
             }
+        }
+    }
+
+    @Test
+    void coalescedPreviewEdtDrainBatchesConcurrentCompletionsAndSkipsClosedWindow(@TempDir final Path tempDir)
+            throws Exception {
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final ConcurrentLinkedQueue<Runnable> queuedEdtRunnables = new ConcurrentLinkedQueue<>();
+        final AtomicInteger edtPostCount = new AtomicInteger();
+        TextureAtlasPreviewImages.setEdtPosterForTest(task -> {
+            edtPostCount.incrementAndGet();
+            queuedEdtRunnables.add(task);
+        });
+        try (URLClassLoader loader = compileSyntheticPreviewHost(tempDir)) {
+            final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Class<?> colorTypeClass =
+                    loader.loadClass("com.live2d.graphics." + OptimizationAtlasHostNames.COLOR_TYPE_CLASS);
+            final Class<?> layerClass = loader.loadClass("com.live2d.test.SyntheticPreviewLayer");
+            final Object colorType = colorTypeClass.getConstructor().newInstance();
+
+            final CountDownLatch decodeStarted = new CountDownLatch(3);
+            final CountDownLatch releaseBatchA = new CountDownLatch(1);
+            final CountDownLatch releaseLayer4 = new CountDownLatch(1);
+            final CountDownLatch layer4Started = new CountDownLatch(1);
+
+            final Object src1 = imgResClass.getConstructor().newInstance();
+            final Object src2 = imgResClass.getConstructor().newInstance();
+            final Object src3 = imgResClass.getConstructor().newInstance();
+            final Object src4 = imgResClass.getConstructor().newInstance();
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(src1, decodeStarted, releaseBatchA);
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(src2, decodeStarted, releaseBatchA);
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(src3, decodeStarted, releaseBatchA);
+            imgResClass
+                    .getMethod("setGate", CountDownLatch.class, CountDownLatch.class)
+                    .invoke(src4, layer4Started, releaseLayer4);
+
+            final Object layer1 = layerClass.getConstructor().newInstance();
+            final Object layer2 = layerClass.getConstructor().newInstance();
+            final Object layer3 = layerClass.getConstructor().newInstance();
+            final Object layer4 = layerClass.getConstructor().newInstance();
+            final AtomicInteger repaintCalls = new AtomicInteger();
+            final AtomicInteger listRefreshCalls = new AtomicInteger();
+
+            final var runBatch = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "scheduleMultiLayerSyntheticPreviews",
+                            MethodType.methodType(void.class, Object.class));
+
+            EventQueue.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                final JPanel panel = new JPanel() {
+                    @Override
+                    public void repaint() {
+                        repaintCalls.incrementAndGet();
+                        super.repaint();
+                    }
+                };
+                dialog.setContentPane(panel);
+                dialog.setSize(120, 80);
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+                final MultiLayerPreviewState state = new MultiLayerPreviewState(
+                        colorType,
+                        panel,
+                        listRefreshCalls::incrementAndGet,
+                        List.of(src1, src2, src3, src4),
+                        List.of(layer1, layer2, layer3, layer4));
+                try {
+                    TextureAtlasLoading.run(state, runBatch);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            assertTrue(decodeStarted.await(5, TimeUnit.SECONDS), "First 3 workers should start");
+            final int repaintsBefore = repaintCalls.get();
+            releaseBatchA.countDown();
+            // Wait until all 3 workers have finished decoding and enqueued into pendingApplies.
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (queuedEdtRunnables.isEmpty() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertEquals(
+                    1,
+                    edtPostCount.get(),
+                    "Concurrent completions before EDT drains must coalesce into a single invokeLater post");
+
+            // Give the remaining 2 of the 3 workers time to finish enqueueing into the same coalesced batch.
+            final CountDownLatch waitBatchDrain = new CountDownLatch(1);
+            EventQueue.invokeAndWait(() -> {
+                // Drain until all 3 released layers are applied.
+                final long drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (System.nanoTime() < drainDeadline) {
+                    final Runnable runnable = queuedEdtRunnables.poll();
+                    if (runnable != null) {
+                        runnable.run();
+                    }
+                    try {
+                        if (layerClass.getMethod("getPreview").invoke(layer1) != null
+                                && layerClass.getMethod("getPreview").invoke(layer2) != null
+                                && layerClass.getMethod("getPreview").invoke(layer3) != null) {
+                            waitBatchDrain.countDown();
+                            break;
+                        }
+                    } catch (ReflectiveOperationException failure) {
+                        throw new RuntimeException(failure);
+                    }
+                }
+            });
+            assertTrue(waitBatchDrain.await(1, TimeUnit.SECONDS), "First 3 layers must be backfilled on EDT");
+            assertTrue(
+                    edtPostCount.get() <= 3,
+                    "Coalesced drain must post at most one invokeLater per wave: " + edtPostCount.get());
+            final int drainRepaints = repaintCalls.get() - repaintsBefore;
+            assertTrue(
+                    drainRepaints >= 1 && drainRepaints <= edtPostCount.get(),
+                    "Repaints must be coalesced per drain batch (drainRepaints="
+                            + drainRepaints
+                            + ", edtPosts="
+                            + edtPostCount.get()
+                            + ")");
+            assertNull(layerClass.getMethod("getPreview").invoke(layer4), "Layer 4 must still be gated before release");
+
+            // Dispose the dialog before layer 4 completes; its result must be discarded cleanly.
+            EventQueue.invokeAndWait(() -> dialogRef.get().dispose());
+            releaseLayer4.countDown();
+            EventQueue.invokeAndWait(() -> {
+                Runnable task;
+                while ((task = queuedEdtRunnables.poll()) != null) {
+                    task.run();
+                }
+            });
+            assertNull(
+                    layerClass.getMethod("getPreview").invoke(layer4),
+                    "Undrained preview for closed window must be discarded");
+            assertEquals(0, TextureAtlasPreviewImages.activeAsyncSessionCountForTest());
+        } finally {
+            TextureAtlasPreviewImages.resetEdtPosterForTest();
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
+            final JDialog dialog = dialogRef.get();
+            if (dialog != null && dialog.isDisplayable()) {
+                EventQueue.invokeAndWait(dialog::dispose);
+            }
+        }
+    }
+
+    @Test
+    void filteredImagePrecomputationEvaluatesOffEdtBindsOnEdtAndFallsBackSafely(@TempDir final Path tempDir)
+            throws Exception {
+        try (URLClassLoader loader = compileSyntheticFilteredImageHost(tempDir)) {
+            final Class<?> modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
+            final Class<?> modelImageClass =
+                    loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+            final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
+
+            final Object eligible =
+                    modelImageClass.getConstructor(boolean.class, boolean.class).newInstance(true, false);
+            final Object missingTransform =
+                    modelImageClass.getConstructor(boolean.class, boolean.class).newInstance(false, false);
+            final Object failingFilter =
+                    modelImageClass.getConstructor(boolean.class, boolean.class).newInstance(true, true);
+            final Object modelSource = modelSourceClass
+                    .getConstructor(List.class)
+                    .newInstance(List.of(eligible, missingTransform, failingFilter));
+
+            final var runFilterSession = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "runSyntheticFilteredImageSession",
+                            MethodType.methodType(void.class, Object.class));
+
+            final FilterSessionState state =
+                    new FilterSessionState(modelSource, eligible, missingTransform, failingFilter, modelImageClass);
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(state, runFilterSession);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            assertNotNull(state.eligibleResult, "Eligible CModelImage must resolve a CImageResource");
+            assertTrue(imgResClass.isInstance(state.eligibleResult));
+            assertSame(
+                    state.eligibleResult,
+                    modelImageClass.getMethod("getCachedFilteredField").invoke(eligible),
+                    "Precomputed CImageResource must be bound to _filteredImage via set_filteredImage");
+            assertEquals(
+                    0,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(eligible),
+                    "Eligible precomputed CModelImage must not call fallback getFilteredImage()");
+            assertTrue(
+                    (boolean) modelImageClass
+                            .getMethod("wasSetFilteredCalledOnEdt")
+                            .invoke(eligible),
+                    "set_filteredImage must be invoked on EDT");
+            final String evalThread =
+                    (String) modelImageClass.getMethod("getLastFilterThread").invoke(eligible);
+            assertTrue(
+                    evalThread != null && evalThread.startsWith("turboism-texture-atlas-preview-"),
+                    "Filter evaluation must run on preview worker thread: " + evalThread);
+
+            // Missing _materialLocalToCanvasTransform must skip off-EDT precomputation and fall back on EDT.
+            assertNotNull(state.missingTransformResult);
+            assertNull(
+                    modelImageClass.getMethod("getLastFilterThread").invoke(missingTransform),
+                    "Ineligible CModelImage without cached transform must not evaluate filter off-EDT");
+            assertEquals(
+                    1,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(missingTransform),
+                    "Ineligible CModelImage must fall back to getFilteredImage() on EDT");
+
+            // Failing off-EDT filter must fall back safely to getFilteredImage() on EDT.
+            assertNotNull(state.failingFilterResult);
+            assertEquals(
+                    1,
+                    modelImageClass.getMethod("getFallbackCallCount").invoke(failingFilter),
+                    "Failing off-EDT filter must fall back to getFilteredImage() on EDT");
+        } finally {
+            TextureAtlasPreviewImages.cancelActiveAsyncSession();
+        }
+    }
+
+    @Test
+    void uiListTransformerRewritesGetFilteredImageCallIdempotently() {
+        final String editLayer = "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
+        final byte[] original = editLayerModelImageBytes();
+        final byte[] patched = new TextureAtlasUiListTransformer().transform(null, editLayer, null, null, original);
+        assertNotNull(patched, "Transformer must patch TAE__EditLayer_ModelImage");
+        final List<String> calls = methodCalls(patched);
+        assertTrue(
+                calls.stream().anyMatch(call -> call.contains("TextureAtlasPreviewImages.resolveFilteredImage(")),
+                "Patched bytecode must route CModelImage.getFilteredImage() through resolveFilteredImage");
+        assertTrue(
+                calls.stream().anyMatch(call -> call.contains("TextureAtlasPreviewImages.acquireOrSchedule(")),
+                "Patched bytecode must route preview scaling through acquireOrSchedule");
+        assertFalse(
+                calls.stream()
+                        .anyMatch(
+                                call -> call.equals(
+                                        "com/live2d/cubism/doc/model/texture/modelImage/CModelImage.getFilteredImage()Lcom/live2d/graphics/CImageResource;")),
+                "Direct CModelImage.getFilteredImage() call must be replaced");
+        assertNull(
+                new TextureAtlasUiListTransformer().transform(null, editLayer, null, null, patched),
+                "Second transform pass must be idempotent");
+    }
+
+    @Test
+    void applyPreparedConsumesDoneImmediatelySkipsQueuedAndBoundsInFlightWait() throws Exception {
+        TextureAtlasParallelMeshes.setInFlightWaitMillisForTest(25L);
+        try {
+            final var revision = new TextureAtlasParallelMeshes.Revision(1, 2);
+            final var expected = new TextureAtlasParallelMeshes.PreparedResult(
+                    false, false, new int[] {0, 1, 2}, new int[] {0, 1, 1, 2, 0, 2}, 3);
+
+            // 1. Completed future is consumed immediately with 0ms wait.
+            final CompletableFuture<TextureAtlasParallelMeshes.PreparedResult> doneFuture =
+                    CompletableFuture.completedFuture(expected);
+            final var doneTask =
+                    new TextureAtlasParallelMeshes.PreparedTask(revision, doneFuture, new AtomicBoolean(true), true);
+            assertSame(expected, TextureAtlasParallelMeshes.awaitPreparedNonBlockingOrBounded(doneTask));
+
+            // 2. Queued (not yet started) future is cancelled immediately without blocking.
+            final CompletableFuture<TextureAtlasParallelMeshes.PreparedResult> queuedFuture = new CompletableFuture<>();
+            final var queuedTask = new TextureAtlasParallelMeshes.PreparedTask(
+                    revision, queuedFuture, new AtomicBoolean(false), false);
+            final long queuedStart = System.nanoTime();
+            assertNull(TextureAtlasParallelMeshes.awaitPreparedNonBlockingOrBounded(queuedTask));
+            final long queuedElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - queuedStart);
+            assertTrue(queuedFuture.isCancelled(), "Queued task must be cancelled when skipped by EDT");
+            assertTrue(queuedElapsedMs < 50L, "Queued task skip must be non-blocking: " + queuedElapsedMs + "ms");
+
+            // 3. Slow in-flight future times out within bounded inFlightWaitMillis and cancels cleanly.
+            final CountDownLatch inFlightStarted = new CountDownLatch(1);
+            final CountDownLatch releaseSlowWorker = new CountDownLatch(1);
+            final AtomicBoolean startedFlag = new AtomicBoolean(false);
+            final ThreadPoolExecutor pool =
+                    TextureAtlasParallelMeshes.sharedPool(TextureAtlasLoadingOptimizationTest.class.getClassLoader());
+            final Future<TextureAtlasParallelMeshes.PreparedResult> slowFuture = pool.submit(() -> {
+                startedFlag.set(true);
+                inFlightStarted.countDown();
+                releaseSlowWorker.await(5, TimeUnit.SECONDS);
+                return expected;
+            });
+            try {
+                assertTrue(inFlightStarted.await(5, TimeUnit.SECONDS));
+                final var slowTask =
+                        new TextureAtlasParallelMeshes.PreparedTask(revision, slowFuture, startedFlag, true);
+                final long slowStart = System.nanoTime();
+                assertThrows(
+                        java.util.concurrent.TimeoutException.class,
+                        () -> TextureAtlasParallelMeshes.awaitPreparedNonBlockingOrBounded(slowTask));
+                final long slowElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - slowStart);
+                assertTrue(slowFuture.isCancelled(), "Timed-out in-flight future must be cancelled");
+                assertTrue(
+                        slowElapsedMs < 500L,
+                        "In-flight wait must be bounded instead of blocking indefinitely: " + slowElapsedMs + "ms");
+            } finally {
+                releaseSlowWorker.countDown();
+                slowFuture.cancel(true);
+            }
+        } finally {
+            TextureAtlasParallelMeshes.resetInFlightWaitMillisForTest();
         }
     }
 
@@ -593,6 +922,294 @@ class TextureAtlasLoadingOptimizationTest {
         final PreviewSessionState state = (PreviewSessionState) rawState;
         assertNull(TextureAtlasPreviewImages.acquireOrSchedule(state.layer1, state.srcImage, 16, 16, state.colorType));
         assertNull(TextureAtlasPreviewImages.acquireOrSchedule(state.layer2, state.srcImage, 16, 16, state.colorType));
+    }
+
+    public static final class MultiLayerPreviewState implements TextureAtlasPreviewImages.UiHost {
+        private final Object colorType;
+        private final JPanel panel;
+        private final Runnable onRefresh;
+        private final List<Object> sources;
+        private final List<Object> layers;
+
+        MultiLayerPreviewState(
+                final Object colorType,
+                final JPanel panel,
+                final Runnable onRefresh,
+                final List<Object> sources,
+                final List<Object> layers) {
+            this.colorType = colorType;
+            this.panel = panel;
+            this.onRefresh = onRefresh;
+            this.sources = sources;
+            this.layers = layers;
+        }
+
+        @Override
+        public Component atlasPanel() {
+            return panel;
+        }
+
+        @Override
+        public void refreshModelImageList() {
+            if (onRefresh != null) {
+                onRefresh.run();
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void scheduleMultiLayerSyntheticPreviews(final Object rawState) throws Throwable {
+        final MultiLayerPreviewState state = (MultiLayerPreviewState) rawState;
+        for (int i = 0; i < state.layers.size(); i++) {
+            assertNull(TextureAtlasPreviewImages.acquireOrSchedule(
+                    state.layers.get(i), state.sources.get(i), 16, 16, state.colorType));
+        }
+    }
+
+    private static final class FilterSessionState {
+        private final Object modelSource;
+        private final Object eligible;
+        private final Object missingTransform;
+        private final Object failingFilter;
+        private final Class<?> modelImageClass;
+        private Object eligibleResult;
+        private Object missingTransformResult;
+        private Object failingFilterResult;
+
+        private FilterSessionState(
+                final Object modelSource,
+                final Object eligible,
+                final Object missingTransform,
+                final Object failingFilter,
+                final Class<?> modelImageClass) {
+            this.modelSource = modelSource;
+            this.eligible = eligible;
+            this.missingTransform = missingTransform;
+            this.failingFilter = failingFilter;
+            this.modelImageClass = modelImageClass;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void runSyntheticFilteredImageSession(final Object rawState) throws Throwable {
+        final FilterSessionState state = (FilterSessionState) rawState;
+        final TextureAtlasPreviewImages previews = TextureAtlasLoading.previewBatch();
+        assertNotNull(previews);
+        previews.preloadFilteredImages(state.modelSource);
+        // Wait for eligible off-EDT filter worker to execute before EDT resolves it.
+        final CountDownLatch eligibleEvalDone = (CountDownLatch)
+                state.modelImageClass.getMethod("getFilterEvaluatedLatch").invoke(state.eligible);
+        assertTrue(eligibleEvalDone.await(5, TimeUnit.SECONDS), "Eligible filter task must evaluate off-EDT");
+
+        state.eligibleResult = TextureAtlasPreviewImages.resolveFilteredImage(state.eligible);
+        state.missingTransformResult = TextureAtlasPreviewImages.resolveFilteredImage(state.missingTransform);
+        state.failingFilterResult = TextureAtlasPreviewImages.resolveFilteredImage(state.failingFilter);
+    }
+
+    private static URLClassLoader compileSyntheticFilteredImageHost(final Path root) throws Exception {
+        final Path srcDir = root.resolve("filter-src");
+        final Path outDir = root.resolve("filter-classes");
+        final Path graphicsDir = srcDir.resolve("com/live2d/graphics");
+        final Path filterDir = srcDir.resolve("com/live2d/graphics/filter");
+        final Path modelDir = srcDir.resolve("com/live2d/cubism/doc/model");
+        final Path texDir = srcDir.resolve("com/live2d/cubism/doc/model/texture");
+        final Path atlasDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/textureAtlas");
+        final Path modelImageDir = srcDir.resolve("com/live2d/cubism/doc/model/texture/modelImage");
+        final Path filterEnvDir = srcDir.resolve("com/live2d/cubism/doc/model/extension/textureInput/inputFilter");
+        Files.createDirectories(graphicsDir);
+        Files.createDirectories(filterDir);
+        Files.createDirectories(modelDir);
+        Files.createDirectories(texDir);
+        Files.createDirectories(atlasDir);
+        Files.createDirectories(modelImageDir);
+        Files.createDirectories(filterEnvDir);
+        Files.createDirectories(outDir);
+
+        final Path imgResFile = graphicsDir.resolve("CImageResource.java");
+        final Path filterValueFile = filterDir.resolve("FilterValue.java");
+        final Path filterEnvFile = filterDir.resolve("FilterEnv.java");
+        final Path filterSetFile = filterDir.resolve("FilterSet.java");
+        final Path modelFilterEnvFile = filterEnvDir.resolve("ModelImageFilterEnv.java");
+        final Path modelImageFile = modelImageDir.resolve("CModelImage.java");
+        final Path atlasFile = atlasDir.resolve("CTextureAtlas.java");
+        final Path managerFile = texDir.resolve("CTextureManager.java");
+        final Path sourceFile = modelDir.resolve("CModelSource.java");
+
+        Files.writeString(imgResFile, """
+                package com.live2d.graphics;
+                public final class CImageResource {
+                    private final String tag;
+                    public CImageResource(String tag) { this.tag = tag; }
+                    public String tag() { return tag; }
+                }
+                """);
+        Files.writeString(filterValueFile, """
+                package com.live2d.graphics.filter;
+                public final class FilterValue {}
+                """);
+        Files.writeString(filterEnvFile, """
+                package com.live2d.graphics.filter;
+                public class FilterEnv {}
+                """);
+        Files.writeString(filterSetFile, """
+                package com.live2d.graphics.filter;
+                import com.live2d.graphics.CImageResource;
+                import java.util.concurrent.CountDownLatch;
+                public final class FilterSet {
+                    private final boolean shouldFail;
+                    private final CountDownLatch evaluatedLatch = new CountDownLatch(1);
+                    private volatile String lastThread;
+                    public FilterSet(boolean shouldFail) { this.shouldFail = shouldFail; }
+                    public Object requestOutputValue(FilterValue key, FilterEnv env) {
+                        lastThread = Thread.currentThread().getName();
+                        evaluatedLatch.countDown();
+                        if (shouldFail) {
+                            throw new RuntimeException("synthetic filter failure");
+                        }
+                        return new CImageResource("precomputed");
+                    }
+                    public String getLastThread() { return lastThread; }
+                    public CountDownLatch getEvaluatedLatch() { return evaluatedLatch; }
+                }
+                """);
+        Files.writeString(modelFilterEnvFile, """
+                package com.live2d.cubism.doc.model.extension.textureInput.inputFilter;
+                import com.live2d.graphics.filter.FilterEnv;
+                import com.live2d.graphics.filter.FilterValue;
+                public final class ModelImageFilterEnv extends FilterEnv {
+                    public static final FilterValue OUTPUT_IMAGE_RESOURCE = new FilterValue();
+                }
+                """);
+        Files.writeString(modelImageFile, """
+                package com.live2d.cubism.doc.model.texture.modelImage;
+                import com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv;
+                import com.live2d.graphics.CImageResource;
+                import com.live2d.graphics.filter.FilterSet;
+                import java.awt.EventQueue;
+                import java.util.concurrent.CountDownLatch;
+                import java.util.concurrent.atomic.AtomicInteger;
+                public final class CModelImage {
+                    private CImageResource _filteredImage;
+                    private Object _materialLocalToCanvasTransform;
+                    private final FilterSet inputFilter;
+                    private final ModelImageFilterEnv inputFilterEnv = new ModelImageFilterEnv();
+                    private final AtomicInteger fallbackCalls = new AtomicInteger();
+                    private volatile boolean setFilteredOnEdt;
+                    public CModelImage(boolean hasTransform, boolean failFilter) {
+                        this._materialLocalToCanvasTransform = hasTransform ? new Object() : null;
+                        this.inputFilter = new FilterSet(failFilter);
+                    }
+                    public CImageResource getFilteredImage() {
+                        fallbackCalls.incrementAndGet();
+                        if (_filteredImage == null) {
+                            _filteredImage = new CImageResource("fallback");
+                        }
+                        return _filteredImage;
+                    }
+                    private void set_filteredImage(CImageResource res) {
+                        this.setFilteredOnEdt = EventQueue.isDispatchThread();
+                        this._filteredImage = res;
+                    }
+                    public FilterSet getInputFilter() { return inputFilter; }
+                    public ModelImageFilterEnv getInputFilterEnv() { return inputFilterEnv; }
+                    public CImageResource getCachedFilteredField() { return _filteredImage; }
+                    public int getFallbackCallCount() { return fallbackCalls.get(); }
+                    public boolean wasSetFilteredCalledOnEdt() { return setFilteredOnEdt; }
+                    public String getLastFilterThread() { return inputFilter.getLastThread(); }
+                    public CountDownLatch getFilterEvaluatedLatch() { return inputFilter.getEvaluatedLatch(); }
+                }
+                """);
+        Files.writeString(atlasFile, """
+                package com.live2d.cubism.doc.model.texture.textureAtlas;
+                import com.live2d.cubism.doc.model.texture.modelImage.CModelImage;
+                import java.util.List;
+                public final class CTextureAtlas {
+                    public static final class ModelImageEntry {
+                        private final CModelImage modelImage;
+                        public ModelImageEntry(CModelImage modelImage) { this.modelImage = modelImage; }
+                        public CModelImage getModelImage() { return modelImage; }
+                    }
+                    private final List<ModelImageEntry> entries;
+                    public CTextureAtlas(List<CModelImage> images) {
+                        this.entries = images.stream().map(ModelImageEntry::new).toList();
+                    }
+                    public List<ModelImageEntry> getModelImages() { return entries; }
+                }
+                """);
+        Files.writeString(managerFile, """
+                package com.live2d.cubism.doc.model.texture;
+                import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
+                import java.util.List;
+                public final class CTextureManager {
+                    private final List<CTextureAtlas> atlases;
+                    public CTextureManager(List<CTextureAtlas> atlases) { this.atlases = atlases; }
+                    public List<CTextureAtlas> getTextureAtlases() { return atlases; }
+                }
+                """);
+        Files.writeString(sourceFile, """
+                package com.live2d.cubism.doc.model;
+                import com.live2d.cubism.doc.model.texture.CTextureManager;
+                import com.live2d.cubism.doc.model.texture.modelImage.CModelImage;
+                import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
+                import java.util.List;
+                public final class CModelSource {
+                    private final CTextureManager manager;
+                    public CModelSource(List<CModelImage> images) {
+                        this.manager = new CTextureManager(List.of(new CTextureAtlas(images)));
+                    }
+                    public CTextureManager getTextureManager() { return manager; }
+                }
+                """);
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "System JavaCompiler must be available");
+        final int rc = compiler.run(
+                null,
+                null,
+                null,
+                "-d",
+                outDir.toString(),
+                imgResFile.toString(),
+                filterValueFile.toString(),
+                filterEnvFile.toString(),
+                filterSetFile.toString(),
+                modelFilterEnvFile.toString(),
+                modelImageFile.toString(),
+                atlasFile.toString(),
+                managerFile.toString(),
+                sourceFile.toString());
+        assertEquals(0, rc, "Synthetic filtered-image host compilation failed");
+        return new URLClassLoader(new URL[] {outDir.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
+    }
+
+    private static byte[] editLayerModelImageBytes() {
+        final String owner = "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
+        final String modelImage = "com/live2d/cubism/doc/model/texture/modelImage/CModelImage";
+        final String imgRes = "com/live2d/graphics/CImageResource";
+        final String writable = "com/live2d/graphics/CWritableImage";
+        final String colorType = "com/live2d/graphics/" + OptimizationAtlasHostNames.COLOR_TYPE_CLASS;
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+
+        final MethodVisitor ctor = writer.visitMethod(
+                Opcodes.ACC_PUBLIC, "<init>", "(L" + modelImage + ";L" + colorType + ";)V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitVarInsn(Opcodes.ALOAD, 1);
+        ctor.visitMethodInsn(Opcodes.INVOKEVIRTUAL, modelImage, "getFilteredImage", "()L" + imgRes + ";", false);
+        ctor.visitMethodInsn(Opcodes.INVOKEVIRTUAL, imgRes, "getImage", "()L" + writable + ";", false);
+        ctor.visitIntInsn(Opcodes.BIPUSH, 64);
+        ctor.visitIntInsn(Opcodes.BIPUSH, 64);
+        ctor.visitVarInsn(Opcodes.ALOAD, 2);
+        ctor.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, writable, "createScaled", "(IIL" + colorType + ";)L" + writable + ";", false);
+        ctor.visitInsn(Opcodes.POP);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(4, 3);
+        ctor.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private static URLClassLoader compileSyntheticPreviewHost(final Path root) throws Exception {

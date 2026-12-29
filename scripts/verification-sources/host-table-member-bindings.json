@@ -14124,6 +14124,11 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics/CImageResource;"
       },
+      "filterSet.requestOutputValue": {
+        "owner": "com/live2d/graphics/filter/FilterSet",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/filter/FilterValue;Lcom/live2d/graphics/filter/FilterEnv;)Ljava/lang/Object;"
+      },
       "finalizeFoldingBody.finalize": {
         "owner": "@graphics3d.a.d",
         "memberKind": "method",
@@ -15047,6 +15052,16 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/graphics/CImageResource;"
       },
+      "modelImage.getInputFilter": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterSet;"
+      },
+      "modelImage.getInputFilterEnv": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv;"
+      },
       "modelImage.getModelImageVersion": {
         "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
         "memberKind": "method",
@@ -15056,6 +15071,16 @@
         "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
+      },
+      "modelImage.materialLocalToCanvasTransformField": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/type/CAffine;"
+      },
+      "modelImage.setFilteredImage": {
+        "owner": "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
       },
       "modelImageEntry.calcModelImageLocalToAtlasTransform": {
         "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
@@ -15071,6 +15096,11 @@
         "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+      },
+      "modelImageFilterEnv.outputImageResourceField": {
+        "owner": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics/filter/FilterValue;"
       },
       "modelSource.getAllObjects": {
         "owner": "com/live2d/cubism/doc/model/CModelSource",
